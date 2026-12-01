@@ -6,6 +6,7 @@
 #include <cstdlib>
 using namespace PcbPowerStage;
 static void reset(){
+ Mock::csaPresent=false;PcbProfileManager::catalog()->powerUsesDrv8353s=false;
  Mock::transactionDelayMs=0;state=State::Off;recoverableFault=false;latch=3;heartbeat=false;Mock::i2cFail=Mock::lockFail=Mock::readCorrupt=Mock::persistentFault=false;
  Mock::regs[0]=255;Mock::regs[1]=255;Mock::regs[2]=0;Mock::regs[3]=255;
  Mock::selected=-1;Mock::bit=0;Mock::spiWrites=Mock::unsafeConfig=0;Mock::writes.clear();
@@ -115,6 +116,15 @@ int main(int argc,char** argv){
  Mock::driver[0][0]=1;run(1000);assert(faulted()&&Mock::regs[1]==3);
  assert(acknowledgeFault());run(20);assert(Mock::regs[1]==3); // no implicit rearm at clear
  write(37,0);assert(Mock::regs[1]&4);clockMs+=76;checkDeadline();assert(faulted()&&Mock::regs[1]==3);
+ // A profile declaring DRV8353S must read back the no-shunt config on both chips.
+ reset();PcbProfileManager::catalog()->powerUsesDrv8353s=true;begin(true);run(300);
+ assert(faulted()&&!ready()&&Mock::regs[1]==3);
+ reset();PcbProfileManager::catalog()->powerUsesDrv8353s=true;Mock::csaPresent=true;begin(true);run(300);
+ assert(ready()&&Mock::spiWrites==12&&Mock::unsafeConfig==0);
+ for(auto& chip:Mock::driver)assert(chip[5]==0x321&&chip[6]==0x2A3);
+ write(37,1);Mock::driver[0][0]=1;run(1000);assert(faulted()&&recoverableFault&&Mock::regs[1]==3);
+ assert(acknowledgeFault()&&ready());
+ Mock::driver[1][6]&=~0x20;run(1000);assert(faulted()&&!recoverableFault&&Mock::regs[1]==3);
  // A partially allocated timer must not make a repeated attach appear successful.
  waves[0]=Wave{};mcpwmMapped[37]=false;mcpwmFailure=true;assert(!attach(37,frequency));mcpwmFailure=false;assert(!attach(37,frequency));
  // Unsigned deadline arithmetic remains correct across millis rollover.

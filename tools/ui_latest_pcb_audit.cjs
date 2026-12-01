@@ -2,20 +2,40 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {chromium,firefox,webkit}=require('playwright');
 const {gunzipSync}=require('node:zlib');
 const {latestPcbFixture,source,discovery}=require('./latest_pcb_fixture.cjs');
+const shuntlessSource=require('../pcb_profiles/official/openturbine-s3-20261125.otpcb.json');
 globalThis.OT_UI_SIM_I2C_DISCOVERY=discovery;
 (async()=>{
  globalThis.OT_UI_SIM_PORT=15123;await import('./ui_mock_server.mjs');const base='http://127.0.0.1:15123';
  for(const engine of [chromium,firefox,webkit])for(const packed of [false,true]){
   const browser=await engine.launch();try{
-   const p=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
-   const navigate=async route=>{
-     try{await p.goto(base+route,{waitUntil:'domcontentloaded',timeout:30000});}
+   const p=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'}),errors=[];p.on('pageerror',e=>errors.push(e.message));
+   p.on('dialog',async dialog=>{
+     if(dialog.type()==='beforeunload') await dialog.accept();
+     else{errors.push(dialog.message());await dialog.dismiss();}
+   });
+   const navigate=async (route,discard=false)=>{
+     try{
+       if(!p.url().startsWith(base+'/')) await p.goto(base+route,{waitUntil:'domcontentloaded',timeout:30000});
+       else await Promise.all([
+         p.waitForNavigation({waitUntil:'domcontentloaded',timeout:30000}),
+         (async()=>{
+           await p.evaluate(target=>{
+           const link=document.createElement('a');
+           link.href=target;
+           link.setAttribute('data-ot-warning-link','');
+           document.body.append(link);
+           link.click();
+           },route);
+           if(discard)await p.getByRole('button',{name:'Discard and leave'}).click();
+         })(),
+       ]);
+     }
      catch(error){
        const state=await Promise.race([p.evaluate(()=>({url:location.href,ready:document.readyState,loading:typeof _hwLoading==='undefined'?null:_hwLoading,model:typeof _hardwareModelSnap,saveMessage:document.getElementById('save-msg')?.textContent})).catch(e=>({error:e.message})),new Promise(resolve=>setTimeout(()=>resolve({error:'Renderer did not answer the diagnostic probe'}),2000))]);
        console.error('PCB audit navigation failed',JSON.stringify({engine:engine.name(),packed,route,state,errors}));throw error;
      }
    };
-   if(packed)await p.route(/\/(hardware\.html|theme\.js|app\.js|style\.css)(?:\?.*)?$/,r=>{const name=new URL(r.request().url()).pathname.slice(1);return r.fulfill({status:200,contentType:name.endsWith('html')?'text/html':name.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+name+'.gz'))});});
+   if(packed)await p.route(/\/(hardware\.html|index\.html|tools\.html|theme\.js|app\.js|ui_dialog\.js|style\.css)(?:\?.*)?$/,r=>{const name=new URL(r.request().url()).pathname.slice(1);return r.fulfill({status:200,contentType:name.endsWith('html')?'text/html':name.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+name+'.gz'))});});
    const initial=await(await p.request.get(base+'/__sim/state')).json();const fixture=latestPcbFixture(initial);
    const restored=await p.request.post(base+'/api/ecu_config',{data:fixture});assert(restored.ok(),await restored.text());await navigate('/hardware.html');
    await p.waitForFunction(expected=>document.querySelector('#hardware-board-summary')?.textContent.includes(expected),source.board.revision);
@@ -32,6 +52,20 @@ globalThis.OT_UI_SIM_I2C_DISCOVERY=discovery;
    await p.setViewportSize({width:1280,height:900});
 
    await p.waitForFunction(()=>typeof _hardwareModelSnap!=='undefined'&&!!_hardwareModelSnap&&!_hwLoading&&!document.querySelector('main').inert);
+   await p.evaluate(source=>{
+     const original=pcbProfile;
+     try{
+       pcbProfile={...pcbProfile,...source.board,fixed_functions:source.fixed_functions,gpio_headers:source.gpio_headers};
+       const igniter={id:'pcb_igniter',purpose:'igniter',driver:5,ignition_mode:0};
+       let html=registryIgniterSubcards(igniter,0,'');
+       if(!html.includes('Dwell / rest PWM cycle')||html.includes('Current-limited coil dwell'))
+         throw Error('Shuntless V2 must offer timed dwell without offering measured-current dwell');
+       igniter.ignition_mode=2;
+       html=registryIgniterSubcards(igniter,0,'');
+       if(!html.includes('value="2" selected disabled')||!html.includes('Choose another igniter mode'))
+         throw Error('An imported current-limited mode must tell the user how to resolve it');
+     }finally{pcbProfile=original;}
+   },shuntlessSource);
    await p.evaluate(async()=>{
      const original=structuredClone(cfg);
      try{
@@ -361,7 +395,20 @@ globalThis.OT_UI_SIM_I2C_DISCOVERY=discovery;
    assert.equal(await p.evaluate(()=>!!cfg._i2c_discovery.status_unavailable),false);
    assert.equal(await nameField.inputValue(),'Edited torque name');
    await p.unroute('**/api/i2c_discovery');
-   await navigate('/index.html');
+   await p.evaluate(()=>{
+     sessionStorage.removeItem('pcb-audit-hardware-navigation');
+     window.addEventListener('ot:navigation-start',()=>sessionStorage.setItem('pcb-audit-hardware-navigation','drained'),{once:true});
+     const link=document.createElement('a');
+     link.href='#builtin-inputs';
+     link.setAttribute('data-ot-warning-link','');
+     document.body.append(link);
+     link.click();
+   });
+   await p.waitForURL(url=>url.hash==='#builtin-inputs');
+   assert.equal(await p.getByRole('button',{name:'Discard and leave'}).isVisible(),false);
+   assert.equal(await p.evaluate(()=>_hwDirty),true);
+   await navigate('/index.html',true);
+   assert.equal(await p.evaluate(()=>sessionStorage.getItem('pcb-audit-hardware-navigation')),'drained');
    await p.waitForFunction(()=>typeof renderRegistryOutputCards==='function');
    await p.evaluate(()=>{
      const outputs=[

@@ -287,8 +287,7 @@ private:
                 _updateStarterTransition();
             } else {
                 if (a.actuator == RulesEngine::STARTER) _cancelStarterTransition();
-                if (RulesEngine::applyActuatorDemand(a.actuator, a.value))
-                    trackStartupIgnitionDemand(a.targetId, a.actuator, a.value);
+                applySequenceActuatorDemand(a.targetId, a.actuator, a.value);
             }
         }
     }

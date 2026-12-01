@@ -74,12 +74,54 @@ const {chromium,firefox,webkit}=require('playwright');
       i2cRendered.push(['cal-th-raw','cal-idle-raw','th-hi','idle-range-hi'].map(id=>document.getElementById(id).textContent));
     }
     throttleInputType='adc';thMin=0;thMax=4095;_operatorCaptureBoot.throttle=calibrationFrameBoot;saveThrottle();const i2cSaved=sent;
+    cfg.hardware.channel_registry.inputs.forEach(c=>Object.assign(c,{driver:7,min:.1,max:.3,invert:c.purpose==='idle'}));
+    const dutyFrame={...live,throttle_input_type:'adc',idle_input_type:'adc',registry_inputs:[
+      {id:'pot_th',raw:1500,healthy:true},{id:'pot_idle',raw:1500,healthy:true}
+    ]};
+    window.applyData(dutyFrame);
+    const dutyRendered=['th-raw-label','cal-th-raw','cal-th-pct','idle-raw-label','cal-idle-raw','cal-idle-pct','idle-range-lo','idle-range-hi'].map(id=>document.getElementById(id).textContent);
+    nextCalibrationFrame=async()=>{await new Promise(r=>setTimeout(r,30));return dutyFrame;};
+    const dutyCaptured=await _captureInputAverage('idle_input_duty');
+    _operatorCaptureBoot.throttle=_operatorCaptureBoot.idle=calibrationFrameBoot;
+    thMin=500;thMax=1000;saveThrottle();const dutyThrottle=sent;
+    idleMin=3000;idleMax=1000;saveIdle();const dutyIdle=sent;
+    window.applyData({...dutyFrame,registry_inputs:dutyFrame.registry_inputs.map(c=>({...c,healthy:false}))});
+    const dutyUnavailable=['cal-th-raw','cal-idle-raw','cal-idle-thr'].map(id=>document.getElementById(id).textContent);
+    const dutyUnmeasured=Number.isNaN(operatorSignalRaw({registry_inputs:[{id:'pot_th',raw:0,healthy:true}]},'throttle','duty'));
+    const [throttle,idle]=cfg.hardware.channel_registry.inputs;
+    Object.assign(throttle,{driver:2,min:0,max:100,invert:false});
+    idle.driver=8;
+    const frequencyFrame={...dutyFrame,registry_inputs:[{id:'pot_th',raw:5001,healthy:true},{id:'pot_idle',value:1,healthy:true}]};
+    window.applyData(frequencyFrame);
+    const frequencyAndSwitch=['th-raw-label','cal-th-raw','cal-th-pct','idle-raw-label','cal-idle-raw','cal-idle-pct'].map(id=>document.getElementById(id).textContent);
+    const switchCaptureHidden=getComputedStyle(document.getElementById('btn-idle-cap-min').parentElement).display==='none';
+    const zeroFrequency={...frequencyFrame,registry_inputs:[{id:'pot_th',raw:1,healthy:true},{id:'pot_idle',value:1,healthy:false}]};
+    window.applyData(zeroFrequency);
+    const zeroAndUnavailable=['cal-th-raw','cal-idle-raw','cal-idle-thr'].map(id=>document.getElementById(id).textContent);
+    nextCalibrationFrame=async()=>{await new Promise(r=>setTimeout(r,30));return zeroFrequency;};
+    const frequencyCaptured=await _captureInputAverage('throttle_input_frequency');
+    _operatorCaptureBoot.throttle=calibrationFrameBoot;
+    thMin=0;thMax=10000;saveThrottle();const frequencySaved=sent;
+    cfg.hardware.channel_registry.inputs.unshift(
+      {id:'throttle',purpose:'generic',driver:7,pin:18,min:0,max:1},
+      {id:'oil_pressure',purpose:'digital_switch',driver:9,i2c_reference_mv:5000},
+      {id:'oil_pressure_main',purpose:'oil_pressure',driver:1,pin:34}
+    );
+    window.applyData({...frequencyFrame,registry_inputs:[
+      {id:'throttle',healthy:true,raw:2500},...frequencyFrame.registry_inputs
+    ]});
+    const collision=[document.getElementById('th-raw-label').textContent,document.getElementById('cal-th-raw').textContent,
+      registryCalibrationPatch('throttle',{}).channel_registry_calibration.id,
+      registryCalibrationPatch('oil_pressure',{}).channel_registry_calibration.id,
+      registryCalibrationPatch(registryInputById('oil_pressure'),{}).channel_registry_calibration.id,
+      adcReferenceMv(registryInputById('oil_pressure')),adcReferenceMv('oil_pressure')];
+    cfg.hardware.channel_registry.inputs.splice(0,3);
     sent=initialSent;
     cfg.hardware.channel_registry.inputs.forEach(c=>c.driver=1);
     cfg.hardware.channel_registry.inputs.unshift({id:'retired',purpose:'throttle',driver:1,installed:false});
     const retiredSkipped=operatorAdcRaw(d,'throttle')===4095;
     const missing=Number.isNaN(operatorAdcRaw({throttle_input_raw:157},'throttle'));
-    return {retiredSkipped,cases,rendered,i2cRendered,i2cSaved,physical,captured,sent,missing,badPercent:operatorPercent(NaN,0,4095),equalPercent:operatorPercent(5,5,5),normalPercent:operatorPercent(2048,82,4054)};
+    return {retiredSkipped,cases,rendered,i2cRendered,i2cSaved,dutyRendered,dutyCaptured,dutyThrottle,dutyIdle,dutyUnavailable,dutyUnmeasured,frequencyAndSwitch,switchCaptureHidden,zeroAndUnavailable,frequencyCaptured,frequencySaved,collision,physical,captured,sent,missing,badPercent:operatorPercent(NaN,0,4095),equalPercent:operatorPercent(5,5,5),normalPercent:operatorPercent(2048,82,4054)};
    });
    assert.deepEqual(result.rendered,['3300 mV','0 mV']);assert.deepEqual(result.physical,[4095,0]);assert.deepEqual(result.captured,[4095,0]);
    assert.equal(result.sent.settings.calibration.throttle_min_raw,82);assert.equal(result.sent.settings.calibration.throttle_max_raw,4054);
@@ -87,6 +129,20 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.equal(result.sent.hw.channel_registry_calibration.min,82);assert.equal(result.sent.hw.channel_registry_calibration.max,4054);
    assert.deepEqual(result.i2cRendered,[['0 mV','0 mV','5000 mV','5000 mV'],['2501 mV','2501 mV','5000 mV','5000 mV'],['5000 mV','5000 mV','5000 mV','5000 mV']]);
    assert.equal(result.i2cSaved.settings.calibration.throttle_min_raw,82);assert.equal(result.i2cSaved.settings.calibration.throttle_max_raw,4054);
+   assert.deepEqual(result.dutyRendered,['PWM duty','15.00%','25%','PWM duty','15.00%','75%','30.00%','10.00%']);
+   assert.equal(result.dutyCaptured,1500);
+   assert.deepEqual(result.dutyThrottle.hw.channel_registry_calibration,{id:'pot_th',min:.051,max:.0995,invert:false});
+   assert.deepEqual(result.dutyIdle.hw.channel_registry_calibration,{id:'pot_idle',min:.102,max:.296,invert:true});
+   assert.equal(result.dutyThrottle.settings,null);assert.equal(result.dutyIdle.settings,null);
+   assert.deepEqual(result.dutyUnavailable,['NO SIGNAL','NO SIGNAL','—']);
+   assert.ok(result.dutyUnmeasured);
+   assert.deepEqual(result.frequencyAndSwitch,['Pulse frequency','50.00 Hz','50%','Switch state','ON','100%']);
+   assert.ok(result.switchCaptureHidden);
+   assert.deepEqual(result.zeroAndUnavailable,['0.00 Hz','N/A','—']);
+   assert.equal(result.frequencyCaptured,0);
+   assert.deepEqual(result.frequencySaved.hw.channel_registry_calibration,{id:'pot_th',min:2,max:99,invert:false});
+   assert.equal(result.frequencySaved.settings,null);
+   assert.deepEqual(result.collision,['Pulse frequency','50.00 Hz','pot_th','oil_pressure_main','oil_pressure',5000,3300]);
    assert.ok(result.retiredSkipped);
    for(const c of result.cases){
     assert.deepEqual(c.shown.map(v=>Math.round(v[0])),[0,50,100],JSON.stringify(c));
@@ -97,7 +153,7 @@ const {chromium,firefox,webkit}=require('playwright');
     assert.equal(cal[c.purpose+'_min_raw']>cal[c.purpose+'_max_raw'],c.reversed);
    }
    assert.ok(result.missing);assert.equal(result.badPercent,null);assert.equal(result.equalPercent,null);assert.ok(Math.abs(result.normalPercent-49.5)<1);
-   assert.deepEqual(errors,[]);await p.close();console.log(engine.name(),gzip?'gzip':'source','physical endpoint capture despite fault fallback, saved deadbands, missing-data handling passed');
+   assert.deepEqual(errors,[]);await p.close();console.log(engine.name(),gzip?'gzip':'source','ADC, RC, PWM duty, frequency and switch readings, physical endpoint capture and saved deadbands passed');
   }}finally{await browser.close();}
  }
 })().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)});

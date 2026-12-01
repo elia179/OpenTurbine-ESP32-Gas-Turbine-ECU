@@ -1,6 +1,7 @@
 // Bench-only browser check of the complete twelve-file web asset upload.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const {chromium, request} = require('playwright');
 const {joinFixtureWifi} = require('./fixture_wifi_helper.cjs');
@@ -12,7 +13,28 @@ const root = path.resolve(__dirname, '..');
 const names = ['calibration.html.gz','controllers.html.gz','hardware.html.gz','index.html.gz',
   'log.html.gz','sequence.html.gz','app.js.gz','style.css.gz','system.html.gz',
   'theme.js.gz','ui_dialog.js.gz','tools.html.gz'];
-const files = names.map(name => path.join(root, 'data', name));
+const assetDir = process.env.OT_WEB_ASSET_DIR || path.join(root, 'data');
+const files = names.map(name => path.join(assetDir, name));
+const interruptChunk = process.argv.includes('--interrupt-chunk');
+
+async function disconnectDuringBody(url, body) {
+  await new Promise((resolve, reject) => {
+    const partial = http.request(url, {
+      method:'POST',
+      headers:{'Content-Type':'application/octet-stream','Content-Length':body.length},
+    });
+    partial.once('error', error => {
+      if (error.code === 'ECONNRESET') resolve();
+      else reject(error);
+    });
+    partial.once('response', response => {
+      response.resume();
+      reject(new Error(`ECU rejected interrupted test chunk (HTTP ${response.statusCode})`));
+    });
+    partial.setTimeout(5000, () => partial.destroy(new Error('Timed out sending partial test chunk')));
+    partial.write(body.subarray(0, 2048), () => setTimeout(() => partial.destroy(), 350));
+  });
+}
 
 async function snapshot() {
   const api = await request.newContext({baseURL:base, extraHTTPHeaders:{Connection:'close'}});
@@ -37,24 +59,64 @@ async function snapshot() {
   const executablePath = candidates.find(candidate => fs.existsSync(candidate));
   const browser = await chromium.launch({headless:true, ...(executablePath ? {executablePath} : {})});
   let chunks = 0;
+  const acknowledgedOffsets = new Set();
+  let disconnected = false;
+  let restartRequests = 0;
+  const interruptions = [];
   try {
     const page = await browser.newPage();
     page.on('response', response => {
-      if (new URL(response.url()).pathname === '/api/web_asset_chunk' && response.ok()) chunks++;
+      const url = new URL(response.url());
+      if (url.pathname !== '/api/web_asset_chunk') return;
+      if (response.ok()) {
+        chunks++;
+        const name = url.searchParams.get('name');
+        const offset = url.searchParams.get('offset');
+        if (name === names[0] && offset === '0') acknowledgedOffsets.clear();
+        acknowledgedOffsets.add(name + ':' + offset);
+      }
+      else {
+        interruptions.push(`${url.search} HTTP ${response.status()}`);
+        if (response.status() === 409) restartRequests++;
+      }
+    });
+    page.on('requestfailed', request => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/web_asset_chunk')
+        interruptions.push(`${url.search} ${request.failure()?.errorText}`);
     });
     await page.goto(`${base}/system.html`, {waitUntil:'domcontentloaded', timeout:30000});
     await page.locator('#assets-files').waitFor({state:'attached'});
     await page.waitForFunction(() => typeof window.startSystemWebAssetsUpdate === 'function');
     await page.waitForFunction(() => ['STANDBY','FAULT'].includes(runtimeMode), null, {timeout:30000});
+    if (interruptChunk) {
+      await page.route(url => url.pathname === '/api/web_asset_chunk', async route => {
+        const url = new URL(route.request().url());
+        if (disconnected || url.searchParams.get('offset') !== '8192') return route.continue();
+        disconnected = true;
+        await disconnectDuringBody(url, route.request().postDataBuffer());
+        await route.abort('connectionclosed');
+      });
+    }
     await page.locator('#assets-files').setInputFiles(files);
-    await page.waitForFunction(() => /Done.*rebooting|Error/i.test(document.getElementById('assets-state')?.textContent || ''),
+    await page.waitForFunction(() => /Done.*rebooting|Error|Unconfirmed/i.test(document.getElementById('assets-state')?.textContent || ''),
       null, {timeout:180000});
     const uploadState = await page.locator('#assets-state').textContent();
     const uploadMessage = await page.locator('#assets-msg').textContent();
-    assert.match(uploadState, /Done.*rebooting/i, `Web asset upload stopped after ${chunks} chunks: ${uploadMessage}`);
+    if (!/Done.*rebooting/i.test(uploadState)) {
+      const recovery = await snapshot().then(({live}) =>
+        `Boot count ${before.live.boot_count} → ${live.boot_count}, reset reason ${live.reset_reason}`,
+        () => 'ECU status unavailable after upload failure');
+      throw new Error(`Web asset upload stopped after ${chunks} chunks: ${uploadMessage}\n${interruptions.join('\n')}\n${recovery}`);
+    }
   } finally {await browser.close();}
   const expectedChunks = files.reduce((sum, file) => sum + Math.ceil(fs.statSync(file).size / 8192), 0);
-  assert.equal(chunks, expectedChunks);
+  assert.equal(acknowledgedOffsets.size, expectedChunks,
+    'every distinct asset chunk must be acknowledged even when the browser restarts the transfer');
+  if (interruptChunk) {
+    assert.equal(disconnected, true, 'the forced interruption must run');
+    assert.equal(restartRequests, 1, 'the ECU must ask for a fresh upload after the interrupted body');
+  }
   let after;
   for (let attempt=0; attempt<40; attempt++) {
     if (attempt % 5 === 0 && process.platform === 'win32' && base === 'http://192.168.4.1') {
@@ -68,7 +130,9 @@ async function snapshot() {
     await new Promise(resolve => setTimeout(resolve, 1000));
   }
   assert.ok(after);
-  assert.ok(after.live.boot_count > before.live.boot_count, 'web asset upload did not reboot the ECU');
+  assert.equal(after.live.boot_count, before.live.boot_count + 1,
+    'web asset upload should reboot exactly once, after commit');
+  assert.equal(after.live.reset_reason, 3, 'the final reboot should be the scheduled software restart');
   assert.equal(after.info.build_id, before.info.build_id);
   assert.equal(after.info.state, before.info.state);
   assert.equal(after.info.outputs_active, false);
@@ -77,5 +141,6 @@ async function snapshot() {
   assert.deepEqual(after.cfg, before.cfg, 'web asset update must preserve the complete engine file');
   const html = await (await fetch(`${base}/hardware.html`)).text();
   assert.match(html, /Electrical output endpoints/);
-  console.log(`Browser web asset update passed: 12 files, ${chunks} bounded chunks, complete engine file retained exactly, ${after.info.state}, outputs inactive.`);
+  const recovery = interruptChunk ? ', resumed after a mid-chunk disconnect' : '';
+  console.log(`Browser web asset update passed: 12 files, ${chunks} acknowledged chunks${recovery}, complete engine file retained exactly, ${after.info.state}, outputs inactive.`);
 })().catch(error => {console.error(error.stack || error); process.exit(1);});

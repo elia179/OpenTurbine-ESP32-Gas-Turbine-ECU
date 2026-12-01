@@ -42,6 +42,40 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
       }
       await page.waitForFunction(()=>activeDownloadUrls.size===0);
       assert.equal(await page.locator('a[href^="blob:"]').count(),0);
+      const sessionUrl = '**/api/session/log?run=42';
+      let requests = 0;
+      let stalled;
+      const interrupt = route => { requests++; stalled = route; };
+      await page.route(sessionUrl,interrupt);
+      await page.evaluate(()=>{
+        const timeout=AbortSignal.timeout;
+        window.restoreDownloadTimeout=()=>{AbortSignal.timeout=timeout;};
+        AbortSignal.timeout=ms=>timeout.call(AbortSignal,ms===60000?500:ms);
+        window.downloadMessages=[];
+        window.originalDownloadAlert=window.alert;
+        window.alert=message=>downloadMessages.push(message);
+        window.pendingDownload=downloadSession(42);
+        downloadSession(42);
+      });
+      await page.waitForFunction(()=>downloadMessages.length>0,null,{timeout:3000});
+      await page.evaluate(()=>pendingDownload);
+      assert.equal(requests,1,'a double-click must not open two transfers of the same log');
+      assert.match(await page.evaluate(()=>downloadMessages[0]),/interrupted.*try again/i);
+      await stalled.abort().catch(()=>{});
+      await page.unroute(sessionUrl,interrupt);
+      await page.evaluate(()=>{restoreDownloadTimeout();window.alert=originalDownloadAlert;});
+      requests=0;
+      const busy=route=>++requests===1
+        ? route.fulfill({status:503,json:{error:'Storage busy'}})
+        : route.fulfill({status:200,contentType:'text/csv',body:csv});
+      await page.route(sessionUrl,busy);
+      const retried=page.waitForEvent('download');
+      await page.evaluate(()=>downloadSession(42));
+      const recovered=await retried;
+      assert.equal(requests,2);
+      assert.equal(recovered.suggestedFilename(),'session_42.csv');
+      assert.equal(fs.readFileSync(await recovered.path(),'utf8'),csv);
+      await page.unroute(sessionUrl,busy);
       // A slow older preview (including its error) must not replace a newer run.
       for(const status of [200,404]) {
         let release,started;
@@ -103,13 +137,14 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
       assert.equal(large.result,true);assert.equal(large.rows,20000);assert.ok(large.canvas>0);
       const metrics=await page.evaluate(()=>{
         // SessionLogger::println emits CRLF; the final header must still match.
-        const csv='\uFEFFt_ms,p1_bar,p2_bar,torque_nm,shaft_power_w,thrust_n,starter_pct\r\n0,1,2,-5,1500,10,30\r\n100,2,3,5,2500,20,40\r\n';
+        const csv='\uFEFFt_ms,p1_bar,p2_bar,torque_nm,shaft_power_w,thrust_n,starter_pct\r\n0,1,2,-5,1500,10,30\r\n100,2,3,0,0,20,40\r\n200,2,3,,,20,40\r\n';
         renderSessionCsvPreview(csv);
         return CHART_COLS.filter(([header])=>_sessionHeaders.includes(header)).map(([header,cb,label,,convert])=>({header,visible:getComputedStyle(document.getElementById(label)).display!=='none',scaled:convert(header==='shaft_power_w'?2500:5)}));
       });
       assert.deepEqual(metrics.map(m=>m.header).sort(),['p1_bar','p2_bar','torque_nm','shaft_power_w','thrust_n','starter_pct'].sort());
       assert.ok(metrics.every(m=>m.visible));assert.equal(metrics.find(m=>m.header==='shaft_power_w').scaled,2.5);
       assert.deepEqual(await page.evaluate(()=>[_sessionHeaders[0],_sessionRows[0].at(-1)]),['t_ms','30']);
+      assert.deepEqual(await page.evaluate(()=>_sessionRows.slice(1).map(row=>row.slice(3,5))),[['0','0'],['','']]);
       const timing=await page.evaluate(()=>{
         for(const [,id] of CHART_COLS) document.getElementById(id).checked=id==='chart-cb-tot';
         const proto=CanvasRenderingContext2D.prototype,move=proto.moveTo,line=proto.lineTo;
@@ -147,11 +182,15 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
         return coords.every(pair=>pair.every(Number.isFinite));
       });
       assert.equal(finite,true);assert.deepEqual(errors,[]);
+      await page.evaluate(() => renderSessionCsvPreview(
+        't_ms,sensor_Remote_interlock__remote_interlock_bool\n0,0\n100,\n200,1'));
+      await page.getByRole('checkbox',{name:'Remote interlock 0/1'}).check();
+      assert.equal(await page.locator('#session-chart').isVisible(),true);
       const sensors=await page.evaluate(()=>{
         _unitPrefs.temp='C';
         const headers=['t_ms','sensor_Aux_Speed__speed_rpm','sensor_Aux_Temp__temp_c',
           'sensor_Aux_Pressure__pressure_bar','sensor_Aux_Flow__flow_l_min',
-          'sensor_Aux_Current__current_a','sensor_Aux_Voltage__voltage_v',
+          'sensor_Bench_relay_current__bench_coolant_relay_a','sensor_Aux_Voltage__voltage_v',
           'sensor_Load__torque_nm','sensor_Load__thrust_n','sensor_LongUnbrokenSensorNameForMobile__custom_value'];
         window.sensorCsv=headers.join(',')+'\r\n0,3000,100,2,1,3,12,4,5,6\r\n100,4000,110,3,2,4,13,5,6,7\r\n';
         renderSessionCsvPreview(sensorCsv);
@@ -162,6 +201,7 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
       assert.equal(sensors.visible,true);
       assert.deepEqual(sensors.scaled,[0.1,100,10000,100,1000,1000,100,100,100]);
       assert.ok(sensors.labels.includes(' Load Nm'));assert.ok(sensors.labels.includes(' Load N'));
+      assert.ok(sensors.labels.includes(' Bench relay current A ×10'));
       await page.locator('#chart-cb-extra-2').check();
       const selected=await page.evaluate(()=>{
         renderSessionCsvPreview(sensorCsv);

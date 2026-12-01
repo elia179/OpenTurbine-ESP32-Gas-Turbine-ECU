@@ -441,10 +441,17 @@ async function serveStatic(urlPath, res) {
   const filePath = path.join(root, cleaned);
   if (!filePath.startsWith(root)) return sendText(res, 403, 'Forbidden');
   try {
-    const body = await fs.readFile(filePath);
+    const packed = globalThis.OT_UI_PACKAGED_ASSETS && await fs.readFile(
+      path.join(root, '..', 'data', path.relative(root, filePath) + '.gz')
+    ).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    const body = packed || await fs.readFile(filePath);
     const ext = path.extname(filePath);
     const type = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' }[ext] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length, 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length, 'Cache-Control': 'no-store',
+      ...(packed ? { 'Content-Encoding': 'gzip' } : {}) });
     res.end(body);
   } catch {
     sendText(res, 404, 'Not found');
@@ -470,6 +477,12 @@ const server = http.createServer(async (req, res) => {
     });
     if (req.method === 'GET' && url.pathname === '/api/session/status') {
       const hardware = state.hardware;
+      const extraLogUnits = {coolant_temp:'c', intake_temperature:'c', coolant_pressure:'bar',
+        oil_flow:'l_min', scavenge_flow:'l_min'};
+      const additionalUnit = channel => [0,8].includes(channel.driver) ||
+        ['digital_switch','fault','estop','inhibit_start','low_oil_switch','oil_zero_switch',
+          'sequence_gate','ab_arm','ab_fire','limp_mode'].includes(channel.role) ? 'bool' :
+        channel.purpose === 'generic' ? 'value' : extraLogUnits[channel.purpose];
       const sensorOn = key => !!hardware.sensors?.[key]?.enabled;
       const actuatorOn = key => !!hardware.actuators?.[key]?.enabled;
       return sendJson(res, 200, {
@@ -497,7 +510,12 @@ const server = http.createServer(async (req, res) => {
         },
         labels: {p1:hardware.labels?.p1 || 'Pressure 1', p2:hardware.labels?.p2 || 'Pressure 2'},
         registry_inputs: (hardware.channel_registry?.inputs || []).filter(channel =>
-          channel.purpose === 'shaft_speed' || String(channel.purpose || '').startsWith('general_')),
+          channel.purpose === 'shaft_speed' || String(channel.purpose || '').startsWith('general_') ||
+          additionalUnit(channel))
+          .map(channel => ({...channel, unit:additionalUnit(channel)}))
+          .concat((hardware.channel_registry?.outputs || [])
+            .filter(output => output.installed !== false && output.has_current && (output.current_pin ?? -1) >= 0)
+            .map(output => ({id:'@'+output.id, name:output.name, unit:'a'}))),
         session_logger_healthy: state.data.session_logger_healthy ?? true,
         session_logger_error: state.data.session_logger_error || 0,
         session_log_path: state.data.session_log_path || '/logs/session_8.csv',
@@ -583,10 +601,13 @@ const server = http.createServer(async (req, res) => {
       delete body._i2c_discovery;
       if (req.method === 'PATCH' && body.channel_registry_calibration) {
         const calibration = body.channel_registry_calibration;
-        const channel = (state.hardware.channel_registry?.inputs || []).find(row => row.id === calibration.id);
-        if (channel) merge(channel, Object.fromEntries(Object.entries(calibration).filter(([key]) => key !== 'id')));
+        const {id, direction, _capture, ...values} = calibration;
+        const rows = state.hardware.channel_registry?.[direction === 'output' ? 'outputs' : 'inputs'];
+        const channel = rows?.find(row => row.id === id);
+        if (channel) merge(channel, values);
         delete body.channel_registry_calibration;
       }
+      if (req.method === 'PATCH' && body.custom_blocks) delete state.hardware.custom_blocks;
       state.hardware = req.method === 'POST' ? body : merge(state.hardware, body);
       if (settingsPatch) state.settings = merge(state.settings, settingsPatch);
       syncDataFromHardware(state.data, state.hardware, state.settings);

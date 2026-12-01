@@ -36,5 +36,15 @@ int main() {
     assert(fuel(Combined, true, 1, 15, 32) == 0);
     assert(fuel(Combined, true, 1, 16, 32) == 1);
     assert(fuel(99, true, 1, 17) == 0);
+    assert(component("@wet_glow_heat") == HeaterOnly);
+    assert(component("@wet_glow_fuel") == FuelOnly);
+    assert(component("glow_plug") == Combined);
+    assert(sequenceFuelDemand(SeparateFuelOn, false, .35f, 20, 32, active, since) == .35f);
+    assert(sequenceFuelDemand(Separate, true, .35f, 21, 32, active, since) == 0);
+    assert(sequenceFuelDemand(RestartAutomatic, true, .35f, 22, 32, active, since) == 0);
+    assert(sequenceFuelDemand(Automatic, true, .35f, 53, 32, active, since) == 0);
+    assert(sequenceFuelDemand(Automatic, true, .35f, 54, 32, active, since) == .35f);
+    assert(sequenceFuelDemand(RestartAutomatic, true, .35f, 55, 32, active, since) == 0);
+    assert(sequenceFuelDemand(Automatic, false, .35f, 56, 32, active, since) == 0);
     puts("Wet-glow combined delay, isolated heater/fuel, stop handoff and rollover passed");
 }

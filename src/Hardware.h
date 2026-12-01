@@ -29,6 +29,7 @@
 // ── All sensor headers — always included ──────────────────────
 #include "hal/sensors/PCNTRpmSensor.h"
 #include "hal/sensors/PhaseTorqueSensor.h"
+#include "hal/sensors/PulseFlowTiming.h"
 #include "hal/sensors/MAX6675TempSensor.h"
 #include "hal/sensors/MAX31855TempSensor.h"
 #include "hal/sensors/MAX31856TempSensor.h"
@@ -410,6 +411,9 @@ namespace Hardware {
     }
 
     inline volatile uint16_t g_registryPulseCounts[ChannelRegistry::MAX_INPUT_CHANNELS] = {};
+    inline PulseFlowTiming g_registryFlowTiming[ChannelRegistry::MAX_INPUT_CHANNELS];
+    inline PulseFlowTiming g_fuelFlowTiming;
+    inline portMUX_TYPE g_registryFlowMux = portMUX_INITIALIZER_UNLOCKED;
     inline unsigned long     g_registryPulseLastMs = 0;
     inline volatile uint16_t g_registryRcRiseUs[ChannelRegistry::MAX_INPUT_CHANNELS] = {};
     inline volatile uint16_t g_registryRcPulseUs[ChannelRegistry::MAX_INPUT_CHANNELS] = {};
@@ -710,6 +714,14 @@ namespace Hardware {
         g_registryPulseCounts[idx] = g_registryPulseCounts[idx] + 1;
     }
 
+    static void IRAM_ATTR registryFlowIsr(void* arg) {
+        const uint8_t idx = (uint8_t)(uintptr_t)arg;
+        portENTER_CRITICAL_ISR(&g_registryFlowMux);
+        g_registryFlowTiming[idx].edge(micros());
+        g_registryPulseCounts[idx] = g_registryPulseCounts[idx] + 1;
+        portEXIT_CRITICAL_ISR(&g_registryFlowMux);
+    }
+
     static void IRAM_ATTR registryRcIsr(void* arg) {
         uint8_t idx = (uint8_t)(uintptr_t)arg;
         int pin = HardwareConfig::channelRegistry.inputs[idx].pin;
@@ -902,10 +914,12 @@ namespace Hardware {
                 pinMode(c.pin, inputMode);
             } else if (c.driver == ChannelRegistry::Pulse) {
                 g_registryPulseCounts[i] = 0;
+                g_registryFlowTiming[i] = {};
                 g_registryPulseLastMs = millis();
                 ed.registryInputHealthy[i] = false;
                 pinMode(c.pin, inputMode);
-                attachInterruptArg(digitalPinToInterrupt(c.pin), registryPulseIsr, (void*)(uintptr_t)i, RISING);
+                attachInterruptArg(digitalPinToInterrupt(c.pin), !strcmp(c.role, "flow") ? registryFlowIsr : registryPulseIsr,
+                                   (void*)(uintptr_t)i, RISING);
             } else if (c.driver == ChannelRegistry::RcPwm) {
                 g_registryRcRiseUs[i] = 0;
                 g_registryRcPulseUs[i] = 0;
@@ -929,27 +943,32 @@ namespace Hardware {
 
     inline void updateRegistryPulseInput(uint8_t i, const ChannelRegistry::Channel& c, EngineData& ed, bool sample, unsigned long dt) {
         if (sample) {
+            if (!strcmp(c.role, "flow")) {
+                portENTER_CRITICAL(&g_registryFlowMux);
+                const uint16_t count = g_registryPulseCounts[i];
+                g_registryPulseCounts[i] = 0;
+                const uint32_t interval = g_registryFlowTiming[i].interval(micros());
+                portEXIT_CRITICAL(&g_registryFlowMux);
+                const float pulsesPerLitre = c.pulsesPerUnit > 0.0f ? c.pulsesPerUnit : 1.0f;
+                ed.registryInputValue[i] = interval ? 60000000.0f / (interval * pulsesPerLitre) : 0.0f;
+                ed.registryInputRaw[i] = int32_t((uint32_t(ed.registryInputRaw[i]) + count) & INT32_MAX);
+                ed.registryInputHealthy[i] = true;
+                return;
+            }
             uint16_t count;
             noInterrupts();
             count = g_registryPulseCounts[i];
             g_registryPulseCounts[i] = 0;
             interrupts();
             float hz = (float)count * 1000.0f / (float)dt;
-            float value = hz;
             if (!strcmp(c.role, "speed")) {
                 float ppr = c.pulsesPerUnit > 0.0f ? c.pulsesPerUnit : 1.0f;
-                value = hz * 60.0f / ppr;
-            } else if (!strcmp(c.role, "flow")) {
-                float ppl = c.pulsesPerUnit > 0.0f ? c.pulsesPerUnit : 1.0f;
-                value = hz * 60.0f / ppl;
-                // Publish an independent running pulse count for measured-volume calibration.
-                ed.registryInputRaw[i] = int32_t((uint32_t(ed.registryInputRaw[i]) + count) & INT32_MAX);
-            }
-            if (!strcmp(c.role, "speed") || !strcmp(c.role, "flow")) {
-                ed.registryInputValue[i] = value;
+                ed.registryInputValue[i] = hz * 60.0f / ppr;
             } else {
-                float normalized = registryMappedInput(value, c);
+                float normalized = registryMappedInput(hz, c);
                 ed.registryInputValue[i] = c.inverted ? 1.0f - normalized : normalized;
+                // Keep zero as the unset raw sample; a measured 0 Hz is valid.
+                if (!strcmp(c.role, "operator")) ed.registryInputRaw[i] = lroundf(hz * 100.0f) + 1;
             }
             ed.registryInputHealthy[i] = true;
         }
@@ -1003,6 +1022,8 @@ namespace Hardware {
         }
         float duty = periodUs > 0 ? constrain((float)highUs / (float)periodUs, 0.0f, 1.0f) : 0.0f;
         float normalized = registryMappedInput(duty, c);
+        // Use hundredths of a percent for the raw telemetry sample. Zero means no measured pulse.
+        ed.registryInputRaw[i] = (flags & REG_PWM_VALID) ? max(1, (int)(duty * 10000.0f + 0.5f)) : 0;
         ed.registryInputValue[i] = (flags & REG_PWM_VALID) ? (c.inverted ? 1.0f - normalized : normalized) : 0.0f;
         ed.registryInputHealthy[i] = flags & REG_PWM_VALID;
     }
@@ -1559,11 +1580,13 @@ namespace Hardware {
             }
             if (!mirroredCoreCurrent && c.hasCurrent && c.currentPin >= 0 && sampleAuxCurrent) {
                 int raw = analogRead(c.currentPin);
+                ed.registryOutputCurrentRaw[i] = raw;
                 float volts = (float)raw * 3.3f / 4095.0f;
                 float mvPerA = c.currentMvPerA > 0.0f ? c.currentMvPerA : 100.0f;
                 ed.registryOutputCurrentAmps[i] = (volts - constrain(c.currentZeroV, 0.0f, 3.3f)) * 1000.0f / mvPerA;
                 ed.registryOutputCurrentHealthy[i] = raw > 10 && raw < 4085;
             } else if (!mirroredCoreCurrent && (!c.hasCurrent || c.currentPin < 0)) {
+                ed.registryOutputCurrentRaw[i] = 0;
                 ed.registryOutputCurrentAmps[i] = 0.0f;
                 ed.registryOutputCurrentHealthy[i] = false;
             }
@@ -1712,6 +1735,7 @@ namespace Hardware {
         ed.sequenceIgnitionMask = 0;
         ed.glowPlugDemand = 0.0f;
         ed.wetGlowFuelDemand = 0.0f;
+        ed.wetGlowSequenceMode = WetGlowControl::Automatic;
         ed.abSolOpen = false;
         ed.abPumpDemand = 0.0f;
         const bool immediateCut = strcmp(ed.currentBlock, "ImmediateCut") == 0;
@@ -2252,7 +2276,8 @@ namespace Hardware {
         }
         if (hw.hasFuelFlow) {
             if (hw.fuelFlowType == 1) {
-                // Pulse / frequency type — reuse PCNT infrastructure (pulsesPerRev=1 → RPM = pulses/min)
+                g_fuelFlowTiming = {};
+                // Reuse filtered PCNT with one count per pulse.
                 if (g_pcntResourcePlanValid) g_sensorFuelFlowPulse.begin(hw.fuelFlowPin, 1.0f, corePulseInputMode("fuel_flow", hw.fuelFlowPin));
             } else if (!fuelFlowRegistryAnalog) {
                 // Analog voltage type
@@ -2650,7 +2675,7 @@ namespace Hardware {
                 float omega = powerRpm * (2.0f * 3.14159f / 60.0f); // rad/s
                 ed.turboPower = ed.torque * omega;
             } else {
-                ed.turboPower = 0.0f;
+                ed.turboPower = NAN;
             }
         }
         if (hw.hasThrust && thrustRegistry >= 0) {
@@ -2666,7 +2691,7 @@ namespace Hardware {
             ed.fuelFlowHealthy = ed.registryInputHealthy[fuelFlowAnalog];
         } else if (hw.hasFuelFlow) {
             if (hw.fuelFlowType == 1) {
-                g_sensorFuelFlowPulse.update();
+                g_sensorFuelFlowPulse.update(&g_fuelFlowTiming);
                 // RPM = pulses/min; divide by pulsesPerLitre → litres/min
                 float ppl = hw.fuelFlowPulsesPerLitre > 0 ? hw.fuelFlowPulsesPerLitre : 1.0f;
                 ed.fuelFlow = g_sensorFuelFlowPulse.getValue() / ppl;
@@ -3299,12 +3324,17 @@ namespace Hardware {
                     g_glowRampActive, g_glowRampStartMs));
             }
             if (hw.glowPlugType == 2 && g_actWetGlowFuel) {
-                const uint8_t selection = (ed.mode == SysMode::STANDBY || ed.mode == SysMode::FAULT)
-                    ? ed.glowTestSelection : uint8_t(WetGlowControl::Combined);
+                const auto mode = ed.wetGlowSequenceMode;
+                if (mode == WetGlowControl::RestartAutomatic) ed.wetGlowSequenceMode = WetGlowControl::Automatic;
                 const float fuelDemand = hw.wetGlowFuelType == 0 ? 1.0f : hw.wetGlowFuelDemandPct / 100.0f;
-                ed.wetGlowFuelDemand = WetGlowControl::fuelDemand(selection,
-                    RelayDemand::requested(glowDemand), constrain(fuelDemand, 0.0f, 1.0f),
-                    millis(), hw.wetGlowFuelDelayMs, g_wetGlowActive, g_wetGlowOnMs);
+                const bool heaterOn = RelayDemand::requested(glowDemand);
+                const float demand = constrain(fuelDemand, 0.0f, 1.0f);
+                const auto now = millis();
+                ed.wetGlowFuelDemand = (ed.mode == SysMode::STANDBY || ed.mode == SysMode::FAULT)
+                    ? WetGlowControl::fuelDemand(ed.glowTestSelection, heaterOn, demand, now,
+                        hw.wetGlowFuelDelayMs, g_wetGlowActive, g_wetGlowOnMs)
+                    : WetGlowControl::sequenceFuelDemand(mode, heaterOn, demand, now,
+                        hw.wetGlowFuelDelayMs, g_wetGlowActive, g_wetGlowOnMs);
                 if (ed.wetGlowFuelDemand > 0.0f) g_actWetGlowFuel->set(ed.wetGlowFuelDemand);
                 else g_actWetGlowFuel->off();
             } else {
@@ -3377,6 +3407,7 @@ namespace Hardware {
         _ed.bleedValveDemand = 0.0f;
         _ed.glowPlugDemand   = 0;
         _ed.wetGlowFuelDemand = 0;
+        _ed.wetGlowSequenceMode = WetGlowControl::Automatic;
         _ed.surgeDetected    = false;
         _ed.igniter2On      = false;
         _ed.abMode          = ABMode::Off;

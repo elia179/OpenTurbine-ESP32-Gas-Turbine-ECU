@@ -47,6 +47,7 @@ class BuildSetupPackageTests(unittest.TestCase):
                 manifest = build_setup_package.stage_package(stage, esptool, esptool_license)
             self.assertEqual(manifest["package_schema"], 5)
             self.assertEqual(manifest["pcb_profile_max_format_major"],2)
+            self.assertTrue(manifest["pcb_profile_drv8353s"])
             self.assertEqual(manifest["setup_tool_version"], "0.8.0")
             self.assertEqual(manifest["minimum_setup_tool_version"], "0.8.0")
             self.assertTrue((stage / "LICENSE").exists())
@@ -60,10 +61,12 @@ class BuildSetupPackageTests(unittest.TestCase):
             self.assertTrue(any((stage / "pcb_profiles" / "targets").glob("*.json")))
             self.assertEqual(manifest["targets"]["esp32dev"]["pcb_profile"]["official_profiles"], [])
             shipped = manifest["targets"]["esp32s3dev"]["pcb_profile"]["official_profiles"]
-            self.assertEqual([p["id"] for p in shipped], ["openturbine-s3-20261102"])
+            self.assertEqual([p["id"] for p in shipped], ["openturbine-s3-20261102", "openturbine-s3-20261125"])
             self.assertEqual(shipped[0]["revision"], "1.0-20261108")
             self.assertEqual(shipped[0]["name"], "OpenTurbine PCB v1.0")
             self.assertEqual(shipped[0]["firmware_target"], "esp32s3n8r2")
+            self.assertEqual(shipped[1]["firmware_target"], "esp32s3dev")
+            self.assertEqual(shipped[1]["revision"], "2.0-20261125")
             self.assertEqual(manifest["targets"]["esp32s3n8r2"]["pcb_profile"]["official_profiles"], shipped)
             source = __import__("json").loads((ROOT / "pcb_profiles/official/openturbine-s3-20261102.otpcb.json").read_text(encoding="utf-8"))
             labels = {p["label"] for p in source["ports"]}

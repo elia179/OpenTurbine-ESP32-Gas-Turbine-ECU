@@ -21,7 +21,7 @@ using std::isfinite;
 namespace Mock {
 inline int gpio[49]={};inline bool i2cFail=false,lockFail=false,readCorrupt=false,persistentFault=false;
 inline uint8_t regs[4]={255,255,0,255};inline int selected=-1,bit=0;inline uint16_t tx=0;
-inline uint16_t driver[2][6]={};inline int spiWrites=0,unsafeConfig=0;inline uint32_t transactionDelayMs=0;
+inline uint16_t driver[2][7]={};inline bool csaPresent=false;inline int spiWrites=0,unsafeConfig=0;inline uint32_t transactionDelayMs=0;
 inline std::vector<std::array<int,2>> writes;
 inline void latch(uint8_t next){
  for(int chip=0;chip<2;chip++){
@@ -29,7 +29,7 @@ inline void latch(uint8_t next){
   if(!was&&now){selected=chip;bit=0;tx=0;}
   if(was&&!now&&selected==chip){
    assert(bit==16);int addr=(tx>>11)&15;
-   if(!(tx&0x8000)&&addr>=2&&addr<=5){driver[chip][addr]=tx&0x7ff;if(addr==2 && (tx&1)){if(!Mock::persistentFault)driver[chip][0]=driver[chip][1]=0;driver[chip][2]&=~1;}spiWrites++;if(next&0xfc)unsafeConfig++;}
+   if(!(tx&0x8000)&&addr>=2&&addr<=(csaPresent?6:5)){driver[chip][addr]=tx&0x7ff;if(addr==2 && (tx&1)){if(!Mock::persistentFault)driver[chip][0]=driver[chip][1]=0;driver[chip][2]&=~1;}spiWrites++;if(next&0xfc)unsafeConfig++;}
    selected=-1;
   }
  }
@@ -46,7 +46,7 @@ inline int digitalRead(int){
  // The register address is complete after the first five clocked bits.
  if(b<5)return 0;
  addr=(Mock::tx>>(b-4))&15;
- return addr<6?((Mock::driver[chip][addr]>>(15-b))&1):1;
+ return addr<(Mock::csaPresent?7:6)?((Mock::driver[chip][addr]>>(15-b))&1):1;
 }
 inline bool ledcWrite(int pin,uint32_t v){Mock::gpio[pin]=v?1:0;return true;}
 class FakeWire {
@@ -73,10 +73,10 @@ class HardwareConfig {public:inline static ChannelRegistry channelRegistry;};
 class PcbProfileManager {
 public:
  struct Bus{int sck=12,mosi=11,miso=13;};
- struct Catalog {bool hasPowerStage=true;int powerInh[6]={37,38,41,42,2,1};char powerSpiBusId[24]="shared_spi";int outputEnableGpio=45;};
+ struct Catalog {bool hasPowerStage=true;bool powerUsesDrv8353s=false;int powerInh[6]={37,38,41,42,2,1};char powerSpiBusId[24]="shared_spi";int outputEnableGpio=45;};
  inline static bool enabled=true;
  static bool active(){return enabled;}
- static const Catalog* catalog(){static Catalog p;return &p;}
+ static Catalog* catalog(){static Catalog p;return &p;}
  static const Bus* findBus(const char*){static Bus b;return &b;}
 };
 using esp_err_t=int;constexpr int ESP_OK=0;

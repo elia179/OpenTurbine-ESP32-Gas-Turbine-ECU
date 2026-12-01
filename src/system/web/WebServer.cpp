@@ -1618,11 +1618,9 @@ public:
             (_configReadBusy() || _maintenanceUploadInProgress() ||
              !g_webTxStorage ||
              ESP.getFreeHeap() < minimumHeap || ESP.getMaxAllocHeap() < minimumBlock)) {
-            // abort() marks the request sent before closing its client. Calling
-            // client()->close() directly leaves _sent false; the framework then
-            // enters _send() after the middleware returns and dereferences the
-            // now-null client while creating its automatic 501 response.
-            if (request && request->client()) request->abort();
+            // The parser and AsyncTCP still own this request on the receive stack.
+            // Defer the disconnect so both can return before the request is freed.
+            request->dropResponseAfterReceive();
             return;
         }
         if (request && request->method() == HTTP_GET && largeReplyBusy) {
@@ -1758,16 +1756,25 @@ public:
         _contentLength = _source.size();
         _contentType = contentType;
     }
-    ~LeasedAssetResponse() override {
-        _source.close();
-        _releaseAssetResponseLease();
-    }
-    bool _sourceValid() const override { return (bool)_source; }
+    ~LeasedAssetResponse() override { _releaseSource(); }
+    bool _sourceValid() const override { return !_leaseHeld || (bool)_source; }
     size_t _fillBuffer(uint8_t* buffer, size_t maxLen) override {
-        return _source.read(buffer, maxLen);
+        if (!_leaseHeld) return 0;
+        const size_t count = _source.read(buffer, maxLen);
+        // After the last byte is copied, remaining TCP work uses RAM only.
+        // A peer that never closes its connection must not keep flash locked.
+        if (_source.position() == _contentLength) _releaseSource();
+        return count;
     }
 private:
+    void _releaseSource() {
+        if (!_leaseHeld) return;
+        _source.close();
+        _leaseHeld = false;
+        _releaseAssetResponseLease();
+    }
     fs::File _source;
+    bool _leaseHeld = true;
 };
 
 static void _sendGzipAsset(AsyncWebServerRequest* req, const char* path,
@@ -1802,7 +1809,7 @@ static void _sendGzipAsset(AsyncWebServerRequest* req, const char* path,
         return;
     }
     File source = LittleFS.open(path, "r");
-    // Keep one descriptor for the response lifetime. Reopening LittleFS on
+    // Keep one descriptor until all file bytes have been read. Reopening LittleFS on
     // every TCP fill is both slower and can exhaust descriptors on a Classic
     // while a large PCB catalog is resident.
     LeasedAssetResponse* resp = source
@@ -2241,7 +2248,8 @@ static size_t _buildCompactTelemetry(char* buf, size_t len, JsonDocument& doc) {
     q.add((int)lroundf(ed.maxBattVoltage * 10.0f));        // 44
     q.add((int)lroundf(ed.maxFuelPressure * 100.0f));      // 45
     q.add((int)lroundf(ed.totRiseRate));                   // 46
-    q.add((int)lroundf(ed.turboPower));                    // 47
+    if (HardwareConfig::hasTorque && isfinite(ed.turboPower)) q.add((int)lroundf(ed.turboPower)); // 47
+    else q.add(nullptr);
     q.add(cooldownS);                                      // 48
     q.add((int)ed.relightAttempts);                        // 49
     q.add(ed.flameSensorRaw);                              // 50
@@ -2692,29 +2700,7 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
     doc["batt_healthy"]          = ed.battHealthy;
     doc["max_batt_voltage"]      = (float)(int)(ed.maxBattVoltage * 100) / 100.0f;
     doc["torque"]                = (float)(int)(ed.torque * 10) / 10.0f;
-    uint8_t phaseSpeedSource = 0;
-    bool hasPhaseTorque = false;
-    bool phasePowerReady = false;
-    for (uint8_t i = 0; i < HardwareConfig::channelRegistry.inputCount; ++i) {
-        const auto& input = HardwareConfig::channelRegistry.inputs[i];
-        if (!input.installed || input.torqueInterface != 2 || strcmp(input.purpose, "torque")) continue;
-        hasPhaseTorque = true;
-        phaseSpeedSource = input.phaseSpeedSource;
-        if (phaseSpeedSource == 1) phasePowerReady = ed.n1Healthy && ed.n1Rpm > 0;
-        else if (phaseSpeedSource == 2) phasePowerReady = ed.n2Healthy && ed.n2Rpm > 0;
-        else if (phaseSpeedSource == 3) {
-            for (uint8_t j = 0; j < HardwareConfig::channelRegistry.inputCount; ++j) {
-                const auto& speed = HardwareConfig::channelRegistry.inputs[j];
-                if (speed.mirrorOf[0] && !strcmp(speed.mirrorOf, input.id)) {
-                    phasePowerReady = ed.registryInputHealthy[j] && ed.registryInputValue[j] > 0;
-                    break;
-                }
-            }
-        }
-        break;
-    }
-    if (HardwareConfig::hasTorque && ed.torqueHealthy &&
-        hasPhaseTorque && phasePowerReady) {
+    if (HardwareConfig::hasTorque && isfinite(ed.turboPower)) {
         doc["turbo_power_w"]     = (int)ed.turboPower;
     } else {
         doc["turbo_power_w"]     = nullptr;
@@ -2759,38 +2745,6 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
                                     ? (HardwareConfig::propPitchType == 2 ? "two_position_pitch" : "pitch")
                                     : "throttle";
     doc["max_tit"]               = (float)(int)(ed.maxTit * 10) / 10.0f;
-    // ── DI channel states (config fields — pin/label/role — are in slow) ──
-    {
-        auto diArr = doc["di_channels"].to<JsonArray>();
-        for (int i = 0; i < HardwareConfig::MAX_DI; i++) {
-            auto ch = diArr.add<JsonObject>();
-            ch["state"] = ed.diState[i];
-            ch["pin"]   = HardwareConfig::diCh[i].pin;  // needed by JS show/hide logic
-        }
-    }
-    {
-        auto inArr = doc["registry_inputs"].to<JsonArray>();
-        const uint32_t calibrationNow = millis();
-        for (uint8_t i = 0; i < HardwareConfig::channelRegistry.inputCount; i++) {
-            auto ch = inArr.add<JsonObject>();
-            ch["id"]      = HardwareConfig::channelRegistry.inputs[i].id;
-            ch["value"]   = (float)(int)(ed.registryInputValue[i] * 1000) / 1000.0f;
-            ch["raw"]     = ed.registryInputRaw[i];
-            ch["healthy"] = ed.registryInputHealthy[i];
-            if (HardwareConfig::channelRegistry.inputs[i].driver == ChannelRegistry::I2cAnalog)
-                ch["raw_fresh"] = _freshCalibrationAdc(ed, i, calibrationNow);
-        }
-        auto outArr = doc["registry_outputs"].to<JsonArray>();
-        for (uint8_t i = 0; i < HardwareConfig::channelRegistry.outputCount; i++) {
-            auto ch = outArr.add<JsonObject>();
-            ch["id"]     = HardwareConfig::channelRegistry.outputs[i].id;
-            ch["available"] = _registryOutputAvailable(HardwareConfig::channelRegistry.outputs[i]);
-            ch["demand"] = (float)(int)(OutputActivity::logicalDemand(HardwareConfig::channelRegistry.outputs[i], i, ed) * 1000) / 1000.0f;
-            ch["current_amps"] = (float)(int)(ed.registryOutputCurrentAmps[i] * 100) / 100.0f;
-            ch["current_healthy"] = ed.registryOutputCurrentHealthy[i];
-        }
-    }
-
     // Use the actual running controller and its own protection. Legacy
     // map_min/running_min values may be dormant after migration.
     auto oilConflicts = doc["oil_config_conflicts"].to<JsonArray>();
@@ -3027,10 +2981,7 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
             obj["msg"]   = ed.seqIssues[i].reason;
             obj["error"] = ed.seqIssues[i].isError;
         }
-        // ── DI channel config (label / role — state + pin already in fast) ──
-        // Clear the fast array before adding full objects; ArduinoJson::to<JsonArray>()
-        // returns the existing array when one is already present.
-        doc["di_channels"].clear();
+        // This full snapshot carries both live values and channel metadata.
         auto diArr = doc["di_channels"].to<JsonArray>();
         for (int i = 0; i < HardwareConfig::MAX_DI; i++) {
             auto ch = diArr.add<JsonObject>();
@@ -3045,7 +2996,6 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
             }
             ch["role"] = HardwareConfig::diCh[i].role;
         }
-        doc["registry_inputs"].clear();
         auto rin = doc["registry_inputs"].to<JsonArray>();
         const uint32_t calibrationNow = millis();
         for (uint8_t i = 0; i < HardwareConfig::channelRegistry.inputCount; i++) {
@@ -3077,8 +3027,8 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
             ch["value"] = (float)(int)(ed.registryInputValue[i] * 1000) / 1000.0f;
             ch["healthy"] = ed.registryInputHealthy[i];
         }
-        doc["registry_outputs"].clear();
         auto rout = doc["registry_outputs"].to<JsonArray>();
+        const auto* currentCalibrationOutput = req->getParam("current_calibration_output");
         for (uint8_t i = 0; i < HardwareConfig::channelRegistry.outputCount; i++) {
             const auto& c = HardwareConfig::channelRegistry.outputs[i];
             auto ch = rout.add<JsonObject>();
@@ -3099,12 +3049,18 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
             ch["current_mv_a"] = c.currentMvPerA;
             ch["current_zero_v"] = c.currentZeroV;
             ch["current_max_a"] = c.currentMaxAmps;
+            if (!c.installed) ch["installed"] = false;
+            if (ChannelRegistry::isCoreManagedOutputPurpose(c.purpose))
+                ch["core"] = c.installed && HardwareConfig::channelRegistry.ownsCoreOutput(c);
             ch["has_flow_monitor"] = c.hasFlowMonitor;
             ch["minimum_flow_l_min"] = c.minimumFlow;
             ch["available"] = _registryOutputAvailable(HardwareConfig::channelRegistry.outputs[i]);
             ch["demand"] = (float)(int)(OutputActivity::logicalDemand(c, i, ed) * 1000) / 1000.0f;
             ch["current_amps"] = (float)(int)(ed.registryOutputCurrentAmps[i] * 100) / 100.0f;
             ch["current_healthy"] = ed.registryOutputCurrentHealthy[i];
+            if (currentCalibrationOutput && currentCalibrationOutput->value() == c.id &&
+                c.hasCurrent && c.currentPin >= 0)
+                ch["current_raw"] = ed.registryOutputCurrentRaw[i];
         }
     }
 #if defined(OT_PLATFORM_ESP32S3)
@@ -3316,7 +3272,7 @@ void WebServer::_setupRoutes() {
         // response.  The browser already retries status requests, while the
         // configuration gate remains authoritative and START stays blocked.
         if (_configReadBusy()) {
-            if (req->client()) req->abort();
+            req->dropResponseAfterReceive();
             return;
         }
         auto& ed = EngineData::instance();
@@ -3445,13 +3401,33 @@ void WebServer::_setupRoutes() {
             if (!channel.installed) continue;
             if (!strcmp(channel.purpose, "p1_pressure")) p1Name = channel.name;
             if (!strcmp(channel.purpose, "p2_pressure")) p2Name = channel.name;
-            if (strcmp(channel.purpose, "shaft_speed") &&
-                strncmp(channel.purpose, "general_", 8)) continue;
+            const char* unit = ChannelRegistry::sessionLogUnitSuffix(channel);
+            if (!unit) continue;
             JsonObject item = channels.add<JsonObject>();
             item["id"] = channel.id;
             item["name"] = channel.name;
             item["purpose"] = channel.purpose;
+            item["unit"] = unit;
         }
+        const auto& registry = HardwareConfig::channelRegistry;
+        for (uint8_t i = 0; i < registry.outputCount; ++i) {
+            if (!registry.outputCurrentSensorAvailable(ChannelRegistry::OUTPUT_ACTUATOR_BASE + i)) continue;
+            const auto& output = registry.outputs[i];
+            // Dedicated fields already show these same physical readings.
+            if (registry.ownsCoreOutput(output) &&
+                ((!strcmp(output.purpose, "oil_pump") && available["oil_current"].as<bool>()) ||
+                 (!strcmp(output.purpose, "glow_plug") && available["glow_current"].as<bool>()) ||
+                 (!strcmp(output.purpose, "igniter") && available["ign_current"].as<bool>()) ||
+                 (!strcmp(output.purpose, "ab_igniter") && available["ign2_current"].as<bool>()))) continue;
+            char id[sizeof(output.id) + 1];
+            id[0] = '@';
+            strlcpy(id + 1, output.id, sizeof(id) - 1);
+            JsonObject item = channels.add<JsonObject>();
+            item["id"] = JsonString(id);
+            item["name"] = output.name[0] ? output.name : output.id;
+            item["unit"] = "a";
+        }
+        capture["registry_limit"] = Config::MAX_SESSION_REGISTRY_INPUTS;
         // Names needed by Log, without a second full hardware response.
         JsonObject names=doc["channel_registry"].to<JsonObject>();
         auto addNames=[&](const char* direction,const ChannelRegistry::Channel* rows,uint8_t count){
@@ -4356,7 +4332,7 @@ void WebServer::_setupRoutes() {
         File entry = dir ? dir.openNextFile() : File();
         while (entry && checked < 4096 && millis() - started < 500) {
             int run = -1;
-            if (SessionFiles::parseRunNumber(entry.name(), run) && run > 0) {
+            if (SessionFiles::parseRunNumber(entry.name(), run) && run > 0 && !SessionLogger::isWritingSession(run)) {
                 if (count < 64) {
                     runs[count++] = run;
                 } else {
@@ -4399,8 +4375,9 @@ void WebServer::_setupRoutes() {
             return;
         }
         char path[40];
+        int run = 0;
         if (req->hasParam("run")) {
-            int run = req->getParam("run")->value().toInt();
+            run = req->getParam("run")->value().toInt();
             snprintf(path, sizeof(path), "/logs/session_%d.csv", run);
         } else {
             const char* cur = SessionLogger::currentPath();
@@ -4413,6 +4390,10 @@ void WebServer::_setupRoutes() {
         }
         if (!LittleFS.exists(path)) {
             req->send(404, "text/plain", "Session not found");
+            return;
+        }
+        if (SessionLogger::isWritingSession(run)) {
+            req->send(409, "application/json", "{\"error\":\"The ECU is still saving this session. Retry shortly.\"}");
             return;
         }
         // Extract filename from path for Content-Disposition
@@ -4561,6 +4542,10 @@ void WebServer::_setupRoutes() {
                 }
                 if (asset < 0 || !validOffset) {
                     req->send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid web asset name or offset\"}");
+                    return;
+                }
+                if (!_assetUploadInProgress && req->hasParam("resume")) {
+                    req->send(409, "application/json", "{\"ok\":false,\"restart\":true}");
                     return;
                 }
                 if (!replayed && ((_assetUploadMask & (1u << asset)) ||
@@ -4780,7 +4765,7 @@ void WebServer::_setupRoutes() {
                     JsonObject power = fitted.add<JsonObject>();
                     power["id"] = chip == 0 ? "power_stage_1" : "power_stage_2";
                     power["kind"] = "power_stage";
-                    power["type"] = "DRV8350S";
+                    power["type"] = board->powerUsesDrv8353s ? "DRV8353S" : "DRV8350S";
                     power["bus"] = "spi";
                     power["output_first"] = chip * 3 + 1;
                     power["output_last"] = chip * 3 + 3;
@@ -5317,10 +5302,9 @@ void WebServer::_setupRoutes() {
                         }
                     }
                 } else if (strcmp(topKey, "channel_registry_calibration") == 0 && top.value().is<JsonObject>()) {
-                    // Calibration-only updates for registry inputs. Topology
-                    // (pins, roles and drivers) remains protected by the full
-                    // Hardware Save path; this endpoint only accepts numeric
-                    // calibration fields for an existing input card.
+                    // Calibration updates never replace a registry or change its wiring.
+                    const auto calibration = top.value().as<JsonObjectConst>();
+                    const bool output = strcmp(calibration["direction"] | "", "output") == 0;
                     bool hasId = false;
                     for (JsonPair field : top.value().as<JsonObject>()) {
                         const char* key = field.key().c_str();
@@ -5335,8 +5319,23 @@ void WebServer::_setupRoutes() {
                                 return;
                             }
                         }
+                        else if (strcmp(key, "direction") == 0) patchAllowed = output;
+                        else if (output) {
+                            const float value = field.value().as<float>();
+                            patchAllowed = field.value().is<float>() &&
+                                ((strcmp(key, "current_zero_v") == 0 && value >= 0.0f && value <= 3.3f) ||
+                                 (strcmp(key, "current_mv_a") == 0 && value >= 0.001f && value <= 10000.0f));
+                        }
                         else if (strcmp(key, "invert") == 0 || strcmp(key, "ntc_use_point_table") == 0) {
                             if (!field.value().is<bool>()) patchAllowed = false;
+                        }
+                        else if (strcmp(key, "hx711_zero") == 0) {
+                            const int32_t zero = field.value().as<int32_t>();
+                            patchAllowed = field.value().is<int32_t>() && zero >= -8388608L && zero <= 8388607L;
+                        }
+                        else if (strcmp(key, "hx711_scale") == 0) {
+                            patchAllowed = field.value().is<float>() &&
+                                ChannelRegistry::hx711ScaleValid(field.value().as<float>());
                         }
                         else if (strcmp(key, "analog_zero_mv") != 0 &&
                                  strcmp(key, "min") != 0 &&
@@ -5357,8 +5356,8 @@ void WebServer::_setupRoutes() {
                                   strcmp(key, "digital_threshold_raw") != 0 &&
                                   strcmp(key, "filter_alpha") != 0) {
                             patchAllowed = false;
-                            break;
                         }
+                        if (!patchAllowed) break;
                     }
                     if (!hasId) patchAllowed = false;
                 } else {
@@ -5413,11 +5412,16 @@ void WebServer::_setupRoutes() {
                 JsonObjectConst cal = patch["channel_registry_calibration"].as<JsonObjectConst>();
                 const char* id = cal["id"] | "";
                 bool applied = false;
-                JsonArray inputs = current["channel_registry"]["inputs"].as<JsonArray>();
-                for (JsonObject ch : inputs) {
+                const bool output = strcmp(cal["direction"] | "", "output") == 0;
+                const bool hx711 = !cal["hx711_zero"].isUnbound() || !cal["hx711_scale"].isUnbound();
+                JsonArray channels = current["channel_registry"][output ? "outputs" : "inputs"].as<JsonArray>();
+                for (JsonObject ch : channels) {
                     if (strcmp(ch["id"] | "", id) != 0) continue;
+                    if (output && (!(ch["installed"] | true) || !(ch["has_current"] | false) || (ch["current_pin"] | -1) < 0)) break;
+                    if (hx711 && (!(ch["installed"] | true) || (ch["torque_interface"] | 0) != 1)) break;
                     for (JsonPairConst field : cal) {
                         if (strcmp(field.key().c_str(), "id") != 0 &&
+                            strcmp(field.key().c_str(), "direction") != 0 &&
                             strcmp(field.key().c_str(), "_capture") != 0)
                             ch[field.key()] = field.value();
                     }
@@ -5430,6 +5434,13 @@ void WebServer::_setupRoutes() {
                 }
                 patch.remove("channel_registry_calibration");
             }
+            // Sequence sends the complete definition map, including empty
+            // when the last block was deleted. Replace the map atomically.
+            if (patch["custom_blocks"].is<JsonObjectConst>()) {
+                current.remove("custom_blocks");
+                current["custom_blocks"].set(patch["custom_blocks"].as<JsonObjectConst>());
+                patch.remove("custom_blocks");
+            }
             _mergeJsonObject(current.as<JsonObject>(), patch.as<JsonObjectConst>(),
                              combined ? "_settings_patch" : nullptr);
             if (current.overflowed() || (!hardwarePagePatch && !completeRegistrySnapshot())) {
@@ -5437,32 +5448,44 @@ void WebServer::_setupRoutes() {
                     "{\"error\":\"Not enough memory to build a complete hardware update; no changes were saved\"}");
                 return;
             }
-            // Validation borrows the live registry. From here, recovery hands
-            // the gate to Core 1 or keeps START locked through reboot.
-            applyLease.handoff();
             reconcileRegistryDigitalInputs(current);
-            if (!HardwareConfig::validateJson(current, &HardwareConfig::channelRegistry)) {
+            if (current.overflowed()) {
+                req->send(503, "application/json",
+                    "{\"error\":\"Not enough memory to build a complete hardware update; no changes were saved\"}");
+                return;
+            }
+            if (!combined) {
+                patch.clear();
+                patch.shrinkToFit();
+            }
+            // Validate away from the live registry when heap permits. Keep
+            // the bounded workspace path on memory-constrained ECUs.
+            std::unique_ptr<ChannelRegistry> candidate(new (std::nothrow) ChannelRegistry());
+            const bool borrowsLiveRegistry = !candidate;
+            if (borrowsLiveRegistry) applyLease.handoff();
+            auto* registry = candidate ? candidate.get() : &HardwareConfig::channelRegistry;
+            const bool valid = HardwareConfig::validateJson(current, registry);
+            candidate.reset();
+            if (!valid) {
                 char rejection[160];
                 strlcpy(rejection, HardwareConfig::lastValidationError(), sizeof(rejection));
                 current.clear();
                 current.shrinkToFit();
                 patch.clear();
                 patch.shrinkToFit();
-                // Validation uses the live registry as bounded workspace on
-                // both targets. If it rejects, restore from the atomic
-                // committed file at boot rather than allocating another large
-                // tree in the same fragmented request context. Even S3 can
-                // fail that reload and expose compiled defaults until reboot.
-                _scheduleRestart("hardware validation rollback");
+                // Only the fallback overwrites the active registry. Reload it
+                // from the committed file with START locked through recovery.
+                if (borrowsLiveRegistry) _scheduleRestart("hardware validation rollback");
                 // ClassicRxWorkspaceLoan may have returned the large receive
                 // workspace to the heap, so it is invalid here. The bounded
                 // transmit workspace remains owned for this small reply.
                 snprintf(g_webTxBuf, sizeof(g_webTxBuf),
-                    "{\"ok\":false,\"error\":\"hardware patch rejected\",\"detail\":\"%s\",\"rebooting\":true}",
-                    rejection);
+                    "{\"ok\":false,\"error\":\"hardware patch rejected\",\"detail\":\"%s\",\"rebooting\":%s}",
+                    rejection, borrowsLiveRegistry ? "true" : "false");
                 req->send(400, "application/json", g_webTxBuf);
                 return;
             }
+            applyLease.handoff();
             HardwareConfig::applyValidatedJsonRuntimeOnly(current);
             // fromJson has copied the merged values into HardwareConfig. Release
             // both temporary JSON trees before save() allocates its full unified
@@ -5643,7 +5666,7 @@ void WebServer::_setupRoutes() {
                 }
                 if (!_beginIdleMaintenanceWriteWindow()) {
                     req->send(503, "application/json",
-                        "{\"error\":\"ECU storage is busy; retry the restore shortly\"}");
+                        "{\"error\":\"ECU storage is busy; retry the restore shortly\",\"retryable\":true}");
                     return;
                 }
                 _openConfigUpload(req, total, true);

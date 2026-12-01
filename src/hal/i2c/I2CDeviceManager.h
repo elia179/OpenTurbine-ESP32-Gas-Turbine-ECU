@@ -270,11 +270,6 @@ private:
                millis() - _sampleMs[index] <= _staleMs(c);
     }
 
-    static bool _ack(uint8_t address) {
-        Wire.beginTransmission(address);
-        return Wire.endTransmission() == 0;
-    }
-
     static bool _readReg(uint8_t address, uint8_t reg, uint8_t& value) {
         Wire.beginTransmission(address);
         Wire.write(reg);
@@ -377,33 +372,26 @@ private:
 
     static void _scan() {
         _lastScanMs = millis();
-        for (uint8_t a = 0x20; a <= 0x27; ++a) {
-            uint8_t cfg = 0;
-            _record(a, Tca9554, _ack(a) && _readReg(a, 0x03, cfg));
+        for (uint8_t index = 0; index < 17; ++index) _scanAddress(index);
+    }
+
+    static void _scanAddress(uint8_t index) {
+        // The register read establishes presence. An address-only probe also
+        // enters the ESP32-S3 SDK path that can panic during a bus disconnect.
+        uint8_t status = 0;
+        if (index < 8) {
+            const uint8_t address = 0x20 + index;
+            _record(address, Tca9554, _readReg(address, 0x03, status));
+        } else if (index < 16) {
+            const uint8_t address = 0x10 + (index - 8);
+            _record(address, Tla2528, _tlaReadReg(address, 0x00, status) && (status & 0x80U));
+        } else {
+            _record(0x2A, Nau7802, _readReg(0x2A, 0x00, status));
         }
-        for (uint8_t a = 0x10; a <= 0x17; ++a) {
-            uint8_t status = 0;
-            _record(a, Tla2528, _ack(a) && _tlaReadReg(a, 0x00, status) &&
-                                    (status & 0x80U));
-        }
-        uint8_t pu = 0;
-        _record(0x2A, Nau7802, _ack(0x2A) && _readReg(0x2A, 0x00, pu));
     }
 
     static void _scanStep() {
-        if (_scanCursor < 8) {
-            const uint8_t address = (uint8_t)(0x20 + _scanCursor);
-            uint8_t cfg = 0;
-            _record(address, Tca9554, _ack(address) && _readReg(address, 0x03, cfg));
-        } else if (_scanCursor < 16) {
-            const uint8_t address = (uint8_t)(0x10 + (_scanCursor - 8));
-            uint8_t status = 0;
-            _record(address, Tla2528, _ack(address) &&
-                    _tlaReadReg(address, 0x00, status) && (status & 0x80U));
-        } else {
-            uint8_t pu = 0;
-            _record(0x2A, Nau7802, _ack(0x2A) && _readReg(0x2A, 0x00, pu));
-        }
+        _scanAddress(_scanCursor);
         if (++_scanCursor >= 17) {
             _scanActive = false;
             if (_needsConfigure) _configureAssignedDevices();

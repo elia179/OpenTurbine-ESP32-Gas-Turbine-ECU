@@ -18,8 +18,8 @@ either target to a build-only-by-a-few-bytes state.
 
 Systematic hardware-in-the-loop validation of the OpenTurbine firmware on the
 bench rig, aimed at finding defects **before** they reach a real turbine engine.
-The current release candidate is OpenTurbine 2.4.1. DUT and tester roles may be
-swapped between the ESP32-S3 and Classic ESP32 as a campaign requires. Tests
+The dated entries identify the firmware builds under test. DUT and tester roles
+may swap between the ESP32-S3 and Classic ESP32 as a campaign requires. Tests
 drive physical ADC/PCNT/SPI/digital paths where wired and use explicit simulator
 coverage for unavailable I²C devices.
 
@@ -29,6 +29,383 @@ the **v2.0.0 release-candidate HIL** section as the baseline and the newer
 superseded EGT-rate and old configuration behavior are not v2 requirements.
 
 Legend: ✅ pass · ⚠️ anomaly/concern · ❌ bug · ⏭️ not physically testable
+
+## Current single-ECU workflow coverage
+
+The Hardware catalog has 46 input purposes with 151 listed driver choices and
+26 output purposes with 88 listed driver choices. Connector routing, sensor
+interfaces such as HX711 and phase pickup, and PCB profiles add variants within
+those choices. Use the catalog and the board-specific connector profiles as the
+configuration inventory. The 17 turbine setups exercise combinations that
+operators use and complement the per-device tests.
+
+The catalog was checked against the actual firmware validation predicate for
+all 864 purpose/driver decisions under each target definition. Both passed.
+Each DUT served all eight pages at three viewport sizes in a read-only Chromium
+run. Classic `a0120ae646aca635` and S3 `91b438c62caab0c9` retained their original
+configuration files and boot counts across all 48 cases. Those runs used the
+assets installed on the DUTs. A separate source and packed-assets regression
+verified that GPIO and I²C relay igniters offer only Simple on/off while PWM
+igniters retain their dwell options.
+
+On 2026-11-29, both firmware builds above accepted the current 12-file web
+bundle. Both restarted once into STANDBY with inactive outputs and preserved
+their engine setup. The SHA-256 digest of every served asset matched the local
+bundle on each target. The official shuntless DRV8353S profile also passed the
+source and packed UI checks for timed PWM dwell in Chromium, Firefox and WebKit.
+
+| Workflow | Current evidence | Coverage to close |
+| --- | --- | --- |
+| Generic output current | Calibration and Hardware editor audits, named Controller and Sequence sources, Dashboard availability, CSV capture, S3 DAC stimulus for all four output types, and Classic ADC-rail detection | A precision reference source is required for a Classic electrical calibration |
+| Phase torque and shaft power | All four reference routing choices passed save, reconnect, browser and live pickup checks on both boards, including single-pickup loss and recovery | The Classic test used the loom isolation documented below |
+| Pressure, temperature, speed and flow | Pressure reassignment, analog RPM calibration, NTC/transmitter changes, fractional pulse scales, low-rate flow, unavailable readings, all three Classic SPI thermocouple interfaces, and 14/14 I²C checks on each board with the revised discovery code, including TLA2528 ADC and NAU7802 load cells | OneWire is covered by browser setup and driver vectors. The current tester has no OneWire sensor stimulus |
+| Operator inputs and interlocks | Named operator percentages in Sequence, switch conditions, Dashboard availability, named Session Data, and live TCA9554 recovery on both targets. S3 passed live PWM duty, RC and frequency for throttle and idle, and digital idle. Classic passed the focused throttle PWM duty and frequency checks, including calibration save and reconnect | — |
+| Dedicated outputs and PCB profiles | Turbine setup matrix, Hardware driver choices, controller and sequence audits, both-target I²C relay checks, and the earlier physical GPIO relay, PWM and servo results. The DRV8353S checks use the official schematic, the actual firmware backend with simulated drivers, and the browser | Electrical measurements on the shuntless DRV8353S power connectors require a populated V2 PCB |
+| Save, reconnect and exports | Engine-file restore, web asset recovery, Hardware and Sequence saves, CSV readiness, both-target read-only navigation, and five live operator endpoint saves in the S3 follow-up | The earlier operator save rejection did not recur in that follow-up. Its response body was not captured |
+
+The 2.7.7 Classic release run reproduced a busy rejection during a combined
+System save after a restart. The browser now retries that explicit pre-write
+rejection within the same save. Classic and S3 passed the combined save and a
+deliberately lost acknowledgement, with the original user settings restored and
+no second transmission of the accepted write. Both also passed a browser
+engine-file round trip and Event CSV and NDJSON downloads.
+
+On both unloaded benches, the 2.7.7 startup sequence independently drove the
+wet-glow pilot and heater pins. The combined command restarted the configured
+1.8 s pilot delay after a heater-only command, and STOP drove both pins low.
+The original engine setup and operator mode were restored after each run.
+
+The 2.7.7 browser soaks passed on Classic (232 s, 11 navigations and two
+persisted settings saves) and S3 (293 s, 19 navigations). The Classic browser
+recovered a dropped background status poll on the same boot. Both retained
+their original user settings after the engine-file round trip.
+
+Carry forward passing evidence when the relevant firmware, web assets and
+configuration behavior are unchanged. Rerun affected checks and tests with
+inconclusive results, using the fixture for gaps that software checks cannot cover.
+The unchanged HX711 protocol retains the earlier physical conversion and fault
+coverage. The current sweep adds setup and calibration UI checks to that evidence.
+
+## Operator calibration and I²C recovery — 2026-11-30
+
+- The operator endpoint audit exercised duty samples, signal loss,
+  reversed endpoints, registry-only saves, and the existing ADC and RC paths in
+  Chromium, Firefox and WebKit with both source and packed pages. A live PWM
+  pulse is needed for capture. Steady endpoints can be entered on Hardware.
+- S3 `e46798be42f71370` measured two physical duty stimuli near 6.25% and
+  8.75%, detected signal loss and recovery, and saved the idle endpoints from
+  Calibration. The same S3 build passed browser firmware and web updates,
+  preserved the engine file, and served all 12 exact compressed web assets.
+- A separate browser repro showed a frequency throttle and digital idle switch
+  as ADC voltage with ADC capture controls. The source and packed operator
+  audits now verify measured Hz, a valid 0 Hz sample, frequency endpoint saves,
+  and digital state with the endpoint controls hidden. Classic and S3 builds
+  pass image and linker budgets.
+- A generic input with the ID `throttle` formerly took precedence over the
+  configured throttle sensor in Calibration. Built-in sections now resolve by
+  purpose and named sections resolve by ID. Chromium, Firefox and WebKit passed
+  source and packaged lookup, reading and save-target checks with colliding
+  throttle and oil-pressure IDs. The affected pressure calibration, coverage
+  and sensor visual audits also passed on source and packaged pages.
+- S3 `92bb63c03ae05ef5` passed all six outstanding live operator cases.
+  Throttle PWM and both RC inputs passed loss and recovery checks. Both
+  frequency inputs measured 100 and 200 Hz stimuli and reported a valid 0 Hz
+  with the source stopped. All five endpoint calibrations saved, and digital
+  idle showed OFF and ON with capture controls hidden. The original engine
+  setup was restored and the ECU returned with its outputs inactive. The updater
+  preserved the setup and served all 12 staged assets byte for byte. The
+  isolated restore and calibration recovery audit also passed on source and
+  packaged mobile pages after an earlier freshness timeout in the broader run.
+- Classic `8dc3f9fe7df68058` passed all 14 I²C checks. On S3
+  `45ab8c5f3e3af78c`, the TCA9554 checks through output test, safe return and
+  disconnect all passed, then the ECU restarted unexpectedly during recovery.
+  The matching ELF traces the panic to the SDK I²C interrupt handler while
+  OpenTurbine was doing an address-only probe. Discovery now uses the existing
+  device-register read. S3 `e46798be42f71370` then passed all 14 I²C checks
+  with no panic, including TCA9554 disconnect and recovery. Its original
+  engine setup was restored and verified. Classic `29319de14f58d834` passed
+  the same 14 checks, including disconnect and recovery, and its original
+  engine setup was restored and verified. The Classic System updater also
+  preserved that setup and the ECU served all 12 uploaded assets byte for byte.
+
+## Phase-torque reference routing — 2026-11-29
+
+- Classic `a0120ae646aca635` and S3 `91b438c62caab0c9` accepted the updated
+  browser bundle and saved all four routes (N1, N2, torque-shaft RPM, and
+  torque only). Each Hardware save reconnected to the same ECU after one
+  restart. Controllers and Sequence offered the selected RPM source, Session
+  Data listed it, and Dashboard showed unavailable measurements with the
+  pickups stopped. Both original engine setups were restored and verified
+  with outputs inactive. Readback matched the SHA-256 of all 12 local web
+  assets on both ECUs. These checks exercised configuration and display
+  with stopped pickups. See the phase-torque bench follow-up for live signal
+  capture and calibration evidence.
+- On 2026-11-30, S3 `91b438c62caab0c9` verified all four routes with live
+  10 Hz pickups at two pulses per revolution. N1, N2 and torque-shaft RPM
+  each read about 300 RPM. Removing only the phase signal left the reference
+  speed usable and suppressed torque and power. Removing the reference
+  invalidated speed too. Both signals recovered when restored. Torque-only
+  produced torque without exporting shaft power. Windows Wi-Fi disconnected
+  during one browser check. After reconnecting, the S3 reported a retryable
+  storage-busy response during restore. A USB reset cleared that condition,
+  the original engine file was verified, and the torque-only rerun passed.
+- Classic `a0120ae646aca635` passed the same live pickup, loss and recovery
+  checks for all four routes, plus the browser checks for each saved route.
+  The fixture used GPIO 4/18 with the oil-pump pin temporarily moved and the
+  fuel output set to PWM at zero demand to isolate the documented 50 Hz loom
+  coupling. The original engine file was restored and verified.
+
+## Generic actuator current with electrical stimulus — 2026-11-30
+
+- S3 `45ab8c5f3e3af78c` used the Classic tester's DAC on GPIO 4 as the
+  synthetic current-sensor signal. The browser captured zero and a 4 A
+  reference, saved each calibration, and issued no output commands. At
+  three stimulus levels the GPIO relay read 0.09, 4.03 and 8.14 A. PWM read
+  0.0, 3.99 and 8.11 A. Servo read −0.2, 3.96 and 8.24 A. The emulated I²C
+  relay read 0.0, 3.89 and 8.07 A. All four exposed their amp source in
+  Session Data with inactive outputs. Firmware rejected the harness's
+  initial 0–1 servo range. The rerun used 1000–2000 µs and passed.
+- Both original ECU configurations were verified after the S3 test. Classic
+  `8dc3f9fe7df68058` read 0 and 4095 counts at the two physical ADC rails.
+  Calibration showed N/A, refused the capture, and issued no writes. The
+  original Classic setup was restored. The reversed fixture supplies rail
+  levels and needs an external analog reference for a two-point calibration.
+
+## Classic SPI thermocouple stimulus — 2026-11-30
+
+- Classic `8dc3f9fe7df68058` saved each of the MAX6675, MAX31855 and MAX31856
+  setups, read 120 °C and 240 °C, reported an open sensor as unavailable,
+  and recovered when the signal returned. MAX31855 and MAX31856 also read
+  −40 °C. Session Data listed TOT. All tests ran with outputs inactive.
+- The first MAX31855 run reported 240 °C for a 120 °C input. The tester
+  advanced its data on the rising edge, after the receiver's first bit was
+  already present. The tester now advances on the falling edge, as specified
+  by the [MAX31855 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/MAX31855.pdf).
+  The unchanged Classic application passed the full test with the corrected tester.
+
+## Engine-file restore after web transfer — 2026-11-30
+
+- On Classic `a0120ae646aca635` and S3 `91b438c62caab0c9`, a client read
+  the entire 106,723-byte Hardware page and kept its TCP connection open.
+  The same-file restore returned HTTP 503 on all five attempts on each
+  board. On S3 it succeeded after that connection closed, with the engine
+  file preserved exactly. A separate S3 run interrupted Wi-Fi during a
+  partial download and recovered without a USB reset.
+- The local firmware change releases the LittleFS source when all bytes have
+  been copied into the response buffer and releases interrupted reads during
+  cleanup. The host test exercised two concurrent responses and verified
+  that each file closed and released its lease exactly once. The ACK-timeout
+  patch passed the dependency checks.
+- Classic candidate `8dc3f9fe7df68058` and S3 candidate `45ab8c5f3e3af78c`
+  accepted an engine-file restore while the completed page socket remained
+  open. Restore also passed after a Wi-Fi interruption. A genuinely unfinished
+  page read still produced the expected temporary 503, then accepted restore
+  after the socket closed. All tests retained the engine file exactly and
+  left the outputs inactive.
+- The Classic release budget passed with 39,152 bytes of OTA headroom,
+  16,464 bytes of linkable DRAM headroom and 143,861 bytes of LittleFS working
+  space before filesystem overhead. The generated settings pages removed
+  841 compressed bytes by specializing Controller and System branches.
+
+## Session Data for named switches and automation inputs — 2026-11-29
+
+- The Session Data settings and chart audits passed with source and packed
+  assets. A named I²C switch and analog automation input were selectable by
+  ID, and the chart recognized the switch column in a saved CSV.
+- Classic `a0120ae646aca635` exported seven rows and S3 `91b438c62caab0c9`
+  exported six. Both recorded the wired switch as a logical state and the
+  analog input as a normalized value. The configured I²C input with no
+  responding device left an empty cell in every row. Both image budgets passed.
+
+## Dashboard unavailable readings — 2026-11-27
+
+- Chromium source and packed tests reproduced a stale ON indication for an
+  unhealthy switch. The fix displays N/A for an unavailable switch, operator
+  input, or auxiliary reading. A valid OFF or zero displays normally after
+  recovery. The chart audit also confirmed gaps for empty log values.
+- The packed Dashboard script rendered N/A from live telemetry for a fitted
+  but absent I²C switch and pressure input on Classic `14df9a74a8fa4e6a`
+  and S3 `c3178a2ff501f090`. The test browser loaded the candidate script
+  locally and read status and sensor data directly from each ECU.
+
+## Editing an existing input — 2026-11-27
+
+- Source and packed browser tests on both Hardware board layouts preserved
+  fractional pulse scales above 1024, cleared the curve when moving between
+  NTC and an analog transmitter, and kept active-low polarity when switching
+  from a GPIO switch to an ADC threshold. The pulse-flow calibration audit
+  also passed with the packed assets.
+- Classic `14df9a74a8fa4e6a` and S3 `c3178a2ff501f090` saved and read back
+  7500.125 pulses per litre and the new temperature interface after reboot.
+  The channel IDs were unchanged and the old NTC curve was gone. This bench
+  check exercised persistence through the Hardware API.
+
+## Sequence switch state — 2026-11-27
+
+- Chromium, Firefox and WebKit passed the source and packed UI checks. A
+  generic I²C digital input and two ADC threshold-switch types used the ON/OFF
+  selector. Editing retained a previously saved numeric comparison and a
+  relative condition with a signed threshold. The Dashboard and Controllers
+  regression checks passed.
+- In a temporary output-free sequence, Classic `bec40c15531ed3e2` advanced
+  after confirming a named local ADC switch was OFF. S3 `6555bd14cd2c8acd`
+  advanced after confirming the same type of switch was ON. Both original
+  engine files were restored and verified. The I²C selector used simulation.
+- The Classic browser update installed all twelve assets and preserved the
+  engine file. Its read-only navigation passed all eight pages at three
+  viewport sizes without changing the boot count or setup. Both filesystem
+  budgets passed after repacking the assets.
+
+### Web-update panic and recovery
+
+- On S3 `6555bd14cd2c8acd`, two of three browser uploads restarted the ECU
+  before commit, with `ESP_RST_PANIC` (4). The engine file remained intact.
+  UART captured crashes in the HTTP parser's send path and the TCP receive
+  acknowledgement. The busy-read guard was aborting the connection from
+  inside those same receive callbacks, where abort destroyed the request and
+  client before either callback returned. The fix defers disposal to the
+  idle poll.
+- S3 `c3178a2ff501f090` completed two 61-chunk browser updates during
+  background status polling, deferring 14 and 9 reads. Both updates rebooted
+  exactly once after commit and preserved the full engine file. Classic
+  `14df9a74a8fa4e6a` also completed its browser update with the engine file
+  unchanged. Both builds passed the temporary-storage 503 and restore retry.
+
+## Analog shaft-speed calibration — 2026-11-27
+
+- Chromium passed with source and packed assets. It captured and saved two
+  RPM references on both local ADC and TLA2528 fixtures, found the configured
+  sensor through Hardware, and verified its use on Dashboard, Controllers,
+  Sequence and the Session Data channel list. The pulse pickup continued to
+  use its pulses-per-revolution setting on Hardware.
+- Classic `bec40c15531ed3e2` and S3 `6555bd14cd2c8acd` saved the same test
+  curve via the calibration API. The Classic mapped 48 ADC counts to
+  1248.058 RPM and the S3 mapped its full-scale bench input to 5300 RPM.
+  Both original configurations were restored and verified. This measured
+  local ADC conversion with simulated RPM references. The TLA2528 capture
+  used the browser simulator.
+
+## Engine-file restore during a page download — 2026-11-27
+
+- With a Hardware page download held open, Classic `bec40c15531ed3e2` and
+  S3 `6555bd14cd2c8acd` rejected the restore before receiving the engine
+  file. Both returned HTTP 503 with an explicit retry marker and kept the
+  same boot count. After the download closed, each accepted the same file
+  on the next attempt, rebooted, and returned its original engine setup.
+- Both firmware and filesystem builds passed their OTA, filesystem and
+  static memory budgets.
+- Chromium, Firefox and WebKit passed the restore checks with source and packed
+  assets. Each retried an explicitly rejected upload once with the original
+  ECU identity, boot count and file. An unmarked 503 displayed the supplied
+  error and did not retry. WebKit passed on a later run after a Windows
+  Code Integrity launch failure on the first run.
+- The mobile restore/calibration recovery audit, 342 safety regression checks,
+  and 17 engine setups in the browser matrix passed.
+
+## Sequence named input identity — 2026-11-26
+
+- The Sequence picker lists a repurposed Pressure 2 input and distinguishes an
+  exact input ID from a Pressure 1 label that uses the same selector key. Both
+  source and packed pages passed on Chromium, Firefox and WebKit. The 17-setup
+  matrix and phase-torque, flow, and current browser checks also passed.
+- Classic `df5f81583e6ced0f` and S3 `a7804807da6b848b` kept the saved condition
+  unchanged when the selected input was removed. Both reported that input
+  missing while another Pressure 1 input remained fitted. Both original engine
+  configurations were restored. Classic needed one retry after HTTP 503.
+
+## Sequence operator thresholds — 2026-11-26
+
+- Earlier firmware stayed on a named operator-input condition even with live
+  feedback above its threshold. On the output-free benches, Classic
+  `f8ea41a3e4977641` advanced at 4.6% for a 1% threshold and S3
+  `8bcbe6930a4a0d61` advanced at 7.4% for a 2% threshold. Both read back the
+  original percentage after saving and rebooting. Host checks covered signed
+  thresholds relative to block entry and confirmed that physical-unit inputs
+  keep their original scale. Both bench configurations were restored.
+
+## Sequence current feedback and Hardware save — 2026-11-26
+
+- Earlier Classic and S3 builds rejected fitted output-current feedback in a
+  placed custom Sequence condition. The S3 also lost a custom definition on a
+  later Hardware-only save, which left the saved placement marked unknown.
+  The validation now checks fitted output current, and the save snapshot owns
+  its definition strings before applying the hardware update.
+- Classic `3546f0ce21e76113` and S3 `7f7ac2352107eb0a` both accepted a fitted
+  2.5 A condition with the outputs idle. After disabling current sensing and
+  rebooting, each ECU reported the missing feedback and returned the identical
+  saved custom definition. Both original engine files were restored and verified.
+
+## Hardware removal and Sequence references — 2026-11-26
+
+- The Hardware removal dialog lists an output selected by a Sequence card and
+  a channel selected for Session Data. Browser tests covered source and packed
+  assets for Classic and S3. On both standby benches, removing the selected
+  output and saving retained its exact ID. After reboot, Sequence reported the
+  missing output even though other outputs were still fitted.
+
+## Hardware pressure reassignment — 2026-11-26
+
+- Hardware browser checks exercise a rename and a change from General pressure
+  to Pressure 1. The card keeps its ID, pressure curve, zero and scale. Changing
+  the ADC interface clears incompatible calibration points and restores the
+  default scale. Source and packaged pages passed for both development targets.
+- Both idle bench ECUs saved the same input as Pressure 1 and rebooted. The
+  renamed card kept its ID, ADC assignment, two calibration points, zero and
+  scale on readback.
+
+## Session CSV availability — 2026-11-26
+
+- An immediate Classic download by run number returned an empty body while the
+  archive was still being saved. The same run downloaded with all seven samples
+  after the flush. The archive list now waits for the file to close, and a
+  direct request for a file still being written gets a retry response.
+- Output-free sequences on Classic `4386866a38bb00b5` and S3
+  `c9aa197c658b5497` exported seven and six rows respectively. Every row kept
+  measured fuel-flow zero as `0.000` and left P1 blank while its fitted ADC
+  was unavailable. The first download after each run appeared in the list
+  contained the completed data.
+
+## Named pulse-flow follow-up — 2026-11-26
+
+- ESP32-S3 DUT build `31c0714bff153c36` with Classic OTBench 0.15 returned
+  0.599 L/min for ten consecutive readings at 1 Hz and 100 pulses/L. The
+  previous S3 build reported zero during the sampled interval while the
+  calibration pulse count advanced. The candidate read 2.998 L/min at 5 Hz
+  and returned to a healthy zero after the pulses stopped, retaining all 15
+  calibration pulses. Both firmware builds passed. The low-rate electrical
+  stimulus was applied to the S3 DUT.
+- ESP32-S3 build `e6a2ce99e5cceba0` passed the same test on the main fuel-flow
+  input routed through hardware PCNT. Eleven samples at 1 Hz and 100 pulses/L
+  ranged from 0.594 to 0.610 L/min. At 5 Hz the ECU read 2.985 L/min. When the
+  input stopped, it reported healthy zero flow and retained 17 calibration
+  pulses. Host tests covered the shaft-speed and flow paths, including dense
+  flow counts and a stop after dense pulses. Both final images passed their
+  memory and OTA budgets after the session CSV change.
+
+## Phase-torque bench follow-up — 2026-11-25
+
+- ESP32-S3 DUT build `cde33ca7a3308a18` with Classic OTBench 0.15 passed
+  synchronized 5 Hz and 10 Hz pickup checks at two pulses per revolution.
+  Removing the phase pickup invalidated torque and power while reference RPM
+  stayed healthy. Removing the reference invalidated all three readings.
+  Restoring the signals recovered the readings. Both DUTs saved the sensor
+  and shaft-speed setup and rejected zero capture with the pickups stopped.
+- Classic DUT build `1b532a52172f3421` reported 1,500 RPM instead of 150 RPM
+  for synchronized 5 Hz pickups, with torque unavailable, on two attempts.
+  OTBench on the S3 measured about 100 ms high time on both signals. Separate
+  Classic PCNT inputs on the same GPIOs counted pulses on the expected input
+  for each pickup mask and stopped counting when the stimulus stopped.
+  A diagnostic Classic build measured both the MCPWM counter and the
+  independent microsecond clock. The phase pickup interval was about 200 ms
+  at 5 Hz. The reference capture included repeat 20 ms edges on both clocks
+  when the fixture's fuel output was configured as a 50 Hz servo.
+- Classic DUT build `77b4fe955e930e34` passed the 5 Hz and 10 Hz checks after
+  temporarily changing the fuel output to PWM at 0% demand. It saved a phase
+  zero and sensitivity calculated from the pickup captures and read back
+  zero and 12 Nm at the two calibration points. Both pickup-loss cases and
+  recovery passed. The capture-clock conversion and fuel command behavior
+  were preserved. The result identifies the 50 Hz servo signal as a factor in
+  the bench interference. The coupled path through the loom was not measured.
 
 ## v2.4.1 focused two-target browser and dry-bench check — 2026-09-23
 

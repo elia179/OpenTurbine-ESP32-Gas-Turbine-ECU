@@ -70,6 +70,16 @@ const {chromium} = require('playwright');
           await showStartConfirm();
           const checks = document.getElementById('start-confirm-checks');
           const countShown = checks.textContent.includes('3 blocks');
+          const saved = _lastData;
+          const rows = () => Array.from(checks.querySelectorAll('.start-confirm-checks-row'),
+            row => row.lastElementChild.textContent);
+          _lastData = {...saved, has_n1:true, n1:0, n1_healthy:true, has_tot:true,
+            egt_source:1, tot:null, tot_healthy:true, has_oil_press:true, oil:3, oil_healthy:false,
+            stop_switch_configured:true,stop_switch_healthy:false,stop_switch_active:false};
+          renderStartChecks();
+          const feedback=rows().slice(1,5);
+          _lastData = saved;
+          renderStartChecks();
           applyData({mode:'STANDBY',limited_start_allowed:true,limited_start_sensor:'TOT'});
           await confirmStart();
           const reconfirm = {
@@ -78,13 +88,14 @@ const {chromium} = require('playwright');
             requests:requests.length
           };
           await confirmStart();
-          return {cooldown,requests,countShown,reconfirm};
+          return {cooldown,requests,countShown,feedback,reconfirm};
         } finally {
           window.fetch = originalFetch;
         }
       });
       assert.deepEqual(controls.cooldown,{stopEnabled:true,startBlocked:true});
       assert.equal(controls.countShown,true);
+      assert.deepEqual(controls.feedback,['0 RPM · OK','Unavailable','FAULT','Unavailable']);
       assert.deepEqual(controls.reconfirm,{updated:true,notice:true,requests:1});
       assert.deepEqual(controls.requests,[['/api/stop','POST'],['/api/start-limited','POST']]);
       await page.setViewportSize({width:667,height:320});

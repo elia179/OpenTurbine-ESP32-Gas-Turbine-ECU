@@ -302,7 +302,7 @@ def validate_profile(profile: dict, *, strict: bool = False) -> list[str]:
     power = fixed.get('power_stage')
     if power is not None:
         _require(version=={'major':2,'minor':0} and chip=='esp32-s3', 'protected power stage requires format 2.0 and S3')
-        _require(power.get('driver')=='drv8350s' and power.get('spi_hz')==100000 and power.get('maximum_pwm_hz')==20000,'unsupported DRV8350 power-stage settings')
+        _require(power.get('driver') in ('drv8350s', 'drv8353s') and power.get('spi_hz')==100000 and power.get('maximum_pwm_hz')==20000,'unsupported DRV835x power-stage settings')
         enable=fixed.get('output_enable',{})
         _require(enable.get('mode')=='health_heartbeat' and enable.get('frequency_hz')==100 and enable.get('active_high') is True,'power stage needs the 100 Hz health heartbeat')
         control=power.get('control_device')

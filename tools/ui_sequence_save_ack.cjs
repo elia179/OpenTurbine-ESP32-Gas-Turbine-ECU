@@ -34,7 +34,29 @@ const {chromium}=require('playwright');
   assert.ok(applyReads.slice(1).every(result=>result.error.includes('Reconnect to the original ECU')));
   const rows=await p.evaluate(async()=>{
    stopSequenceTelemetry();await OTWaitForPageTelemetryIdle(10000);
-   refreshEngineStatus=async()=>{engineMode='STANDBY';};validateCustomBlockLimits=()=>[];validateSequenceHardwareForSave=()=>[];_validateSequence=()=>[];
+   const readStatus=refreshEngineStatus, networkFetch=window.fetch, timeout=AbortSignal.timeout;
+   try{
+    AbortSignal.timeout=ms=>timeout.call(AbortSignal,ms===1800?20:ms);
+    let reads=0,writes=0;
+    window.fetch=async(url,options)=>{
+     if(url==='/api/status'){
+      reads++;
+      if(!options.signal)throw Error('Sequence telemetry has no timeout');
+      return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));
+     }
+     if(options?.method==='PATCH')writes++;
+     return networkFetch(url,options);
+    };
+    const originalDelays=hwCfg.startup_delay_ms;
+    hwCfg.startup_delay_ms=[789];markSequenceDirty();
+    const pendingPoll=refreshEngineStatus();
+    await saveAll();
+    if(await pendingPoll||reads!==1||writes||!_seqDirty||_seqSavePending||seqStatusInFlight||
+       !document.getElementById('save-status').textContent.includes('Reconnect'))throw Error('stalled telemetry did not release save or preserve the draft');
+    hwCfg.startup_delay_ms=originalDelays;markSequenceDirty();
+   }finally{window.fetch=networkFetch;AbortSignal.timeout=timeout;}
+   if(!await readStatus())throw Error('Sequence telemetry did not recover');
+   refreshEngineStatus=async()=>{engineMode='STANDBY';return true;};validateCustomBlockLimits=()=>[];validateSequenceHardwareForSave=()=>[];_validateSequence=()=>[];
    const actualFetch=window.fetch,actualTimer=window.setTimeout;let resumed=0,reboots=0;
    startSequenceTelemetryForPlatform=()=>{resumed++;};startRebootCountdown=()=>{reboots++;};
    const result=[];

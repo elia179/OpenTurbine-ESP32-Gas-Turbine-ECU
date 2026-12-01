@@ -192,7 +192,34 @@ int main() {
     std::strcpy(cell.purpose,"torque");
     cell.hx711Zero=8388607; assert(cells.validate());
     cell.hx711Zero=-8388608; assert(cells.validate());
+    cell.hx711Scale=-0.0025f; assert(cells.validate());
+    JsonDocument signedHx;
+    cells.toJson(signedHx.to<JsonObject>());
+    ChannelRegistry restoredHx;
+    assert(restoredHx.fromJson(signedHx.as<JsonObjectConst>()));
+    assert(restoredHx.inputs[0].hx711Scale == cell.hx711Scale);
+    cell.hx711Scale=0; assert(!cells.validate());
+    cell.hx711Scale=-0.0000001f; assert(!cells.validate());
+    cell.hx711Scale=1;
     cell.hx711Zero=INT32_MIN; assert(!cells.validate());
+    ChannelRegistry temperatures;
+    temperatures.inputCount = 5;
+    for (int i = 0; i < 5; ++i) {
+        auto& sensor = temperatures.inputs[i];
+        sensor.installed = true;
+        sensor.direction = ChannelRegistry::Input;
+        sensor.driver = ChannelRegistry::Analog;
+        sensor.pin = 12 + i;
+        sensor.temperatureInterface = 5;
+        std::snprintf(sensor.id, sizeof(sensor.id), "temp_%d", i);
+        std::strcpy(sensor.role, "temperature");
+        std::strcpy(sensor.purpose, "general_temperature");
+        std::strcpy(sensor.name, sensor.id);
+    }
+    assert(!temperatures.validate());
+    assert(std::strstr(ChannelRegistry::validationError(), "OneWire"));
+    temperatures.inputs[4].installed = false;
+    assert(temperatures.validate());
     cell.driver=ChannelRegistry::I2cLoadCell; cell.pin=-1; cell.torqueInterface=0;
     cell.i2cAddress=0x2A; cell.deviceChannel=0; cell.leverArmM=0.5f;
     cell.loadCellZero=8388607; assert(cells.validate());

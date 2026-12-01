@@ -105,6 +105,12 @@ def assemble(output_name: str, shell_name: str, script_names: tuple[str, ...]) -
     scripts = []
     for name in script_names:
         body = (PAGES / name).read_text(encoding="utf-8").rstrip()
+        if shell_name == "config.shell.html" and name == "config-schema.js":
+            surface_declaration = "const CONFIG_SURFACE = window.OT_CONFIG_SURFACE || 'controllers';"
+            if body.count(surface_declaration) != 1:
+                raise RuntimeError("config-schema.js must declare CONFIG_SURFACE once")
+            # Let the minifier discard branches for the other settings page.
+            body = body.replace(surface_declaration, f"const CONFIG_SURFACE = '{effective_surface}';")
         if shell_name == "config.shell.html" and effective_surface != "system":
             body = re.sub(
                 r"\n?// OT_SYSTEM_ONLY_BEGIN\n.*?// OT_SYSTEM_ONLY_END\n?",

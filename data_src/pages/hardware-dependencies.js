@@ -265,7 +265,7 @@ function setOilPumpCurrentEnabled(en) {
 // Write an oil-pump inline current sensor field into actuators.oil_pump
 // field: 'pin' | 'mv_a' | 'zero_v' | 'max_a'
 async function setActCurrentSensor(actKey, field, val) {
-  if (field === 'pin' && !await acceptPinChange(val)) { refreshAllPins(); return; }
+  if (field === 'pin' && !await acceptPinChange(val)) { refreshAllPins(); renderRegistryInventory(); return; }
   if (!cfg.actuators) cfg.actuators = {};
   if (!cfg.actuators[actKey]) cfg.actuators[actKey] = {};
   const keyMap = { pin: 'current_pin', mv_a: 'current_mv_a',
@@ -275,7 +275,7 @@ async function setActCurrentSensor(actKey, field, val) {
   cfg.actuators[actKey][key] = val;
   const row = (registryRoot().outputs || []).find(c => registryCoreActuatorKey(c) === actKey);
   if (row && ['current_pin','current_mv_a','current_zero_v','current_ready_a','current_max_a','current_trip_delay_ms'].includes(key)) row[key] = val;
-  if (field === 'pin') refreshAllPins();
+  if (field === 'pin') { refreshAllPins(); renderRegistryInventory(); }
   dirty();
 }
 function setIgniterCurrentEnabled(en) {

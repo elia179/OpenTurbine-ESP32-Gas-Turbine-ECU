@@ -99,10 +99,11 @@ int main(int argc,char** argv){
  registry.outputs[0].driver=ChannelRegistry::Pwm;registry.outputs[0].pwmFrequency=20000;registry.outputs[0].pwmZeroMode=0;
  registry.outputs[0].pin=18;assert(!registry.validate()); // signal LEDC retains its real timer constraints
 
- for(const char* bad:{"format","bus","pin","control","cs-steal","inverted","safe","header-reserved","header-power","header-duplicate"}){
+ for(const char* bad:{"format","driver","bus","pin","control","cs-steal","inverted","safe","header-reserved","header-power","header-duplicate"}){
   JsonDocument doc;doc.set(source);
   auto power=doc["fixed_functions"]["power_stage"];
   if(!strcmp(bad,"format"))doc["format_version"]["major"]=3;
+  if(!strcmp(bad,"driver"))power["driver"]="drv8353h";
   if(!strcmp(bad,"bus"))doc["buses"][0]["frequency_hz"]=400000;
   if(!strcmp(bad,"pin"))power["inh_gpio"][1]=37;
   if(!strcmp(bad,"control"))power["control_device"]="missing";
@@ -114,6 +115,11 @@ int main(int argc,char** argv){
   if(!strcmp(bad,"safe"))for(auto port:doc["ports"].as<JsonArray>())if(!strcmp(port["id"]|"","power_out_1"))port["modes"][0]["safe_demand"]=1;
   load(doc);if(!PcbProfileManager::faulted()){std::cerr<<"accepted "<<bad<<"\n";return 1;}
  }
- load(source);assert(PcbProfileManager::active());
+ JsonDocument shuntless;
+ assert(!deserializeJson(shuntless,readFile("pcb_profiles/official/openturbine-s3-20261125.otpcb.json")));
+ load(shuntless);assert(PcbProfileManager::active()&&PcbProfileManager::catalog()->powerUsesDrv8353s);
+ JsonDocument shuntlessMetadata;PcbProfileManager::toJson(shuntlessMetadata.to<JsonObject>());
+ assert(!strcmp(shuntlessMetadata["fixed_functions"]["power_stage"]["driver"] | "", "drv8353s"));
+ load(source);assert(PcbProfileManager::active()&&!PcbProfileManager::catalog()->powerUsesDrv8353s);
  std::cout<<"PASS real PCB profile reader: format 2, pin/resource claims, safe boot and malformed power contract rejection\n";
 }

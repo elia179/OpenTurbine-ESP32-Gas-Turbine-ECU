@@ -11,6 +11,7 @@
 #include "../engine/Types.h"
 #include <LittleFS.h>
 #include <Arduino.h>
+#include <atomic>
 #include <climits>
 #include <cctype>
 #include <cstring>
@@ -23,9 +24,11 @@
 
 // ── Row snapshot passed through the inter-core ring ─────────
 // Plain-old-data struct — Core 1 fills it, Core 0 writes it.
-using SessionRow = SessionCapture::Row<ChannelRegistry::MAX_INPUT_CHANNELS>;
+using SessionRow = SessionCapture::Row<Config::MAX_SESSION_REGISTRY_INPUTS>;
+static_assert(Config::MAX_SESSION_REGISTRY_INPUTS < 32, "Registry capture uses a 32-bit layout mask");
 
 static File              _file;
+static std::atomic<int>  _writingSession{0};
 static volatile bool     _open      = false;
 static volatile bool     _acceptRows = false;
 static uint32_t          _lastMs    = 0;
@@ -74,7 +77,7 @@ static constexpr uint32_t SESSION_FLUSH_MS = 5000;
 static uint32_t          _lastFlushMs = 0;
 // Retain the original worst-case byte budget, but spend it only on selected
 // fields. This remains the fallback budget on boards without usable PSRAM.
-static constexpr size_t SESSION_QUEUE_BYTES = 64 * sizeof(SessionRow);
+static constexpr size_t SESSION_QUEUE_BYTES = 64 * sizeof(SessionCapture::Row<ChannelRegistry::MAX_INPUT_CHANNELS>);
 static size_t _allocatedBytes = 0;
 static bool _externalStorage = false;
 static SessionArchivePlan _archivePlan;
@@ -85,40 +88,34 @@ static uint32_t _captureMask = 0;
 static uint32_t _captureIntervalMs = 1000;
 static uint32_t _queueCapacity = 0;
 static bool _capturedGlowRelay = false;
-static uint32_t          _registryCaptureMask = 0;
+static uint8_t _registryCaptureSources[Config::MAX_SESSION_REGISTRY_INPUTS];
+static uint8_t _registryCaptureCount = 0;
 
-static bool _isGeneralRegistryInput(const ChannelRegistry::Channel& channel) {
-    return channel.installed &&
-        (!strcmp(channel.purpose, "shaft_speed") ||
-         !strncmp(channel.purpose, "general_", 8));
-}
-
-static uint8_t _registryCaptureCount() {
+static uint8_t _configuredRegistrySources(uint8_t* handles = nullptr) {
+    const auto& registry = HardwareConfig::channelRegistry;
     uint8_t count = 0;
-    for (uint8_t i = 0; i < HardwareConfig::channelRegistry.inputCount; ++i)
-        if (_registryCaptureMask & (1UL << i)) ++count;
+    for (uint8_t selected = 0; selected < Config::sessionRegistryInputCount; ++selected) {
+        const char* id = Config::sessionRegistryInputIds[selected];
+        const bool current = id[0] == '@';
+        const auto* channel = registry.find(id + current, current ? ChannelRegistry::Output : ChannelRegistry::Input);
+        if (!channel) continue;
+        uint8_t handle;
+        if (current) {
+            handle = ChannelRegistry::OUTPUT_ACTUATOR_BASE + (channel - registry.outputs);
+            if (!registry.outputCurrentSensorAvailable(handle)) continue;
+        } else {
+            if (!ChannelRegistry::sessionLogUnitSuffix(*channel)) continue;
+            handle = ChannelRegistry::INPUT_SENSOR_BASE + (channel - registry.inputs);
+        }
+        if (handles) handles[count] = handle;
+        ++count;
+    }
     return count;
 }
 
-static uint32_t _configuredRegistryCaptureMask() {
-    uint32_t selectedMask = 0;
-    for (uint8_t selected = 0; selected < Config::sessionRegistryInputCount; ++selected) {
-        const char* id = Config::sessionRegistryInputIds[selected];
-        if (!id[0]) continue;
-        for (uint8_t i = 0; i < HardwareConfig::channelRegistry.inputCount; ++i) {
-            const auto& channel = HardwareConfig::channelRegistry.inputs[i];
-            if (_isGeneralRegistryInput(channel) && !strcmp(channel.id, id)) {
-                selectedMask |= (1UL << i);
-                break;
-            }
-        }
-    }
-    return selectedMask;
-}
-
 static bool _prepareCaptureLayout() {
-    const bool valid = SessionCapture::configure<Config, ChannelRegistry::MAX_INPUT_CHANNELS>(
-        _captureLayout, _captureMask, _registryCaptureMask);
+    const bool valid = SessionCapture::configure<Config, Config::MAX_SESSION_REGISTRY_INPUTS>(
+        _captureLayout, _captureMask, (1UL << _registryCaptureCount) - 1);
     return valid && _captureLayout.maxBytes() <= PACKED_ROW_BYTES &&
         SESSION_QUEUE_BYTES / _captureLayout.storedBytes() > 0;
 }
@@ -139,18 +136,6 @@ static bool _receiveRow(SessionRow& row) {
     return true;
 }
 
-static const char* _registryUnitSuffix(const ChannelRegistry::Channel& channel) {
-    if (!strcmp(channel.purpose, "shaft_speed")) return "rpm";
-    if (!strcmp(channel.purpose, "general_temperature")) return "c";
-    if (!strcmp(channel.purpose, "general_pressure")) return "bar";
-    if (!strcmp(channel.purpose, "general_flow")) return "l_min";
-    if (!strcmp(channel.purpose, "general_current")) return "a";
-    if (!strcmp(channel.purpose, "general_voltage")) return "v";
-    if (!strcmp(channel.purpose, "general_torque")) return "nm";
-    if (!strcmp(channel.purpose, "general_thrust")) return "n";
-    return "value";
-}
-
 static void _printCsvHeaderToken(const char* text) {
     if (!text) return;
     for (const char* p = text; *p; ++p) {
@@ -165,6 +150,10 @@ const char* SessionLogger::currentPath() {
     return (_acceptRows || _startPending || _endPending || _open) ? "" : _currentPath;
 }
 
+bool SessionLogger::isWritingSession(int run) {
+    return run > 0 && _writingSession.load() == run;
+}
+
 uint32_t SessionLogger::droppedRows() { return _droppedRows; }
 uint32_t SessionLogger::queuedRows() {
     return _queuedRowCount();
@@ -172,15 +161,15 @@ uint32_t SessionLogger::queuedRows() {
 static bool _hasCapturedLayout() { return _acceptRows || _startPending || _endPending || _open; }
 uint32_t SessionLogger::sampleBytes() {
     if (_hasCapturedLayout()) return _captureLayout.storedBytes();
-    const uint32_t selected = _configuredRegistryCaptureMask();
+    const uint32_t selected = (1UL << _configuredRegistrySources()) - 1;
     if (!Config::sessionLogMask && !selected) return 0;
     SessionCapture::Layout preview;
-    return SessionCapture::configure<Config, ChannelRegistry::MAX_INPUT_CHANNELS>(
+    return SessionCapture::configure<Config, Config::MAX_SESSION_REGISTRY_INPUTS>(
         preview, Config::sessionLogMask, selected) ? preview.storedBytes() : 0;
 }
 SessionLogger::FieldStorage SessionLogger::fieldStorage(uint32_t mask) {
     SessionCapture::Layout layout;
-    if (!SessionCapture::configure<Config, ChannelRegistry::MAX_INPUT_CHANNELS>(layout,mask,0)) return {};
+    if (!SessionCapture::configure<Config, Config::MAX_SESSION_REGISTRY_INPUTS>(layout,mask,0)) return {};
     return {static_cast<uint16_t>(layout.bytes()-sizeof(uint32_t)),layout.hasScaledFields()};
 }
 static size_t _externalBudget() {
@@ -270,7 +259,7 @@ static uint8_t _csvColumnCount(uint32_t mask) {
     if (mask & Config::SLOG_TORQUE)     count += 2;
     if (mask & Config::SLOG_THRUST)     count += 1;
     if (mask & Config::SLOG_STARTER)    count += 1;
-    count += _registryCaptureCount();
+    count += _registryCaptureCount;
     return count;
 }
 
@@ -289,20 +278,24 @@ static size_t _formatRow(const SessionRow& row) {
             else n += wrote; \
         } \
     } while (0)
+    #define APPEND_FINITE_FIELD(format, value) do { \
+        if (isfinite(value)) APPEND_ROW_FIELD(format, (double)(value)); \
+        else APPEND_ROW_FIELD(","); \
+    } while (0)
 
     if (mask & Config::SLOG_MODE)       APPEND_ROW_FIELD(",%s",  _modeStr(row.sysMode));
-    if (mask & Config::SLOG_N1)         APPEND_ROW_FIELD(",%.0f",(double)row.n1);
-    if (mask & Config::SLOG_N2)         APPEND_ROW_FIELD(",%.0f",(double)row.n2);
-    if (mask & Config::SLOG_TOT)        APPEND_ROW_FIELD(",%.1f",(double)row.tot);
-    if (mask & Config::SLOG_TIT)        APPEND_ROW_FIELD(",%.1f",(double)row.tit);
-    if (mask & Config::SLOG_OIL_TEMP)   APPEND_ROW_FIELD(",%.1f",(double)row.oilTemp);
-    if (mask & Config::SLOG_OIL)        APPEND_ROW_FIELD(",%.2f",(double)row.oilPressure);
-    if (mask & Config::SLOG_P1)         APPEND_ROW_FIELD(",%.2f",(double)row.p1);
-    if (mask & Config::SLOG_P2)         APPEND_ROW_FIELD(",%.2f",(double)row.p2);
+    if (mask & Config::SLOG_N1)         APPEND_FINITE_FIELD(",%.0f", row.n1);
+    if (mask & Config::SLOG_N2)         APPEND_FINITE_FIELD(",%.0f", row.n2);
+    if (mask & Config::SLOG_TOT)        APPEND_FINITE_FIELD(",%.1f", row.tot);
+    if (mask & Config::SLOG_TIT)        APPEND_FINITE_FIELD(",%.1f", row.tit);
+    if (mask & Config::SLOG_OIL_TEMP)   APPEND_FINITE_FIELD(",%.1f", row.oilTemp);
+    if (mask & Config::SLOG_OIL)        APPEND_FINITE_FIELD(",%.2f", row.oilPressure);
+    if (mask & Config::SLOG_P1)         APPEND_FINITE_FIELD(",%.2f", row.p1);
+    if (mask & Config::SLOG_P2)         APPEND_FINITE_FIELD(",%.2f", row.p2);
     if (mask & Config::SLOG_THR)        APPEND_ROW_FIELD(",%.1f",(double)(row.throttleDemand * 100.0f));
-    if (mask & Config::SLOG_BATT)       APPEND_ROW_FIELD(",%.2f",(double)row.battVoltage);
-    if (mask & Config::SLOG_FUEL_PRESS) APPEND_ROW_FIELD(",%.2f",(double)row.fuelPressure);
-    if (mask & Config::SLOG_FUEL_FLOW)  APPEND_ROW_FIELD(",%.3f",(double)row.fuelFlow);
+    if (mask & Config::SLOG_BATT)       APPEND_FINITE_FIELD(",%.2f", row.battVoltage);
+    if (mask & Config::SLOG_FUEL_PRESS) APPEND_FINITE_FIELD(",%.2f", row.fuelPressure);
+    if (mask & Config::SLOG_FUEL_FLOW)  APPEND_FINITE_FIELD(",%.3f", row.fuelFlow);
     if (mask & Config::SLOG_GLOW) {
         const float glowPct = _capturedGlowRelay
             ? (RelayDemand::requested(row.glowPlugDemand) ? 100.0f : 0.0f)
@@ -310,10 +303,10 @@ static size_t _formatRow(const SessionRow& row) {
         APPEND_ROW_FIELD(",%.0f", (double)glowPct);
     }
     if (mask & Config::SLOG_WET_GLOW)   APPEND_ROW_FIELD(",%.0f",(double)(row.wetGlowFuelDemand * 100.0f));
-    if (mask & Config::SLOG_GLOW_CURRENT) APPEND_ROW_FIELD(",%.2f",(double)row.glowCurrentAmps);
-    if (mask & Config::SLOG_IGN_CURRENT)  APPEND_ROW_FIELD(",%.2f",(double)row.igniterCurrentAmps);
-    if (mask & Config::SLOG_IGN2_CURRENT) APPEND_ROW_FIELD(",%.2f",(double)row.igniter2CurrentAmps);
-    if (mask & Config::SLOG_OIL_CURRENT)  APPEND_ROW_FIELD(",%.2f",(double)row.oilPumpCurrentAmps);
+    if (mask & Config::SLOG_GLOW_CURRENT) APPEND_FINITE_FIELD(",%.2f", row.glowCurrentAmps);
+    if (mask & Config::SLOG_IGN_CURRENT)  APPEND_FINITE_FIELD(",%.2f", row.igniterCurrentAmps);
+    if (mask & Config::SLOG_IGN2_CURRENT) APPEND_FINITE_FIELD(",%.2f", row.igniter2CurrentAmps);
+    if (mask & Config::SLOG_OIL_CURRENT)  APPEND_FINITE_FIELD(",%.2f", row.oilPumpCurrentAmps);
     if (mask & Config::SLOG_FP2)        APPEND_ROW_FIELD(",%.1f",(double)(row.fuelPump2Demand * 100.0f));
     if (mask & Config::SLOG_AB)         APPEND_ROW_FIELD(",%d,%d,%.1f,%.1f,%d,%d,%d,%d,%lu",
                                                          row.abMode,
@@ -333,16 +326,17 @@ static size_t _formatRow(const SessionRow& row) {
                                                          (double)row.loopExecAvgMs,
                                                          (double)row.loopExecMaxMs,
                                                          (unsigned long)row.loopOverrunCount);
-    if (mask & Config::SLOG_TORQUE)     APPEND_ROW_FIELD(",%.2f,%.1f",
-                                                         (double)row.torque,
-                                                         (double)row.shaftPower);
-    if (mask & Config::SLOG_THRUST)     APPEND_ROW_FIELD(",%.2f",(double)row.thrust);
+    if (mask & Config::SLOG_TORQUE) {
+        APPEND_FINITE_FIELD(",%.2f", row.torque);
+        APPEND_FINITE_FIELD(",%.1f", row.shaftPower);
+    }
+    if (mask & Config::SLOG_THRUST)     APPEND_FINITE_FIELD(",%.2f", row.thrust);
     if (mask & Config::SLOG_STARTER)    APPEND_ROW_FIELD(",%.1f",
                                                          (double)(row.starterDemand * 100.0f));
-    for (uint8_t i = 0; i < ChannelRegistry::MAX_INPUT_CHANNELS; ++i)
-        if (_registryCaptureMask & (1UL << i))
-            APPEND_ROW_FIELD(",%.4f", (double)row.registryInputs[i]);
+    for (uint8_t i = 0; i < _registryCaptureCount; ++i)
+        APPEND_FINITE_FIELD(",%.4f", row.registryInputs[i]);
 
+    #undef APPEND_FINITE_FIELD
     #undef APPEND_ROW_FIELD
 
     if (!rowComplete) {
@@ -487,8 +481,10 @@ static void _openSession() {
     }
     snprintf(_currentPath, sizeof(_currentPath), "/logs/session_%lu.csv", (unsigned long)run);
 
+    _writingSession.store(static_cast<int>(run));
     _file = LittleFS.open(_currentPath, "w");
     if (!_file) {
+        _writingSession.store(0);
         Serial.printf("[Session] Create failed: %s\n", _currentPath);
         _currentPath[0] = '\0';
         _healthy = false;
@@ -525,19 +521,25 @@ static void _openSession() {
     if (mask & Config::SLOG_TORQUE)     _file.print(",torque_nm,shaft_power_w");
     if (mask & Config::SLOG_THRUST)     _file.print(",thrust_n");
     if (mask & Config::SLOG_STARTER)    _file.print(",starter_pct");
-    for (uint8_t i = 0; i < HardwareConfig::channelRegistry.inputCount; ++i) {
-        if (!(_registryCaptureMask & (1UL << i))) continue;
-        const auto& channel = HardwareConfig::channelRegistry.inputs[i];
+    for (uint8_t i = 0; i < _registryCaptureCount; ++i) {
+        const uint8_t handle = _registryCaptureSources[i];
+        const bool current = ChannelRegistry::isOutputCurrentSensor(handle);
+        const auto& registry = HardwareConfig::channelRegistry;
+        const auto& channel = current ? registry.outputs[ChannelRegistry::outputIndexFromActuator(handle)] :
+                                       registry.inputs[ChannelRegistry::inputIndexFromSensor(handle)];
         _file.print(",sensor_");
         _printCsvHeaderToken(channel.name[0] ? channel.name : channel.id);
+        if (current) _file.print("_current");
         _file.print("__");
         _printCsvHeaderToken(channel.id);
         _file.print("_");
-        _file.print(_registryUnitSuffix(channel));
+        const char* unit = current ? "a" : ChannelRegistry::sessionLogUnitSuffix(channel);
+        _file.print(unit ? unit : "value");
     }
     if (_file.println() == 0) {
         Serial.printf("[Session] CSV header failed: %s\n", _currentPath);
         _file.close();
+        _writingSession.store(0);
         _currentPath[0] = '\0';
         _droppedRows = _droppedRows + 1;
         _healthy = false;
@@ -565,9 +567,10 @@ static void _closeSession() {
 
     // drainQueue() has already persisted all rows in bounded batches. Never
     // flush a longer packed backlog in one blocking web-task operation.
-    _open = false;
     _file.flush();
     _file.close();
+    _open = false;
+    _writingSession.store(0);
     Serial.printf("[Session] Ended: %u rows\n", (unsigned)_rowCount);
     // The queue is useful only while a run is being captured. Keeping its
     // worst-case row storage for the entire uptime cost a Classic about
@@ -588,12 +591,12 @@ void SessionLogger::startSession() {
         _errorCode = 4;
         return;
     }
-    _registryCaptureMask = _configuredRegistryCaptureMask();
+    _registryCaptureCount = _configuredRegistrySources(_registryCaptureSources);
     // An empty field selection would otherwise create timestamp-only files and
     // periodically flush LittleFS during every run. Besides wasting flash,
     // those flushes can stall the ESP32 Wi-Fi task for hundreds of
     // milliseconds. Treat "no fields selected" as logging disabled.
-    if (Config::sessionLogMask == 0 && _registryCaptureMask == 0) {
+    if (Config::sessionLogMask == 0 && _registryCaptureCount == 0) {
         _startPending = false;
         if (_open) _endPending = true;
         return;
@@ -661,28 +664,29 @@ void SessionLogger::tick() {
     SessionRow row{};
     row.t_ms            = now;
     row.mask            = mask;
-    row.n1              = ed.n1Rpm;
-    row.n2              = ed.n2Rpm;
-    row.tot             = ed.tot;
-    row.tit             = ed.tit;
-    row.oilTemp         = ed.oilTemp;
-    row.oilPressure     = ed.oilPressure;
-    row.p1              = ed.p1;
-    row.p2              = ed.p2;
+    row.n1              = HardwareConfig::hasN1Rpm && ed.n1Healthy ? ed.n1Rpm : NAN;
+    row.n2              = HardwareConfig::hasN2Rpm && ed.n2Healthy ? ed.n2Rpm : NAN;
+    row.tot             = HardwareConfig::hasTot && ed.totHealthy ? ed.tot : NAN;
+    row.tit             = HardwareConfig::hasTit && ed.titHealthy ? ed.tit : NAN;
+    row.oilTemp         = HardwareConfig::hasOilTemp && ed.oilTempHealthy ? ed.oilTemp : NAN;
+    row.oilPressure     = HardwareConfig::hasOilPress && ed.oilHealthy ? ed.oilPressure : NAN;
+    row.p1              = HardwareConfig::hasP1 && ed.p1Healthy ? ed.p1 : NAN;
+    row.p2              = HardwareConfig::hasP2 && ed.p2Healthy ? ed.p2 : NAN;
     row.throttleDemand  = ed.throttleDemand;
-    row.battVoltage     = ed.battVoltage;
-    row.fuelPressure    = ed.fuelPressure;
-    row.fuelFlow        = ed.fuelFlow;
-    row.torque          = ed.torque;
-    row.shaftPower      = ed.turboPower;
-    row.thrust          = ed.thrust;
+    row.battVoltage     = HardwareConfig::hasBattVoltage && ed.battHealthy ? ed.battVoltage : NAN;
+    row.fuelPressure    = HardwareConfig::hasFuelPress && ed.fuelPressHealthy ? ed.fuelPressure : NAN;
+    row.fuelFlow        = HardwareConfig::hasFuelFlow && ed.fuelFlowHealthy ? ed.fuelFlow : NAN;
+    const bool torqueAvailable = HardwareConfig::hasTorque && ed.torqueHealthy;
+    row.torque          = torqueAvailable ? ed.torque : NAN;
+    row.shaftPower      = torqueAvailable ? ed.turboPower : NAN;
+    row.thrust          = HardwareConfig::hasThrust && ed.thrustHealthy ? ed.thrust : NAN;
     row.starterDemand   = ed.starterDemand;
     row.glowPlugDemand  = ed.glowPlugDemand;
     row.wetGlowFuelDemand = ed.wetGlowFuelDemand;
-    row.glowCurrentAmps = ed.glowCurrentAmps;
-    row.igniterCurrentAmps = ed.igniterCurrentAmps;
-    row.igniter2CurrentAmps = ed.igniter2CurrentAmps;
-    row.oilPumpCurrentAmps = ed.oilPumpCurrentAmps;
+    row.glowCurrentAmps = ed.glowCurrentHealthy ? ed.glowCurrentAmps : NAN;
+    row.igniterCurrentAmps = ed.igniterCurrentHealthy ? ed.igniterCurrentAmps : NAN;
+    row.igniter2CurrentAmps = ed.igniter2CurrentHealthy ? ed.igniter2CurrentAmps : NAN;
+    row.oilPumpCurrentAmps = ed.oilPumpCurrentHealthy ? ed.oilPumpCurrentAmps : NAN;
     row.fuelPump2Demand = ed.fuelPump2Demand;
     row.propPitchDemand = ed.propPitchDemand;
     row.oilPumpPct      = ed.oilPumpPct;
@@ -701,8 +705,16 @@ void SessionLogger::tick() {
     row.abEvidence      = ed.abEvidenceValid;
     row.abUnconfirmedFuelMs = ed.abFirstFuelMs && !ed.abConfirmedMs ? millis() - ed.abFirstFuelMs : 0;
     row.sysMode         = (uint8_t)ed.mode;
-    for (uint8_t i = 0; i < HardwareConfig::channelRegistry.inputCount; ++i)
-        if (_registryCaptureMask & (1UL << i)) row.registryInputs[i] = ed.registryInputValue[i];
+    for (uint8_t i = 0; i < _registryCaptureCount; ++i) {
+        const uint8_t handle = _registryCaptureSources[i];
+        if (ChannelRegistry::isOutputCurrentSensor(handle)) {
+            const uint8_t index = ChannelRegistry::outputIndexFromActuator(handle);
+            row.registryInputs[i] = ed.registryOutputCurrentHealthy[index] ? ed.registryOutputCurrentAmps[index] : NAN;
+        } else {
+            const uint8_t index = ChannelRegistry::inputIndexFromSensor(handle);
+            row.registryInputs[i] = ed.registryInputHealthy[index] ? ed.registryInputValue[index] : NAN;
+        }
+    }
 
     // Active-engine flash writes are forbidden, so retain a bounded tail in
     // RAM. If a long/high-rate run fills the queue, discard the oldest row and

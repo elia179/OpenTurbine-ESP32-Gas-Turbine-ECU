@@ -39,6 +39,18 @@ public:
     static constexpr uint8_t outputIndexFromActuator(uint8_t handle) {
         return handle - OUTPUT_ACTUATOR_BASE;
     }
+    // Sensor and actuator handles have separate namespaces. The same
+    // output slot identifies an actuator command or its current measurement.
+    static constexpr bool isOutputCurrentSensor(uint8_t handle) {
+        return isOutputActuator(handle);
+    }
+    bool outputCurrentSensorAvailable(uint8_t handle) const {
+        if (!isOutputCurrentSensor(handle)) return false;
+        const uint8_t index = outputIndexFromActuator(handle);
+        if (index >= outputCount) return false;
+        const auto& channel = outputs[index];
+        return channelAddressable(channel) && channel.hasCurrent && channel.currentPin >= 0;
+    }
     static bool isCoreManagedOutputId(const char* id) {
         return id && (!strcmp(id, "main_fuel_output") ||
                       !strcmp(id, "main_fuel") ||
@@ -539,6 +551,7 @@ public:
         uint8_t nauGain = 0;
         uint16_t nauRate = 0;
         for (uint8_t i=0; i<inputCount; ++i) {
+            if (!inputs[i].installed) continue;
             if (!inputs[i].mirrorOf[0] && inputs[i].driver == Pulse &&
                 !strcmp(inputs[i].purpose, "shaft_speed")) auxiliaryPcnt++;
             if (inputs[i].temperatureInterface == 5 && strcmp(inputs[i].purpose, "oil_temperature")) registryOneWire++;
@@ -704,6 +717,29 @@ public:
             !strcmp(purpose, "ab_fire") || !strcmp(purpose, "limp_mode")) return false;
         return (strcmp(purpose, "oil_pressure") && isCoreManagedInputPurpose(purpose)) ||
                !strcmp(purpose, "ab_command");
+    }
+    static bool hx711ScaleValid(float scale) {
+        const float magnitude = fabsf(scale);
+        return magnitude >= 0.000001f && magnitude <= 1000000.0f;
+    }
+
+    // A named measurement gets its own column when there is no built-in column for it.
+    static const char* sessionLogUnitSuffix(const Channel& channel) {
+        if (!channel.installed) return nullptr;
+        const char* purpose = channel.purpose;
+        if (isSwitchCondition(channel) || channel.driver == Digital || channel.driver == I2cDigital) return "bool";
+        if (!strcmp(purpose, "generic")) return "value";
+        if (!strcmp(purpose, "shaft_speed")) return "rpm";
+        if (!strcmp(purpose, "general_temperature") || !strcmp(purpose, "coolant_temp") ||
+            !strcmp(purpose, "intake_temperature")) return "c";
+        if (!strcmp(purpose, "general_pressure") || !strcmp(purpose, "coolant_pressure")) return "bar";
+        if (!strcmp(purpose, "general_flow") || !strcmp(purpose, "oil_flow") ||
+            !strcmp(purpose, "scavenge_flow")) return "l_min";
+        if (!strcmp(purpose, "general_current")) return "a";
+        if (!strcmp(purpose, "general_voltage")) return "v";
+        if (!strcmp(purpose, "general_torque")) return "nm";
+        if (!strcmp(purpose, "general_thrust")) return "n";
+        return nullptr;
     }
     static bool purposeValid(Direction d, const char* purpose) {
         if (!purpose || !purpose[0] || strlen(purpose) >= 20) return false;
@@ -952,7 +988,7 @@ private:
                (!strcmp(c.role, "torque") || !strcmp(c.role, "thrust")) &&
                c.driver == Analog && c.pin >= 0 && c.hx711Clk >= 0 && c.pin != c.hx711Clk &&
                c.hx711Zero >= -8388608L && c.hx711Zero <= 8388607L &&
-               c.hx711Scale >= 0.000001f && c.hx711Scale <= 1000000.0f;
+               hx711ScaleValid(c.hx711Scale);
     }
     static bool rangeValid(const Channel& c) {
         if(c.pwmZeroMode>1 || (c.pwmZeroMode && (c.driver!=Pwm || !PcbProfileManager::isPowerPin(c.pin))))return false;

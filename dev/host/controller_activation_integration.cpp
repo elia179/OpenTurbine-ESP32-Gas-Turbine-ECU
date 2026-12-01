@@ -17,8 +17,13 @@ int8_t HardwareConfig::outputActuatorForId(const char*) { return -1; }
 int Config::effectiveEgtSource() { return 1; }
 bool Config::primaryEgtHealthy(const EngineData& ed) { return ed.totHealthy; }
 float Config::primaryEgtC(const EngineData& ed) { return ed.tot; }
+#if defined(OT_PLATFORM_ESP32S3)
+ChannelRegistry HardwareConfig::channelRegistry;
+ChannelRegistry& registry = HardwareConfig::channelRegistry;
+#else
 ChannelRegistry registry;
 ChannelRegistry& HardwareConfig::channelRegistry = registry;
+#endif
 HardwareConfig::DiChannel HardwareConfig::diCh[HardwareConfig::MAX_DI] = {};
 Config::Rule Config::rules[Config::MAX_RULES] = {};
 int Config::ruleCount = 0;
@@ -73,7 +78,7 @@ float Config::throttleIdleMaxPct = 50;
 float Config::fuelIdleFixedPct = 0;
 float Config::fuelIdleInputLow = 0;
 float Config::fuelIdleInputHigh = 1;
-char Config::fuelIdleInputId[20] = {};
+char Config::fuelIdleInputId[21] = {};
 int Config::fuelIdleMode = 1;
 int Config::idleMinRaw = 0;
 int Config::idleMaxRaw = 4095;
@@ -109,6 +114,33 @@ public:
     void onExit() override { exited=true; }
 };
 static void near(float actual,float expected) { assert(std::fabs(actual-expected)<.002f); }
+static void testOutputCurrentSensor() {
+    auto& ed = EngineData::instance();
+    constexpr uint8_t index = ChannelRegistry::MAX_OUTPUT_CHANNELS - 1;
+    constexpr uint8_t sensor = ChannelRegistry::OUTPUT_ACTUATOR_BASE + index;
+    auto& output = registry.outputs[index];
+    registry.outputCount = index + 1;
+    output.installed = true;
+    output.direction = ChannelRegistry::Output;
+    output.driver = ChannelRegistry::Relay;
+    output.pin = 25;
+    output.hasCurrent = true;
+    output.currentPin = 34;
+    ed.registryOutputCurrentAmps[index] = 2.5f;
+    float reading = 0.0f;
+    assert(RulesEngine::supportedSensor(sensor));
+    assert(!RulesEngine::sensorReading(sensor, reading));
+    ed.registryOutputCurrentHealthy[index] = true;
+    assert(RulesEngine::sensorReading(sensor, reading));
+    near(reading, 2.5f);
+    assert(RulesEngine::sensorConditionMet(sensor, RulesEngine::GT, 2.0f));
+    assert(!RulesEngine::sensorConditionMet(sensor, RulesEngine::LT, 2.0f));
+    output.currentPin = -1;
+    assert(!RulesEngine::sensorConditionMet(sensor, RulesEngine::GT, 2.0f));
+    output = {};
+    ed.registryOutputCurrentHealthy[index] = false;
+    registry.outputCount = 0;
+}
 static int faultRequests=0;
 static void requestFault(const char*) { ++faultRequests; }
 static Config::Rule& rule(int index,uint16_t id,uint8_t actuator,uint8_t event,uint8_t stops) {
@@ -259,6 +291,7 @@ static void testAfterburnerConfirmation() {
 }
 
 int main() {
+    testOutputCurrentSensor();
     assert(RulesEngine::supportedSensor(RulesEngine::MAVLINK_THROTTLE));
     assert(RulesEngine::supportedSensor(ChannelRegistry::INPUT_SENSOR_BASE));
     assert(!RulesEngine::supportedSensor(29));

@@ -89,6 +89,7 @@ type AppConfig struct {
 
 type Manifest struct {
 	PCBProfileMaxFormatMajor int                       `json:"pcb_profile_max_format_major"`
+	PCBProfileDRV8353S       bool                      `json:"pcb_profile_drv8353s"`
 	Project                  string                    `json:"project"`
 	Version                  string                    `json:"version"`
 	Recommended              bool                      `json:"recommended"`
@@ -4059,9 +4060,12 @@ func buildCustomPCBProfile(pkg *Package, target, sourcePath string) (string, []s
 		if profile.FormatVersion.Major != 2 || pkg.Manifest.PCBProfileMaxFormatMajor < 2 || expectedChip != "esp32-s3" {
 			return "", nil, errors.New("protected power stage requires format 2.0 and a matching new firmware package")
 		}
+		if power.Driver == "drv8353s" && !pkg.Manifest.PCBProfileDRV8353S {
+			return "", nil, errors.New("DRV8353S requires a firmware package with DRV8353S support")
+		}
 		enable := profile.FixedFunctions.OutputEnable
 		if enable == nil || enable.Mode != "health_heartbeat" || enable.FrequencyHz != 100 || enable.ActiveHigh == nil || !*enable.ActiveHigh ||
-			power.Driver != "drv8350s" || power.SPIHz != 100000 || power.MaximumPWMHz != 20000 || len(power.INH) != 6 {
+			(power.Driver != "drv8350s" && power.Driver != "drv8353s") || power.SPIHz != 100000 || power.MaximumPWMHz != 20000 || len(power.INH) != 6 {
 			return "", nil, errors.New("invalid protected power-stage settings or heartbeat")
 		}
 		controlOK, spiOK := false, false

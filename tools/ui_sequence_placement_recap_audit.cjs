@@ -31,7 +31,7 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.equal(await on.count(),1);
    const blocked=await p.evaluate(async()=>{
     const oldAlert=OTDialog.alert,oldStatus=refreshEngineStatus,oldFetch=window.fetch;let text='',writes=0;
-    OTDialog.alert=async m=>{text=m;};refreshEngineStatus=async()=>{engineMode='STANDBY';};window.fetch=(url,options)=>{if(options?.method&&options.method!=='GET')writes++;return oldFetch(url,options);};
+    OTDialog.alert=async m=>{text=m;};refreshEngineStatus=async()=>{engineMode='STANDBY';return true;};window.fetch=(url,options)=>{if(options?.method&&options.method!=='GET')writes++;return oldFetch(url,options);};
     try{_seqDirty=true;await saveAll();return {text,writes};}finally{OTDialog.alert=oldAlert;refreshEngineStatus=oldStatus;window.fetch=oldFetch;}
    });assert.equal(blocked.writes,0);assert.match(blocked.text,/place required Activate/);
    // Touch drag into an empty shutdown list.

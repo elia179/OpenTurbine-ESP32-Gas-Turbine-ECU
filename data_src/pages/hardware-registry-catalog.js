@@ -506,7 +506,7 @@ function registryTorqueInterfaceEditor(direction, c, index) {
        ${purpose==='torque'?`<option value="phase"${phase?' selected':''}>Shaft torsion by phase difference (two pickups)</option>`:''}`;
   return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Sensor interface</span><span class="hw-desc">Choose the sensor hardware actually connected. Shared I2C devices require an enabled bus and detected chip.</span><select onchange="updateRegistryTorqueSensorType(${index},this.value)">${choices}</select></div>
     ${hx ? `<div class="hw-field"><span class="hw-label">HX711 SCK GPIO</span><span class="hw-desc">Clock output from the ECU to HX711 SCK.</span><select class="${clkClass}" onchange="updateRegistryChannel('input',${index},'hx711_clk',+this.value)">${buildPinOptions(clk,'out')}</select></div>
-    <div class="hw-field"><span class="hw-label">HX711 scale (${unit}/count)</span><input type="number" min="0.000001" max="1000000" step="0.000001" value="${registryFormatValue(scale,6)}" oninput="updateRegistryChannel('input',${index},'hx711_scale',registryParseValue(this.value))"></div>
+    <div class="hw-field"><span class="hw-label">HX711 scale (${unit}/count)</span><span class="hw-desc">Use a negative scale if counts fall under load.</span><input type="number" min="-1000000" max="1000000" step="any" value="${scale}" oninput="updateRegistryChannel('input',${index},'hx711_scale',registryParseValue(this.value))"></div>
     <div class="hw-field"><span class="hw-label">HX711 zero count</span><input type="number" step="1" value="${Math.round(zero)}" oninput="updateRegistryChannel('input',${index},'hx711_zero',+this.value)"></div>` : ''}`;
 }
 function registryPhaseTorqueSubcards(direction, c, index) {
@@ -694,7 +694,7 @@ function registryPulseScaleEditor(direction, c, index) {
     ? 'Hall/VR conditioner pulses per shaft revolution. Used by the PCNT RPM path for N1/N2 speed cards.'
     : (role === 'flow' ? 'Flowmeter calibration. Flow is pulses/min divided by this value.' : 'Scale used by pulse input conversion.');
   const cls = `${registryFieldChangedClass(direction, index, 'pulses_per_unit')}${Number(c.pulses_per_unit ?? 1) <= 0 ? ' field-error' : ''}`;
-  return `<div class="hw-field"><span class="hw-label">${escapeHtmlText(label)}</span><span class="hw-desc">${escapeHtmlText(desc)}</span><input class="${cls}" type="number" min="0.001" step="0.001" value="${registryFormatValue(c.pulses_per_unit ?? 1)}" oninput="updateRegistryChannel('${direction}',${index},'pulses_per_unit',registryParseValue(this.value))"></div>`;
+  return `<div class="hw-field"><span class="hw-label">${escapeHtmlText(label)}</span><span class="hw-desc">${escapeHtmlText(desc)}</span><input class="${cls}" type="number" min="0" step="any" value="${Number(c.pulses_per_unit ?? 1)}" oninput="updateRegistryChannel('${direction}',${index},'pulses_per_unit',registryParseValue(this.value))"></div>`;
 }
 function registryAnalogScaleEditor(direction, c, index) {
   if (registryFixedProfileFunction(direction,c)) return '';
@@ -752,6 +752,7 @@ function registryInputPinLabel(c) {
 }
 function registryTemperatureInterfaceEditor(c, index) {
   if (String(c.role||'') !== 'temperature' || ![1,9].includes(Number(c.driver))) return '';
+  if (Number(c.driver) === 9) return '<div class="hw-field"><span class="hw-label">Temperature interface</span><output>Analog transmitter via I²C ADC</output></div>';
   const iface = Number(c.temp_interface || 0), purpose = registryDerivedPurpose('input',c);
   const oil = purpose === 'oil_temperature', coolant = purpose === 'coolant_temp';
   const general = purpose === 'general_temperature';
@@ -858,6 +859,9 @@ function registryOutputOwnsCorePurpose(c) {
 }
 function registryCoreActuatorKey(c) {
   return registryOutputOwnsCorePurpose(c) ? registryCoreActuatorPurposeKey(c) : '';
+}
+function isDedicatedCurrentActuator(key) {
+  return ['oil_pump','glow_plug','igniter','igniter2'].includes(key);
 }
 function registryPinIsAdc(pin) {
   const p = Number(pin);
@@ -969,8 +973,8 @@ function registryIgnitionOnRampFields(c, index) {
 function registryCurrentEditor(direction, c, index) {
   if (direction !== 'output') return '';
   const actKey = registryCoreActuatorKey(c);
-  const dedicated = ['oil_pump','glow_plug','igniter','igniter2'].includes(actKey);
-  const act = dedicated ? ensureActuatorObject(actKey) : null;
+  const dedicated = isDedicatedCurrentActuator(actKey);
+  const act = dedicated ? cfg.actuators?.[actKey] || {} : null;
   const enabled = dedicated ? !!act.has_current : !!c.has_current;
   const setEnabled = dedicated
     ? `setCoreActuatorCurrentEnabled('${actKey}',this.checked)`
@@ -981,6 +985,10 @@ function registryCurrentEditor(direction, c, index) {
   const maxA = dedicated ? (act.current_max_a ?? 0) : (c.current_max_a ?? 0);
   const readyA = dedicated ? (act.current_ready_a ?? 3) : (c.current_ready_a ?? 3);
   const tripDelay = dedicated ? (act.current_trip_delay_ms ?? 5000) : (c.current_trip_delay_ms ?? 5000);
+  const currentCalibrationHelp = c.installed === false ? 'Install this output to calibrate its current sensor.'
+    : enabled && Number(pin) >= 0
+    ? `Enter datasheet values here, or save the output setup and <a href="/calibration.html#output-current-cal-${encodeURIComponent(c.id)}">calibrate against a reference meter</a>.`
+    : 'Assign an ADC pin and save the output setup to enable current calibration.';
   const fieldSet = dedicated
     ? (field, expr) => `setActCurrentSensor('${actKey}','${field}',${expr})`
     : (field, expr) => {
@@ -989,13 +997,13 @@ function registryCurrentEditor(direction, c, index) {
       };
   return `<div class="hw-item-card registry-subcard" style="grid-column:1/-1;margin:.35rem 0 0">
     <div class="registry-card-summary">
-      <div><strong>Current sensing</strong><div class="hw-desc">${dedicated ? 'Feeds dedicated telemetry, rules, logging and protection for this actuator. Enter datasheet values here or use its live wizard on the <a href="/calibration.html">Calibration page</a>.' : 'Samples this output current and exposes it in registry telemetry. Zero voltage and sensitivity below are this sensor’s calibration.'}</div></div>
+      <div><strong>Current sensing</strong><div class="hw-desc">${dedicated ? 'Feeds dedicated telemetry, rules, logging and protection for this actuator. Enter datasheet values here or use its live wizard on the <a href="/calibration.html">Calibration page</a>.' : currentCalibrationHelp}</div></div>
       <label class="hw-toggle"><input type="checkbox" ${enabled ? 'checked' : ''} onchange="${setEnabled}"><span></span> Enable</label>
     </div>
     ${enabled ? `<div class="registry-card-editor" style="display:block"><div class="hw-grid">
       <div class="hw-field"><span class="hw-label">Current sensor ADC GPIO</span><span class="hw-desc">${pcbProfileActive()?'Dedicated current feedback uses an exposed ADC1 GPIO. For a PCB ADC connector, add a General current input.':'Uses ADC1 pins so readings can continue while Wi-Fi is active. GPIOs in use are labeled in the list.'}</span><select onchange="${fieldSet('pin','+this.value')}">${buildPinOptions(pin, 'adc')}</select></div>
-      <div class="hw-field"><span class="hw-label">Sensor sensitivity (mV/A)</span><span class="hw-desc">Datasheet sensitivity at the ECU ADC pin. Example: ACS712-20A = 100 mV/A.</span><input type="number" min="1" max="10000" step="1" value="${registryFormatValue(mvA)}" oninput="${fieldSet('mv_a','+this.value')}"></div>
-      <div class="hw-field"><span class="hw-label">Zero-current voltage (V)</span><span class="hw-desc">Sensor output voltage when no current flows.</span><input type="number" min="0" max="3.3" step="0.01" value="${registryFormatValue(zeroV)}" oninput="${fieldSet('zero_v','+this.value')}"></div>
+      <div class="hw-field"><span class="hw-label">Sensor sensitivity (mV/A)</span><span class="hw-desc">Datasheet sensitivity at the ECU ADC pin. Example: ACS712-20A = 100 mV/A.</span><input type="number" min="0.001" max="10000" step="any" value="${registryFormatValue(mvA,4)}" oninput="${fieldSet('mv_a','+this.value')}"></div>
+      <div class="hw-field"><span class="hw-label">Zero-current voltage (V)</span><span class="hw-desc">Sensor output voltage when no current flows.</span><input type="number" min="0" max="3.3" step="any" value="${registryFormatValue(zeroV,4)}" oninput="${fieldSet('zero_v','+this.value')}"></div>
        ${registryDerivedPurpose('output',c) === 'glow_plug' ? `<div class="hw-field"><span class="hw-label">Hot-status current (A)</span><span class="hw-desc">For monitoring: this powered plug is reported hot when measured current falls to or below this value. It does not delay the sequence.</span><input type="number" min="0" max="1000" step="0.1" value="${registryFormatValue(readyA)}" oninput="${fieldSet('ready_a','+this.value')}"></div>` : ''}
        <div class="hw-field"><span class="hw-label">Overcurrent shutdown (A)</span><span class="hw-desc">Warn immediately and shut down if this output remains above the limit. 0 disables this output's overcurrent trip.</span><input type="number" min="0" max="1000" step="0.1" value="${registryFormatValue(maxA)}" oninput="${fieldSet('current_max_a','+this.value')}"></div>
        <div class="hw-field"><span class="hw-label">Overcurrent confirmation (ms)</span><span class="hw-desc">Current must remain continuously above the limit for this long before the ECU shuts down. Shorter spikes are ignored.</span><input type="number" min="100" max="60000" step="100" value="${Math.round(Number(tripDelay))}" oninput="${fieldSet('current_trip_delay_ms','+this.value')}"></div>
@@ -1006,13 +1014,15 @@ function registryIgniterSubcards(c, index, actKey) {
   ensureRegistryIgnitionProfileDefaults(c, actKey);
   const simpleOnly = [4,11].includes(Number(c.driver));
   const mode = simpleOnly ? 0 : Number(c.ignition_mode || 0);
+  const shuntlessPowerStage = pcbProfileActive() && pcbProfile.fixed_functions?.power_stage?.driver === 'drv8353s' &&
+    ![...pcbRawPinLabels('adc').keys()].some(registryPinIsAdc);
   return `<div class="hw-item-card registry-subcard" style="grid-column:1/-1;margin:.35rem 0 0">
-    <div class="registry-card-summary"><div><strong>Igniter behavior for this device</strong><div class="hw-desc">${simpleOnly ? 'This relay-style output is a simple on/off igniter. An external ignition module may enforce its own dwell.' : 'These dwell and coil settings belong only to this fitted igniter.'}</div></div></div>
+    <div class="registry-card-summary"><div><strong>Igniter behavior</strong><div class="hw-desc">${simpleOnly ? 'On/off output. An external ignition module can control dwell.' : shuntlessPowerStage && mode === 2 ? 'This board has no coil current feedback. Choose another igniter mode.' : ''}</div></div></div>
     <div class="registry-card-editor" style="display:block"><div class="hw-grid">
-      <div class="hw-field"><span class="hw-label">Igniter mode</span><span class="hw-desc">Choose how this physical output is driven whenever a sequence, subsystem, or custom controller commands it on.</span><select onchange="updateRegistryChannel('output',${index},'ignition_mode',+this.value)">
+      <div class="hw-field"><span class="hw-label">Igniter mode</span><select onchange="updateRegistryChannel('output',${index},'ignition_mode',+this.value)">
         <option value="0"${mode===0?' selected':''}>Simple on/off</option>
         ${simpleOnly ? '' : `<option value="1"${mode===1?' selected':''}>Dwell / rest PWM cycle</option>
-        <option value="2"${mode===2?' selected':''}>Current-limited coil dwell</option>`}
+        ${simpleOnly || (shuntlessPowerStage && mode !== 2) ? '' : `<option value="2"${mode===2?' selected':''}${shuntlessPowerStage?' disabled':''}>Current-limited coil dwell</option>`}`}
       </select></div>
       ${mode !== 0 ? `<div class="hw-field"><span class="hw-label">Dwell time (ms)</span><span class="hw-desc">Maximum energized time in each ignition cycle.</span><input type="number" min="1" max="200" value="${Number(c.ignition_dwell_ms)}" oninput="updateRegistryChannel('output',${index},'ignition_dwell_ms',+this.value)"></div>
       <div class="hw-field"><span class="hw-label">Rest time (ms)</span><span class="hw-desc">Output-off cooling time between dwell pulses.</span><input type="number" min="1" max="200" value="${Number(c.ignition_rest_ms)}" oninput="updateRegistryChannel('output',${index},'ignition_rest_ms',+this.value)"></div>` : ''}

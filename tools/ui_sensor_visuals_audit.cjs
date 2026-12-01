@@ -19,7 +19,7 @@ const {chromium} = require('playwright');
       page.on('request',request=>{
         if (request.method() !== 'GET') writes.push(request.url());
       });
-      if (bundle === 'packaged') await page.route(/\/(app\.js|style\.css|index\.html)(?:\?.*)?$/,async route=>{
+      if (bundle === 'packaged') await page.route(/\/(app\.js|style\.css|index\.html|calibration\.html)(?:\?.*)?$/,async route=>{
         const name = path.basename(new URL(route.request().url()).pathname);
         await route.fulfill({status:200,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html',
           body:gunzipSync(fs.readFileSync(path.resolve(__dirname,'../data',name+'.gz')))});
@@ -96,6 +96,37 @@ const {chromium} = require('playwright');
           await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
         }
       }
+      const readCurrent = async (pageName, measurementIds, digits) => {
+        const results = await page.evaluate(({pageName, measurementIds}) => {
+          const keys = ['glow','igniter','igniter2','oil_pump'];
+          const state = pageName === 'calibration' ? live : _lastData;
+          const read = (value, healthy) => {
+            const frame = {...state, oil_pump_overcurrent:false};
+            for (const key of keys) {
+              frame['has_'+key+'_current'] = true;
+              frame[key+'_current_amps'] = value;
+              frame[key+'_current_healthy'] = healthy;
+            }
+            applyData(frame);
+            return measurementIds.map(id => document.getElementById(id).textContent);
+          };
+          return [read(12,false),read(0,true),read(null,true)];
+        },{pageName,measurementIds});
+        const zero = (0).toFixed(digits) + ' A';
+        assert.deepEqual(results,[Array(4).fill('N/A'),Array(4).fill(zero),Array(4).fill('N/A')]);
+      };
+      await readCurrent('dashboard',['glow-current-val','igniter-current-val','igniter2-current-val','oilpump-current-val'],1);
+      const compactCurrent = await page.evaluate(() => {
+        const v = Array(75).fill(0);
+        v[33] = null;
+        const frame = decodeCompactTelemetry({cv:2,v,ov:[0],oc:[null]}, _lastData);
+        return [frame.glow_current_amps,frame.igniter_current_amps,frame.registry_outputs[0].current_amps];
+      });
+      assert.deepEqual(compactCurrent,[undefined,0,undefined]);
+      await page.goto(`http://127.0.0.1:${port}/calibration.html`);
+      await page.waitForFunction(() => calibrationConnected() && live.has_oil_pump_current);
+      await readCurrent('calibration',['cal-glow-a','cal-ign-a','cal-ign2-a','cal-oilpumpcur-a'],2);
+      assert.equal(await page.locator('#cal-oilpumpcur-oc').textContent(),'N/A');
       assert.deepEqual(writes,[],'Display range controls must not send commands or configuration writes');
       assert.deepEqual(errors,[]);
       console.log(`${bundle}: 12 sensor bars/trends, additional inputs, units, persistence, faults/recovery, 30-sample bound, keyboard and 24 responsive/theme checks pass; no ECU writes.`);

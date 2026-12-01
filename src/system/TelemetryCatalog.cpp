@@ -10,14 +10,13 @@ const char* inputUnit(const ChannelRegistry::Channel& c){
     if(ChannelRegistry::isSwitchCondition(c)||c.driver==ChannelRegistry::Digital)return "bool";
     if(strstr(c.purpose,"pressure"))return "bar";
     if(strstr(c.purpose,"speed"))return "RPM";
-    if(strstr(c.purpose,"temperature")||!strcmp(c.purpose,"tot")||!strcmp(c.purpose,"tit"))return "C";
+    if(!strcmp(c.role,"temperature")||!strcmp(c.purpose,"tot")||!strcmp(c.purpose,"tit"))return "C";
     if(!strcmp(c.purpose,"throttle")||!strcmp(c.purpose,"idle")||!strcmp(c.purpose,"ab_command"))return "%";
     if(strstr(c.purpose,"current"))return "A";
-    if(!strcmp(c.purpose,"battery_voltage"))return "V";
-    if(!strcmp(c.purpose,"torque"))return "Nm";
-    if(!strcmp(c.purpose,"thrust"))return "N";
+    if(!strcmp(c.role,"voltage"))return "V";
+    if(!strcmp(c.role,"torque"))return "Nm";
+    if(!strcmp(c.role,"thrust"))return "N";
     if(strstr(c.purpose,"flow"))return "L/min";
-    if(ChannelRegistry::isSwitchCondition(c)||c.driver==ChannelRegistry::Digital)return "bool";
     return "";
 }
 

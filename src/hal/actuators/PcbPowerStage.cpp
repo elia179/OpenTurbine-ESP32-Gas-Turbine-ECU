@@ -98,6 +98,10 @@ bool verifyDriver(uint8_t chip){
         uint16_t actual;const uint16_t expected=addr==2?control:addr==3?gateHSLocked:addr==4?gateLS:ocp;
         if(!read(chip,addr,actual)||actual!=expected)return false;
     }
+    if (profile()->powerUsesDrv8353s) {
+        uint16_t actual;
+        if(!read(chip,csaControl,actual) || actual!=csaWithoutShunts)return false;
+    }
     if(status||value){
         driverStatusFault=true;driverChecks[chip]=DriverCheck::Fault;
         const char* kind=(status&0x23f)?"overcurrent":(status&0x40)?"overtemperature":(status&0x80)||(value&0x40)?"undervoltage":(value&0x80)?"temperature warning":"gate-drive fault";
@@ -268,14 +272,16 @@ void service(bool controlHealthy){
     // while the heartbeat charges its front end, then require real SPI proof.
     if(state==State::Wake){if(lastProgress-wakeAt>=250){state=State::Configure;setupChip=0;}return;}
     if(state==State::Configure){
-        bool ok=program(setupChip,3,gateHS)&&program(setupChip,4,gateLS)&&program(setupChip,5,ocp)&&program(setupChip,2,control)&&program(setupChip,3,gateHSLocked)&&verifyDriver(setupChip);
-        if(!ok){driverChecks[setupChip]=DriverCheck::Unavailable;fail("DRV8350 setup/readback failed");return;}
+        bool ok=program(setupChip,3,gateHS)&&program(setupChip,4,gateLS)&&program(setupChip,5,ocp)&&program(setupChip,2,control)&&
+            (!profile()->powerUsesDrv8353s || program(setupChip,csaControl,csaWithoutShunts))&&
+            program(setupChip,3,gateHSLocked)&&verifyDriver(setupChip);
+        if(!ok){driverChecks[setupChip]=DriverCheck::Unavailable;fail("Gate driver setup/readback failed");return;}
         checkDeadline();if(state==State::Fault)return;
         if(++setupChip==2){state=State::Ready;ed.hardwareReady=true;ed.hardwareFault[0]=0;lastPoll=millis();}
     }else if(lastProgress-lastPoll>=500){
         SharedPeripheralBus::Guard guard;
         if(!guard||!verifyExpander()){fail("power expander communication/readback failure");return;}
-        if(!verifyDriver(pollChip)){fail(driverStatusFault?driverDiagnostic:"DRV8350 communication/configuration failure",driverStatusFault);return;}
+        if(!verifyDriver(pollChip)){fail(driverStatusFault?driverDiagnostic:"Gate driver communication/configuration failure",driverStatusFault);return;}
         // Alternate at 500 ms: each driver is checked once per second.
         pollChip^=1;lastPoll=millis();
     }

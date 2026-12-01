@@ -61,7 +61,7 @@ Use only the environment matching the board. The filesystem upload is required b
 
 ### Development boards and PCB profiles
 
-The sole official board is [OpenTurbine PCB v1.0](../pcb_profiles/official/openturbine-s3-20261102.md). Its 2.7.1 profile uses ESP32-S3-WROOM-1-N8R2 (8 MB flash, 2 MB Quad PSRAM); use the matching N8R2 firmware and Setup Tool 0.8.0 package. The older 2.7.0 profile describes the earlier N8 choice. Select Development board for a bare module; select the N8R2 development-board option only for that module. Archived board profiles are not installation choices.
+Choose the PCB revision in Setup Tool. [OpenTurbine PCB V2](../pcb_profiles/official/openturbine-s3-20261125.md) uses DRV8353S drivers and an ESP32-S3 build for 8 MB flash without a PSRAM requirement. [OpenTurbine PCB v1.0](../pcb_profiles/official/openturbine-s3-20261102.md) uses DRV8350S and the N8R2 firmware. Select Development board for a bare module, using the N8R2 option only when that module is fitted.
 
 A development-board install leaves the dedicated PCB-profile partition erased. Hardware setup then works exactly as the normal manual workflow: choose electrical interfaces, GPIOs, buses, addresses, polarity, and calibration.
 
@@ -171,6 +171,8 @@ Load supply  -> fuse -> driver/ESC -> actuator
 - Verify active-high/active-low behavior with the load power disconnected first.
 - Direct ignition-coil drive requires a proper current-limited switching stage. Never connect an ignition coil directly to the ESP32.
 
+In **Hardware → Igniter behavior**, a GPIO or I²C relay uses **Simple on/off** to switch an external ignition module. A PWM igniter also offers **Dwell / rest PWM cycle**. **Current-limited coil dwell** uses coil-current feedback to end charging early, with the dwell time as the maximum. The OpenTurbine S3 board with the shuntless DRV8353S profile supports timed PWM dwell with a suitable ignition stage.
+
 **Add mirrored output** creates another physical signal that follows the same
 logical command. Use it for two separate igniters, pumps, valves, indicators,
 or driver inputs that must act together; each mirror keeps its own pin, driver
@@ -213,7 +215,15 @@ Potentiometer end 2 -> GND
 Potentiometer wiper -> configured ADC1 pin
 ```
 
-A value around 10 kΩ is commonly practical, but verify noise and current for the actual installation. Calibrate both endpoints after wiring. For an RC/servo-PWM input, use the configured digital input type instead of wiring it as analog; ensure the pulse signal is 3.3 V compatible.
+A value around 10 kΩ is commonly practical. Check noise and current on the actual installation, then capture both endpoints on **Calibration**.
+
+### Pulsed throttle or idle input
+
+Use **RC receiver pulse input** in Hardware when demand is encoded as pulse width in microseconds. Use **PWM duty measurement input** when demand is encoded as the percentage of time the signal is high. Both use a 3.3 V-compatible digital signal with a shared ground.
+
+On **Calibration**, hold each position while using **Capture Min** and **Capture Max**, then **Save**. The live reading shows pulse width or duty, and the position shows the mapped 0–100% demand. You can enter 0% and 100% duty endpoints manually in Hardware. The ECU treats a steady low or high level as signal loss, so verify that your source keeps pulsing throughout its usable travel.
+
+For an input configured as **Pulse / frequency input**, the same capture steps show and save the endpoints in Hz. For a digital idle switch, Calibration shows its state and mapped demand. Configure switch polarity on Hardware.
 
 ### N1/N2 RPM sensor
 
@@ -264,6 +274,8 @@ The built-in NTC datasheet mode assumes:
 
 Enter the real pull-up resistance, NTC R₀, and beta value. For another analog circuit or sensor curve, use four well-spaced known-temperature points on Calibration instead.
 
+Changing the temperature sensor interface clears its saved calibration curve. After fitting the new sensor, enter its electrical settings or calibrate it on **Calibration**.
+
 ### Torque, thrust, and load-cell sensors
 
 The primary **Torque** Hardware card offers one Sensor interface selector: **Analog 0–3.3 V transmitter**, **TLA2528 analog channel**, **HX711 load-cell amplifier**, a detected **NAU7802**, or **shaft torsion by phase difference** using two conditioned square-wave pickups. The I²C choices require the shared bus and detected device. Add repeatable **General / additional torque** cards for separately named measurements; they do not replace or combine with primary shaft torque or its power calculation. Thrust supports conditioned local/TLA2528 analog transmitters, HX711 load cells and NAU7802 bridge channels. Its Sensor interface selector does not require I2C when using ADC or HX711. An HX711 requires two GPIOs: DOUT is an ECU input and SCK is an ECU output.
@@ -272,7 +284,11 @@ For a NAU7802, use Calibration to capture unloaded zero and a known force/mass. 
 
 For **shaft-torsion phase-difference torque**, fit a conditioned 3.3 V square-wave reference pickup and a matching torque/phase pickup. They occupy two subcards inside Torque and share the ESP32 MCPWM capture timer; do not connect an unconditioned VR signal directly. Enter the effective pulses per shaft revolution for each pickup separately, including any wheel or gearing multiplier. The two counts must match: this estimator pairs corresponding rising edges one-to-one. Unequal unindexed wheels cannot be made valid by adjusting a single phase-zero value; they need an index or per-tooth mapping and are rejected as torque inputs. With the shaft rotating at verified zero load, capture the running phase zero in Calibration; then apply trusted known torque while it keeps rotating to calculate shaft degrees per Nm. Static tooth alignment is not a valid calibration. If the engine is RUNNING, the two captured values are staged in the current browser tab; stop the engine and use **Save captured calibration in STANDBY** to apply them. Calibration is never changed mid-run. Alternatively enter a previously measured running zero and signed shaft sensitivity directly on Hardware. Calibration uses shaft angle rather than time delay, so it remains valid as speed changes. The phase pickup losing pulses invalidates torque; a healthy reference still provides RPM.
 
-The reference is **torque-only by default**. Choose exactly one optional speed use in the reference subcard: **N1 speed**, **N2 speed**, or **Torque shaft speed**. N1 and N2 feed their normal engine-speed paths; Torque shaft speed is a named RPM input available to the dashboard, controllers, rules, logging, and sequencer conditions without acquiring the GPIO a second time. A shaft that already has an N1/N2 speed card cannot be selected, and fitting another card for a selected N1/N2 shaft is blocked. Selecting any speed use enables shaft-power calculation from torque and the measured reference RPM. With all three off, OpenTurbine reports torque only and skips shaft-power calculation. Existing torque logging and protection use the same torque reading as the other torque interfaces.
+The reference is **torque-only by default**. Choose exactly one optional speed use in the reference subcard: **N1 speed**, **N2 speed**, or **Torque shaft speed**. When the pickup supplies N1 or N2, select **N1 RPM** or **N2 RPM** in Controllers and Sequence. **Torque shaft speed** is a named RPM input available to the dashboard, controllers, rules, logging, and sequencer conditions. Each choice uses the same reference pickup. A shaft that already has an N1/N2 speed card cannot be selected, and fitting another card for a selected N1/N2 shaft is blocked. Selecting any speed use enables shaft-power calculation from torque and the measured reference RPM. With all three off, OpenTurbine reports torque only and skips shaft-power calculation. Existing torque logging and protection use the same torque reading as the other torque interfaces.
+
+### Shaft speed from an analog transmitter
+
+For N1, N2, or an additional shaft speed wired to the ECU ADC or a TLA2528, enter the transmitter’s offset and mV per RPM on **Hardware**, or capture two known RPM readings on **Calibration**. Use an independent tachometer for the reference readings and verify the result at another speed. For a pulse pickup, enter pulses per revolution on **Hardware**.
 
 ### DS18B20 temperature sensor
 
@@ -456,6 +472,8 @@ Use **Edit cards** to hide unneeded cards or follow a card's limit-setting link.
 
 After a run, the summary reports available duration, peaks, and the minimum healthy oil pressure measured while RUNNING. Use **Log** to review Event Log fault/configuration records and configure Session Data. CSV row interval, event-snapshot interval, standby snapshots, and all session channel selection—including P1/P2, torque and calculated shaft power, and starter demand—are owned by this page. During engine operation, selected session fields use compact binary storage within a fixed RAM budget and written to flash only after STANDBY/FAULT; if that buffer fills, older rows are dropped so the shutdown/fault tail is preserved. Temperatures are stored to 0.1 °C, pressures/voltages/currents to 0.01 of their base unit, torque/thrust to 0.01 Nm/N, and normalized output demand to 0.1%. RPM, timestamps, timing diagnostics, flow, calculated shaft power and general calibrated channels retain their original representation. A compact field outside its encodable range, or an invalid reading, retains its original float instead of clipping or wrapping. Fewer selected channels and a longer interval extend the captured time. The **Recording memory** field shows the approximate maximum duration in minutes for the selected channels and interval, including unsaved edits. Float fallbacks consume more bytes and shorten that window. Event records also share a fixed byte budget rather than reserving worst-case space per event. Choose an interval that covers the part of the run you need, and export important evidence before factory reset or a clean installation.
 
+Select named switches and generic automation inputs under **Additional readings** in Session Data. Switches record `0` for OFF and `1` for ON. Generic numeric inputs record their normalized 0–1 value. An unavailable input leaves an empty CSV cell.
+
 The **2.7.1 N8R2 build** supports exactly 2 MB of Quad PSRAM and can use up to 1 MiB of it for session capture, with memory reserved for other work. Larger PSRAM capacities are not used; without supported PSRAM it retains the internal recording buffer. This extra RAM is temporary recording space, not extra flash storage. After stopping, the ECU measures the CSV size, makes room by removing older sessions when needed, and keeps the newest captured tail if the whole run cannot fit. Dropped samples are reported. Export important logs before resetting or reinstalling.
 
 ### 3. Calibration
@@ -487,6 +505,7 @@ Use **Jump to calibration** when several devices are fitted. The pressure and te
 - **Current sensors:** use captured zero/reference current or datasheet zero voltage and mV/A sensitivity at the ECU ADC pin.
 - **Oil flow meters:** calibrate main and scavenge meters separately in L/min. Enable monitoring on the matching pump Hardware card and set that pump's own minimum flow.
 - **Pump-assisted pressure and flow calibration:** check **Use pump for calibration** below the capture controls and select a configured pump, or use an external source. Stop the pump before taking an ambient or zero-flow reading or changing the test plumbing. Unchecking requests a stop and keeps the pump controls visible if zero demand cannot be confirmed. For analog flow, capture zero and a known flow in L/min. For pulse flow, capture the starting count, collect a measured volume, stop flow, then capture the ending count and enter the collected litres. Save each sensor on its own card.
+- Enter the flow meter's **pulses per litre** on Hardware if you know it. Otherwise use the measured-volume calibration above. At low flow, the ECU estimates L/min from pulse spacing. The first estimate takes two pulses. A late pulse lowers the reading, and the ECU reports zero after two missed intervals.
 
 Never calibrate pressure or flow using an unverified web reading as its own reference.
 
@@ -517,6 +536,8 @@ Use dry runs with fuel physically disconnected before a fueled test.
 The editor also supports entry conditions, per-step enter/exit side actions, afterburner sequences, and bounded custom blocks. A custom condition can require continuous stability or measure its threshold relative to the reading at block entry. The three compressor-pressure buttons create guided versions of those checks; place them deliberately around ignition and light-off. Red structural errors block START; yellow warnings describe arrangements that may be intentional but require review. Never use Bench Mode to make an invalid real-engine sequence appear acceptable.
 
 For a separate startup pressure gate, select **+ Custom block → WHILE – wait for condition**, then choose the fitted oil-pressure input, comparison, threshold, hold time, and timeout action. Create a separate block for each checkpoint that needs its own settings. Use the block's **Edit** button to change those settings. The automatic oil-pressure shutdown may monitor Running only while these gates verify pressure during Startup.
+
+When the selected input is a switch, choose **ON** or **OFF** for the logical state. The wiring polarity is configured on **Hardware**. Use **Threshold is change from block entry** if the condition should compare the change in state instead of the current state.
 
 ### Finding oil-pressure settings
 
@@ -573,6 +594,8 @@ Open **Tools** in STANDBY. The page shows only tests whose hardware is fitted. U
 Test outputs individually:
 
 For a wet glow plug, expand **Test individual components** beneath **Wet Glow Test**. **Glow only** heats the element with pilot fuel off; **Pilot-fuel pump / valve only** runs pilot fuel immediately with the element off. Both stop at the shared glow-test duration. The main Wet Glow Test retains the configured heating-to-fuel delay. Configured output mirrors still follow their source. Starter testing retains the starter-enable interlock; use Starter Enable Test to check that output separately.
+
+In **Sequence → Set Output**, the wet-glow group offers **Heater + pilot fuel**, **Heater only**, and **Pilot fuel only**. Combined commands use the configured pilot-fuel delay. To prime, turn pilot fuel on, add a **Timed Delay**, then turn pilot fuel off before the combined command. Each component uses its Hardware output level. Switching to the combined command starts its normal delay again. STOP and fault shutdown cut both outputs.
 
 1. Fuel shutoff direction with no fuel pressure
 2. Oil and scavenge pumps

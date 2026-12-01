@@ -1,4 +1,5 @@
 #pragma once
+#include "../hal/actuators/WetGlowControl.h"
 #include "../hal/actuators/RelayDemand.h"
 #include "../hal/SwitchTiming.h"
 // ============================================================
@@ -147,7 +148,8 @@ public:
                               OIL_PUMP_CURRENT=23, AB_INPUT=24, START_SWITCH=25, STOP_SWITCH=26,
                               THRUST=27, MAVLINK_THROTTLE=28 };
     static bool supportedSensor(uint8_t sensor) {
-        return sensor <= MAVLINK_THROTTLE || ChannelRegistry::isInputSensor(sensor);
+        return sensor <= MAVLINK_THROTTLE || ChannelRegistry::isInputSensor(sensor) ||
+               ChannelRegistry::isOutputCurrentSensor(sensor);
     }
     // Comparison operators
     enum Op       : uint8_t { GT=0, LT=1, GTE=2, LTE=3, EQ=4 };
@@ -416,6 +418,11 @@ private:
         return false;
     }
     static bool _sensorUsable(uint8_t s, const EngineData& ed) {
+        if (ChannelRegistry::isOutputCurrentSensor(s)) {
+            const uint8_t idx = ChannelRegistry::outputIndexFromActuator(s);
+            return HardwareConfig::channelRegistry.outputCurrentSensorAvailable(s) &&
+                   ed.registryOutputCurrentHealthy[idx];
+        }
         if (ChannelRegistry::isInputSensor(s)) {
             uint8_t idx = ChannelRegistry::inputIndexFromSensor(s);
             if (idx >= HardwareConfig::channelRegistry.inputCount) return false;
@@ -460,6 +467,8 @@ private:
     }
 
     static float _readSensor(uint8_t s, const EngineData& ed) {
+        if (ChannelRegistry::isOutputCurrentSensor(s))
+            return ed.registryOutputCurrentAmps[ChannelRegistry::outputIndexFromActuator(s)];
         if (ChannelRegistry::isInputSensor(s)) {
             uint8_t idx = ChannelRegistry::inputIndexFromSensor(s);
             return idx < ChannelRegistry::MAX_INPUT_CHANNELS ? ed.registryInputValue[idx] : 0.0f;
@@ -663,7 +672,11 @@ private:
                 }
                 break;
             case AIRSTARTER: ed.airstarterOpen = (dem >= 0.5f); break;
-            case GLOW_PLUG:  ed.glowPlugDemand = constrain(dem, 0.0f, 1.0f); break;
+            case GLOW_PLUG:
+                if (WetGlowControl::separate(ed.wetGlowSequenceMode))
+                    ed.wetGlowSequenceMode = WetGlowControl::RestartAutomatic;
+                ed.glowPlugDemand = constrain(dem, 0.0f, 1.0f);
+                break;
             case PROP_PITCH:
                 ed.propPitchDemand = constrain(dem, 0.0f, 1.0f);
                 if (ruleName) strlcpy(ed.propPitchCommandOwner, ruleName, sizeof(ed.propPitchCommandOwner));

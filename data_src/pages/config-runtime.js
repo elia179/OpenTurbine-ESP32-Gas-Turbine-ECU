@@ -163,10 +163,7 @@ if (typeof _lastData !== 'undefined' && _lastData) window.applyData(_lastData);
 // Controllers and System do not hold a live telemetry stream merely to learn the ECU mode.
 // Prime the compact status state now; the shared 3 s status heartbeat keeps it
 // current while this page remains open.
-fetch('/api/status', { cache:'no-store' })
-  .then(response => response.ok ? response.json() : null)
-  .then(status => { if (status) window.applyData(status); })
-  .catch(() => {});
+pollStatusHeartbeat();
 if (CONFIG_SURFACE === 'system') {
   setInterval(pollSystemTelemetry, 2000);
   pollSystemTelemetry();
@@ -484,7 +481,17 @@ async function restoreConfig(input) {
       });
       return {response, data:await response.json().catch(() => null)};
     };
-    const reply = await (window.OTWithTelemetryPaused ? window.OTWithTelemetryPaused(send) : send())
+    const sendRestore = async () => {
+      const reply = await send();
+      // Retry only an explicit rejection before the ECU opened the upload.
+      if (Number.isInteger(bootCount) && reply.response.status === 503 && reply.data?.retryable === true) {
+        if (msg) msg.textContent = 'ECU busy. Retrying the restore…';
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        return send();
+      }
+      return reply;
+    };
+    const reply = await (window.OTWithTelemetryPaused ? window.OTWithTelemetryPaused(sendRestore) : sendRestore())
       .catch(error => {
         if (error instanceof TypeError || ['TimeoutError', 'AbortError'].includes(error.name)) return null;
         throw error;
@@ -557,7 +564,7 @@ async function pollSystemTelemetry() {
   if (CONFIG_SURFACE !== 'system' || _systemTelemetryInFlight || document.hidden) return;
   _systemTelemetryInFlight = true;
   try {
-    const r = await fetch('/api/loop_diagnostics', { cache: 'no-store' });
+    const r = await fetch('/api/loop_diagnostics', { cache: 'no-store', signal:AbortSignal.timeout(2500) });
     if (r.ok) {
       const d = await r.json();
       window._lastSystemData = d;
@@ -1405,6 +1412,7 @@ function startSystemWebAssetsUpdate(input) {
   const ordered = required.map(name => files.find(file => file.name === name));
   const totalBytes = ordered.reduce((sum, file) => sum + file.size, 0);
   let completedBytes = 0;
+  let restarted = false;
   const fail = (message, unconfirmed = false) => {
     state.textContent = unconfirmed ? 'Unconfirmed' : 'Error'; state.className = 'maintenance-state fault';
     msg.textContent = message; msg.style.color = unconfirmed ? 'var(--yellow)' : 'var(--red)'; msg.style.display = '';
@@ -1420,7 +1428,8 @@ function startSystemWebAssetsUpdate(input) {
     const xhr = new XMLHttpRequest();
     let retryScheduled = false;
     xhr.open('POST', '/api/web_asset_chunk?name=' + encodeURIComponent(file.name) +
-      '&offset=' + offset + '&final=' + (end === file.size ? '1' : '0'));
+      '&offset=' + offset + '&final=' + (end === file.size ? '1' : '0') +
+      (index || offset ? '&resume=1' : ''));
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.timeout = 20000;
     xhr.upload.onprogress = event => {
@@ -1435,9 +1444,16 @@ function startSystemWebAssetsUpdate(input) {
         try { result = JSON.parse(xhr.responseText); } catch (_) {}
         if (xhr.status < 200 || xhr.status >= 300 || result?.ok === false) {
           if (lastChunk && attempt > 0) return unconfirmed();
-          throw new Error(result?.error || 'HTTP ' + xhr.status);
+          if (xhr.status === 409 && result?.restart === true && !restarted) {
+            restarted = true;
+            completedBytes = 0;
+            fill.style.width = '0%';
+            state.textContent = 'Restarting upload…';
+            return sendNext(0);
+          }
+          throw new Error(result?.restart ? 'Select the complete asset set again.' : result?.error || 'HTTP ' + xhr.status);
         }
-        if (result?.ok !== true) {
+        if (result?.ok !== true || (lastChunk && result.reboot !== true)) {
           if (lastChunk) return unconfirmed();
           throw new Error('The ECU did not confirm an upload chunk. Reconnect and try again.');
         }

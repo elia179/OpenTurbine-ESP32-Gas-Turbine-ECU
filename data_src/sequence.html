@@ -16,7 +16,7 @@
 </style>
 <title>OpenTurbine - Sequence</title>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261118x',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261118x');s.text=c;document.head.appendChild(s);},{once:true});</script>
+document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.text=c;document.head.appendChild(s);},{once:true});</script>
 <style>
 #seq-validation-banner { margin-bottom: .6rem; }
 .seq-val-error, .seq-val-warn {
@@ -63,6 +63,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   font-size: .62rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
 }
 .block-picker-list{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;overflow-x:hidden;overflow-y:auto;padding:.15rem;max-height:62vh}
+.block-picker-custom{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem}
 .block-picker-option{display:block;width:100%;min-width:0;max-width:100%;text-align:left;white-space:normal;overflow:hidden;overflow-wrap:anywhere;min-height:68px;padding:.65rem .75rem;text-transform:none;letter-spacing:0}
 .block-picker-option strong,.block-picker-option small{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .block-picker-option strong{font-size:.78rem;color:var(--text)}
@@ -275,7 +276,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           <label>Sensor</label>
           <select id="cblk-cond-sensor" onchange="updateCustomCondUI()"></select>
         </div>
-        <div class="cblk-field" style="width:80px">
+        <div class="cblk-field" id="cblk-cond-op-field" style="width:80px">
           <label>Operator</label>
           <select id="cblk-cond-op" onchange="updateCustomCondPreview()">
             <option value="<">&lt;</option>
@@ -284,9 +285,13 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
             <option value=">=">&gt;=</option>
           </select>
         </div>
-        <div class="cblk-field">
+        <div class="cblk-field" id="cblk-cond-val-field">
           <label>Threshold <span id="cblk-cond-unit" style="color:var(--accent);text-transform:none;letter-spacing:0"></span></label>
           <input id="cblk-cond-val" type="number" value="100" step="1" oninput="updateCustomCondPreview()">
+        </div>
+        <div class="cblk-field" id="cblk-cond-state-field" style="display:none;grid-column:2/-1">
+          <label for="cblk-cond-state">Switch state</label>
+          <select id="cblk-cond-state" onchange="updateCustomCondPreview()"><option value="1">ON</option><option value="0">OFF</option></select>
         </div>
       </div>
       <div id="cblk-cond-preview" class="cblk-preview" style="display:none"></div>
@@ -296,7 +301,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           <input id="cblk-stable-ms" type="number" value="0" min="0" max="600000" step="100">
         </div>
         <label style="display:flex;align-items:center;gap:.45rem;font-size:.72rem;color:var(--text);padding-top:1.15rem">
-          <input id="cblk-relative" type="checkbox"> Threshold is change from block entry
+          <input id="cblk-relative" type="checkbox" onchange="updateCustomCondUI()"> Threshold is change from block entry
         </label>
       </div>
     </div>
@@ -321,7 +326,8 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     </div>
 
     <!-- Footer buttons -->
-    <div style="display:flex;gap:.6rem;justify-content:flex-end;padding-top:.15rem">
+    <div style="display:flex;flex-wrap:wrap;gap:.6rem;justify-content:flex-end;padding-top:.15rem">
+      <button type="button" id="cblk-delete-btn" class="danger" onclick="deleteCustomBlock()" hidden>Delete block</button>
       <button onclick="closeCustomBlockDialog()" style="background:none;border:1px solid var(--border);border-radius:5px;color:var(--text);padding:.38rem 1rem;cursor:pointer;font-size:.82rem">Cancel</button>
       <button onclick="confirmCustomBlock()" style="background:var(--accent);border:none;border-radius:5px;color:#000;padding:.38rem 1.1rem;cursor:pointer;font-size:.82rem;font-weight:600" id="cblk-confirm-btn">Add Block</button>
     </div>
@@ -419,7 +425,7 @@ window.OTControllerTiming = (() => {
           if(action.enabled!==false&&action.target)targets.push(action.target);
         for(const step of hw.custom_blocks?.[name]?.steps||[])
           if(step.type!=='delay'&&step.type!==1&&step.target)targets.push(step.target);
-        for(const target of targets){const owner=ownerFor(target);if(owner)issue(tab,i,`“${owner.name}” controls this output. Deactivate it before this block.`,owner.controller_id);}
+        for(const target of targets){const owner=ownerFor(/^@wet_glow_(heat|fuel)$/.test(target)?primary('glow_plug'):target);if(owner)issue(tab,i,`“${owner.name}” controls this output. Deactivate it before this block.`,owner.controller_id);}
       }
     }
     enter(4,'startup');enter(1,'startup');walk('startup');
@@ -1269,18 +1275,6 @@ let customBlocks = {};
 
 // ------ Block info map - describes what config each block uses ---------------------------------------------------
 const BLOCK_INFO = {
-  OilPrime: {
-    desc: 'Runs the oil pump before ignition. With pressure feedback it waits for the minimum pressure and aborts if that is not reached. Without feedback it runs for the configured time. If the pressure-control loop is Off, it uses fixed pump demand even when a pressure sensor is fitted.',
-    links: []
-  },
-  StarterSpin: {
-    desc: 'Enables the starter until N1 reaches the pre-ignition target. Relay starters switch fully on; proportional starters can ramp. Normal completion leaves starter demand active for a later cut action; timeout causes a fault shutdown.',
-    links: []
-  },
-  FuelOpen: {
-    desc: 'Opens the main fuel shutoff.',
-    links: []
-  },
   FlameConfirm: {
     desc: 'Waits for consecutive flame-present readings. A detector already active at entry can pass. Use a separate inactive check before fuel admission if the sequence must establish a new light-off. This step can release sequence-owned ignition on exit.',
     links: [
@@ -1302,7 +1296,7 @@ const BLOCK_INFO = {
     ]
   },
   SafetyHold: {
-    desc: 'All selected sensors must be healthy and meet their criteria at the same time. The stable timer restarts when any check fails. The overall timeout never restarts and faults startup if the card has not passed. The oil pressure check uses the shared low-pressure limit. Starter and ignition exit actions are separate from the checks. When used in a sequence more than once, this card shares its settings across copies. In Bench Mode, the card waits for the stable time with sensor checks bypassed.',
+    desc: 'All selected checks must pass together for the stable time. A failed check restarts that timer. The overall timeout faults startup. Oil pressure uses the shared limit. Copies share settings. Bench Mode waits for the stable time without checking sensors.',
     links: [
       { label: 'Min RPM',         url: '/controllers.html#engine-limits' },
       { label: 'Shared Oil Low-Pressure Limit', url: '/controllers.html#cf-oil_rm' },
@@ -1408,7 +1402,7 @@ function showBlockInfo(bname, trigger) {
   const starter = !!card.querySelector('[data-starter-ramp-preview]');
   const info = bname === 'SetOutput' ? {
     desc: `<p>${def.desc} For proportional outputs, 0% is off and 100% is the configured full output.</p>` +
-      (starter ? '<p>Speed change time sets how long the starter command takes to reach its new target. Set it to 0 for an immediate change. STOP and faults still cut starter demand immediately.</p><p>Rate is in percentage points per second (pp/s). If a new command arrives before the previous ramp finishes, it starts from the demand reached so far. After a condition wait, the starting demand depends on when the wait ends.</p>' :
+      (starter ? '<p>Speed change time is the time to reach target. Set 0 for an immediate change. STOP and faults cut demand immediately.</p><p>Rate is in percentage points per second (pp/s). A new ramp starts at the demand reached so far. After a condition wait, that depends on when the wait ends.</p>' :
         '<p>Hardware sets the output level and any ramp for an on/off ignition command.</p>')
   } : BLOCK_INFO[bname] || { desc: def.desc || 'This block is configured entirely within the sequence.', links: [] };
   const infoLinks = info.links || [];
@@ -1702,7 +1696,7 @@ function actuatorHasProportionalOutput(key) {
   return !!registry && [5,6].includes(Number(registry.driver));
 }
 function registryLabel(c, fallback) {
-  return String(c?.name || '').trim() || plainRegistryName(c?.id, fallback);
+  return String(c?.name || '').trim() || fallback || c?.id || '';
 }
 function hasIgnitionOutput(hw = hwCfg) {
   return !!(registryOutputPurpose('igniter') || registryOutputPurpose('ab_igniter') || registryOutputPurpose('glow_plug'));
@@ -2339,6 +2333,9 @@ function buildFinalStateCard(tab, seq, idleRaw) {
   };
   const write=(meta,value)=>{
     if(!meta)return;
+    if(meta.group) for(const [target,row] of commands){
+      if(row.meta.group===meta.group && Boolean(row.meta.component)!==Boolean(meta.component)) commands.delete(target);
+    }
     commands.set(meta.target,{label:meta.label,val:valueText(meta,value),meta});
     if(meta.ignition){if(Number(value)>0)ignition.add(meta.target);else if(Number(value)===0)ignition.delete(meta.target);}
   };
@@ -2346,6 +2343,9 @@ function buildFinalStateCard(tab, seq, idleRaw) {
   for(const action of resolveSequenceActions(tab,seq).flat()){
     write(action.meta,action.value);
     if(action.controller)commands.get(action.meta.target).controller=action.controller;
+  }
+  if(tab==='startup') for(const row of commands.values()){
+    if(row.meta.component) row.val=valueText(row.meta,0);
   }
   const endOwners=window.OTControllerTiming?.ownersAtEnd(cfg.rules,hwCfg,tab)||new Map();
   for(const row of commands.values())if(row.controller&&!endOwners.has(row.meta.target)){
@@ -3113,10 +3113,13 @@ function buildSetOutputHtml(tab, idx) {
   const meta = sideActionMeta(row);
   const missingTarget = !meta ? String(row.target || ACT_KEY_BY_ENUM[Number(row.act)] || 'unknown') : '';
   const missingOption = missingTarget ? `<option value="${esc(missingTarget)}" selected disabled>Missing output: ${esc(missingTarget)}</option>` : '';
-  const options = missingOption + acts.map(item => `<option value="${esc(item.target)}" ${meta && String(item.target)===String(meta.target)?'selected':''}>${esc(item.label)}</option>`).join('');
+  const option = item => `<option value="${esc(item.target)}" ${item.target === meta?.target ? 'selected' : ''}>${esc(item.choiceLabel || item.label)}</option>`;
+  const groups = new Set(acts.map(item => item.group).filter(Boolean));
+  const options = missingOption + acts.filter(item => !item.group).map(option).join('') +
+    [...groups].map(group => `<optgroup label="${esc(group)}">${acts.filter(item => item.group === group).map(option).join('')}</optgroup>`).join('');
   const display = actionDisplayValue(row, row.value);
   const demandHelp = meta?.mode === 'pct' ? '0% is off. 100% is the configured full output.'
-    : meta?.ignition ? 'Turns ignition on or off. Hardware sets its output level and ramp-up time.' : 'Turns the output on or off.';
+    : meta?.help || (meta?.ignition ? 'Turns ignition on or off. Hardware sets its output level and ramp-up time.' : 'Turns the output on or off.');
   const demand = !meta
     ? `<input class="param-input" type="text" value="Unavailable until an output is selected" disabled>`
     : meta.mode === 'pct'
@@ -3269,19 +3272,24 @@ function moveBlockTo(tab, idx, ni) {
 async function removeBlock(tab, idx) {
   const name = hwCfg[seqKey(tab)]?.[idx] || 'this block';
   const required=window.OTControllerTiming?.required(cfg.rules).find(b=>b.key===name&&b.rule.enabled!==false);
-  if (!required && !await OTDialog.confirm(`Remove "${name}" from this sequence?\n\nThis cannot be undone after you save.`, {
+  if (!required && !await OTDialog.confirm(`Remove "${customBlocks[name]?.label || name}" from this sequence?`, {
     title: 'Remove sequence block?', confirmText: 'Remove block', danger: true
   })) return;
+  removeBlockSlot(tab, idx, required && name);
+  renderFast(tab);
+}
+
+function removeBlockSlot(tab, idx, controllerKey) {
   ensureDelaySlots(tab);
   ensureActionSlots(tab);
   ensureIgnitionTargetSlots(tab);
   ensureDeviceTargetSlots(tab);
   ensureWaitInputSlots(tab);
-  if(required){
+  if(controllerKey){
     const stem=seqKey(tab).slice(0,-4),saved={};
     for(const suffix of ['delay_ms','ignition_target','device_target','wait_inputs','enter_actions','exit_actions'])
       saved[suffix]=cloneSequenceJson(hwCfg[stem+'_'+suffix][idx]);
-    pendingControllerSlots.set(name,saved);
+    pendingControllerSlots.set(controllerKey,saved);
   }
   hwCfg[seqKey(tab)].splice(idx, 1);
   hwCfg[delaySeqKey(tab)].splice(idx, 1);
@@ -3292,7 +3300,6 @@ async function removeBlock(tab, idx) {
     const ak = actionKey(tab, phase);
     if (ak && hwCfg[ak]) hwCfg[ak].splice(idx, 1);
   }
-  renderFast(tab);
 }
 
 function addBlock(tab, selectedValue = '') {
@@ -3355,7 +3362,17 @@ function openBlockPicker(tab) {
     detail.textContent = `${kind} — ${def.desc || 'Add this block to the sequence.'}`;
     button.append(title, detail);
     button.addEventListener('click', () => { closeBlockPicker(); addBlock(tab, value); });
-    list.appendChild(button);
+    if (customBlocks[bname]) {
+      const row = document.createElement('div');
+      row.className = 'block-picker-custom';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.textContent = 'Edit';
+      edit.setAttribute('aria-label', 'Edit ' + title.textContent);
+      edit.addEventListener('click', () => { closeBlockPicker(); editCustomBlock(bname, tab); });
+      row.append(button, edit);
+      list.append(row);
+    } else list.append(button);
   });
   if (!list.children.length) list.textContent = 'No blocks are currently available for the fitted hardware.';
   dialog.style.display = 'flex';
@@ -3374,7 +3391,7 @@ function populateAddSelects() {
     blockList.forEach(b => {
       const def = allBlocks[b];
       if (b === 'SetOutput') {
-        getEnabledActuators().forEach(meta => {
+        getEnabledActuators().filter(meta => !meta.component).forEach(meta => {
           const o = document.createElement('option');
           o.value = `SetOutput::${meta.target}`;
           o.text = `[ACTION] Set ${meta.label}`;
@@ -3438,17 +3455,6 @@ function registryChannelInstalled(channel) {
   }
   return Number(channel.pin) >= 0;
 }
-const SEQUENCE_CORE_INPUT_IDS = new Set([
-  'n1_main','primary_n1','n2_main','primary_n2','tot_main','primary_egt','tit_main',
-  'oil_pressure_main','oil_temperature','fuel_pressure','fuel_flow','p1_main','p2_main',
-  'torque_main','flame_main','thrust_main','operator_throttle','operator_idle',
-  'battery_voltage','ab_flame_main','ab_command','start_switch','stop_switch'
-]);
-const SEQUENCE_CORE_INPUT_PURPOSES = new Set([
-  'n1_speed','n2_speed','tot','tit','oil_pressure','oil_temperature','fuel_pressure',
-  'fuel_flow','p1_pressure','p2_pressure','torque','thrust','flame','battery_voltage',
-  'throttle','idle','ab_flame','ab_command','start_switch','stop_switch'
-]);
 const SEQUENCE_CORE_OUTPUT_IDS = new Set([
   'main_fuel_output','main_fuel','main_starter','starter','starter_main','starter_enable',
   'oil_pump','oil_pump_main','cooling_fan','cooling_fan_main','oil_scavenge_main',
@@ -3461,16 +3467,6 @@ const SEQUENCE_CORE_OUTPUT_PURPOSES = new Set([
   'cooling_fan','fuel_pump','igniter','ab_igniter','ab_valve','glow_plug','ab_pump',
   'prop_pitch','air_starter'
 ]);
-function registryInputCoreBound(channel) {
-  if (!channel) return false;
-  if (SEQUENCE_CORE_INPUT_IDS.has(String(channel.id || ''))) return true;
-  const purpose = String(channel.purpose || '');
-  if (!SEQUENCE_CORE_INPUT_PURPOSES.has(purpose)) return false;
-  const peers = (hwCfg.channel_registry?.inputs || []).filter(item =>
-    registryChannelInstalled(item) && String(item.purpose || '') === purpose);
-  const preferred = peers.find(item => SEQUENCE_CORE_INPUT_IDS.has(String(item.id || '')));
-  return (preferred || peers[0]) === channel;
-}
 function registryOutputCoreBound(channel) {
   if (!channel?.id) return false;
   const id = String(channel.id);
@@ -3492,8 +3488,11 @@ function registryOutputCoreBound(channel) {
   return preferred ? preferred === channel : peers.length === 1 && peers[0] === channel;
 }
 function registryInputPurpose(purpose) {
-  return (hwCfg.channel_registry?.inputs || []).find(channel =>
-    registryChannelInstalled(channel) && String(channel.purpose || channel.id || '') === purpose) || null;
+  const channel = (hwCfg.channel_registry?.inputs || []).find(row =>
+    registryChannelInstalled(row) && String(row.purpose || row.id || '') === purpose);
+  if (channel) return channel;
+  const phaseSpeed = window.OTPhaseSpeedInput(hwCfg);
+  return phaseSpeed?.purpose === purpose ? phaseSpeed : null;
 }
 function registryOutputPurpose(purpose) {
   return (hwCfg.channel_registry?.outputs || []).find(channel =>
@@ -3527,7 +3526,7 @@ function getEnabledSensors() {
   const pressure2 = registryInputPurpose('p2_pressure');
   if (pressure1) list.push({key:'p1', source:pressure1.id, label:registryLabel(pressure1, 'Pressure 1'), unit:'bar', def:0, step:0.1});
   if (pressure2) list.push({key:'p2', source:pressure2.id, label:registryLabel(pressure2, 'Pressure 2'), unit:'bar', def:0, step:0.1});
-  if (registryInputPurpose('fuel_flow')) list.push({key:'fuel_flow', source:sourceFor('fuel_flow'), label:'Fuel Flow', unit:'', def:0, step:1});
+  if (registryInputPurpose('fuel_flow')) list.push({key:'fuel_flow', source:sourceFor('fuel_flow'), label:'Fuel Flow', unit:'L/min', def:0, step:0.001});
   if (registryInputPurpose('torque')) list.push({key:'torque', source:sourceFor('torque'), label:'Torque', unit:'Nm', def:0, step:1});
   if (registryInputPurpose('thrust')) list.push({key:'thrust', source:sourceFor('thrust'), label:'Thrust', unit:'N', def:0, step:1});
   (hw.di_channels || []).forEach((ch, idx) => {
@@ -3537,33 +3536,32 @@ function getEnabledSensors() {
                                   list.push({key:'ab_flame', source:sourceFor('ab_flame'), label:'AB Flame', unit:'', def:1, bool:true});
   if ((hw.ab_trigger?.input_pin ?? -1) >= 0 || registryInputPurpose('ab_command'))
                                   list.push({key:'ab_input', source:sourceFor('ab_command'), label:'AB Input', unit:'%', def:50, step:1});
-  const a = hw.actuators || {};
-  if (registryOutputPurpose('glow_plug') && a.glow_plug?.has_current)
-                                  list.push({key:'glow_current', label:registryLabel(registryOutputPurpose('glow_plug'), 'Glow') + ' current',   unit:'A',    def:1,    step:0.1});
-  if (registryOutputPurpose('igniter') && a.igniter?.has_current)
-                                  list.push({key:'igniter_current', label:registryLabel(registryOutputPurpose('igniter'), 'Igniter 1') + ' current', unit:'A', def:1, step:0.1});
-  if (registryOutputPurpose('ab_igniter') && a.igniter2?.has_current)
-                                  list.push({key:'igniter2_current', label:registryLabel(registryOutputPurpose('ab_igniter'), 'Secondary Igniter') + ' current', unit:'A', def:1, step:0.1});
-  if (registryOutputPurpose('oil_pump') && a.oil_pump?.has_current)
-                                  list.push({key:'oil_pump_current', label:registryLabel(registryOutputPurpose('oil_pump'), 'Oil Pump') + ' current', unit:'A', def:1, step:0.1});
+  const legacyCurrent = {glow_plug:'glow_current',igniter:'igniter_current',
+    ab_igniter:'igniter2_current',oil_pump:'oil_pump_current'};
+  for (const output of hw.channel_registry?.outputs || []) {
+    if (!registryChannelInstalled(output) || !output.has_current || !((output.current_pin ?? -1) >= 0)) continue;
+    const source = '@' + output.id;
+    const legacy = registryOutputCoreBound(output) ? legacyCurrent[output.purpose] : '';
+    list.push({key:source, source, legacy, label:registryLabel(output, output.id) + ' current',
+      unit:'A', def:1, step:0.1});
+  }
   if ((hw.controls?.start_pin ?? -1) >= 0 || registryInputPurpose('start_switch'))
                                   list.push({key:'start_switch', source:sourceFor('start_switch'), label:'Start Switch', unit:'', def:1, bool:true});
   if ((hw.controls?.stop_pin ?? -1) >= 0 || registryInputPurpose('stop_switch'))
                                   list.push({key:'stop_switch', source:sourceFor('stop_switch'), label:'Stop Switch', unit:'', def:1, bool:true});
   (hw.channel_registry?.inputs || []).forEach((c, i) => {
     if (!registryChannelInstalled(c)) return;
-    if (registryInputCoreBound(c)) return;
+    if (list.some(sensor => sensor.source === c.id)) return;
     const role = String(c.role || '');
-    const binary = Number(c.driver) === 0 || ['digital_switch','fault','estop','inhibit_start','sequence_gate','ab_arm','ab_fire','limp_mode','flame'].includes(role);
+    const binary = window.OTRegistryInputIsBinary(c);
     const unit = binary ? '' : role === 'speed' ? 'rpm' : role === 'pressure' ? 'bar' : role === 'temperature' ? 'deg C' : role === 'voltage' ? 'V' : role === 'flow' ? 'L/min' : role === 'current' ? 'A' : role === 'torque' ? 'Nm' : role === 'thrust' ? 'N' : role === 'operator' ? '%' : role === 'generic' ? '0-1' : '';
-    const step = role === 'speed' ? 100 : role === 'generic' ? 0.01 : 1;
-    list.push({key:c.id, source:c.id, label:registryLabel(c, `Input ${i+1}`), unit, def:binary ? 1 : 0, step, bool:binary});
+    const step = role === 'speed' ? 100 : role === 'flow' ? 0.001 : role === 'generic' ? 0.01 : 1;
+    const key = list.some(sensor => sensor.key === c.id) ? '#'+c.id : c.id;
+    list.push({key, source:c.id, label:registryLabel(c, `Input ${i+1}`), unit, def:binary ? 1 : 0, step, bool:binary});
   });
-  const outputs = hwCfg.channel_registry?.outputs || [];
   return list.map(meta => ({...meta,
     label: meta.source ? registryLabel(
-      (hw.channel_registry?.inputs || []).find(c => c.id === meta.source), meta.label) : meta.label,
-    actuator:ACT_ENUM[meta.key] ?? (64 + outputs.findIndex(c => String(c?.id || '') === String(meta.target || '')))
+      (hw.channel_registry?.inputs || []).find(c => c.id === meta.source), meta.label) : meta.label
   }));
 }
 
@@ -3597,7 +3595,17 @@ function getEnabledActuators() {
   if (registryOutputPurpose('cooling_fan')) list.push({key:'cool_fan', target:targetFor('cooling_fan'), label:outputName('cooling_fan', 'Cooling Fan'), mode:'relay'});
   if (registryOutputPurpose('scavenge_pump')) list.push({key:'oil_scavenge_pump', target:targetFor('scavenge_pump'), label:outputName('scavenge_pump', 'Oil Scavenge Pump'), mode:'relay'});
   if (registryOutputPurpose('bleed_valve') || registryOutputPurpose('valve')?.id === 'bleed_valve') list.push({key:'bleed_valve', target:targetFor('bleed_valve') || targetFor('valve'), label:registryLabel(registryOutputPurpose('bleed_valve') || registryOutputPurpose('valve'), 'Bleed Valve'), mode:'relay'});
-  if (registryOutputPurpose('glow_plug')) list.push({key:'glow_plug', target:targetFor('glow_plug'), label:outputName('glow_plug', 'Glow Plug'), mode:'relay', ignition:true});
+  if (registryOutputPurpose('glow_plug')) {
+    const glow = {key:'glow_plug', target:targetFor('glow_plug'), label:outputName('glow_plug', 'Glow Plug'), mode:'relay', ignition:true};
+    list.push(glow);
+    if (Number(a.glow_plug?.type) === 2 && Number(a.glow_plug?.fuel_pin ?? -1) >= 0) {
+      const group = glow.label === 'Glow Plug' ? 'Wet Glow' : glow.label;
+      Object.assign(glow, {group, label:group, choiceLabel:'Heater + pilot fuel', help:'Starts heating and applies the configured pilot-fuel delay.'});
+      for (const [component, label] of [['heat','Heater only'],['fuel','Pilot fuel only']])
+        list.push({...glow, component, key:`@wet_glow_${component}`, target:`@wet_glow_${component}`,
+          label:`${group} · ${label}`, choiceLabel:label, help:'Commands this part directly at its configured output level.'});
+    }
+  }
   const fuelPump2Act = effectiveAct(a.fuel_pump2, 'fuel_pump');
   if (fuelPump2Act) list.push({key:'fuel_pump2', target:targetFor('fuel_pump'), label:outputName('fuel_pump', 'Secondary / Auxiliary Fuel Pump'), mode:isOnOff(fuelPump2Act) ? 'relay':'pct'});
   if (propPitchAct) list.push({key:'prop_pitch', target:targetFor('prop_pitch'), label:outputName('prop_pitch', 'Propeller Pitch'), mode:isOnOff(propPitchAct) ? 'relay':'pct'});
@@ -3614,7 +3622,7 @@ function getEnabledActuators() {
   const outputs = hwCfg.channel_registry?.outputs || [];
   return list.map(meta => ({
     ...meta,
-    actuator: ACT_ENUM[meta.key] ?? (64 + outputs.findIndex(c => String(c?.id || '') === String(meta.target || ''))),
+    actuator: ACT_ENUM[meta.component ? 'glow_plug' : meta.key] ?? (64 + outputs.findIndex(c => String(c?.id || '') === String(meta.target || ''))),
   }));
 }
 
@@ -3630,12 +3638,14 @@ function openCustomBlockDialog(tab) {
   _editingKey   = null;
   document.getElementById('cblk-dlg-title').textContent = 'New Custom Block';
   document.getElementById('cblk-confirm-btn').textContent = 'Add Block';
+  document.getElementById('cblk-delete-btn').hidden = true;
   document.getElementById('cblk-label').value = '';
   document.getElementById('cblk-desc').value  = '';
   document.getElementById('cblk-type').value  = 'action';
   document.getElementById('cblk-dur').value   = 1000;
   document.getElementById('cblk-timeout-action').value = 'abort';
   document.getElementById('cblk-cond-val').value = 100;
+  document.getElementById('cblk-cond-state').value = '1';
   document.getElementById('cblk-stable-ms').value = 0;
   document.getElementById('cblk-relative').checked = false;
   _buildCondSensorSelect(null);
@@ -3652,18 +3662,18 @@ function editCustomBlock(key, tab) {
   _editingKey   = key;
   document.getElementById('cblk-dlg-title').textContent = 'Edit Custom Block';
   document.getElementById('cblk-confirm-btn').textContent = 'Update Block';
+  document.getElementById('cblk-delete-btn').hidden = false;
   document.getElementById('cblk-label').value = def.label || '';
   document.getElementById('cblk-desc').value  = def.desc  || '';
   document.getElementById('cblk-type').value  = def.type  || 'action';
   document.getElementById('cblk-dur').value = def.type === 'while' ? ((def.timeout_ms ?? 10000) || 30000) : (def.duration_ms ?? 1000);
   document.getElementById('cblk-timeout-action').value = def.timeout_action || 'abort';
-  _buildCondSensorSelect(def.condition?.source || def.condition?.sensor || null);
-  if (def.condition) {
-    document.getElementById('cblk-cond-op').value  = def.condition.op    || '<';
-    document.getElementById('cblk-cond-val').value = def.condition.value ?? 100;
-    document.getElementById('cblk-stable-ms').value = def.condition.stable_ms ?? 0;
-    document.getElementById('cblk-relative').checked = !!def.condition.relative_to_entry;
-  }
+  document.getElementById('cblk-cond-val').value = def.condition?.value ?? 100;
+  document.getElementById('cblk-cond-state').value = def.condition?.value === 0 ? '0' : '1';
+  document.getElementById('cblk-stable-ms').value = def.condition?.stable_ms ?? 0;
+  document.getElementById('cblk-relative').checked = !!def.condition?.relative_to_entry;
+  _buildCondSensorSelect(def.condition?.source || def.condition?.sensor, def.condition?.exact_input);
+  if (def.condition?.op) document.getElementById('cblk-cond-op').value = def.condition.op;
   updateCustomBlockTypeUI();
   _renderStepRows();
   document.getElementById('custom-dlg').style.display = 'flex';
@@ -3673,15 +3683,37 @@ function closeCustomBlockDialog() {
   document.getElementById('custom-dlg').style.display = 'none';
 }
 
+async function deleteCustomBlock() {
+  const key = _editingKey;
+  const def = hwCfg.custom_blocks?.[key];
+  if (!def) return;
+  const tabs = ['startup','shutdown','afterburner','ab-shut'];
+  const placements = tabs.flatMap(tab => (hwCfg[seqKey(tab)] || []).flatMap((block, index) =>
+    block === key ? [{tab, index}] : []));
+  const count = placements.length;
+  const summary = count ? ` This removes ${count} sequence ${count === 1 ? 'placement' : 'placements'}.` : '';
+  if (!await OTDialog.confirm(`Delete "${def.label || key}"?${summary}`, {confirmText:'Delete block', danger:true})) return;
+  for (const {tab,index} of placements.reverse()) removeBlockSlot(tab,index);
+  delete hwCfg.custom_blocks[key];
+  delete customBlocks[key];
+  refreshCustomBlockDraft();
+}
+
 // ------ Condition sensor select ---------------------------------------------------------------------------------------------------------------------------------------------
-function _buildCondSensorSelect(selectedKey) {
+function conditionSensor(sensors, id, exact) {
+  if (!id) return;
+  return sensors.find(s => s.source === id) || (!exact && sensors.find(s =>
+    s.key === id || (s.legacy && [s.legacy, s.legacy + '_main'].includes(id))));
+}
+
+function _buildCondSensorSelect(selectedKey, exact) {
   const sel = document.getElementById('cblk-cond-sensor');
   const sensors = getEnabledSensors();
-  const selectedExists = sensors.some(s => s.key === selectedKey || s.source === selectedKey);
-  const missing = selectedKey && !selectedExists
-    ? `<option value="${esc(selectedKey)}" data-source="${esc(selectedKey)}" selected>Missing input: ${esc(selectedKey)}</option>` : '';
+  const selected = conditionSensor(sensors, selectedKey, exact);
+  const missing = selectedKey && !selected
+    ? `<option value="${sensors.some(s => s.key === selectedKey) ? '' : esc(selectedKey)}" selected>Missing input: ${esc(selectedKey)}</option>` : '';
   sel.innerHTML = sensors.length || missing
-    ? missing + sensors.map(s => `<option value="${esc(s.key)}" data-source="${esc(s.source || '')}" ${s.key===selectedKey || s.source===selectedKey?'selected':''}>${esc(s.label)}</option>`).join('')
+    ? missing + sensors.map(s => `<option value="${esc(s.key)}" ${s===selected?'selected':''}>${esc(s.label)}</option>`).join('')
     : '<option value="">No sensors enabled</option>';
   updateCustomCondUI();
 }
@@ -3691,19 +3723,32 @@ function updateCustomCondUI() {
   const key = document.getElementById('cblk-cond-sensor').value;
   const s = sensors.find(s => s.key === key);
   const threshold = document.getElementById('cblk-cond-val');
+  const op = document.getElementById('cblk-cond-op');
+  const previous = op.value;
+  const switchState = customConditionUsesSwitchState(sensors, s);
   threshold.step = s?.step ?? 'any';
   document.getElementById('cblk-cond-unit').textContent = s?.unit ? `(${s.unit})` : '';
-  if (s?.bool) {
-    document.getElementById('cblk-cond-op').innerHTML = '<option value="==">==</option>';
-    threshold.max = 1;
-    threshold.min = 0;
+  document.getElementById('cblk-cond-op-field').style.display = switchState ? 'none' : '';
+  document.getElementById('cblk-cond-val-field').style.display = switchState ? 'none' : '';
+  document.getElementById('cblk-cond-state-field').style.display = switchState ? '' : 'none';
+  if (switchState) {
+    op.innerHTML = '<option value="==">==</option>';
   } else {
-    threshold.removeAttribute('min');
-    threshold.removeAttribute('max');
-    document.getElementById('cblk-cond-op').innerHTML =
-      `<option value="<">&lt;</option><option value=">">&gt;</option><option value="<=">&lt;=</option><option value=">=">&gt;=</option>`;
+    op.innerHTML =
+      `<option value="<">&lt;</option><option value=">">&gt;</option><option value="<=">&lt;=</option><option value=">=">&gt;=</option>` +
+      (s?.bool ? '<option value="==">==</option>' : '');
+    if (s?.bool) threshold.step = 'any';
   }
+  if ([...op.options].some(option => option.value === previous)) op.value = previous;
   updateCustomCondPreview();
+}
+
+function customConditionUsesSwitchState(sensors, sensor) {
+  if (!sensor?.bool || document.getElementById('cblk-relative').checked) return false;
+  const saved = hwCfg.custom_blocks?.[_editingKey]?.condition;
+  if (saved && conditionSensor(sensors, saved.source || saved.sensor, saved.exact_input) === sensor)
+    return saved.op === '==' && [0,1].includes(saved.value);
+  return true;
 }
 
 function updateCustomCondPreview() {
@@ -3715,7 +3760,10 @@ function updateCustomCondPreview() {
   const prev = document.getElementById('cblk-cond-preview');
   if (s) {
     prev.style.display = '';
-    prev.textContent = `Wait until ${s.label} ${op} ${val}${s.unit ? ' ' + s.unit : ''}`;
+    const state = document.getElementById('cblk-cond-state').value === '1' ? 'ON' : 'OFF';
+    const quantity = document.getElementById('cblk-relative').checked ? `change in ${s.label}` : s.label;
+    prev.textContent = customConditionUsesSwitchState(sensors, s) ? `Wait until ${s.label} is ${state}` :
+      `Wait until ${quantity} ${op} ${val}${s.unit ? ' ' + s.unit : ''}`;
   } else {
     prev.style.display = 'none';
   }
@@ -3829,14 +3877,16 @@ function buildRuntimeBlockDef(key, def) {
   const acts     = getEnabledActuators();
   let condFn = null;
   if (def.condition) {
-    const s = sensors.find(s => def.condition.source
-      ? s.source === def.condition.source : s.key === def.condition.sensor);
+    const s = conditionSensor(sensors, def.condition.source || def.condition.sensor, def.condition.exact_input);
     const sLabel = s ? s.label : `Missing input: ${def.condition.source || def.condition.sensor}`;
     const unit   = s?.unit ?? '';
     const timeoutMs = (def.timeout_ms ?? 10000) || 30000;
     const quantity = def.condition.relative_to_entry ? `Change in ${sLabel}` : sLabel;
     const hold = def.condition.stable_ms > 0 ? ` for ${def.condition.stable_ms} ms` : '';
-    condFn = () => `${quantity} ${def.condition.op} ${def.condition.value}${unit ? ' '+unit : ''}${hold} · ${timeoutMs} ms timeout`;
+    const switchState = s?.bool && !def.condition.relative_to_entry && def.condition.op === '==' && [0,1].includes(def.condition.value);
+    const comparison = switchState ? `${sLabel} is ${def.condition.value === 1 ? 'ON' : 'OFF'}` :
+      `${quantity} ${def.condition.op} ${def.condition.value}${unit ? ' '+unit : ''}`;
+    condFn = () => `${comparison}${hold} · ${timeoutMs} ms timeout`;
   } else if (def.type === 'wait') {
     condFn = () => `${def.duration_ms ?? 1000} ms`;
   }
@@ -3863,6 +3913,10 @@ function buildRuntimeBlockDef(key, def) {
 
 // ------ Confirm (add / update) ------------------------------------------------------------------------------------------------------------------------------------------------
 function confirmCustomBlock() {
+  if (!_editingKey && (hwCfg[seqKey(_customDlgTab)] || []).length >= 16) {
+    OTDialog.alert('This sequence is full. Remove an unneeded block first.');
+    return;
+  }
   const label = document.getElementById('cblk-label').value.trim();
   if (!label) { alert('Enter a block name.'); return; }
   const type = document.getElementById('cblk-type').value;
@@ -3893,11 +3947,14 @@ function confirmCustomBlock() {
 
   if (type === 'while') {
     const sKey = document.getElementById('cblk-cond-sensor').value;
-    const selectedSensor = getEnabledSensors().find(s => s.key === sKey);
+    const sensors = getEnabledSensors();
+    const selectedSensor = sensors.find(s => s.key === sKey);
     if (!selectedSensor) { alert('Select a fitted sensor for the condition.'); return; }
-    const threshold = document.getElementById('cblk-cond-val').valueAsNumber;
-    if (!Number.isFinite(threshold) || (selectedSensor.bool && threshold !== 0 && threshold !== 1)) {
-      alert(selectedSensor.bool ? 'Enter 0 or 1 for a switch condition.' : 'Enter a numeric threshold for the condition.');
+    const switchState = customConditionUsesSwitchState(sensors, selectedSensor);
+    const threshold = switchState ? Number(document.getElementById('cblk-cond-state').value) :
+      document.getElementById('cblk-cond-val').valueAsNumber;
+    if (!Number.isFinite(threshold)) {
+      alert('Enter a numeric threshold for the condition.');
       return;
     }
     const stable = document.getElementById('cblk-stable-ms');
@@ -3915,6 +3972,7 @@ function confirmCustomBlock() {
       relative_to_entry: document.getElementById('cblk-relative').checked,
     };
     if (selectedSensor?.source) rawDef.condition.source = selectedSensor.source;
+    if (hwCfg.channel_registry?.inputs?.some(input => input.id === selectedSensor.source)) rawDef.condition.exact_input = true;
     rawDef.timeout_ms      = durationMs;
     rawDef.timeout_action  = document.getElementById('cblk-timeout-action').value;
   } else if (type === 'wait') {
@@ -3932,6 +3990,10 @@ function confirmCustomBlock() {
     hwCfg[sk].push(key);
   }
 
+  refreshCustomBlockDraft();
+}
+
+function refreshCustomBlockDraft() {
   closeCustomBlockDialog();
   populateAddSelects();
   markSequenceDirty('Sequence edited — save to apply');
@@ -3983,22 +4045,27 @@ function updateEngineMode(mode) {
   }
 }
 
-async function refreshEngineStatus() {
-  if (seqStatusInFlight) return;
-  seqStatusInFlight = true;
+function refreshEngineStatus() {
+  return seqStatusInFlight ??= readSequenceStatus().finally(() => { seqStatusInFlight = null; });
+}
+
+async function readSequenceStatus() {
   try {
-    const r = await fetch('/api/telemetry', { cache: 'no-store' });
-    if (!r.ok) { setSeqConnectionState(false, 'Disconnected'); return; }
+    const r = await fetch('/api/status', { cache: 'no-store', signal:AbortSignal.timeout(1800) });
+    if (!r.ok) throw new Error('Engine status unavailable');
     const d = await r.json();
+    if (typeof d?.mode !== 'string' || !d.mode) throw new Error('Missing engine mode');
     setSeqConnectionState(true, 'Connected');
-    if (d.mode !== undefined) updateEngineMode(d.mode);
-    if (d.seq_issues !== undefined) _applySeqValidation(d);
-  } catch (_) { setSeqConnectionState(false, 'Disconnected'); }
-  finally { seqStatusInFlight = false; }
+    updateEngineMode(d.mode);
+    return true;
+  } catch (_) {
+    setSeqConnectionState(false, 'Disconnected');
+    return false;
+  }
 }
 
 let statusPollTimer = null;
-let seqStatusInFlight = false;
+let seqStatusInFlight = null;
 window.OTWaitForPageTelemetryIdle = (timeoutMs = 1500) => new Promise(resolve => {
   const started = Date.now();
   const poll = () => {
@@ -4198,12 +4265,12 @@ function validateCustomBlockLimits() {
     if (bytes(def?.desc) > MAX_CUSTOM_DESC_LEN) errors.push(`${label}: shorten the description to ${MAX_CUSTOM_DESC_LEN} UTF-8 bytes. Accented characters and symbols can use more than one byte.`);
     if (steps.length > MAX_CUSTOM_STEPS) errors.push(`${label}: ${steps.length}/${MAX_CUSTOM_STEPS} steps.`);
     if (def?.type === 'action' && !steps.length) errors.push(`${label}: action block has no steps.`);
-    if (def?.type === 'while' && !sensors.some(sensor =>
-      def?.condition?.source ? sensor.source === def.condition.source : sensor.key === def?.condition?.sensor))
+    if (def?.type === 'while' && !conditionSensor(sensors,
+      def.condition?.source || def.condition?.sensor, def.condition?.exact_input))
       errors.push(`${label}: condition sensor is not configured.`);
     steps.forEach((step, index) => {
       if (step?.type === 'set_act' && !acts.some(act =>
-        act.key === step.act && (!step.target || act.target === step.target)))
+        step.target ? act.target === step.target : act.key === step.act))
         errors.push(`${label}: step ${index + 1} actuator is not configured.`);
     });
     if (!['action','wait','while'].includes(def?.type)) errors.push(`${label}: unknown custom block type.`);
@@ -4222,7 +4289,10 @@ async function saveAll() {
 }
 async function _saveSequenceChanges() {
   if (!_seqDirty) return;
-  await refreshEngineStatus();
+  if (!await refreshEngineStatus()) {
+    setSaveStatus('Could not check ECU status. Reconnect and save again.');
+    return;
+  }
   if (engineMode !== 'STANDBY' && engineMode !== 'FAULT') {
     setSaveStatus('Warning: Engine must be in STANDBY or FAULT to save');
     return;

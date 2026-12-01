@@ -24,6 +24,7 @@ class SessionLogger {
 public:
     // currentPath() becomes valid after the completed run is persisted.
     static const char* currentPath();
+    static bool isWritingSession(int run);
 
     static bool begin();         // init /logs; capture buffer is allocated per run
     static void startSession();  // begin bounded RAM capture; call at STARTUP

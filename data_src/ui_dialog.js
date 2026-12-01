@@ -13,6 +13,29 @@
     return result;
   };
 
+  window.OTRegistryInputIsBinary = function(channel) {
+    const id = String(channel?.id || '');
+    const role = String(channel?.role || '');
+    const purpose = String(channel?.purpose || '');
+    return [0,8].includes(Number(channel?.driver)) ||
+      ['digital_switch','switch','fault','estop','inhibit_start','low_oil_switch','oil_zero_switch','sequence_gate','ab_arm','ab_fire','limp_mode','flame'].includes(role) ||
+      ['digital_switch','fault','start_switch','stop_switch','emergency_stop','inhibit_start','low_oil_switch','oil_zero_switch','sequence_gate','ab_arm','ab_fire','limp_mode','flame','ab_flame'].includes(purpose) ||
+      (!purpose && ['start_switch','stop_switch','emergency_stop'].includes(id));
+  };
+
+  // A phase-torque pickup can supply a built-in RPM input without a separate registry card.
+  window.OTPhaseSpeedInput = function(hardware) {
+    const inputs = hardware?.channel_registry?.inputs || [];
+    const torque = inputs.find(row => row?.installed !== false && row?.purpose === 'torque' &&
+      Number(row.driver) === 2 && Number(row.torque_interface) === 2);
+    const source = Number(torque?.phase_speed_source);
+    if (source !== 1 && source !== 2) return null;
+    const purpose = source === 1 ? 'n1_speed' : 'n2_speed';
+    if (inputs.some(row => row?.installed !== false && row?.purpose === purpose)) return null;
+    return {id:source === 1 ? 'n1_rpm' : 'n2_rpm', name:source === 1 ? 'N1 RPM' : 'N2 RPM',
+      purpose, role:'speed', driver:2, pin:torque.pin};
+  };
+
   // Compare the edited fields with the stored file, allowing for the ECU's
   // floating-point precision. Arrays must have the same length and order.
   window.OTStoredFieldsMatch = function matches(stored, edited) {
@@ -38,8 +61,9 @@
     if (!window.OTStoredFieldsMatch(hardware ? value?.hardware : value?.settings, fields) ||
         (settingsPatch && !window.OTStoredFieldsMatch(value?.settings, settingsPatch))) return null;
     if (hardware && calibration) {
-      const {id, _capture, ...values} = calibration;
-      const channel = value?.hardware?.channel_registry?.inputs?.find(input => input.id === id);
+      const {id, direction, _capture, ...values} = calibration;
+      const channels = value?.hardware?.channel_registry?.[direction === 'output' ? 'outputs' : 'inputs'];
+      const channel = channels?.find(entry => entry.id === id);
       if (!channel || !window.OTStoredFieldsMatch(channel, values)) return null;
     }
     const status = await window.OTReadJson('/api/status', {attempts:1, timeoutMs:1800, withEcu:true}).catch(() => null);
@@ -56,11 +80,21 @@
       if (expectedEcu) query.set('ecu_id',expectedEcu);
       if (Number.isInteger(expectedBoot)) query.set('boot_count',expectedBoot);
       const target = query.size ? url + (url.includes('?') ? '&' : '?') + query.toString() : url;
-      const response = await fetch(target, {
+      const request = {
         method:'PATCH', headers:{'Content-Type':'application/json'},
         body:JSON.stringify(patch), signal:controller.signal
-      });
-      const data = await response.json().catch(() => null);
+      };
+      let response, data;
+      for (const delay of [0, 200, 400, 800]) {
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+        response = await fetch(target, request);
+        data = await response.json().catch(() => null);
+        // The apply gate refused the request before any write. Every attempt
+        // still checks the ECU identity and any supplied capture boot count.
+        const rejectedBeforeWrite = expectedEcu && response.status === 409 &&
+          data?.error === 'START transition or another configuration update is in progress';
+        if (!rejectedBeforeWrite) break;
+      }
       // Some pages render validation rejections themselves; preserve their response contract.
       if ((!response.ok || data?.ok === false) && returnRejections) return {response, data:data ?? {}};
       if (!response.ok || data?.ok === false) {
@@ -76,7 +110,7 @@
     } finally { clearTimeout(timeout); }
     const verified = await verifyStoredPatch(url, patch, expectedEcu).catch(() => null);
     if (verified) return verified;
-    throw new Error('Save unconfirmed. Your edits are still here. Reconnect to the same ECU and check the saved values before retrying.');
+    throw new Error('Save unconfirmed. Edits kept. Reconnect to the same ECU and check saved values before retrying.');
   };
 
   window.OTSavedMessage = (data = {}) => data.applying === true

@@ -13,22 +13,27 @@ function updateEngineMode(mode) {
   }
 }
 
-async function refreshEngineStatus() {
-  if (seqStatusInFlight) return;
-  seqStatusInFlight = true;
+function refreshEngineStatus() {
+  return seqStatusInFlight ??= readSequenceStatus().finally(() => { seqStatusInFlight = null; });
+}
+
+async function readSequenceStatus() {
   try {
-    const r = await fetch('/api/telemetry', { cache: 'no-store' });
-    if (!r.ok) { setSeqConnectionState(false, 'Disconnected'); return; }
+    const r = await fetch('/api/status', { cache: 'no-store', signal:AbortSignal.timeout(1800) });
+    if (!r.ok) throw new Error('Engine status unavailable');
     const d = await r.json();
+    if (typeof d?.mode !== 'string' || !d.mode) throw new Error('Missing engine mode');
     setSeqConnectionState(true, 'Connected');
-    if (d.mode !== undefined) updateEngineMode(d.mode);
-    if (d.seq_issues !== undefined) _applySeqValidation(d);
-  } catch (_) { setSeqConnectionState(false, 'Disconnected'); }
-  finally { seqStatusInFlight = false; }
+    updateEngineMode(d.mode);
+    return true;
+  } catch (_) {
+    setSeqConnectionState(false, 'Disconnected');
+    return false;
+  }
 }
 
 let statusPollTimer = null;
-let seqStatusInFlight = false;
+let seqStatusInFlight = null;
 window.OTWaitForPageTelemetryIdle = (timeoutMs = 1500) => new Promise(resolve => {
   const started = Date.now();
   const poll = () => {

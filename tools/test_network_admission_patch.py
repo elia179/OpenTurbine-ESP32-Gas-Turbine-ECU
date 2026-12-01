@@ -10,15 +10,19 @@ class FakeEnvironment(dict):
         return self["root"]
 
 
+def load_patch(name):
+    script = Path(__file__).with_name("pio_s3_dynconfig.py")
+    tree = ast.parse(script.read_text(encoding="utf-8"))
+    function = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                    and node.name == name)
+    namespace = {}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), str(script), "exec"), namespace)
+    return namespace[name]
+
+
 class AcceptReservePatchTests(unittest.TestCase):
     def setUp(self):
-        script = Path(__file__).with_name("pio_s3_dynconfig.py")
-        tree = ast.parse(script.read_text(encoding="utf-8"))
-        function = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
-                        and node.name == "patch_asynctcp_accept_reserve")
-        namespace = {}
-        exec(compile(ast.Module(body=[function], type_ignores=[]), str(script), "exec"), namespace)
-        self.patch = namespace[function.name]
+        self.patch = load_patch("patch_asynctcp_accept_reserve")
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.env = FakeEnvironment(root=self.directory.name, PIOENV="fixture")
@@ -62,6 +66,45 @@ class AcceptReservePatchTests(unittest.TestCase):
     def test_missing_optional_library_is_untouched(self):
         self.patch(self.env)
         self.assertFalse(self.source.exists())
+
+
+class AbandonedWebRequestPatchTests(unittest.TestCase):
+    def test_expired_request_releases_transport_without_changing_ack_path(self):
+        patch = load_patch("patch_async_webserver_request")
+        with tempfile.TemporaryDirectory() as directory:
+            env = FakeEnvironment(root=directory, PIOENV="fixture")
+            library = Path(directory) / "fixture/ESPAsyncWebServer/src"
+            library.mkdir(parents=True)
+            (library / "ESPAsyncWebServer.h").touch()
+            source = library / "WebRequest.cpp"
+            source.write_text('''void AsyncWebServerRequest::_onPoll() {
+  // os_printf("p\\n");
+  if (_response && _client && _client->canSend()) {
+    _response->_ack(this, 0, 0);
+  }
+}
+
+void AsyncWebServerRequest::_onAck(size_t len, uint32_t time) {
+  _response->_ack(this, len, time);
+}
+
+void AsyncWebServerRequest::_onError(int8_t error) {}
+
+void AsyncWebServerRequest::_onTimeout(uint32_t time) {
+  (void)time;
+  // os_printf("TIMEOUT: %u, state: %s\\n", time, _client->stateToString());
+  _client->close();
+}
+''')
+            patch(env)
+            text = source.read_text()
+            normal, timeout = text.split("void AsyncWebServerRequest::_onTimeout", 1)
+            self.assertIn("_response->_ack(this, len, time);", normal)
+            self.assertNotIn("_client->abort();", normal)
+            self.assertIn("_client->abort();", timeout)
+            self.assertNotIn("_client->close();", timeout)
+            patch(env)
+            self.assertEqual(source.read_text(), text)
 
 
 if __name__ == "__main__":

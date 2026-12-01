@@ -553,7 +553,7 @@ const setups = [
           closeRegistryRemoveDialog();
           return text;
         });
-        assert.match(removeDialogText, /currently used by/i, 'remove dialog should talk about current users');
+        assert.match(removeDialogText, /used by:/i, 'remove dialog should talk about current users');
         assert.match(removeDialogText, /Controller: fuel response & limit protection/, 'remove dialog should include specific controller user');
         assert.doesNotMatch(removeDialogText, /known references/i, 'remove dialog should not use vague reference wording');
       }
@@ -700,14 +700,16 @@ const setups = [
           const pump = {installed:true,id:'renamed_main_pump',purpose:'oil_pump',role:'oil_pump',driver:5,pin:23};
           const secondPump = {installed:true,id:'bearing_b_pump',purpose:'oil_pump',role:'oil_pump',driver:11,pin:-1,i2c_address:32,device_channel:2};
           hwCfg = {channel_registry:{inputs:[primary,secondary],outputs:[pump,secondPump],bindings:[]}};
+          const inputs = getEnabledSensors();
           const result = {
-            primary: registryInputCoreBound(primary), secondary: registryInputCoreBound(secondary),
+            primary: inputs.find(row => row.source === primary.id)?.key,
+            secondary: inputs.find(row => row.source === secondary.id)?.key,
             pump: registryOutputCoreBound(pump), secondPump: registryOutputCoreBound(secondPump)
           };
           hwCfg = original;
           return result;
         });
-        assert.deepEqual(renamedOwnership, {primary:true, secondary:false, pump:false, secondPump:false},
+        assert.deepEqual(renamedOwnership, {primary:'oil_press', secondary:'bearing_b_pressure', pump:false, secondPump:false},
           'duplicate non-canonical oil pumps must require an explicit primary binding instead of inheriting ownership from registry order');
       }
       if (setup.id === 'dry_sump_flow_monitored_turbine') {
@@ -756,8 +758,10 @@ const setups = [
           const card = Array.from(document.querySelectorAll('.tool-card')).find(item => /Telemetry Fan Test/.test(item.textContent || ''));
           return card && !card.querySelector('button')?.disabled;
         });
+        const fanAck = page.waitForResponse(response => response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/api/command');
         await fanTool.getByRole('button', {name:'Run'}).click();
-        await page.waitForTimeout(100);
+        assert.ok((await fanAck).ok(), 'fan test command was rejected');
         const toolState = await api('GET', '/__sim/state');
         const command = toolState.commands.at(-1);
         assert.equal(command.cmd, 'REGISTRY_OUTPUT_TEST');
@@ -774,8 +778,10 @@ const setups = [
           const card = Array.from(document.querySelectorAll('.tool-card')).find(item => /Drain Valve Test/.test(item.textContent || ''));
           return card && !card.querySelector('button')?.disabled;
         });
+        const drainAck = page.waitForResponse(response => response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/api/command');
         await drainTool.getByRole('button', {name:'Run'}).click();
-        await page.waitForTimeout(100);
+        assert.ok((await drainAck).ok(), 'drain-valve test command was rejected');
         const toolState = await api('GET', '/__sim/state');
         const command = toolState.commands.at(-1);
         assert.equal(command.cmd, 'REGISTRY_OUTPUT_TEST');

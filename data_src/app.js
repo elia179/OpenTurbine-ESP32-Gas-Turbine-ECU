@@ -40,9 +40,11 @@ function registryDisplayName(c, fallback = 'Output') {
 function configuredRegistryOutput(d, purposes, ids = []) {
   const purposeSet = new Set(Array.isArray(purposes) ? purposes : [purposes]);
   const idSet = new Set(Array.isArray(ids) ? ids : [ids]);
-  const outputs = Array.isArray(d?.registry_outputs) ? d.registry_outputs : [];
-  // Prefer the known core ID when a user also has auxiliary outputs with the
-  // same purpose. Purpose matching is the fallback for custom channel names.
+  const outputs = (Array.isArray(d?.registry_outputs) ? d.registry_outputs : [])
+    .filter(ch => ch && ch.installed !== false && ch.core !== false);
+  const core = outputs.find(ch => ch.core === true && purposeSet.has(ch.purpose));
+  if (core) return core;
+  // Older telemetry lacks explicit ownership metadata.
   return outputs.find(ch => ch && idSet.has(String(ch.id || ''))) ||
     outputs.find(ch => ch && purposeSet.has(String(ch.purpose || '')));
 }
@@ -57,6 +59,9 @@ function configuredOutputDemand(channel, fallbackDemand = 0) {
 function registryOutputIsRelay(ch) {
   const driver = Number(ch?.driver);
   return driver === 4 || driver === 11; // native GPIO relay or TCA9554 I2C relay
+}
+function currentReadingText(amps, healthy, digits = 1) {
+  return healthy === true && Number.isFinite(amps) ? amps.toFixed(digits) + ' A' : 'N/A';
 }
 function relayDemandActive(demand) {
   return Number(demand) > 0;
@@ -867,11 +872,12 @@ function renderAdditionalSensorViews(d,sample) {
       'fuel-flow':'fuel_flow','glow-current':'glow_current','igniter-current':'igniter_current',
       'igniter2-current':'igniter2_current','oilpump-current':'oil_pump_current'}[key];
     const channel=sensorCalibrationChannel(d.registry_inputs,purpose);
-    renderSensorView(card,key,name,d[field],d[health],kind,sample,reference?Number(d[reference]):0,canvas,
+    const reading = kind === 'current' && !(d[health] === true && Number.isFinite(d[field])) ? null : d[field];
+    renderSensorView(card,key,name,reading,d[health],kind,sample,reference?Number(d[reference]):0,canvas,
       trip?Number(d[trip[0]]||0):0,trip?!!(Number(d.trip_enabled||0)&trip[1]):false,channel);
-    if (d[health] === false) {
+    if (d[health] === false && kind !== 'current') {
       const value = card.querySelector('.value');
-      if (value) { value.textContent = '—'; value.style.color = ''; }
+      if (value) { value.textContent = kind === 'torque' || kind === 'thrust' ? 'N/A' : '—'; value.style.color = ''; }
     }
   });
 }
@@ -898,6 +904,7 @@ let _telemetryPauseDepth = 0;
 let _lastUptimeS = null;
 let _lastBootCount = null;
 let _statusHeartbeatTimer = null;
+let _statusHeartbeatInFlight = false;
 let _staleTimer = null;
 let _telemetryStale = false;
 let _dashboardBootstrapTimer = null;
@@ -1076,23 +1083,27 @@ function setConnectionState(ok, text) {
   }
 }
 
+async function pollStatusHeartbeat() {
+  if (_statusHeartbeatInFlight) return;
+  _statusHeartbeatInFlight = true;
+  try {
+    const r = await fetch('/api/status', { cache:'no-store', signal:AbortSignal.timeout(2500) });
+    if (!r.ok) throw new Error('ECU status unavailable');
+    const status = await r.json();
+    setConnectionState(true, 'Connected');
+    if (isConfigPage()) applyData(status);
+    window.OTUpdateLogLock?.(status, r.headers.get('X-OpenTurbine-ECU'));
+  } catch (_) {
+    setConnectionState(false, 'Disconnected');
+  } finally {
+    _statusHeartbeatInFlight = false;
+  }
+}
+
 function startStatusHeartbeat() {
   if (usesGlobalTelemetry() || hasPageLocalTelemetry() || _statusHeartbeatTimer) return;
-  const poll = async () => {
-    try {
-      const r = await fetch('/api/status', { cache: 'no-store' });
-      setConnectionState(r.ok, r.ok ? 'Connected' : 'Disconnected');
-      if (r.ok && (isConfigPage() || window.OTUpdateLogLock)) {
-        const status = await r.json();
-        if (isConfigPage()) applyData(status);
-        window.OTUpdateLogLock?.(status, r.headers.get('X-OpenTurbine-ECU'));
-      }
-    } catch (_) {
-      setConnectionState(false, 'Disconnected');
-    }
-  };
-  poll();
-  _statusHeartbeatTimer = setInterval(poll, 3000);
+  pollStatusHeartbeat();
+  _statusHeartbeatTimer = setInterval(pollStatusHeartbeat, 3000);
 }
 
 // ── Apply telemetry frame to DOM ──────────────────────────────
@@ -1100,6 +1111,7 @@ let _lastData = null;
 function decodeCompactTelemetry(frame, previous) {
   if (!frame || Number(frame.cv) !== 2 || !Array.isArray(frame.v)) return frame;
   const v = frame.v;
+  const amps = value => Number.isFinite(value) ? value / 10 : undefined;
   const out = {
     snapshot_id:frame.s,
     mode:['STANDBY','STARTUP','RUNNING','SHUTDOWN','FAULT'][Number(frame.m)] || 'UNKNOWN',
@@ -1122,8 +1134,8 @@ function decodeCompactTelemetry(frame, previous) {
     wet_glow_fuel_pct:Number(v[29])/10,
     cool_fan_demand:Number(v[30])/1000, oil_scavenge_demand:Number(v[31])/1000,
     bleed_valve_demand:Number(v[32])/1000,
-    glow_current_amps:Number(v[33])/10, igniter_current_amps:Number(v[34])/10,
-    igniter2_current_amps:Number(v[35])/10, oil_pump_current_amps:Number(v[36])/10,
+    glow_current_amps:amps(v[33]), igniter_current_amps:amps(v[34]),
+    igniter2_current_amps:amps(v[35]), oil_pump_current_amps:amps(v[36]),
     max_n1:v[37], max_n2:v[38], max_tot:v[39], max_tit:v[40],
     max_p1:Number(v[41])/100, max_p2:Number(v[42])/100,
     max_oil_temp:v[43], max_batt_voltage:Number(v[44])/10,
@@ -1188,7 +1200,7 @@ function decodeCompactTelemetry(frame, previous) {
   if (Array.isArray(frame.ov)) out.registry_outputs = frame.ov.map((percent, index) => ({
     ...(frame.oa === undefined ? {} : {available:bit(frame.oa,index)}),
     id:priorOutputs[index]?.id || String(index), demand:Number(percent)/1000,
-    current_amps:Array.isArray(frame.oc) ? Number(frame.oc[index])/10 : undefined,
+    current_amps:amps(frame.oc?.[index]),
     current_healthy:bit(frame.oh, index)
   }));
   return out;
@@ -1308,10 +1320,8 @@ function applyData(d) {
     });
     document.querySelectorAll('[data-output-name]').forEach(label => {
       if (!label.dataset.defaultName) label.dataset.defaultName = label.textContent;
-      const channels = (d.registry_outputs || []).filter(ch =>
-        ch.installed !== false && ch.purpose === label.dataset.outputName);
-      label.textContent = channels.length === 1
-        ? registryDisplayName(channels[0],label.dataset.defaultName) : label.dataset.defaultName;
+      const channel = configuredRegistryOutput(d,label.dataset.outputName);
+      label.textContent = registryDisplayName(channel,label.dataset.defaultName);
     });
     document.querySelectorAll('.dashboard-customizable-card').forEach(card => {
       card.querySelector('.dashboard-hide-card')?.setAttribute('aria-label','Hide ' + dashboardCardLabel(card));
@@ -1361,6 +1371,11 @@ function applyData(d) {
   const throttleOutputCard = document.getElementById('throttle-output-card');
   if (throttleOutputCard && d.has_throttle !== undefined) {
     throttleOutputCard.style.display = d.has_throttle ? '' : 'none';
+  }
+  for (const current of document.querySelectorAll('[data-current-of]')) {
+    const channel = configuredRegistryOutput(d, current.dataset.currentOf);
+    current.hidden = !channel?.has_current;
+    if (!current.hidden) current.lastElementChild.textContent = currentReadingText(channel.current_amps, channel.current_healthy);
   }
   // Throttle gauge bar
   if (effectiveThrottle !== undefined) {
@@ -2081,7 +2096,7 @@ function applyData(d) {
   if (torqueCard) {
     torqueCard.style.display = d.has_torque ? '' : 'none';
     if (d.has_torque) {
-      setText('torque', d.torque !== undefined ? Number(d.torque).toFixed(1) : '—');
+      setText('torque', d.torque_healthy === true && Number.isFinite(d.torque) ? d.torque.toFixed(1) : 'N/A');
       setDot('torque-health', d.torque_healthy, 'Torque sensor');
       const registryInputs = Array.isArray(d.registry_inputs) ? d.registry_inputs : [];
       const phaseTorque = registryInputs.find(ch => String(ch?.purpose || '') === 'torque' &&
@@ -2098,9 +2113,6 @@ function applyData(d) {
       const speedAvailable = speed != null && Number.isFinite(Number(speed)) && torqueSpeed.healthy !== false;
       if (torqueSpeed) setText('torque-speed', speedAvailable ? fmtInt(Number(speed)) : 'N/A');
       const powerRow = document.getElementById('torque-power-row');
-      // Compact telemetry carries a numeric zero even when the slower full
-      // snapshot reports no phase speed source. Keep the optional power row
-      // hidden for torque-only installations on both telemetry paths.
       // Shaft power is valid only when the phase-torque reference pickup also
       // supplies an explicitly selected speed. Never infer that an unrelated
       // N2 sensor is mounted on the torque-measurement shaft.
@@ -2117,7 +2129,7 @@ function applyData(d) {
   if (thrustCard) {
     thrustCard.style.display = d.has_thrust ? '' : 'none';
     if (d.has_thrust) {
-      setText('thrust', d.thrust !== undefined ? Number(d.thrust).toFixed(1) : '—');
+      setText('thrust', d.thrust_healthy === true && Number.isFinite(d.thrust) ? d.thrust.toFixed(1) : 'N/A');
       setDot('thrust-health', d.thrust_healthy, 'Thrust sensor');
     }
   }
@@ -2127,14 +2139,15 @@ function applyData(d) {
   if (glowCurCard) {
     glowCurCard.style.display = d.has_glow_current ? '' : 'none';
     if (d.has_glow_current) {
-      setText('glow-current-val', d.glow_current_amps !== undefined ? Number(d.glow_current_amps).toFixed(1) : '—');
-      const hot = !!d.glow_plug_hot;
+      const reading = currentReadingText(d.glow_current_amps, d.glow_current_healthy);
+      setText('glow-current-val', reading);
+      const hot = reading !== 'N/A' && !!d.glow_plug_hot;
       // Not-hot is a normal state (plug off or still heating), not a sensor
       // fault — render neutral instead of the red fault dot.
       setDot('glow-hot-dot', hot ? true : null);   // set class only; title managed below
       const ghDot = document.getElementById('glow-hot-dot');
-      if (ghDot) ghDot.title = hot ? 'Glow plug — HOT (ready)' : 'Glow plug — cold / off';
-      setText('glow-hot-label', hot ? 'HOT — ready' : 'not hot');
+      if (ghDot) ghDot.title = reading === 'N/A' ? 'Current unavailable' : hot ? 'Glow plug — HOT (ready)' : 'Glow plug — cold / off';
+      setText('glow-hot-label', reading === 'N/A' ? '' : hot ? 'HOT — ready' : 'not hot');
     }
   }
 
@@ -2143,7 +2156,7 @@ function applyData(d) {
   if (ignCurCard) {
     ignCurCard.style.display = d.has_igniter_current ? '' : 'none';
     if (d.has_igniter_current) {
-      setText('igniter-current-val', d.igniter_current_amps !== undefined ? Number(d.igniter_current_amps).toFixed(1) : '—');
+      setText('igniter-current-val', currentReadingText(d.igniter_current_amps, d.igniter_current_healthy));
     }
   }
 
@@ -2152,7 +2165,7 @@ function applyData(d) {
   if (ign2CurCard) {
     ign2CurCard.style.display = d.has_igniter2_current ? '' : 'none';
     if (d.has_igniter2_current) {
-      setText('igniter2-current-val', d.igniter2_current_amps !== undefined ? Number(d.igniter2_current_amps).toFixed(1) : '—');
+      setText('igniter2-current-val', currentReadingText(d.igniter2_current_amps, d.igniter2_current_healthy));
     }
   }
 
@@ -2161,12 +2174,13 @@ function applyData(d) {
   if (oilpCurCard) {
     oilpCurCard.style.display = d.has_oil_pump_current ? '' : 'none';
     if (d.has_oil_pump_current) {
-      setText('oilpump-current-val', d.oil_pump_current_amps !== undefined ? Number(d.oil_pump_current_amps).toFixed(1) : '—');
+      const reading = currentReadingText(d.oil_pump_current_amps, d.oil_pump_current_healthy);
+      setText('oilpump-current-val', reading);
       const oc = !!d.oil_pump_overcurrent;
-      setDot('oilpump-oc-dot', !oc);         // set class only; title managed below
+      setDot('oilpump-oc-dot', reading === 'N/A' ? null : !oc);
       const ocDot = document.getElementById('oilpump-oc-dot');
-      if (ocDot) ocDot.title = oc ? 'Oil pump current — ⚠ OVERCURRENT' : 'Oil pump current — OK';
-      setText('oilpump-oc-label', oc ? '⚠ OVERCURRENT' : 'OK');
+      if (ocDot) ocDot.title = reading === 'N/A' ? 'Current unavailable' : oc ? 'Oil pump current — overcurrent' : 'Oil pump current — OK';
+      setText('oilpump-oc-label', reading === 'N/A' ? '' : oc ? '⚠ OVERCURRENT' : 'OK');
     }
   }
 
@@ -2189,7 +2203,7 @@ function applyData(d) {
     const wrap = document.getElementById('di-states-wrap');
     if (wrap) {
       const registrySwitches = (Array.isArray(d.registry_inputs) ? d.registry_inputs : [])
-        .filter(ch => ch && ch.id && !registryInputAlreadyHasCoreCard(ch) && registryInputIsBinary(ch));
+        .filter(ch => ch && ch.id && !registryInputAlreadyHasCoreCard(ch) && window.OTRegistryInputIsBinary(ch));
       if (!registrySwitches.length) {
         const rows = d.di_channels.filter(ch => ch && ch.pin >= 0).map((ch, i) => ({
           name: (ch.label && ch.label.length) ? ch.label : ('DI-' + (i + 1)),
@@ -3093,7 +3107,7 @@ function applyFastDiscreteStates(frame, previous) {
   if (frame.ri_on !== undefined && Array.isArray(previous.registry_inputs)) {
     previous.registry_inputs.forEach((channel, index) => {
       if (!channel) return;
-      if (registryInputIsBinary(channel)) channel.value = bit(frame.ri_on, index) ? 1 : 0;
+      if (window.OTRegistryInputIsBinary(channel)) channel.value = bit(frame.ri_on, index) ? 1 : 0;
       if (frame.ri_ok !== undefined)
         channel.healthy = bit(frame.ri_ok, index);
     });
@@ -3128,7 +3142,7 @@ const DASHBOARD_CORE_OUTPUT_IDS = new Set([
 function registryOutputAlreadyHasCoreCard(ch) {
   const id = String(ch?.id || '');
   const purpose = String(ch?.purpose || '');
-  return DASHBOARD_CORE_OUTPUT_IDS.has(id) || DASHBOARD_CORE_OUTPUT_PURPOSES.has(purpose);
+  return ch?.core !== false && (DASHBOARD_CORE_OUTPUT_IDS.has(id) || DASHBOARD_CORE_OUTPUT_PURPOSES.has(purpose));
 }
 const DASHBOARD_CORE_INPUT_PURPOSES = new Set([
   'n1_speed','n2_speed','tot','tit','oil_pressure','oil_temperature','fuel_pressure',
@@ -3151,20 +3165,16 @@ function registryInputIsOperator(ch) {
   return role === 'operator' || purpose === 'throttle' || purpose === 'idle' ||
     id === 'operator_throttle' || id === 'operator_idle';
 }
-function registryInputIsBinary(ch) {
-  const id = String(ch?.id || '');
-  const role = String(ch?.role || '');
-  const purpose = String(ch?.purpose || '');
-  return [0,8].includes(Number(ch?.driver)) || ['digital_switch','switch','fault','estop','inhibit_start','low_oil_switch','oil_zero_switch','sequence_gate','ab_arm','ab_fire','limp_mode','flame'].includes(role) ||
-    ['digital_switch','fault','start_switch','stop_switch','emergency_stop','inhibit_start','low_oil_switch','oil_zero_switch','sequence_gate','ab_arm','ab_fire','limp_mode'].includes(purpose) ||
-    ['start_switch','stop_switch','emergency_stop'].includes(id);
+function registryInputValue(ch) {
+  const value = Number(ch?.value);
+  return ch?.healthy !== false && ch?.value != null && Number.isFinite(value) ? value : null;
 }
 function registryInputDisplay(ch) {
-  const value = Number(ch?.value);
-  if (!Number.isFinite(value)) return {value:'—', unit:'', numeric:null};
+  const value = registryInputValue(ch);
+  if (value === null) return {value:'N/A', unit:'', numeric:null};
   const role = String(ch?.role || '');
   const purpose = String(ch?.purpose || '');
-  if (registryInputIsBinary(ch)) return {value:value >= 0.5 ? 'ON' : 'OFF', unit:'', numeric:value};
+  if (window.OTRegistryInputIsBinary(ch)) return {value:value >= 0.5 ? 'ON' : 'OFF', unit:'', numeric:value};
   if (role === 'temperature') return {value:toDispTemp(value).toFixed(0), unit:dispTempUnit(), numeric:value};
   if (role === 'pressure') return {value:toDispPress(value).toFixed(1), unit:dispPressUnit(), numeric:value};
   if (role === 'speed') return {value:fmtInt(value), unit:'RPM', numeric:value};
@@ -3181,7 +3191,7 @@ function registryInputDisplay(ch) {
 function registryInputRangeText(ch) {
   const role = String(ch?.role || '');
   const purpose = String(ch?.purpose || '');
-  if (registryInputIsBinary(ch)) return 'digital On/Off input';
+  if (window.OTRegistryInputIsBinary(ch)) return 'digital On/Off input';
   if (role === 'temperature') return purpose === 'coolant_temp' ? 'coolant temperature' : 'temperature input';
   if (role === 'pressure') return 'pressure input';
   if (role === 'speed') return 'speed input';
@@ -3204,19 +3214,21 @@ function renderRegistryInputCards(d, sampleSparklines = false) {
   }
   const rows = (Array.isArray(d.registry_inputs) ? d.registry_inputs : [])
     .filter(ch => ch && ch.id && !registryInputAlreadyHasCoreCard(ch));
-  const binaryRows = rows.filter(registryInputIsBinary);
-  const operatorRows = rows.filter(ch => !registryInputIsBinary(ch) && registryInputIsOperator(ch));
-  const cardRows = rows.filter(ch => !registryInputIsBinary(ch) && !registryInputIsOperator(ch));
-  renderSwitchInputStrip(binaryRows.map(ch => ({
-    id: ch.id,
-    name: registryDisplayName(ch, 'Switch'),
-    on: Number(ch.value) >= 0.5,
-    semantic: ['fault','estop','low_oil_switch','oil_zero_switch'].includes(String(ch.role || '')) ||
-        ['stop_switch','emergency_stop'].includes(String(ch.purpose || '')) ? 'danger'
-      : ['inhibit_start','sequence_gate','ab_arm'].includes(String(ch.role || '')) ||
-          ['inhibit_start','sequence_gate','ab_arm'].includes(String(ch.purpose || '')) ? 'caution'
-      : 'normal'
-  })));
+  const binaryRows = rows.filter(window.OTRegistryInputIsBinary);
+  const operatorRows = rows.filter(ch => !window.OTRegistryInputIsBinary(ch) && registryInputIsOperator(ch));
+  const cardRows = rows.filter(ch => !window.OTRegistryInputIsBinary(ch) && !registryInputIsOperator(ch));
+  renderSwitchInputStrip(binaryRows.map(ch => {
+    const value = registryInputValue(ch);
+    return {
+      name: registryDisplayName(ch, 'Switch'),
+      on: value === null ? null : value >= 0.5,
+      semantic: ['fault','estop','low_oil_switch','oil_zero_switch'].includes(String(ch.role || '')) ||
+          ['stop_switch','emergency_stop'].includes(String(ch.purpose || '')) ? 'danger'
+        : ['inhibit_start','sequence_gate','ab_arm'].includes(String(ch.role || '')) ||
+            ['inhibit_start','sequence_gate','ab_arm'].includes(String(ch.purpose || '')) ? 'caution'
+        : 'normal'
+    };
+  }));
 
   const operatorRow = document.getElementById('operator-input-row');
   const updateOperatorInput = (purpose, fallbackName) => {
@@ -3229,10 +3241,10 @@ function renderRegistryInputCards(d, sampleSparklines = false) {
     const display = registryInputDisplay(ch);
     if (value) {
       value.textContent = display.value;
-      value.classList.toggle('input-unhealthy', ch.healthy === false);
-      value.classList.toggle('input-healthy', ch.healthy !== false);
-      value.title = ch.healthy === false
-        ? `${registryDisplayName(ch, fallbackName)} is unhealthy - check Hardware and Calibration`
+      value.classList.toggle('input-unhealthy', display.numeric === null);
+      value.classList.toggle('input-healthy', display.numeric !== null);
+      value.title = display.numeric === null
+        ? `${registryDisplayName(ch, fallbackName)} unavailable`
         : `${registryDisplayName(ch, fallbackName)} live input`;
     }
     return true;
@@ -3261,7 +3273,7 @@ function renderRegistryInputCards(d, sampleSparklines = false) {
     const name = registryDisplayName(ch, 'Input');
     const display = registryInputDisplay(ch);
     const range = registryInputRangeText(ch);
-    const health = ch.healthy === false ? ' bad' : '';
+    const unavailable = display.numeric === null;
     let card = document.getElementById(cardId);
     if (!card) {
       card = document.createElement('div');
@@ -3269,17 +3281,18 @@ function renderRegistryInputCards(d, sampleSparklines = false) {
       card.className = 'card small registry-input-card';
       card.dataset.registryInputId = safeId;
       card.innerHTML = `
-      <div class="label">${escapeHtmlText(name)} <span class="dot${health}" title="${ch.healthy === false ? 'Unhealthy' : 'Healthy'}"></span></div>
-      <div class="value small" id="registry-input-value-${escapeHtmlText(safeId)}">${escapeHtmlText(display.value)}</div>
-      <div class="peak-val">${escapeHtmlText(display.unit || range)}</div>
+      <div class="label"> <span class="dot"></span></div>
+      <div class="value small" id="registry-input-value-${safeId}"></div>
+      <div class="peak-val"></div>
       <canvas class="sparkline" id="regin-spark-${escapeHtmlText(safeId)}"></canvas>`;
       card.dataset.dashboardUnit = display.unit || '';
       host.appendChild(card); added = true;
     }
     card.title = `${name} live value. ${range}.`;
     card.querySelector('.label').firstChild.textContent = name + ' ';
-    card.querySelector('.dot').className = 'dot' + health;
-    card.querySelector('.dot').title = ch.healthy === false ? 'Unhealthy' : 'Healthy';
+    const dot = card.querySelector('.dot');
+    dot.classList.toggle('bad', unavailable);
+    dot.title = unavailable ? 'Unavailable' : 'Healthy';
     card.querySelector('.value').textContent = display.value;
     card.querySelector('.peak-val').textContent = display.unit || range;
     const unit = card.querySelector('.dashboard-minimal-unit');
@@ -3295,7 +3308,6 @@ function renderRegistryInputCards(d, sampleSparklines = false) {
     const card = document.getElementById('registry-card-' + safeId);
     renderSensorView(card,'registry:'+String(ch.id),registryDisplayName(ch,'Input'),
       display.numeric,ch.healthy,String(ch.role || 'generic'),sampleSparklines,0,'regin-spark-'+safeId,0,false,ch);
-    if (ch.healthy === false) card.querySelector('.value').textContent = '—';
   });
   return cardRows.length;
 }
@@ -3308,10 +3320,11 @@ function renderSwitchInputStrip(rows) {
     const capabilityCard = document.getElementById('switch-inputs-card');
     if (capabilityCard) capabilityCard.style.display = rows.length ? '' : 'none';
   host.innerHTML = rows.map(row => {
-    const cls = !row.on ? '' : row.semantic === 'danger' ? ' is-alarm'
+    const cls = row.on === null ? ' is-caution' : !row.on ? '' : row.semantic === 'danger' ? ' is-alarm'
       : row.semantic === 'caution' ? ' is-caution' : ' is-on';
-    return `<span class="switch-input-state${cls}" title="${escapeHtmlText(row.name)} is ${row.on ? 'on' : 'off'}">
-      <span>${escapeHtmlText(row.name)}</span><strong>${row.on ? 'ON' : 'OFF'}</strong>
+    const state = row.on === null ? 'N/A' : row.on ? 'ON' : 'OFF';
+    return `<span class="switch-input-state${cls}" title="${escapeHtmlText(row.name)} is ${row.on === null ? 'unavailable' : state}">
+      <span>${escapeHtmlText(row.name)}</span><strong>${state}</strong>
     </span>`;
   }).join('');
 }
@@ -3339,7 +3352,7 @@ function renderRegistryOutputCards(d) {
   if(host.parentElement!==outputHost)outputHost.appendChild(host);
   host.style.display=grouped?'grid':'contents';host.style.gap=grouped?'.5rem':'';
   const rows = (Array.isArray(d.registry_outputs) ? d.registry_outputs : [])
-    .filter(ch => ch && ch.id && !['status_led','fault_led'].includes(ch.purpose) && !registryOutputAlreadyHasCoreCard(ch));
+    .filter(ch => ch?.id && ch.installed !== false && !['status_led','fault_led'].includes(ch.purpose) && !registryOutputAlreadyHasCoreCard(ch));
   const wanted = new Set(rows.map(ch => 'registry-output-card-' + ch.id));
   document.querySelectorAll('.registry-output-card[id]').forEach(card => {
     if (!wanted.has(card.id)) { card._dashboardHome?.remove(); card.remove(); }
@@ -3390,7 +3403,7 @@ function renderRegistryOutputCards(d) {
     const current = card.querySelector('.output-current');
     current.classList.toggle('dashboard-card-warning',!!ch.has_current && ch.current_healthy === false);
     current.hidden = !ch.has_current;
-    current.textContent = ch.has_current ? `current: ${ch.current_healthy !== false && Number.isFinite(Number(ch.current_amps)) ? Number(ch.current_amps).toFixed(2) + ' A' : '— ⚠'}` : '';
+    current.textContent = ch.has_current ? 'Current ' + currentReadingText(ch.current_amps, ch.current_healthy) : '';
   });
   if (added) {
     initializeDashboardCardEditing();

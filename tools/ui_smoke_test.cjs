@@ -425,12 +425,13 @@ function installedBrowser() {
     results.push('manual afterburner fire requires a live-state confirmation while AB stop remains immediate');
     await page.request.post(`${base}/__sim/data`, { data: {
       mode: 'STANDBY', bench_mode: false, stop_switch_active: false,
+      stop_switch_configured: true, stop_switch_healthy: true,
       has_n1: true, n1: 0, n1_healthy: true,
       has_tot: true, has_tit: true, egt_source: 1, tot: 24, tot_healthy: true,
       has_oil_press: true, oil: 0, oil_healthy: true
     } });
     await page.waitForFunction(() => document.getElementById('mode-badge')?.textContent === 'STANDBY' &&
-      Number.isInteger(_lastData?.startup_seq_count));
+      _lastData?.stop_switch_healthy === true && Number.isInteger(_lastData?.startup_seq_count));
     await page.evaluate(() => showStartConfirm());
     const startChecks = await text(page, '#start-confirm-checks');
     assert.match(startChecks, /ECU mode\s*STANDBY/i);
@@ -878,13 +879,16 @@ function installedBrowser() {
     // The initial simulator frame has a pulse width but no receiver-valid flag.
     assert.equal(await text(page, '#cal-th-raw'), 'NO SIGNAL');
     await page.request.post(`${base}/__sim/data`, { data: { throttle_input_us: 1120, throttle_input_norm: 0.12, rc_throttle_valid: true } });
-    await page.waitForFunction(() => document.querySelector('#cal-th-raw').textContent.includes('1120'));
+    await page.waitForFunction(() => calibrationConnected() && Number.isInteger(calibrationFrameBoot) &&
+      live.rc_throttle_valid === true && document.querySelector('#cal-th-raw').textContent.includes('1120'));
     await page.locator('#throttle-cal-row button', { hasText: 'Capture Min' }).click();
-    await page.waitForFunction(() => document.querySelector('#th-status')?.textContent.includes('Min: 1120'));
+    await page.waitForFunction(() => !_operatorCaptureBusy.throttle);
+    assert.equal(await page.evaluate(() => thMin), 1120, await text(page, '#th-status'));
     await page.request.post(`${base}/__sim/data`, { data: { throttle_input_us: 1880, throttle_input_norm: 0.88, rc_throttle_valid: true } });
     await page.waitForFunction(() => document.querySelector('#cal-th-raw').textContent.includes('1880'));
     await page.locator('#throttle-cal-row button', { hasText: 'Capture Max' }).click();
-    await page.waitForFunction(() => document.querySelector('#th-status')?.textContent.includes('Max: 1880'));
+    await page.waitForFunction(() => !_operatorCaptureBusy.throttle);
+    assert.equal(await page.evaluate(() => thMax), 1880, await text(page, '#th-status'));
     const throttleSaveResponse = page.waitForResponse(response =>
       new URL(response.url()).searchParams.get('source') === 'calibration' && response.request().method() === 'PATCH');
     await page.locator('#btn-th-save').click();
@@ -934,7 +938,7 @@ function installedBrowser() {
     assert.ok(savedP1.analog_zero_mv < 500);
     results.push('all pressure calibrations offer gauge/absolute references, save the selected basis, and show ADC-pin millivolts');
     const descendingReference = await page.evaluate(() => {
-      const channel = registryInputById('oil_pressure');
+      const channel = registryInputForPurpose('oil_pressure');
       const select = document.getElementById('oil-zero-reference');
       const points = channel.calibration_points;
       const previous = select.value;
@@ -1133,7 +1137,7 @@ function installedBrowser() {
     assert.equal(await page.locator('#btn-save').isDisabled(), true);
     await page.locator('#appearance-picker [data-theme-key="daylight"]').click();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'daylight');
-    await page.waitForTimeout(100);
+    await page.waitForFunction(async () => (await (await fetch('/__sim/state')).json()).settings.ui_theme === 'daylight');
     assert.equal((await state(page)).settings.ui_theme, 'daylight');
     await page.locator('#appearance-picker [data-theme-key="carbon"]').click();
     await page.goto(base);

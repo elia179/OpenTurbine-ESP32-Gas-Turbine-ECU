@@ -224,7 +224,7 @@ function collectPinUsage() {
     const label = registryDisplayName('output', ch, ch.id || 'Registry output');
     if (!addProfilePortPin(ch, 'output')) add(ch.pin, label);
     const actuatorKey = registryCoreActuatorKey(ch);
-    const dedicated = actuatorKey ? cfg.actuators?.[actuatorKey] : null;
+    const dedicated = isDedicatedCurrentActuator(actuatorKey) ? cfg.actuators?.[actuatorKey] || {} : null;
     if (actuatorKey === 'glow_plug' && Number(dedicated?.type || 0) === 2) add(dedicated?.fuel_pin, 'Wet-glow pilot fuel', 'auxiliary');
     const currentEnabled = dedicated ? !!dedicated.has_current : !!ch.has_current;
     const currentPin = dedicated ? dedicated.current_pin : ch.current_pin;
@@ -292,7 +292,7 @@ function buildPinOptions(currentVal, mode) {
       const sel = g === current ? ' selected' : '';
       const dis = disabled ? ' disabled' : '';
       const title = disabled ? ` title="${escapeHtmlText(suffix.replace(/^\s+/, ''))}"` : '';
-      s += `<option value="${g}" class="${cls}"${sel}${dis}${title}>${escapeHtmlText(pcbLabels?.get(g)||`GPIO ${g}`)}${suffix}</option>`;
+      s += `<option value="${g}" class="${cls}"${sel}${dis}${title}>${escapeHtmlText((pcbLabels?.get(g)||`GPIO ${g}`) + suffix)}</option>`;
     }
     return s + '</optgroup>';
   }

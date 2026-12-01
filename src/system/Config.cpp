@@ -132,7 +132,7 @@ bool  Config::idleUseN2             = ConfigInternal::idleUseN2Default;
 int   Config::idleSource            = ConfigInternal::idleUseN2Default ? 1 : 0;
 int   Config::fuelIdleMode          = 0;
 float Config::fuelIdleFixedPct      = 0.0f;
-char  Config::fuelIdleInputId[20]    = {};
+char  Config::fuelIdleInputId[21]    = {};
 float Config::fuelIdleInputLow      = 0.0f;
 float Config::fuelIdleInputHigh     = 1.0f;
 float Config::idleTargetPressure    = 1.0f;
@@ -325,7 +325,7 @@ int      Config::rcFailsafeMs       = 500;
 uint32_t Config::sessionLogMask       = Config::SLOG_DEFAULT;
 uint32_t Config::sessionLogIntervalMs = 1000;  // 1 Hz default
 uint8_t  Config::sessionRegistryInputCount = 0;
-char     Config::sessionRegistryInputIds[Config::MAX_SESSION_REGISTRY_INPUTS][20] = {};
+char     Config::sessionRegistryInputIds[Config::MAX_SESSION_REGISTRY_INPUTS][21] = {};
 float Config::governorTargetRpm     = 0.0f;
 float Config::governorBandRpm       = 500.0f;
 float Config::governorKp            = 0.00025f;  // 25 fuel percentage-points/s at 1000 RPM error
@@ -412,6 +412,8 @@ bool registryInputPurposeAvailable(const char* purpose) {
 }
 
 bool ruleSensorAvailable(uint8_t s) {
+    if (ChannelRegistry::isOutputCurrentSensor(s))
+        return HardwareConfig::channelRegistry.outputCurrentSensorAvailable(s);
     if (ChannelRegistry::isInputSensor(s)) {
         uint8_t idx = ChannelRegistry::inputIndexFromSensor(s);
         return idx < HardwareConfig::channelRegistry.inputCount &&
@@ -976,6 +978,7 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
                 const char* id = item.as<const char*>();
                 if (!id || !id[0] || strlen(id) >= sizeof(Config::sessionRegistryInputIds[0]))
                     return false;
+                if (id[0] == '@' && !ChannelRegistry::validId(id + 1)) return false;
                 for (uint8_t i = 0; i < seenCount; ++i)
                     if (!strcmp(seen[i], id)) return false;
                 seen[seenCount++] = id;

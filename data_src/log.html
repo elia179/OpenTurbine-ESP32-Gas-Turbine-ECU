@@ -7,7 +7,7 @@
 <title>OpenTurbine — Log</title>
 <style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}</style>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261118x',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261118x');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
+document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
 </head>
 <body>
 <nav>
@@ -143,7 +143,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           <label class="slog-chk"><input type="checkbox" data-bit="mode">Engine state</label>
           <label class="slog-chk" title="Records loop frequency, worst complete cycle, average/maximum execution time, and cumulative missed deadlines."><input type="checkbox" data-bit="loop" title="Optional diagnostics. Leave off for longer normal engine recordings.">ECU loop timing (Hz / ms)</label>
         </div>
-        <div id="registry-log-inputs" style="margin-top:.7rem;padding-top:.65rem;border-top:1px solid var(--border);font-size:.72rem;color:var(--dim)">Loading fitted general sensors…</div>
+        <div id="registry-log-inputs" style="margin-top:.7rem;padding-top:.65rem;border-top:1px solid var(--border);font-size:.72rem;color:var(--dim)">Loading additional readings…</div>
         <div style="margin-top:.65rem;font-size:.7rem;color:var(--dim)">Changes take effect on the next engine start.</div>
         <label class="slog-chk" style="display:block;margin-top:.6rem" title="When off, Event Log does not add periodic sensor snapshots while the ECU is in standby.">
           <input type="checkbox" id="log-standby"> Log periodic snapshots while in standby
@@ -624,20 +624,34 @@ function downloadLogBlob(blob, name) {
 async function downloadLog(fmt) {
   const url  = fmt === 'csv' ? '/api/log/csv' : '/api/log/raw';
   const name = fmt === 'csv' ? 'event_log.csv' : 'event_log.ndjson';
+  return downloadLogFile(url, name, 'Log download failed', eventLogAccessHelp);
+}
+
+const logDownloads = new Set();
+const sessionDownloadAccessHelp = 'Session logs are available in STANDBY or FAULT. Try the download again after the engine stops.';
+async function downloadLogFile(url, name, missingMessage, lockedMessage) {
+  if (logDownloads.has(url)) return;
+  logDownloads.add(url);
   try {
     for (let attempt=0;attempt<3;attempt++) {
-      const response=await fetch(url,{cache:'no-store'});
+      const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(60000)});
       if ([429,503].includes(response.status) && attempt<2) {
         await response.text();
         await new Promise(resolve=>setTimeout(resolve,600+Math.random()*400));
         continue;
       }
-      await assertOkResponse(response,'Log download failed');
+      await assertOkResponse(response,missingMessage);
       downloadLogBlob(await response.blob(),name);
       return;
     }
   } catch (error) {
-    alert(error.status === 423 ? eventLogAccessHelp : error.message || 'Download failed');
+    if (!error.status) {
+      alert('The download was interrupted. Check the ECU connection and try again.');
+    } else {
+      alert(error.status === 423 ? lockedMessage : error.message || missingMessage);
+    }
+  } finally {
+    logDownloads.delete(url);
   }
 }
 
@@ -737,33 +751,35 @@ let _sessionSaveMessageTimer;
 let _loadedRegistryLogIds = [];
 let _sessionTabLoad = null;
 
-function _registryLogUnit(purpose) {
+function _registryLogUnit(channel) {
+  const unit = ({rpm:'RPM', c:'°C', bar:'bar', l_min:'L/min', a:'A', v:'V', nm:'Nm', n:'N', bool:'0/1', value:'0–1'})[channel.unit];
+  if (unit) return unit;
   return ({
     shaft_speed:'RPM', general_temperature:'°C', general_pressure:'bar',
     general_flow:'L/min', general_current:'A', general_voltage:'V',
     general_torque:'Nm', general_thrust:'N'
-  })[purpose] || '';
+  })[channel.purpose] || '';
 }
 
 function _renderRegistryLogInputs(channels, selectedIds) {
   const host = document.getElementById('registry-log-inputs');
   if (!host) return;
   const selected = new Set(Array.isArray(selectedIds) ? selectedIds.map(String) : []);
-  channels = (Array.isArray(channels) ? channels : []).filter(channel => {
-    const purpose = String(channel?.purpose || '');
-    return channel?.installed !== false && channel?.id &&
-      (purpose === 'shaft_speed' || purpose.startsWith('general_'));
-  });
+  channels = (Array.isArray(channels) ? channels : []).filter(channel =>
+    channel?.installed !== false && channel?.id);
+  const unavailable = [...selected].filter(id => !channels.some(channel => channel.id === id));
+  channels.unshift(...unavailable.map(id => ({id, name:'Unavailable: '+id.replace(/^@/, ''), missing:true})));
   if (!channels.length) {
-    host.innerHTML = '<span>No fitted general-purpose sensors. Add one on Hardware to make it selectable here.</span>';
+    host.innerHTML = '<span>No additional readings configured in Hardware.</span>';
     return;
   }
-  host.innerHTML = '<div style="text-transform:uppercase;letter-spacing:.08em;margin-bottom:.5rem">Fitted general sensors</div>' +
+  host.innerHTML = '<div style="text-transform:uppercase;letter-spacing:.08em;margin-bottom:.5rem">Additional readings</div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:.5rem .9rem">' + channels.map(channel => {
       const id = String(channel.id);
-      const name = String(channel.name || id);
-      const unit = _registryLogUnit(String(channel.purpose || ''));
-      return `<label class="slog-chk" title="Record this fitted sensor as its own session CSV column.">` +
+      const name = String(channel.name || id) + (id.startsWith('@') ? ' current' : '');
+      const unit = _registryLogUnit(channel);
+      const help = channel.missing ? 'Configure the source in Hardware or uncheck to remove it.' : 'Record this reading in its own CSV column.';
+      return `<label class="slog-chk" title="${help}">` +
         `<input type="checkbox" data-registry-log-id="${escapeHtmlText(id)}"${selected.has(id) ? ' checked' : ''}>` +
         `${escapeHtmlText(name)}${unit ? ' (' + escapeHtmlText(unit) + ')' : ''}</label>`;
     }).join('') + '</div>';
@@ -1094,6 +1110,9 @@ async function saveSessionCfg() {
       throw new Error('Event snapshot interval must be between 500 and 3600000 ms.');
     const expectedEcu = window.OTConfigEditor.requireEcu();
     const draft = sessionSettingsDraft();
+    const limit = _sessionCaptureSchema?.registry_limit ?? 24;
+    if (draft.session_log.registry_inputs.length > limit)
+      throw new Error(`Select up to ${limit} additional readings.`);
     const patch = sessionSettingsPatch(draft);
     const changed = Object.keys(patch).length > 0;
     if (changed) {
@@ -1131,12 +1150,8 @@ async function saveSessionCfg() {
 }
 
 function downloadSessionLog() {
-  fetch('/api/session/log').then(async r => {
-    await assertOkResponse(r, 'No session log available yet');
-    return r.blob();
-  }).then(b => {
-    downloadLogBlob(b, 'session_' + Date.now() + '.csv');
-  }).catch(e => alert(e.message || 'No session log available yet'));
+  return downloadLogFile('/api/session/log', 'session_' + Date.now() + '.csv',
+    'No session log available yet', sessionDownloadAccessHelp);
 }
 
 // ── Session CSV data (parsed, available for chart) ────────────
@@ -1195,6 +1210,8 @@ function refreshSessionPreview() {
   return _sessionPreviewRun === null ? loadSessionPreview() : previewSession(_sessionPreviewRun);
 }
 
+const sessionPreviewTimeoutMs = 30000;
+
 function loadSessionPreview() {
   const currentRequest=++_currentSessionRequest;
   _sessionPreviewRun = null;
@@ -1206,7 +1223,7 @@ function loadSessionPreview() {
   if (wrap)  wrap.style.display = 'none';
   if (empty) empty.style.display = 'none';
 
-  return fetch('/api/session/log').then(async r => {
+  return fetch('/api/session/log', {signal:AbortSignal.timeout(sessionPreviewTimeoutMs)}).then(async r => {
     await assertOkResponse(r, 'No session log available yet');
     return r.text();
   }).then(csv => {
@@ -1291,7 +1308,7 @@ function _buildExtraChartControls() {
     // Use that snapshot rather than today's hardware list for past sessions.
     const units = {rpm:['kRPM', v => v / 1000], c:[dispTempUnit(), v => toDispTemp(v)],
       bar:['bar ×100', v => v * 100], l_min:['L/min', v => v], a:['A ×10', v => v * 10],
-      v:['V ×10', v => v * 10], nm:['Nm', v => v], n:['N', v => v], value:['', v => v]};
+      v:['V ×10', v => v * 10], nm:['Nm', v => v], n:['N', v => v], bool:['0/1', v => v], value:['0–1', v => v]};
     const suffix = Object.keys(units).find(unit => header.endsWith('_' + unit));
     const [unit, scale] = units[suffix] || ['', v => v];
     const separator = header.lastIndexOf('__');
@@ -1475,7 +1492,7 @@ function loadSessionList() {
   const wrap = document.getElementById('session-list-wrap');
   if (!wrap) return Promise.resolve();
   wrap.innerHTML = '<div style="font-size:.78rem;color:var(--dim)">Loading…</div>';
-  return fetch('/api/session/list')
+  return fetch('/api/session/list', {signal:AbortSignal.timeout(15000)})
     .then(async r => {
       const body = await r.json();
       if (!r.ok) throw new Error((body && body.error) || ('HTTP ' + r.status));
@@ -1486,7 +1503,6 @@ function loadSessionList() {
       if(!Array.isArray(list)||list.some(run=>!Number.isSafeInteger(run)||run<0))throw new Error('Invalid session list');
       if (list.length === 0) {
         wrap.innerHTML = '<div style="font-size:.78rem;color:var(--dim)">No session files found</div>';
-        clearSessionPreview('No session files found');
         return;
       }
       wrap.innerHTML = list.map(run => `
@@ -1498,17 +1514,13 @@ function loadSessionList() {
     })
     .catch(() => {
       if(request!==_sessionListRequest)return;
-      wrap.innerHTML = '<div style="font-size:.78rem;color:var(--red)">Failed to load session list</div>';
+      wrap.innerHTML = '<div style="font-size:.78rem;color:var(--red)">Failed to load session list. Press Refresh to retry.</div>';
     });
 }
 
 function downloadSession(run) {
-  fetch('/api/session/log?run=' + run).then(async r => {
-    await assertOkResponse(r, 'Run #' + run + ' is not available');
-    return r.blob();
-  }).then(b => {
-    downloadLogBlob(b, 'session_' + run + '.csv');
-  }).catch(e => alert(e.message || ('Run #' + run + ' is not available')));
+  return downloadLogFile('/api/session/log?run=' + run, 'session_' + run + '.csv',
+    'Run #' + run + ' is not available', sessionDownloadAccessHelp);
 }
 
 function previewSession(run) {
@@ -1521,7 +1533,7 @@ function previewSession(run) {
   if (wrap)  wrap.style.display = 'none';
   if (empty) empty.style.display = 'none';
 
-  return fetch('/api/session/log?run=' + run).then(async r => {
+  return fetch('/api/session/log?run=' + run, {signal:AbortSignal.timeout(sessionPreviewTimeoutMs)}).then(async r => {
     await assertOkResponse(r, 'Run #' + run + ' is not available');
     return r.text();
   }).then(csv => {

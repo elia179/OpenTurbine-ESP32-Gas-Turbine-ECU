@@ -401,7 +401,7 @@ function _checkGpioConflicts() {
     .filter(([, entries]) => {
       if (entries.length < 2) return false;
       const group = entries[0].group || '';
-      return !(group && entries.every(entry => entry.group === group));
+      return !(pinShareGroupForMode(group) && entries.every(entry => entry.group === group));
     })
     .map(([pin, entries]) => ({ pin: +pin, names: entries.map(entry => entry.label) }));
 }
@@ -421,9 +421,11 @@ function _releaseInactivePinConflicts() {
   for (const [key, item] of Object.entries(cfg.sensors || {})) {
     if (!item?.enabled) release(item, ['pin', 'clk', 'cs', 'miso', 'mosi', 'dt_pin', 'clk_pin']);
   }
-  for (const item of Object.values(cfg.actuators || {})) {
-    if (!item?.enabled) release(item, ['pin', 'current_pin', 'fuel_pin']);
-    else if (!item.has_current) release(item, ['current_pin']);
+  for (const [key, item] of Object.entries(cfg.actuators || {})) {
+    const fitted = item?.enabled || registryRoot().outputs.some(c => c.installed !== false &&
+        ((c.pin ?? -1) >= 0 || Number(c.driver) === 11) && registryCoreActuatorKey(c) === key);
+    if (!fitted) release(item, ['pin', 'fuel_pin']);
+    if (!fitted || !item?.has_current) release(item, ['current_pin']);
   }
   if (Number(cfg.actuators?.glow_plug?.type || 0) !== 2) {
     release(cfg.actuators?.glow_plug, ['fuel_pin']);

@@ -69,7 +69,7 @@ main{max-width:1380px;padding:1.1rem 1.5rem 5.5rem}
 .field-changed{border-color:var(--accent)!important;box-shadow:none}
 </style>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261118x',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261118x');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
+document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
 </head>
 <body>
 <nav>
@@ -223,7 +223,7 @@ window.OTControllerTiming = (() => {
           if(action.enabled!==false&&action.target)targets.push(action.target);
         for(const step of hw.custom_blocks?.[name]?.steps||[])
           if(step.type!=='delay'&&step.type!==1&&step.target)targets.push(step.target);
-        for(const target of targets){const owner=ownerFor(target);if(owner)issue(tab,i,`“${owner.name}” controls this output. Deactivate it before this block.`,owner.controller_id);}
+        for(const target of targets){const owner=ownerFor(/^@wet_glow_(heat|fuel)$/.test(target)?primary('glow_plug'):target);if(owner)issue(tab,i,`“${owner.name}” controls this output. Deactivate it before this block.`,owner.controller_id);}
       }
     }
     enter(4,'startup');enter(1,'startup');walk('startup');
@@ -515,7 +515,7 @@ for(const section of ALL_CONFIG_SCHEMA)section.fields=section.fields.flatMap(fie
 // The old all-in-one Config page is intentionally split by ownership. Keep a
 // single field definition source so labels, validation, live-edit rules and
 // serialization cannot drift between the two pages.
-const CONFIG_SURFACE = window.OT_CONFIG_SURFACE || 'controllers';
+const CONFIG_SURFACE = 'controllers';
 const SYSTEM_SECTIONS = new Set([
   'ECU Runtime',
   'External display references'
@@ -1092,6 +1092,7 @@ function _resolveControllerChannelId(value, rows, kind, numericValue) {
   const raw = String(value || '');
   const exact = rows.find(row => String(row.id) === raw);
   if (exact) return exact.id;
+  if (kind === 'input' && raw.startsWith('@')) return raw;
   const inputAliases = {oil_temp:'oil_temperature',tot:'tot',n1_rpm:'n1_speed',oil_press:'oil_pressure',tit:'tit',batt_v:'battery_voltage',n2_rpm:'n2_speed',fuel_press:'fuel_pressure',fuel_flow:'fuel_flow',p1:'p1',p2:'p2',torque:'torque',flame:'flame',throttle_input:'throttle',idle_input:'idle',ab_flame:'ab_flame',ab_input:'ab_input',start_switch:'start_switch',stop_switch:'stop_switch',thrust:'thrust'};
   const outputAliases = {cool_fan:'cooling_fan',bleed_valve:'bleed_valve',fuel_pump2:'fuel_pump',oil_scavenge:'oil_scavenge',throttle:'main_fuel',main_fuel:'main_fuel',starter:'starter',starter_enable:'starter_enable',oil_pump:'oil_pump',fuel_sol:'fuel_shutoff',igniter:'igniter',igniter2:'ab_igniter',ab_sol:'ab_fuel',ab_pump:'ab_pump',air_starter:'air_starter',glow_plug:'glow_plug',prop_pitch:'prop_pitch'};
   const aliases = kind === 'input' ? inputAliases : outputAliases;
@@ -1100,7 +1101,11 @@ function _resolveControllerChannelId(value, rows, kind, numericValue) {
   if (purposeMatches.length === 1) return purposeMatches[0].id;
   const n = Number(numericValue);
   if (Number.isFinite(n)) {
-    if (n >= 64 && rows[n - 64]) return rows[n - 64].id;
+    if (kind === 'output' && n >= 64 && rows[n - 64]) return rows[n - 64].id;
+    if (kind === 'input' && n >= 80) {
+      const input = hwCfg?.channel_registry?.inputs?.[n - 80];
+      if (input && rows.some(row => row.id === input.id)) return input.id;
+    }
     const legacy = kind === 'input'
       ? ['oil_temperature','tot','n1_speed','oil_pressure','tit','battery_voltage','n2_speed','di0','di1','di2','di3','fuel_pressure','fuel_flow','p1','p2','torque','flame','throttle','idle','ab_flame','glow_current','igniter_current','igniter2_current','oil_pump_current','ab_input','start_switch','stop_switch','thrust'][n]
       : ['cooling_fan','bleed_valve','fuel_pump','oil_scavenge','main_fuel','starter','starter_enable','oil_pump','fuel_shutoff','igniter','ab_igniter','ab_fuel','ab_pump','','','air_starter','glow_plug','prop_pitch'][n];
@@ -1380,12 +1385,18 @@ function _mountControllerLocalSettings(outputs) {
 // OT_CONTROLLERS_ONLY_END
 function simpleControlInputs() {
   const rows=(hwCfg?.channel_registry?.inputs || []).filter(row => row && row.installed !== false);
+  const phaseSpeed = window.OTPhaseSpeedInput(hwCfg);
+  if (phaseSpeed) rows.push(phaseSpeed);
+  for (const output of hwCfg?.channel_registry?.outputs || []) {
+    if (output.installed === false || !output.has_current || !((output.current_pin ?? -1) >= 0)) continue;
+    rows.push({id:'@'+output.id,name:controllerChannelName(output)+' current',purpose:'current'});
+  }
   if(hwCfg?.mavlink?.enabled && Number(hwCfg.mavlink.rx_pin??-1)>=0) rows.push({id:'mavlink_throttle',name:'MAVLink throttle demand',purpose:'throttle',installed:true});
   return rows;
 }
 function controllerSwitchInput(id) {
   const row=(hwCfg?.channel_registry?.inputs||[]).find(input=>String(input.id)===String(id));
-  return !!row && (registryInputIsBinary(row)||Number(row.driver)===8||['flame','ab_flame'].includes(String(row.purpose)));
+  return !!row && window.OTRegistryInputIsBinary(row);
 }
 function controllerSwitchSettingsReady(rule) {
   const threshold=Number(rule.threshold),op=Number(rule.op||0);
@@ -1669,7 +1680,10 @@ function removeSimpleControl(index) {
 
 // OT_CONTROLLERS_ONLY_END
 function controllerInputs(purpose) {
-  return (hwCfg?.channel_registry?.inputs || []).filter(row => registryChannelInstalled(row) && String(row.purpose || '') === purpose);
+  const rows = (hwCfg?.channel_registry?.inputs || []).filter(row => registryChannelInstalled(row) && String(row.purpose || '') === purpose);
+  const phaseSpeed = window.OTPhaseSpeedInput(hwCfg);
+  if (phaseSpeed?.purpose === purpose) rows.push(phaseSpeed);
+  return rows;
 }
 function controllerOutputs(purpose) {
   return (hwCfg?.channel_registry?.outputs || []).filter(row => registryChannelInstalled(row) &&
@@ -3670,10 +3684,7 @@ if (typeof _lastData !== 'undefined' && _lastData) window.applyData(_lastData);
 // Controllers and System do not hold a live telemetry stream merely to learn the ECU mode.
 // Prime the compact status state now; the shared 3 s status heartbeat keeps it
 // current while this page remains open.
-fetch('/api/status', { cache:'no-store' })
-  .then(response => response.ok ? response.json() : null)
-  .then(status => { if (status) window.applyData(status); })
-  .catch(() => {});
+pollStatusHeartbeat();
 if (CONFIG_SURFACE === 'system') {
   setInterval(pollSystemTelemetry, 2000);
   pollSystemTelemetry();

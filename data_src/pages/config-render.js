@@ -192,6 +192,7 @@ function _resolveControllerChannelId(value, rows, kind, numericValue) {
   const raw = String(value || '');
   const exact = rows.find(row => String(row.id) === raw);
   if (exact) return exact.id;
+  if (kind === 'input' && raw.startsWith('@')) return raw;
   const inputAliases = {oil_temp:'oil_temperature',tot:'tot',n1_rpm:'n1_speed',oil_press:'oil_pressure',tit:'tit',batt_v:'battery_voltage',n2_rpm:'n2_speed',fuel_press:'fuel_pressure',fuel_flow:'fuel_flow',p1:'p1',p2:'p2',torque:'torque',flame:'flame',throttle_input:'throttle',idle_input:'idle',ab_flame:'ab_flame',ab_input:'ab_input',start_switch:'start_switch',stop_switch:'stop_switch',thrust:'thrust'};
   const outputAliases = {cool_fan:'cooling_fan',bleed_valve:'bleed_valve',fuel_pump2:'fuel_pump',oil_scavenge:'oil_scavenge',throttle:'main_fuel',main_fuel:'main_fuel',starter:'starter',starter_enable:'starter_enable',oil_pump:'oil_pump',fuel_sol:'fuel_shutoff',igniter:'igniter',igniter2:'ab_igniter',ab_sol:'ab_fuel',ab_pump:'ab_pump',air_starter:'air_starter',glow_plug:'glow_plug',prop_pitch:'prop_pitch'};
   const aliases = kind === 'input' ? inputAliases : outputAliases;
@@ -200,7 +201,11 @@ function _resolveControllerChannelId(value, rows, kind, numericValue) {
   if (purposeMatches.length === 1) return purposeMatches[0].id;
   const n = Number(numericValue);
   if (Number.isFinite(n)) {
-    if (n >= 64 && rows[n - 64]) return rows[n - 64].id;
+    if (kind === 'output' && n >= 64 && rows[n - 64]) return rows[n - 64].id;
+    if (kind === 'input' && n >= 80) {
+      const input = hwCfg?.channel_registry?.inputs?.[n - 80];
+      if (input && rows.some(row => row.id === input.id)) return input.id;
+    }
     const legacy = kind === 'input'
       ? ['oil_temperature','tot','n1_speed','oil_pressure','tit','battery_voltage','n2_speed','di0','di1','di2','di3','fuel_pressure','fuel_flow','p1','p2','torque','flame','throttle','idle','ab_flame','glow_current','igniter_current','igniter2_current','oil_pump_current','ab_input','start_switch','stop_switch','thrust'][n]
       : ['cooling_fan','bleed_valve','fuel_pump','oil_scavenge','main_fuel','starter','starter_enable','oil_pump','fuel_shutoff','igniter','ab_igniter','ab_fuel','ab_pump','','','air_starter','glow_plug','prop_pitch'][n];
@@ -480,12 +485,18 @@ function _mountControllerLocalSettings(outputs) {
 // OT_CONTROLLERS_ONLY_END
 function simpleControlInputs() {
   const rows=(hwCfg?.channel_registry?.inputs || []).filter(row => row && row.installed !== false);
+  const phaseSpeed = window.OTPhaseSpeedInput(hwCfg);
+  if (phaseSpeed) rows.push(phaseSpeed);
+  for (const output of hwCfg?.channel_registry?.outputs || []) {
+    if (output.installed === false || !output.has_current || !((output.current_pin ?? -1) >= 0)) continue;
+    rows.push({id:'@'+output.id,name:controllerChannelName(output)+' current',purpose:'current'});
+  }
   if(hwCfg?.mavlink?.enabled && Number(hwCfg.mavlink.rx_pin??-1)>=0) rows.push({id:'mavlink_throttle',name:'MAVLink throttle demand',purpose:'throttle',installed:true});
   return rows;
 }
 function controllerSwitchInput(id) {
   const row=(hwCfg?.channel_registry?.inputs||[]).find(input=>String(input.id)===String(id));
-  return !!row && (registryInputIsBinary(row)||Number(row.driver)===8||['flame','ab_flame'].includes(String(row.purpose)));
+  return !!row && window.OTRegistryInputIsBinary(row);
 }
 function controllerSwitchSettingsReady(rule) {
   const threshold=Number(rule.threshold),op=Number(rule.op||0);
@@ -769,7 +780,10 @@ function removeSimpleControl(index) {
 
 // OT_CONTROLLERS_ONLY_END
 function controllerInputs(purpose) {
-  return (hwCfg?.channel_registry?.inputs || []).filter(row => registryChannelInstalled(row) && String(row.purpose || '') === purpose);
+  const rows = (hwCfg?.channel_registry?.inputs || []).filter(row => registryChannelInstalled(row) && String(row.purpose || '') === purpose);
+  const phaseSpeed = window.OTPhaseSpeedInput(hwCfg);
+  if (phaseSpeed?.purpose === purpose) rows.push(phaseSpeed);
+  return rows;
 }
 function controllerOutputs(purpose) {
   return (hwCfg?.channel_registry?.outputs || []).filter(row => registryChannelInstalled(row) &&
@@ -930,7 +944,7 @@ function renderSystemSetup() {
           <div class="loop-metric"><div class="cfg-desc">Logging</div><div class="loop-metric-value" id="diag-loop-logging">-</div></div>
           <div class="loop-metric"><div class="cfg-desc">Status LED</div><div class="loop-metric-value" id="diag-loop-led">-</div></div>
         </div>
-        <span class="cfg-desc" style="margin-top:.75rem">Loop period is start-to-start time and includes deliberate waiting and task scheduling. Execution time measures only work performed by the loop. One-second worst values reset each reporting window; missed deadlines count executions longer than the configured target period.</span>
+        <span class="cfg-desc" style="margin-top:.75rem">Loop period includes waiting. Execution time measures work only. Worst values reset every second. A missed deadline means execution exceeded the target period.</span>
       </div>`;
   const backupRestoreFields = `
       <div class="cfg-field" style="grid-column:1/-1">
@@ -939,11 +953,9 @@ function renderSystemSetup() {
           <span class="tool-state off" id="cfg-backup-state" style="font-size:.65rem;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--border);color:var(--dim)">Ready</span>
         </div>
         <span class="cfg-desc">
-          Download one complete engine file containing hardware, settings, sequences,
-          and calibration, or restore a previously saved file. The engine must be in
-          STANDBY (or FAULT) to restore.
-          <br><span style="color:var(--yellow)">Note: the backup is complete by design —
-          it includes the Wi-Fi AP password. Review before sharing the file.</span>
+          Back up hardware, settings, sequences, and calibration in one file.
+          Restore in STANDBY or FAULT.
+          <br><span style="color:var(--yellow)">The backup includes the Wi-Fi password. Review it before sharing.</span>
         </span>
         <div style="display:flex;gap:.5rem;margin-top:.6rem;flex-wrap:wrap">
           <button type="button" id="cfg-backup-btn" onclick="backupConfig()">Download backup</button>

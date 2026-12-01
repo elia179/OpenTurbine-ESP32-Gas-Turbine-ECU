@@ -40,6 +40,30 @@ def minify_inline_scripts(data):
 
     return pattern.sub(replace, data)
 
+
+def trim_html_indent(data):
+    # Each line keeps its newline as a word separator. Preserve literal
+    # sections so code, styles, and displayed whitespace are unaffected.
+    protected = re.compile(rb"<(script|style|pre|textarea)\b[^>]*>.*?</\1\s*>",
+                           re.DOTALL | re.IGNORECASE)
+    indent = re.compile(rb"(?<=\n)[ \t]+")
+    parts = []
+    start = 0
+    for block in protected.finditer(data):
+        parts.append(indent.sub(b"", data[start:block.start()]))
+        parts.append(block.group())
+        start = block.end()
+    parts.append(indent.sub(b"", data[start:]))
+    return b"".join(parts)
+
+
+def minify_css(data):
+    # Trim formatting around delimiters, without touching strings or URL tokens.
+    tokens = re.compile(rb'''("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|url\((?:\\.|[^)\\])*\)|\\.)|[ \t\n\f]*(?:;[ \t\n\f]*)?(})[ \t\n\f]*|[ \t\n\f]*([{;,])[ \t\n\f]*|(:)[ \t]+(?=[^ \t\n\f;{}])''',
+                        re.DOTALL | re.IGNORECASE)
+    return tokens.sub(lambda token: next(part for part in token.groups() if part), data)
+
+
 build_web_sources()
 
 for fname in os.listdir(SRC):
@@ -66,7 +90,10 @@ for fname in os.listdir(SRC):
         # Page modules are assembled into inline scripts to keep ECU page loads
         # deterministic. Minify the installed copy just like shared scripts;
         # editable sources remain readable under data_src/pages/.
-        data = minify_inline_scripts(data)
+        data = re.sub(rb"(<style\b[^>]*>)(.*?)(</style>)",
+                      lambda block: block[1] + minify_css(block[2]).strip() + block[3],
+                      data, flags=re.DOTALL | re.IGNORECASE)
+        data = trim_html_indent(minify_inline_scripts(data))
     elif os.path.splitext(fname)[1] == ".js":
         # Standalone source comments remain in data_src for maintainers, but
         # are not part of the browser contract and consume scarce Classic
@@ -82,11 +109,11 @@ for fname in os.listdir(SRC):
         # CSS comments document the editable source but are never observed by
         # the browser. Removing them keeps the approved UI within the Classic
         # ESP32 LittleFS working-space reserve.
-        data = re.sub(rb"/\*.*?\*/", b"", data, flags=re.DOTALL)
+        data = minify_css(re.sub(rb"/\*.*?\*/", b"", data, flags=re.DOTALL))
     # Zopfli produces ordinary gzip streams with a deterministic header and
     # leaves more LittleFS space for configuration transactions and logs.
     with open(tmp_path, "wb") as raw_out:
-        raw_out.write(compress(data))
+        raw_out.write(compress(data, numiterations=80))
     os.replace(tmp_path, dst_path)
     src_kb = os.path.getsize(src_path) / 1024
     dst_kb = os.path.getsize(dst_path) / 1024

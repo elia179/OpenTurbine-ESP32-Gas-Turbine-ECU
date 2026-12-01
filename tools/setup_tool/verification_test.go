@@ -276,13 +276,13 @@ func TestCurrentPCBRejectsInvalidIndicatorEndpoints(t *testing.T) {
 	}
 }
 
-func TestProtectedPowerStageRejectsUnsafeContracts(t *testing.T) {
+func TestProtectedPowerStageContracts(t *testing.T) {
 	root, _ := filepath.Abs("../..")
 	source, err := os.ReadFile(filepath.Join(root, "pcb_profiles", "official", "openturbine-s3-20261102.otpcb.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, fault := range []string{"old-package", "old-format", "duplicate", "no-heartbeat", "wrong-device", "wrong-spi", "fast-i2c", "high-frequency"} {
+	for _, fault := range []string{"drv8353s", "drv8353s-old-package", "drv8353h", "old-package", "old-format", "duplicate", "no-heartbeat", "wrong-device", "wrong-spi", "fast-i2c", "high-frequency"} {
 		t.Run(fault, func(t *testing.T) {
 			var doc map[string]any
 			if err := json.Unmarshal(source, &doc); err != nil {
@@ -292,6 +292,11 @@ func TestProtectedPowerStageRejectsUnsafeContracts(t *testing.T) {
 			fixed := doc["fixed_functions"].(map[string]any)
 			power := fixed["power_stage"].(map[string]any)
 			switch fault {
+			case "drv8353s", "drv8353s-old-package":
+				power["driver"] = "drv8353s"
+				pkg.Manifest.PCBProfileDRV8353S = fault == "drv8353s"
+			case "drv8353h":
+				power["driver"] = "drv8353h"
 			case "old-package":
 				pkg.Manifest.PCBProfileMaxFormatMajor = 0
 			case "old-format":
@@ -314,7 +319,17 @@ func TestProtectedPowerStageRejectsUnsafeContracts(t *testing.T) {
 			if err := os.WriteFile(path, data, 0600); err != nil {
 				t.Fatal(err)
 			}
-			if _, _, err := buildCustomPCBProfile(pkg, "esp32s3dev", path); err == nil {
+			compiled, _, err := buildCustomPCBProfile(pkg, "esp32s3dev", path)
+			if compiled != "" {
+				t.Cleanup(func() {
+					if err := os.Remove(compiled); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			if fault == "drv8353s" && err != nil {
+				t.Fatalf("DRV8353S profile rejected: %v", err)
+			} else if fault != "drv8353s" && err == nil {
 				t.Fatal("unsafe power contract accepted")
 			}
 		})

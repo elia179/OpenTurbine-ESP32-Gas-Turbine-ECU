@@ -60,6 +60,41 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.equal(await p.locator('#session-rows').textContent(),'No current session log');
    assert.equal(await p.locator('#session-preview-msg').textContent(),'No session files found');
    await p.unroute('**/api/session/list',emptyList);
+   // Recorder status and past sessions can be refreshed independently of the
+   // current CSV. An empty archive must leave its preview in place.
+   await p.evaluate(()=>{renderSessionCsvPreview('t_ms,tot_c\n0,600\n100,700');window.__emptyArchive=loadSessionList();});
+   await reply(await captured(lists,5),'[]');await p.evaluate(()=>__emptyArchive);
+   assert.match(await p.locator('#session-list-wrap').innerText(),/No session files found/);
+   assert.equal(await p.locator('#session-preview-msg').textContent(),'2 rows');
+
+   // Speed up the real abort signals while leaving the fetch pipeline intact.
+   // Neither interrupted read should leave Session Data's Refresh locked.
+   await p.evaluate(()=>{
+    const timeout=window.__originalTimeout=AbortSignal.timeout;
+    AbortSignal.timeout=ms=>timeout.call(AbortSignal,ms===15000||ms===30000?100:ms);
+    window.__stalledRefresh=loadSessionTab();
+   });
+   const stalledList=await captured(lists,6);
+   await p.locator('#session-list-wrap').filter({hasText:'Failed to load'}).waitFor({timeout:3000});
+   const stalledPreview=await captured(current,5);
+   await p.waitForFunction(()=>_sessionTabLoad===null,null,{timeout:3000});
+   assert.match(await p.locator('#session-rows').textContent(),/Press Refresh to retry/);
+   await stalledList.abort().catch(()=>{});
+   await stalledPreview.abort().catch(()=>{});
+   await p.evaluate(()=>{window.__stalledPast=previewSession(42);});
+   const stalledPast=await captured(past,2);
+   await p.locator('#session-preview-msg').filter({hasText:'Could not load run #42'}).waitFor({timeout:3000});
+   await stalledPast.abort().catch(()=>{});
+   await p.evaluate(()=>{
+    AbortSignal.timeout=window.__originalTimeout;
+    _sessionPreviewRun=null;
+    window.__recoveredRefresh=loadSessionTab();
+   });
+   await reply(await captured(lists,7),'[42]');
+   await reply(await captured(current,6),csv(3));
+   await p.evaluate(()=>__recoveredRefresh);
+   assert.match(await p.locator('#session-list-wrap').innerText(),/Run #42/);
+   assert.equal(await p.locator('#session-preview-msg').textContent(),'3 rows');
    await p.route('**/api/log/csv',route=>{
      attempts++;
      const status=permanent?400:attempts===1?429:attempts===2?503:200;

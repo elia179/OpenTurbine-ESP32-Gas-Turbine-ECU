@@ -150,7 +150,10 @@ class CurrentBoardTests(unittest.TestCase):
         self.assertEqual(fixed['output_enable']['mode'],'health_heartbeat')
         self.assertEqual(self.profile['buses'][0]['frequency_hz'],100000)
         self.assertEqual(fixed['power_stage']['inh_gpio'],[37,38,41,42,2,1])
-        for mutation in ['old_format','static_enable','fast_i2c','wrong_address','duplicate_pin','phase_as_servo','steal_control']:
+        shuntless = copy.deepcopy(self.profile)
+        shuntless['fixed_functions']['power_stage']['driver'] = 'drv8353s'
+        pcb_profile.validate_profile(shuntless)
+        for mutation in ['old_format','static_enable','fast_i2c','wrong_address','duplicate_pin','phase_as_servo','steal_control','non_spi_driver']:
             with self.subTest(mutation=mutation):
                 p=copy.deepcopy(self.profile);f=p['fixed_functions'];power=f['power_stage']
                 if mutation=='old_format':p['format_version']={'major':1,'minor':1}
@@ -160,6 +163,7 @@ class CurrentBoardTests(unittest.TestCase):
                 if mutation=='duplicate_pin':power['inh_gpio'][1]=power['inh_gpio'][0]
                 if mutation=='phase_as_servo':next(port for port in p['ports'] if port['id']=='power_out_1')['modes'][0]['adapter']='servo_output'
                 if mutation=='steal_control':next(port for port in p['ports'] if port['id']=='status_led')['modes'][0]['device']='gate_io'
+                if mutation=='non_spi_driver':power['driver']='drv8353h'
                 with self.assertRaises(pcb_profile.ProfileError):pcb_profile.validate_profile(p)
 
     def test_latest_board_connectors_are_assigned_explicitly(self):

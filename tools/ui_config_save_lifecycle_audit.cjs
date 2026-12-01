@@ -51,6 +51,49 @@ const {chromium,firefox,webkit}=require('playwright');
    await p.request.post(base+'/__sim/scenario/full');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false,dev_mode:false}});await p.goto(base+'/'+surface+'.html');
    const key=surface==='system'?'tm_lh':'tot_limit',id='cf-'+key;
    await p.waitForFunction(id=>typeof cfg!=='undefined'&&document.getElementById(id)&&typeof OTSaveConfigPatch==='function'&&runtimeMode==='STANDBY'&&!isLocked,id);
+   await p.waitForFunction(()=>!_statusHeartbeatInFlight);
+   await p.evaluate(async()=>{
+    const realFetch=window.fetch,timeout=AbortSignal.timeout;
+    let attempts=0;
+    try{
+     AbortSignal.timeout=ms=>timeout.call(AbortSignal,ms===2500?20:ms);
+     window.fetch=(url,options)=>{
+      if(url!=='/api/status')return realFetch(url,options);
+      if(++attempts===1)return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));
+      return Promise.resolve(new Response(JSON.stringify({mode:'STANDBY',locked:false})));
+     };
+     const stalled=pollStatusHeartbeat();
+     await pollStatusHeartbeat();
+     await stalled;
+     if(attempts!==1||document.getElementById('conn-label').textContent!=='Disconnected')throw Error('Slow status reads overlap or leave a stale Connected indicator');
+     await pollStatusHeartbeat();
+     if(attempts!==2||document.getElementById('conn-label').textContent!=='Connected')throw Error('Status heartbeat did not recover');
+    }finally{window.fetch=realFetch;AbortSignal.timeout=timeout;}
+   });
+   if(surface==='system'){
+    let reads=0;
+    const diagnostics='**/api/loop_diagnostics';
+    let stalled;
+    await p.route(diagnostics,route=>{
+     if(++reads===1){stalled=route;return;}
+     return route.fulfill({json:{loop_hz:137}});
+    });
+    await p.waitForFunction(()=>!_systemTelemetryInFlight);
+    await p.evaluate(()=>{
+     const timeout=window.__originalDiagnosticTimeout=AbortSignal.timeout;
+     AbortSignal.timeout=ms=>timeout.call(AbortSignal,ms===2500?100:ms);
+     window.__diagnosticRead=pollSystemTelemetry();
+    });
+    await p.waitForFunction(()=>!_systemTelemetryInFlight,null,{timeout:3000});
+    assert.ok(stalled,'first diagnostics request must reach the ECU');
+    await stalled.abort().catch(()=>{});
+    await p.evaluate(async()=>{
+     AbortSignal.timeout=window.__originalDiagnosticTimeout;
+     await pollSystemTelemetry();
+    });
+    await p.waitForFunction(()=>window._lastSystemData?.loop_hz===137);
+    await p.unroute(diagnostics);
+   }
    await p.route('**/api/status',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({max_alloc_heap:40000})}));
    const writes=[],hardware=[];
    await p.route(/\/api\/config(?:\?.*)?$/,r=>r.request().method()==='PATCH'?writes.push(r):r.continue());

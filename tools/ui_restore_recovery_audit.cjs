@@ -53,6 +53,31 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
       await page.locator('#ot-dialog-confirm').click();
       assert.equal(await page.locator('#assets-btn').isDisabled(),false);
       assert.equal(await page.locator('#assets-files').inputValue(),'');
+      const smallAssets = assetNames.map(name => ({name, mimeType:'application/gzip', buffer:Buffer.from('fixture')}));
+      let uploadAttempts = 0;
+      let interrupted = false;
+      const resumedAssets = async route => {
+        const params = new URL(route.request().url()).searchParams;
+        const name = params.get('name');
+        if (name === assetNames[0]) {
+          assert.equal(params.has('resume'), false);
+          uploadAttempts++;
+        } else {
+          assert.equal(params.get('resume'), '1');
+        }
+        if (!interrupted && name === assetNames[1]) {
+          interrupted = true;
+          return route.fulfill({status:409, json:{ok:false,restart:true}});
+        }
+        return route.fulfill({status:202, json:{ok:true,continue:true}});
+      };
+      await page.route('**/api/web_asset_chunk?*', resumedAssets);
+      await page.locator('#assets-files').setInputFiles(smallAssets);
+      await page.waitForFunction(() => document.getElementById('assets-state').textContent === 'Unconfirmed');
+      assert.equal(uploadAttempts, 2, 'an expired upload must restart once from its first asset');
+      assert.equal(await page.locator('#assets-btn').isDisabled(),false);
+      assert.equal(await page.locator('#reboot-overlay.show').count(),0,'a staging acknowledgement does not confirm a commit');
+      await page.unroute('**/api/web_asset_chunk?*', resumedAssets);
       for(const fault of ['network','json']) {
         const badTelemetry=route=>fault==='network'?route.abort('failed'):route.fulfill({status:200,contentType:'application/json',body:'not JSON'});
         await page.route('**/api/status',badTelemetry);
@@ -257,7 +282,7 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
       assert.deepEqual(errors,[]);
       await page.close();
     }
-    console.log('Restore/calibration recovery audit passed: empty firmware/assets rejected before upload; complete backup despite optional telemetry errors and explicit engine-file failure; file-read error/abort/exception and same-file retry; throttle/idle recapture failures, capture locking, fresh retries and changed-input rejection; source and packaged mobile pages.');
+    console.log('Restore/calibration recovery audit passed: empty files, expired web upload and missing commit acknowledgement; engine-file backup, restore retry, and throttle/idle capture recovery on source and packaged mobile pages.');
   } finally {await browser.close();}
   process.exit(0);
 })().catch(e=>{console.error(e.stack||e);process.exit(1);});

@@ -72,7 +72,7 @@ window.OTControllerTiming = (() => {
           if(action.enabled!==false&&action.target)targets.push(action.target);
         for(const step of hw.custom_blocks?.[name]?.steps||[])
           if(step.type!=='delay'&&step.type!==1&&step.target)targets.push(step.target);
-        for(const target of targets){const owner=ownerFor(target);if(owner)issue(tab,i,`“${owner.name}” controls this output. Deactivate it before this block.`,owner.controller_id);}
+        for(const target of targets){const owner=ownerFor(/^@wet_glow_(heat|fuel)$/.test(target)?primary('glow_plug'):target);if(owner)issue(tab,i,`“${owner.name}” controls this output. Deactivate it before this block.`,owner.controller_id);}
       }
     }
     enter(4,'startup');enter(1,'startup');walk('startup');

@@ -503,11 +503,12 @@ public:
         uint32_t timeoutMs = 10000;  // while type; runtime always applies a finite fallback
         uint8_t  timeoutAction = 0;  // 0 = abort, 1 = fault, 2 = continue
         uint8_t  sensor = 255;
-        char     sensorId[20] = {}; // stable input identity for conditional blocks
+        char     sensorId[22] = {}; // stable ID, including legacy names and @output current
         uint8_t  op = 0;
         float    threshold = 0.0f;
         uint32_t stableMs = 0;       // condition must remain true continuously
         bool     relativeToEntry = false; // threshold is a rise/drop from entry value
+        bool     exactInput = false; // registry identity, including when the input is missing
         uint8_t  stepCount = 0;
         CustomBlockStep steps[MAX_CUSTOM_STEPS] = {};
     };

@@ -26,6 +26,68 @@ const {chromium}=require('playwright');
    }});
    await page.goto(base+'/hardware.html');
    await page.waitForFunction(()=>typeof cfg!=='undefined'&&/Loaded.*no unsaved changes/.test(document.querySelector('#save-msg')?.textContent||''));
+   await page.evaluate(()=>{
+    const saved=structuredClone(cfg), settings=structuredClone(settingsCfg);
+    try {
+     const outputs=registryRoot().outputs, index=outputs.length;
+     outputs.push({id:'audit_out',name:'Spare output',purpose:'generic_pwm_output',role:'output',driver:5,pin:-1},
+       {id:'following',name:'Next output',purpose:'generic_pwm_output',role:'output',driver:5,pin:-1});
+     cfg.startup_seq=['CoolFanOn'];
+     cfg.startup_device_target=['audit_out'];
+     settingsCfg.session_log={registry_inputs:['@audit_out']};
+     removeRegistryChannel('output',index);
+     const warning=document.getElementById('registry-remove-body').textContent;
+     if(!warning.includes('Sequence output selection')||!warning.includes('Session Data'))
+       throw Error('Removal did not warn about the selected output and its current log');
+     confirmRegistryRemoveChannel();
+     if(cfg.startup_device_target[0]!=='audit_out'||outputs[index]?.id!=='following')
+       throw Error('Removing a selected output retargeted a sequence block');
+    } finally {cfg=saved;settingsCfg=settings;closeRegistryRemoveDialog();renderRegistryInventory();dirty();updateSaveButton();}
+   });
+   await page.evaluate(()=>{
+    const saved=structuredClone(cfg);
+    const points=[{raw:500,value:0},{raw:2000,value:5}];
+    const pressure={id:'test_pressure',name:'Test pressure',purpose:'general_pressure',role:'pressure',
+      driver:1,pin:cfg.platform==='esp32s3'?4:34,analog_zero_mv:404,analog_mv_per_unit:360,calibration_points:structuredClone(points)};
+    try {
+     const inputs=registryRoot().inputs,index=inputs.push(pressure)-1;
+     updateRegistryChannel('input',index,'name','Inlet pressure');
+     updateRegistryChannel('input',index,'purpose','p1_pressure');
+     if(pressure.id!=='test_pressure'||pressure.name!=='Inlet pressure'||pressure.purpose!=='p1_pressure'||
+        JSON.stringify(pressure.calibration_points)!==JSON.stringify(points)||pressure.analog_zero_mv!==404||pressure.analog_mv_per_unit!==360)
+       throw Error('Renaming or reassigning an unchanged pressure interface lost calibration');
+     cfg.i2c.enabled=true;
+     updateRegistryChannel('input',index,'driver',9);
+     if(pressure.driver!==9||pressure.calibration_points.length||pressure.analog_mv_per_unit!==400)
+       throw Error('Switching ADC interfaces kept stale calibration points');
+     const flow={id:'audit_flow',name:'Pulse flow',purpose:'general_flow',role:'flow',driver:2,pin:25,pulses_per_unit:6500.125};
+     const flowIndex=inputs.push(flow)-1;
+     const field=document.createElement('div');
+     field.innerHTML=registryPulseScaleEditor('input',flow,flowIndex);
+     const input=field.querySelector('input');
+     if(input.value!=='6500.125') throw Error('Hardware rounded a saved flow multiplier');
+     updateRegistryChannel('input',flowIndex,'pulses_per_unit',7500.125);
+     if(flow.pulses_per_unit!==7500.125) throw Error('Hardware capped a valid flow multiplier');
+     updateRegistryChannel('input',flowIndex,'pulses_per_unit',0);
+     if(flow.pulses_per_unit!==0) throw Error('Hardware replaced an invalid multiplier with a valid default');
+     const temp={id:'audit_temp',name:'Oil temperature',purpose:'oil_temperature',role:'temperature',
+       driver:1,pin:cfg.platform==='esp32s3'?4:34,temp_interface:4,calibration_points:structuredClone(points),ntc_use_point_table:true};
+     const tempIndex=inputs.push(temp)-1;
+     updateRegistryChannel('input',tempIndex,'temp_interface',4);
+     if(temp.calibration_points.length!==2) throw Error('Selecting the existing temperature interface cleared its calibration');
+     updateRegistryChannel('input',tempIndex,'temp_interface',0);
+     if(temp.temp_interface!==0||temp.calibration_points.length) throw Error('NTC calibration survived conversion to a voltage transmitter');
+     temp.calibration_points=structuredClone(points);
+     updateRegistryChannel('input',tempIndex,'temp_interface',4);
+     if(temp.temp_interface!==4||temp.calibration_points.length) throw Error('Voltage transmitter calibration survived conversion to NTC');
+     const interlock={id:'audit_switch',name:'Bench interlock',purpose:'digital_switch',role:'digital_switch',
+       driver:0,pin:temp.pin,active_high:false,pullup:true};
+     const switchIndex=inputs.push(interlock)-1;
+     updateRegistryChannel('input',switchIndex,'driver',1);
+     if(interlock.driver!==1||interlock.active_high!==false||interlock.pullup)
+       throw Error('Switching to an ADC threshold changed the logical polarity or kept the GPIO pull-up');
+    } finally {cfg=saved;renderRegistryInventory();dirty();updateSaveButton();}
+   });
    const solo=await page.evaluate(async()=>{
     stopHardwareTelemetry();
     const baseline=JSON.stringify(cfg),results=[];
@@ -54,6 +116,54 @@ const {chromium}=require('playwright');
      cfg.channel_registry.outputs=[{id:act,name:'Named '+act,purpose,role:purpose,driver:5,pin:17,min:0,max:1}];
      renderRegistryInventory();_snapshotFields();setCoreActuatorCurrentEnabled(act,true);check('Current sensing');
     }
+    setup();
+    const first=cfg.platform==='esp32s3'?2:36, second=cfg.platform==='esp32s3'?4:39;
+    const glow=cfg.channel_registry.outputs[0];
+    Object.assign(glow,{has_current:true,current_pin:first});
+    cfg.actuators.starter={enabled:true,pin:18};
+    cfg.channel_registry.outputs.push({id:'starter',name:'Starter <bench>',role:'starter',
+      purpose:'starter',driver:5,pin:18,has_current:true,current_pin:first,current_mv_a:100});
+    const collision=()=>_checkGpioConflicts().find(row=>row.pin===first);
+    const option=pin=>{
+      const select=document.createElement('select');
+      select.innerHTML=buildPinOptions(-1,'adc');
+      return select.querySelector(`option[value="${pin}"]`);
+    };
+    if(collision()?.names.length!==2)throw Error('Both independent current sensors must claim the same ADC pin');
+    if(!option(first)?.disabled || !option(first)?.textContent.includes('Starter <bench>'))
+      throw Error('Occupied ADC pin must name both owners as text');
+    cfg.actuators.glow_plug.enabled=false;
+    _releaseInactivePinConflicts();
+    if(cfg.actuators.glow_plug.current_pin!==first)throw Error('Fitted glow ADC was cleared from a registry-owned output');
+    if(cfg.actuators.glow_plug.fuel_pin!==16)throw Error('Fitted wet-glow pilot GPIO was cleared from a registry-owned output');
+    cfg.actuators.glow_plug.enabled=true;
+    _snapshotFields();
+    await setActCurrentSensor('glow_plug','pin',second);
+    const currentChanges=_buildChanges().filter(row=>/Current sensor (?:GPIO|pin)/.test(row.label));
+    if(collision() || option(first).disabled!==true || option(second).disabled!==true || currentChanges.length!==1)
+      throw Error('Moving the glow sensor must release one claim and produce one review row');
+    setCoreActuatorCurrentEnabled('glow_plug',false);
+    if(option(second).disabled || !option(first).disabled)throw Error('Disabling glow current must free only its own ADC');
+    cfg.actuators.glow_plug.type=0;
+    cfg.channel_registry.outputs[1].pin=16;
+    _releaseInactivePinConflicts();
+    if(cfg.actuators.glow_plug.fuel_pin!==-1)throw Error('Inactive pilot GPIO must be released for reuse');
+    setup();
+    const timerLimit=cfg.platform==='esp32s3'?4:8;
+    cfg.buzzer={enabled:false};
+    cfg.actuators.glow_plug.enabled=false;
+    const pilot=cfg.actuators.glow_plug;
+    Object.assign(pilot,{fuel_type:1,fuel_freq_hz:15000,fuel_res_bits:8});
+    for(let i=1;i<timerLimit;i++)cfg.channel_registry.outputs.push({
+      id:'extra_pwm_'+i,pin:4,driver:5,pwm_freq_hz:1000+100*i,pwm_res_bits:8
+    });
+    if(!/independent PWM timer/.test(registryPwmResourceProblem()))throw Error('Wet-glow pilot PWM must count toward the timer limit');
+    pilot.fuel_freq_hz=1000;
+    if(registryPwmResourceProblem())throw Error('Matching pilot PWM settings must share an existing timer');
+    pilot.fuel_type=2;
+    if(!/independent PWM timer/.test(registryPwmResourceProblem()))throw Error('Wet-glow pilot servo must count toward the timer limit');
+    cfg.channel_registry.outputs.at(-1).driver=6;
+    if(registryPwmResourceProblem())throw Error('Pilot servo must share the other servo timer');
     for(const [mode,key,value,label] of [[0,'ignition_on_demand',.5,'Ignition On level'],[0,'ignition_ramp_ms',700,'Ignition ramp-up'],[1,'ignition_dwell_ms',9,'Ignition dwell'],[1,'ignition_rest_ms',8,'Ignition rest'],[2,'ignition_coil_sat_a',5,'Coil saturation'],[0,'ignition_mode',1,'Ignition mode']]){
      setup();cfg.channel_registry.outputs=[{id:'igniter',name:'Named igniter',purpose:'igniter',role:'igniter',driver:5,pin:17,min:0,max:1,ignition_mode:mode}];
      renderRegistryInventory();_snapshotFields();updateRegistryChannel('output',0,key,value);check(label);
@@ -122,6 +232,21 @@ const {chromium}=require('playwright');
    assert.match(await page.locator('#save-recap-body').innerText(),/Workshop wet plug.*Pilot-fuel delay.*8.*9\.5/s);
    await page.setViewportSize({width:400,height:900});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Review must fit a phone viewport');
+   const rejectHardware = route => route.request().method() === 'PATCH'
+    ? route.fulfill({status:400,json:{ok:false,error:'Hardware patch rejected',
+      detail:'GPIO 17 is assigned more than once',rebooting:false}})
+    : route.continue();
+   await page.route('**/api/hardware?source=hardware**',rejectHardware);
+   await page.locator('#save-recap-confirm-btn').click();
+   await page.locator('#save-msg').filter({hasText:'GPIO 17 is assigned more than once'}).waitFor();
+   await page.locator('#ot-dialog-message').filter({hasText:'GPIO 17 is assigned more than once'}).waitFor();
+   await page.locator('#ot-dialog-confirm').click();
+   assert.equal(await page.locator('#reboot-overlay.show').count(),0);
+   assert.equal((await (await page.request.get(base+'/api/hardware')).json()).actuators.glow_plug.fuel_delay_ms,8000);
+   await page.unroute('**/api/hardware?source=hardware**',rejectHardware);
+   await clickSaveControls(page);
+   await page.locator('#save-recap-modal').waitFor({state:'visible'});
+   assert.match(await page.locator('#save-recap-body').innerText(),/Pilot-fuel delay.*9\.5/s);
    const sent=page.waitForRequest(r=>r.url().includes('/api/hardware?source=hardware')&&r.method()==='PATCH');
    const response=page.waitForResponse(r=>r.url().includes('/api/hardware?source=hardware')&&r.request().method()==='PATCH');
    await page.locator('#save-recap-confirm-btn').click();
@@ -131,7 +256,7 @@ const {chromium}=require('playwright');
    assert.equal(saved.actuators.glow_plug.fuel_delay_ms,9500);
    assert.equal(saved.channel_registry.outputs[0].name,'Workshop wet plug');
    assert.deepEqual(dialogs,[]);assert.deepEqual(errors,[]);
-   console.log(`${platform} ${packaged?'packaged':'source'}: ${solo.length-1} isolated edits reviewed; ${solo.find(row=>row.endsWith('rendered registry controls covered'))}; delay-only edit survives closing the card, review, confirmation and persisted PATCH without renaming.`);
+   console.log(`${platform} ${packaged?'packaged':'source'}: ${solo.length-1} isolated edits reviewed; ${solo.find(row=>row.endsWith('rendered registry controls covered'))}; pin rejection retains the draft and a deliberate retry persists it.`);
    await context.close();
   }
  }finally{await browser.close();}

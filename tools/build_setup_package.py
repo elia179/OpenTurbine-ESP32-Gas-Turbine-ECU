@@ -79,8 +79,11 @@ SETUP_TOOL_VERSION = "0.8.0"
 MINIMUM_SETUP_TOOL_VERSION = "0.8.0"
 ESPTOOL_VERSION = "5.3.0"
 # Deliberate installer catalogue: historical profiles remain test fixtures, not choices.
-SHIPPED_OFFICIAL_PROFILES = ("openturbine-s3-20261102.otpcb.json",)
-OFFICIAL_FIRMWARE_TARGETS = {"openturbine-s3-20261102": "esp32s3n8r2"}
+SHIPPED_OFFICIAL_PROFILES = ("openturbine-s3-20261102.otpcb.json", "openturbine-s3-20261125.otpcb.json")
+OFFICIAL_FIRMWARE_TARGETS = {
+    "openturbine-s3-20261102": "esp32s3n8r2",
+    "openturbine-s3-20261125": "esp32s3dev",
+}
 
 
 def source_commit() -> str:
@@ -261,6 +264,7 @@ def stage_package(stage: Path, esptool: Path, esptool_license: Path | None = Non
         "recommended": True,
         "package_schema": PACKAGE_SCHEMA,
         "pcb_profile_max_format_major": 2,
+        "pcb_profile_drv8353s": True,
         "setup_tool_version": SETUP_TOOL_VERSION,
         "minimum_setup_tool_version": MINIMUM_SETUP_TOOL_VERSION,
         "source_commit": source_commit(),

@@ -7,7 +7,7 @@
 <title>OpenTurbine — Calibration</title>
 <style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}</style>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261118x',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261118x');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
+document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
 </head>
 <body>
 <nav>
@@ -461,7 +461,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       <div class="wizard-title">Known temperature points</div>
       <div class="wizard-steps">Use this for an NTC divider or another supported analog temperature input. Stabilise it at four different, well-spaced temperatures covering the useful range. Enter the known temperature in the page-selected unit, capture the live ADC-pin voltage, review all four points, then save.</div>
       <div id="oiltemp-known-rows"></div>
-      <label>Known temperature <input id="oilt-known-temp" type="number" step="0.1" style="width:6rem"> <span data-unit="temp">°C</span></label>
+      <label>Known temperature <input id="oilt-known-temp" data-temperature-entry type="number" step="0.1" style="width:6rem"> <span data-unit="temp">°C</span></label>
       <div class="wiz-buttons" style="margin-top:.5rem">
         <button onclick="oilTempAddPoint()">Capture known point</button>
         <button id="btn-oilt-known-save" onclick="saveOilTempKnown()" disabled>Save known-point calibration</button>
@@ -519,12 +519,11 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div class="wizard" id="torque-adc-wizard">
       <div class="wizard-title">Torque Sensor Zero &amp; Scale (ADC)</div>
       <div class="wizard-steps">
-        1. With no load applied, click <b>Capture Zero</b> to zero the sensor.<br>
-        2. Enter the full-scale output of your sensor (Nm at maximum voltage) and click <b>Save Scale</b>.
+        Capture with no load, then enter the rated torque and its voltage at the ECU ADC pin.
       </div>
       <div style="display:flex;align-items:center;gap:.5rem;margin:.5rem 0;flex-wrap:wrap">
-        <div style="font-size:.72rem;color:var(--dim)">Full-scale Nm (at 3.3 V):</div>
-        <input type="number" id="torque-fullscale" min="0" max="10000" step="1" placeholder="100" style="width:6rem">
+        <label>Full-scale torque (Nm) <input type="number" id="torque-fullscale" min="0" max="10000" step="any" placeholder="100"></label>
+        <label>ADC voltage at full scale (V) <input type="number" id="torque-fullscale-v" min="0" step="any"></label>
       </div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
         <button onclick="captureTorqueZero()">Capture Zero</button>
@@ -534,10 +533,10 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     </div>
     <div class="wizard" id="torque-phase-wizard" style="display:none">
       <div class="wizard-title">Shaft torsion calibration (phase difference)</div>
-      <div class="wizard-steps">Use equal effective tooth counts on both conditioned pickups. Stopped tooth positions do not establish phase zero: both calibration points require fresh pickup edges while the shaft is spinning.<br>
-        1. Spin the shaft with verified zero transmitted torque, then capture the running phase zero.<br>
-        2. Keep it spinning, apply trusted known torque, enter Nm and capture shaft sensitivity. If you cannot safely produce a spinning zero-load state, use a trusted previously measured running zero; do not guess from static tooth alignment.<br>
-        In engine RUNNING mode, captures are held in this browser tab and must be saved after returning to STANDBY. Calibration is never changed mid-run.</div>
+      <div class="wizard-steps">Use matching effective tooth counts on both conditioned pickups. Capture both points with the shaft spinning.<br>
+        1. Capture zero phase at verified zero torque, or enter a previously measured running zero in Hardware.<br>
+        2. Apply a known torque, enter it in Nm, and capture it.<br>
+        Captures taken in RUNNING stay in this tab. Save them in STANDBY.</div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
         <button onclick="capturePhaseTorqueZero()">Capture zero phase</button>
         <label>Known torque (Nm) <input id="torque-phase-known" type="number" step="0.01" style="width:7rem"></label>
@@ -882,7 +881,8 @@ document.addEventListener('DOMContentLoaded', () => {
   syncCalibrationPressureUnits();
   refreshCalibrationTemperatureLabels();
   oilCalibrationModeChanged();
-  renderFluidCalibrationControls();
+  renderNamedSensorCalibration();
+  renderOutputCurrentCalibrations(hw);
   configureAdcVoltageControls();
   renderAdcSwitchCalibration();
   // Keep fitted channel names on the calibration rows while preserving their
@@ -965,7 +965,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (p1RowInit) p1RowInit.style.display = hwSensorEnabled(c.hardware, 'p1', 'has_p1') ? '' : 'none';
   if (p2RowInit) p2RowInit.style.display = hwSensorEnabled(c.hardware, 'p2', 'has_p2') ? '' : 'none';
 
-  const registryFlame = registryInputById('flame');
+  const registryFlame = registryInputForPurpose('flame');
   const thr = registryFlame?.digital_threshold_raw;
   document.getElementById('cal-flame-thr').textContent = thr !== undefined ? adcMvText(thr, 'flame') : '—';
   if (thr !== undefined) document.getElementById('flame-thr-direct').value = flameSettingMv(thr, 'flame');
@@ -974,7 +974,7 @@ document.addEventListener('DOMContentLoaded', () => {
   updateFlameThrMark(thr);
   if (thr !== undefined && flameThresholdAdvisory(thr, registryFlame?.active_high !== false))
     setText('flame-status', `Saved threshold ${adcMvText(thr, 'flame')}.${flameThresholdAdvisory(thr, registryFlame?.active_high !== false)}`);
-  const registryAbFlame = registryInputById('ab_flame');
+  const registryAbFlame = registryInputForPurpose('ab_flame');
   const abThr = registryAbFlame?.digital_threshold_raw;
   setText('cal-ab-flame-thr', abThr !== undefined ? adcMvText(abThr, 'ab_flame') : '—');
   if (abThr !== undefined) document.getElementById('ab-flame-thr-direct').value = flameSettingMv(abThr, 'ab_flame');
@@ -1068,45 +1068,43 @@ document.addEventListener('DOMContentLoaded', () => {
 loadNtcValues();
 }, { once:true });
 
-// Update input-type-dependent UI labels — called once on first live data
+// The registry distinguishes interfaces that share the legacy ADC status.
+const OPERATOR_REGISTRY_TYPES = {0:'switch',2:'frequency',7:'duty',8:'switch'};
 function applyInputTypeLabels(d) {
-  const thType   = d.throttle_input_type ?? 'adc';
-  const idleType = d.idle_input_type     ?? 'adc';
+  for (const role of ['throttle','idle']) {
+    const throttle = role === 'throttle';
+    const prefix = throttle ? 'th' : 'idle';
+    const previous = throttle ? throttleInputType : idleInputType;
+    const driver = Number(registryInputForPurpose(role)?.driver);
+    const type = OPERATOR_REGISTRY_TYPES[driver] ?? d[role+'_input_type'] ?? previous;
+    if (type === previous) continue;
+    ++_operatorCaptureGeneration[role];
+    _operatorCaptureBoot[role] = null;
+    if (throttle) {
+      throttleInputType = type;
+      thMin = thMax = null;
+      renderThStatus();
+    } else {
+      idleInputType = type;
+      idleMin = idleMax = null;
+      renderIdleStatus();
+    }
+    const labels = {duty:'PWM duty',frequency:'Pulse frequency',servo:'Servo signal',switch:'Switch state'};
+    setText(prefix+'-raw-label', labels[type] ?? 'ADC voltage (approx.)');
+    const steps = document.getElementById(prefix+'-wiz-steps');
+    steps.innerHTML = operatorCaptureInstructions(type);
+    steps.previousElementSibling.hidden = type === 'switch';
+    steps.nextElementSibling.style.display = type === 'switch' ? 'none' : '';
+    document.getElementById(role+'-cal-row').style.display = type === 'none' ? 'none' : '';
+  }
+}
 
-  if (thType !== throttleInputType) {
-    ++_operatorCaptureGeneration.throttle;
-    _operatorCaptureBoot.throttle = null;
-    thMin = thMax = null;
-    throttleInputType = thType;
-    renderThStatus();
-    const isServo = thType === 'servo';
-    setText('th-raw-label', isServo ? 'Servo signal' : 'ADC voltage (approx.)');
-    // Update calibration wizard hint
-    const steps = document.getElementById('th-wiz-steps');
-    if (steps) steps.innerHTML = 'Hold each endpoint steadily while clicking Capture. Each capture averages one second of samples. Saving adds a 2% minimum margin and 1% maximum margin.' + (isServo ? '<br><span style="color:var(--dim)">Values are captured in microseconds (servo signal).</span>' : '<br><span style="color:var(--dim)">Native ESP32 ADCs have dead zones near 0 V and 3.3 V. Capture both endpoints; the displayed mV is approximate.</span>');
-    if (thMin !== null) setText('th-lo', inputReadingText(thMin, thType, 'throttle'));
-    if (thMax !== null) setText('th-hi', inputReadingText(thMax, thType, 'throttle'));
-    // Range labels will be updated in the live update loop
-    // Hide row if throttle input is not fitted
-    const thRow = document.getElementById('throttle-cal-row');
-    if (thRow) thRow.style.display = thType === 'none' ? 'none' : '';
-  }
-  if (idleType !== idleInputType) {
-    ++_operatorCaptureGeneration.idle;
-    _operatorCaptureBoot.idle = null;
-    idleMin = idleMax = null;
-    idleInputType = idleType;
-    renderIdleStatus();
-    const isServo = idleType === 'servo';
-    setText('idle-raw-label', isServo ? 'Servo signal' : 'ADC voltage (approx.)');
-    const steps = document.getElementById('idle-wiz-steps');
-    if (steps) steps.innerHTML = 'Hold each endpoint steadily while clicking Capture. Each capture averages one second of samples. Saving adds a 2% minimum margin and 1% maximum margin.' + (isServo ? '<br><span style="color:var(--dim)">Values are captured in microseconds (servo signal).</span>' : '<br><span style="color:var(--dim)">Native ESP32 ADCs have dead zones near 0 V and 3.3 V. Capture both endpoints; the displayed mV is approximate.</span>');
-    if (idleMin !== null) setText('idle-range-lo', inputReadingText(idleMin, idleType, 'idle'));
-    if (idleMax !== null) setText('idle-range-hi', inputReadingText(idleMax, idleType, 'idle'));
-    // Hide row if idle input is not fitted
-    const idRow = document.getElementById('idle-cal-row');
-    if (idRow) idRow.style.display = idleType === 'none' ? 'none' : '';
-  }
+function operatorCaptureInstructions(type) {
+  if (type === 'switch') return 'Set switch polarity on <a href="/hardware.html#hardware-inputs-panel">Hardware</a>.';
+  const steps = 'Hold each endpoint steadily while clicking Capture. Each capture averages one second of samples. Saving moves the minimum inward by 2% of the captured span and the maximum inward by 1%.';
+  if (type === 'duty') return steps + '<br><span style="color:var(--dim)">A steady level counts as signal loss. Set 0% or 100% endpoints manually on <a href="/hardware.html#hardware-inputs-panel">Hardware</a>.</span>';
+  if (type === 'frequency') return steps;
+  return steps + (type === 'servo' ? '<br><span style="color:var(--dim)">Values are captured in microseconds (servo signal).</span>' : '<br><span style="color:var(--dim)">Native ESP32 ADCs have dead zones near 0 V and 3.3 V. The displayed voltage is approximate.</span>');
 }
 
 function updateFlameThrMark(thr) {
@@ -1199,10 +1197,7 @@ window.applyData = function(d) {
   const hasIgn2Current = currentFromTelemetryOrHardware(d, 'igniter2', 'has_igniter2_current');
   const hasOilPumpCurrent = currentFromTelemetryOrHardware(d, 'oil_pump', 'has_oil_pump_current');
 
-  // Update labels when input type is first received
-  if (d.throttle_input_type !== undefined || d.idle_input_type !== undefined) {
-    applyInputTypeLabels(d);
-  }
+  applyInputTypeLabels(d);
 
   // Fuel pressure
   const fpCalRow = document.getElementById('fuelpress-cal-row');
@@ -1252,42 +1247,10 @@ window.applyData = function(d) {
   bar('bar-flame', d.flame_raw ?? 0, 0, 4095, true);
 
   // ── Idle input ────────────────────────────────────────────────
-  let rcMin = cfg.calibration?.idle_min_raw ?? (idleInputType === 'servo' ? 1000 : 0);
-  let rcMax = cfg.calibration?.idle_max_raw ?? (idleInputType === 'servo' ? 2000 : 4095);
-  if (idleInputType === 'servo' && rcMin === 0 && rcMax === 4095) {
-    rcMin = 1000; rcMax = 2000;
-  }
-  if (idleInputType === 'servo') {
-    // Servo signal: show µs, bar over rcMin–rcMax
-    const us = Number(d.idle_input_us);
-    const hasIdleSignal = Number.isFinite(us) && us >= 500 && us <= 2500 && d.rc_idle_valid === true;
-    setText('cal-idle-raw', hasIdleSignal ? us + ' µs' : 'NO SIGNAL');
-    const idlePosP = hasIdleSignal ? operatorPercent(us, rcMin, rcMax) : null;
-    setText('cal-idle-pct', idlePosP === null ? '—' : Math.round(idlePosP) + '%');
-    setText('idle-range-lo', rcMin + ' µs');
-    setText('idle-range-hi', rcMax + ' µs');
-    bar('bar-idle', hasIdleSignal ? us : rcMin, rcMin, rcMax, hasIdleSignal);
-  } else {
-    // ADC: show the measured sample, independently of control health.
-    const idleRaw = operatorAdcRaw(d, 'idle');
-    setText('cal-idle-raw', adcMvText(idleRaw, 'idle'));
-    const idlePosP = operatorPercent(idleRaw, rcMin, rcMax);
-    setText('cal-idle-pct', idlePosP === null ? '—' : Math.round(idlePosP) + '%');
-    setText('idle-range-lo', adcMvText(rcMin, 'idle'));
-    setText('idle-range-hi', adcMvText(rcMax, 'idle'));
-    bar('bar-idle', idleRaw, rcMin, rcMax, true);
-  }
-  // Idle→throttle % mapping (same regardless of signal type)
-  {
-    const idleUs = Number(d.idle_input_us);
-    const hasIdleSignal = Number.isFinite(idleUs) && idleUs >= 500 && idleUs <= 2500 && d.rc_idle_valid === true;
-    const idleNorm = idleInputType === 'servo'
-      ? (() => { const pct = hasIdleSignal ? operatorPercent(idleUs, rcMin, rcMax) : null; return pct === null ? null : pct / 100; })()
-      : (() => { const pct = operatorPercent(operatorAdcRaw(d, 'idle'), rcMin, rcMax); return pct === null ? null : pct / 100; })();
-    const idleThLo = cfg.throttle?.fuel_pump_min_pct ?? 0;
-    const idleThHi = cfg.throttle?.idle_max_pct ?? 50;
-    setText('cal-idle-thr', idleNorm === null ? '—' : (idleThLo + idleNorm * (idleThHi - idleThLo)).toFixed(1) + '%');
-  }
+  const idlePosition = renderOperatorInput(d, 'idle', idleInputType, idleMin, idleMax);
+  const idleThLo = cfg.throttle?.fuel_pump_min_pct ?? 0;
+  const idleThHi = cfg.throttle?.idle_max_pct ?? 50;
+  setText('cal-idle-thr', idlePosition === null ? '—' : (idleThLo + idlePosition * (idleThHi - idleThLo) / 100).toFixed(1) + '%');
 
   // ── Oil temp / batt volt / torque rows ───────────────────────
   const oiltRow   = document.getElementById('oiltemp-cal-row');
@@ -1324,8 +1287,8 @@ window.applyData = function(d) {
     setText('cal-ff-raw', adcMvText(d.fuel_flow_raw, 'fuel_flow'));
     if (d.fuel_flow !== undefined) {
       const ffValMax = cfg.calibration?.fuel_flow_val_max ?? 10;
-      setText('cal-ff', Number(d.fuel_flow).toFixed(3) + ' L/min');
-      bar('bar-ff', d.fuel_flow, 0, ffValMax, true);
+      setText('cal-ff', flowReading(d.fuel_flow,d.fuel_flow_healthy));
+      bar('bar-ff', d.fuel_flow, 0, ffValMax, d.fuel_flow_healthy === true);
     }
   }
   if (hasAbFlame) {
@@ -1337,34 +1300,23 @@ window.applyData = function(d) {
     setDot('ab-flame-h-cal', d.ab_flame_on);
     bar('bar-ab-flame', d.ab_flame_raw ?? 0, 0, 4095, true);
   }
-  if (hasGlowCurrent) {
-    setText('cal-glow-raw', adcMvText(d.glow_current_raw));
-    if (d.glow_current_amps !== undefined) {
-      setText('cal-glow-a', Number(d.glow_current_amps).toFixed(2) + ' A');
-      bar('bar-glow-cur', d.glow_current_amps, 0, 50, true);
-    }
-  }
-  if (hasIgnCurrent) {
-    setText('cal-ign-raw', adcMvText(d.igniter_current_raw));
-    if (d.igniter_current_amps !== undefined) {
-      setText('cal-ign-a', Number(d.igniter_current_amps).toFixed(2) + ' A');
-      bar('bar-ign-cur', d.igniter_current_amps, 0, 50, true);
-    }
-  }
-  if (hasIgn2Current) {
-    setText('cal-ign2-raw', adcMvText(d.igniter2_current_raw));
-    if (d.igniter2_current_amps !== undefined) {
-      setText('cal-ign2-a', Number(d.igniter2_current_amps).toFixed(2) + ' A');
-      bar('bar-ign2-cur', d.igniter2_current_amps, 0, 50, true);
-    }
-  }
-  if (hasOilPumpCurrent) {
-    setText('cal-oilpumpcur-raw', adcMvText(d.oil_pump_current_raw));
-    if (d.oil_pump_current_amps !== undefined) {
-      setText('cal-oilpumpcur-a', Number(d.oil_pump_current_amps).toFixed(2) + ' A');
-      setText('cal-oilpumpcur-oc', d.oil_pump_overcurrent ? '⚠ OVERCURRENT' : 'OK');
-      bar('bar-oilpumpcur', d.oil_pump_current_amps, 0, 50, !d.oil_pump_overcurrent);
-    }
+  const currentRows = [
+    [hasGlowCurrent, 'glow', 'glow', 'bar-glow-cur'],
+    [hasIgnCurrent, 'igniter', 'ign', 'bar-ign-cur'],
+    [hasIgn2Current, 'igniter2', 'ign2', 'bar-ign2-cur'],
+    [hasOilPumpCurrent, 'oil_pump', 'oilpumpcur', 'bar-oilpumpcur']
+  ];
+  for (const [fitted, key, prefix, barId] of currentRows) {
+    if (!fitted) continue;
+    const amps = d[key + '_current_amps'];
+    const reading = currentReadingText(amps, d[key + '_current_healthy'], 2);
+    const available = reading !== 'N/A';
+    const oilPump = key === 'oil_pump';
+    const overcurrent = oilPump && d.oil_pump_overcurrent;
+    setText('cal-' + prefix + '-raw', adcMvText(d[key + '_current_raw']));
+    setText('cal-' + prefix + '-a', reading);
+    bar(barId, available ? amps : null, 0, 50, available && !overcurrent);
+    if (oilPump) setText('cal-oilpumpcur-oc', !available ? 'N/A' : overcurrent ? '⚠ OVERCURRENT' : 'OK');
   }
 
   if (hasOilTemp && d.oil_temp !== undefined) {
@@ -1378,54 +1330,27 @@ window.applyData = function(d) {
   }
   if (hasTorque && d.torque !== undefined) {
     setDot('torque-h-cal', d.torque_healthy, 'Torque sensor');
-    setText('cal-torque',     Number(d.torque).toFixed(1) + ' Nm');
+    const torqueAvailable = d.torque_healthy === true && Number.isFinite(d.torque);
+    setText('cal-torque', torqueAvailable ? d.torque.toFixed(1) + ' Nm' : 'N/A');
     const torqueChannel = registryChannelByPurpose(cfg.hardware || {}, 'inputs', 'torque');
     const torqueIsLoadCell = Number(torqueChannel?.driver) === 10 ||
       Number(torqueChannel?.torque_interface || 0) === 1;
     const torqueIsPhase = Number(torqueChannel?.torque_interface || 0) === 2;
     setText('cal-torque-raw', torqueIsPhase ?
-      (typeof d.torque_raw === 'number' && Number.isFinite(d.torque_raw) ? (d.torque_raw/1000000).toFixed(4) + '°' : '—') :
+      (torqueAvailable && d.torque_phase_rpm > 0 && Number.isFinite(d.torque_raw) ? (d.torque_raw/1000000).toFixed(4) + '°' : 'N/A') :
       (torqueIsLoadCell ? (d.torque_raw ?? '—') : adcMvText(d.torque_raw, 'torque')));
     bar('bar-torque', d.torque, 0, parseFloat(document.getElementById('torque-fullscale')?.value || '100'), d.torque_healthy);
   }
   if (hasThrust && d.thrust !== undefined) {
     setDot('thrust-h-cal', d.thrust_healthy, 'Thrust sensor');
-    setText('cal-thrust', Number(d.thrust).toFixed(1) + ' N');
+    setText('cal-thrust', d.thrust_healthy === true && Number.isFinite(d.thrust) ? d.thrust.toFixed(1) + ' N' : 'N/A');
     const thrustChannel = registryChannelByPurpose(cfg.hardware || {}, 'inputs', 'thrust');
     setText('cal-thrust-raw', Number(thrustChannel?.driver) === 10
       ? (d.thrust_raw ?? '—') : forceAdcText('thrust',d.thrust_raw));
   }
 
   // ── Throttle input ────────────────────────────────────────────
-  let thRangeMin = cfg.calibration?.throttle_min_raw ?? (throttleInputType === 'servo' ? 1000 : 0);
-  let thRangeMax = cfg.calibration?.throttle_max_raw ?? (throttleInputType === 'servo' ? 2000 : 4095);
-  if (throttleInputType === 'servo' && thRangeMin === 0 && thRangeMax === 4095) {
-    thRangeMin = 1000; thRangeMax = 2000;
-  }
-  if (throttleInputType === 'servo') {
-    const us = Number(d.throttle_input_us);
-    const signal = Number.isFinite(us) && us >= 500 && us <= 2500 && d.rc_throttle_valid === true;
-    const lo = thMin !== null && thMax !== null ? thMin : thRangeMin;
-    const hi = thMin !== null && thMax !== null ? thMax : thRangeMax;
-    setText('cal-th-raw', signal ? us + ' µs' : 'NO SIGNAL');
-    setText('th-lo', lo + ' µs'); setText('th-hi', hi + ' µs');
-    const pct = signal ? operatorPercent(us, lo, hi) : null;
-    setText('cal-th-pct', pct === null ? '—' : Math.round(pct) + '%');
-    bar('bar-th', signal ? us : NaN, lo, hi, signal);
-  } else {
-    // ADC: estimate voltage from raw counts; native ESP32 ADCs are not rail-to-rail.
-    const raw = operatorAdcRaw(d, 'throttle');
-    setText('cal-th-raw', adcMvText(raw, 'throttle'));
-    if (raw !== undefined) {
-      const lo = (thMin !== null && thMax !== null) ? thMin : thRangeMin;
-      const hi = (thMin !== null && thMax !== null) ? thMax : thRangeMax;
-      document.getElementById('th-lo').textContent = adcMvText(lo, 'throttle');
-      document.getElementById('th-hi').textContent = adcMvText(hi, 'throttle');
-      const pct = operatorPercent(raw, lo, hi);
-      setText('cal-th-pct', pct === null ? '—' : Math.round(pct) + '%');
-      bar('bar-th', raw, lo, hi, true);
-    }
-  }
+  renderOperatorInput(d, 'throttle', throttleInputType, thMin, thMax);
 };
 window.applyData._calibrationExtended = true;
 }
@@ -1444,11 +1369,53 @@ function calibrationConnected() {
   return document.getElementById('conn')?.classList.contains('connected') === true &&
     !document.body.classList.contains('telemetry-stale');
 }
+
+function operatorSignalRaw(data, role, type, channel = registryInputForPurpose(role)) {
+  if (type === 'adc') return operatorAdcRaw(data, role);
+  if (type === 'servo') {
+    const us = data[role+'_input_us'];
+    return data['rc_'+role+'_valid'] === true && Number.isFinite(us) && us >= 500 && us <= 2500 ? us : NaN;
+  }
+  const sample = data.registry_inputs?.find(row => row.id === channel?.id);
+  if (sample?.healthy !== true) return NaN;
+  if (type === 'switch') return Number.isFinite(sample.value) ? Number(sample.value >= 0.5) : NaN;
+  if (!Number.isInteger(sample.raw) || sample.raw <= 0) return NaN;
+  if (type === 'frequency') return sample.raw - 1; // Raw units are 0.01 Hz plus 1.
+  return type === 'duty' && sample.raw <= 10000 ? sample.raw : NaN;
+}
+
+function renderOperatorInput(data, role, type, capturedMin, capturedMax) {
+  if (type === 'none') return null;
+  const channel = registryInputForPurpose(role);
+  const prefix = role === 'throttle' ? 'th' : 'idle';
+  const raw = operatorSignalRaw(data, role, type, channel);
+  let lo = 0, hi = 1;
+  if (type === 'duty' || type === 'frequency') {
+    const scale = type === 'duty' ? 10000 : 100;
+    lo = Math.round((channel?.min ?? 0) * scale);
+    hi = Math.round((channel?.max ?? 1) * scale);
+    if (channel?.invert) [lo, hi] = [hi, lo];
+  } else if (type !== 'switch') {
+    lo = cfg.calibration?.[role+'_min_raw'] ?? (type === 'servo' ? 1000 : 0);
+    hi = cfg.calibration?.[role+'_max_raw'] ?? (type === 'servo' ? 2000 : 4095);
+    if (type === 'servo' && lo === 0 && hi === 4095) [lo, hi] = [1000, 2000];
+  }
+  if (capturedMin !== null && capturedMax !== null) [lo, hi] = [capturedMin, capturedMax];
+  const position = operatorPercent(raw, lo, hi);
+  setText('cal-'+prefix+'-raw', inputReadingText(raw, type, role));
+  setText('cal-'+prefix+'-pct', position === null ? '—' : Math.round(position) + '%');
+  const range = prefix === 'th' ? 'th-' : 'idle-range-';
+  setText(range+'lo', inputReadingText(lo, type, role));
+  setText(range+'hi', inputReadingText(hi, type, role));
+  bar('bar-'+prefix, raw, lo, hi, position !== null);
+  return position;
+}
+
 // Canonical operator raw fields are control demand translated through the old
 // calibration, and fall back to minimum on faults. Capture the physical ADC
 // sample instead, even outside the old health window, so recalibration works.
 function operatorAdcRaw(data, purpose) {
-  const channel = registryInputById(purpose);
+  const channel = registryInputForPurpose(purpose);
   if (channel && [1,9].includes(Number(channel.driver))) {
     const sample = data?.registry_inputs?.find(row => String(row.id) === String(channel.id));
     return Number(channel.driver) === 9 ? calibrationI2cRaw(sample) :
@@ -1480,14 +1447,14 @@ const calibrationAdcPurposes = {
 function liveAdcRaw(key) {
   if (!calibrationConnected()) return NaN;
   const purpose = calibrationAdcPurposes[key];
-  const channel = purpose && registryInputById(purpose);
+  const channel = purpose && registryInputForPurpose(purpose);
   if (Number(channel?.driver) === 9)
     return calibrationI2cRaw(live.registry_inputs?.find(row => String(row.id) === String(channel.id)));
   return validAdcRaw(live[key]) ? live[key] : NaN;
 }
 function adcReferenceMv(channel) {
   const purpose = {p1:'p1_pressure',p2:'p2_pressure'}[channel] || channel;
-  const c = typeof channel === 'object' ? channel : registryInputById(purpose);
+  const c = typeof channel === 'object' ? channel : registryInputForPurpose(purpose);
   return Number(c?.driver) === 9 ? Number(c.i2c_reference_mv ?? 3300) : 3300;
 }
 function adcMv(raw, channel) {
@@ -1508,7 +1475,7 @@ function updateCalibrationCoverage(data) {
   for (const [row, purpose, field] of calibrationCoverageRows) {
     const container = document.querySelector(`#${row}-cal-row > .sensor-vals`);
     const channel = sensorCalibrationChannel(data.registry_inputs, purpose);
-    const saved = registryInputById(channel?.id || purpose);
+    const saved = channel ? registryInputById(channel.id) : registryInputForPurpose(purpose);
     let sample = channel && { ...saved, ...channel };
     if (!channel && !saved && purpose === 'oil_pressure') {
       const poly = cfg.calibration?.oil_poly;
@@ -1524,7 +1491,12 @@ function adcRawFromMv(mv, channel) {
   return Math.round(Math.max(0, Math.min(reference, Number(mv))) * 4095.0 / reference);
 }
 function inputReadingText(raw, type, channel) {
-  return type === 'servo' ? Math.round(Number(raw)) + ' µs' : adcMvText(raw,channel);
+  if (type === 'adc') return adcMvText(raw, channel);
+  if (!Number.isFinite(raw)) return type === 'servo' || type === 'duty' ? 'NO SIGNAL' : 'N/A';
+  if (type === 'switch') return raw ? 'ON' : 'OFF';
+  if (type === 'duty') return (raw / 100).toFixed(2) + '%';
+  if (type === 'frequency') return (raw / 100).toFixed(2) + ' Hz';
+  return Math.round(raw) + ' µs';
 }
 function configureAdcVoltageControls() {
   for (const [prefix,purpose] of [['flame','flame'],['ab-flame','ab_flame']]) {
@@ -1537,7 +1509,8 @@ function configureAdcVoltageControls() {
   for (const ch of ['p1','p2']) for (const suffix of ['v-zero','v-max']) {
     document.getElementById(ch+'-'+suffix).max = adcReferenceMv(ch)/1000;
   }
-  document.getElementById('torque-fullscale').parentElement.querySelector('div').textContent = 'Full-scale Nm (at '+adcReferenceMv('torque')/1000+' V):';
+  const torqueVoltage = document.getElementById('torque-fullscale-v');
+  torqueVoltage.value = torqueVoltage.max = adcReferenceMv('torque')/1000;
 }
 
 function liveFluidAdcRaw(key) {
@@ -1639,7 +1612,7 @@ async function fpSaveCal() {
     calibration_points: [{raw:rawZero,value:ambientBar},{raw:rawRef,value:refBar}]
   });
   saveCalibrationPatch(fpRegistryPatch, () => {
-    const registry = registryInputById('fuel_pressure');
+    const registry = registryInputForPurpose('fuel_pressure');
     if (registry) {
       registry.analog_zero_mv = fpZeroMv;
       registry.analog_mv_per_unit = fpScale;
@@ -1665,7 +1638,7 @@ function fpClearCal() {
   const mvPerUnit = adcReferenceMv('fuel_pressure') / 10;
   const registryPatch = registryCalibrationPatch('fuel_pressure', { analog_zero_mv: 0, analog_mv_per_unit: mvPerUnit, calibration_points: [] });
   saveCalibrationPatch(registryPatch, () => {
-    const registry = registryInputById('fuel_pressure');
+    const registry = registryInputForPurpose('fuel_pressure');
     if (registry) { registry.analog_zero_mv = 0; registry.analog_mv_per_unit = mvPerUnit; registry.calibration_points = []; }
   }, { calibration: { fuel_press_raw_min: 0, fuel_press_raw_max: 4095, fuel_press_val_max: 10 } },
   'Fuel pressure calibration cleared', () => {
@@ -1821,8 +1794,15 @@ function suspendPressurePumpForEcuChange() {
 }
 window.addEventListener('ot-setup-change', suspendPressurePumpForEcuChange);
 
-function renderFluidCalibrationControls() {
+function flowReading(value, healthy) {
+  return healthy === true && Number.isFinite(value) ? value.toFixed(3) + ' L/min' : 'N/A';
+}
+
+function renderNamedSensorCalibration() {
   const registry = cfg.hardware?.channel_registry;
+  const analogUnits = {n1_speed:'RPM', n2_speed:'RPM', shaft_speed:'RPM',
+    general_current:'A', general_voltage:'V', general_torque:'Nm', general_thrust:'N',
+    general_temperature:'°C', coolant_temp:'°C', intake_temperature:'°C', tot:'°C', tit:'°C'};
   const purposes = ['oil_pump','coolant_pump','scavenge_pump','fuel_pump','ab_pump'];
   const pumps = (registry?.outputs || []).filter(pump => !pump.mirror_of &&
     purposes.includes(pump.purpose) && [4,5,6,11].includes(Number(pump.driver)) &&
@@ -1832,24 +1812,54 @@ function renderFluidCalibrationControls() {
     if (row) addPressurePumpControls(row, pumps);
   }
   addPressurePumpControls(document.getElementById('fuelflow-cal-row'), pumps, true);
-  for (const input of registry?.inputs || []) {
+  for (const [index, input] of (registry?.inputs || []).entries()) {
     const pulse = Number(input.driver) === 2;
     const flow = ['general_flow','oil_flow','scavenge_flow'].includes(input.purpose) ||
       (pulse && input.purpose === 'fuel_flow');
-    if ((!flow && !['general_pressure','coolant_pressure'].includes(input.purpose)) ||
+    const pressure = ['general_pressure','coolant_pressure'].includes(input.purpose);
+    const unit = Object.hasOwn(analogUnits, input.purpose) && analogUnits[input.purpose];
+    if (!input.mirror_of && registryChannelInstalled(input) &&
+        ['general_torque','general_thrust'].includes(input.purpose) &&
+        (Number(input.driver) === 10 || (Number(input.torque_interface) === 1 && Number(input.hx711_clk ?? -1) >= 0))) {
+      const row = document.createElement('div');
+      row.className = 'sensor-row';
+      row.id = 'bridge-cal-' + input.id;
+      const heading = document.createElement('div');
+      heading.className = 'sensor-name';
+      heading.textContent = input.name || input.id;
+      const wizard = document.createElement('div');
+      const key = 'bridge-' + index;
+      wizard.id = key + '-loadcell-wizard';
+      row.append(heading,wizard);
+      document.getElementById('thrust-cal-row').after(row);
+      renderLoadCellWizard(key,input);
+      continue;
+    }
+    if ((!flow && !pressure && !unit) || Number(input.torque_interface || 0) ||
+        (unit === '°C' && ![0,4].includes(Number(input.temp_interface || 0))) ||
         !(flow ? [1,2,9] : [1,9]).includes(Number(input.driver)) ||
         input.mirror_of || !registryChannelInstalled(input)) continue;
     const row = document.createElement('div');
     row.className = 'sensor-row';
-    row.id = (flow ? 'flow-cal-' : 'pressure-cal-') + input.id;
+    row.id = (flow ? 'flow-cal-' : pressure ? 'pressure-cal-' : 'analog-cal-') + input.id;
     const heading = document.createElement('div');
     heading.className = 'sensor-name';
     heading.textContent = input.name || input.id;
     row.appendChild(heading);
+    if (flow || unit === 'RPM') {
+      const reading = document.createElement('output');
+      reading.textContent = 'N/A';
+      row.appendChild(reading);
+      calibrationFrames.addEventListener('sample', () => {
+        const channel = live.registry_inputs?.find(entry => entry.id === input.id);
+        reading.textContent = flow ? flowReading(channel?.value,channel?.healthy) :
+          channel?.healthy === true && Number.isFinite(channel.value) ? channel.value.toFixed(0) + ' RPM' : 'N/A';
+      });
+    }
     document.getElementById('p2-cal-row').after(row);
     if (pulse) addPulseFlowCapture(row, input);
-    else addNamedFluidCapture(row, input, flow);
-    addPressurePumpControls(row, pumps, flow);
+    else addNamedAnalogCapture(row, input, flow ? 'flow' : pressure ? 'pressure' : '', unit);
+    if (flow || pressure) addPressurePumpControls(row, pumps, flow);
   }
 }
 
@@ -1906,20 +1916,31 @@ function addPressurePumpControls(row, pumps, flow = false) {
   row.appendChild(panel);
 }
 
-function addNamedFluidCapture(row, input, flow) {
+function addNamedAnalogCapture(row, input, kind, analogUnit) {
   const form = document.createElement('div');
   form.className = 'wizard';
-  const unit = flow ? 'L/min' : '<span data-unit="press">' + dispPressUnit() + '</span>';
-  const pressureEntry = flow ? '' : ' data-pressure-entry';
-  const referenceName = flow ? 'zero flow' : 'ambient';
+  const flow = kind === 'flow', pressure = kind === 'pressure';
+  const temperature = analogUnit === '°C';
+  const thermistor = temperature && Number(input.temp_interface) === 4;
+  const unit = flow ? 'L/min' : pressure ? '<span data-unit="press">' + dispPressUnit() + '</span>' :
+    temperature ? '<span data-unit="temp">' + dispTempUnit() + '</span>' : analogUnit;
+  const attributes = pressure ? ' min="0" data-pressure-entry' :
+    flow ? ' min="0"' : temperature ? ' data-temperature-entry' : '';
+  const baseline = flow ? 'Zero flow' : pressure ? 'Ambient pressure' : 'First reference';
+  const referenceName = flow ? 'zero flow' : pressure ? 'ambient' : 'first reference';
+  const baselineHelp = flow ? 'Stop the flow before capturing zero.' : pressure
+    ? 'Enter the reference pressure with the line depressurised.' : 'Enter the first value measured by a reference instrument.';
+  const referenceHelp = flow ? 'Enter the flow rate measured by a reference meter.' : pressure
+    ? 'Enter the pressure measured by the reference gauge.' : 'Enter the second value measured by a reference instrument.';
   form.innerHTML = `<div class="pressure-cal-controls">
-      <label>${flow ? 'Zero flow' : 'Ambient pressure'} (${unit}) <input type="number" step="any" min="0" value="0" title="Reference value at the baseline capture."${flow ? ' readonly' : pressureEntry}></label>
+      <label>${baseline} (${unit}) <input type="number" step="any" title="${baselineHelp}" ${kind ? 'value="0"' : ''}${attributes}${flow ? ' readonly' : ''}></label>
       <button type="button">Capture ${referenceName}</button>
     </div>
     <div class="pressure-cal-controls">
-      <label>Reference ${flow ? 'flow' : 'pressure'} (${unit}) <input type="number" step="any" min="0" title="Enter the value measured by the reference instrument."${pressureEntry}></label>
+      <label>${kind ? 'Reference ' + kind : 'Second reference'} (${unit}) <input type="number" step="any" title="${referenceHelp}"${attributes}></label>
       <button type="button">Capture reference</button>
     </div>
+    ${input.calibration_points?.length > 2 ? '<p>Saving replaces the existing curve with these two points.</p>' : ''}
     <div class="wiz-buttons"><button type="button" disabled>Save calibration</button></div><p role="status"></p>`;
   const values = form.querySelectorAll('input');
   const [ambient, reference, save] = form.querySelectorAll('button');
@@ -1933,6 +1954,12 @@ function addNamedFluidCapture(row, input, flow) {
     save.disabled = true;
     status.textContent = message;
   };
+  values.forEach((field, index) => field.addEventListener('input', () => {
+    if (!points[index]) return;
+    points[index] = null;
+    save.disabled = true;
+    status.textContent = 'Value changed. Capture this reading again before saving.';
+  }));
   calibrationFrames.addEventListener('sample', () => {
     if (measurement && measurement.boot_count !== calibrationFrameBoot)
       clearMeasurement('The ECU restarted. Capture both readings again.');
@@ -1942,7 +1969,7 @@ function addNamedFluidCapture(row, input, flow) {
       clearMeasurement('The connected ECU changed. Reload Calibration.');
   });
   const capture = index => {
-    if (saving || (index === 0 && !pressurePumpAllowsAmbient())) return;
+    if (saving || (kind && index === 0 && !pressurePumpAllowsAmbient())) return;
     const ecu = window.OTConnectedEcuId();
     if (!ecu || ecu !== calibrationHardwareEcu) {
       clearMeasurement('Reload Calibration to read the connected ECU’s sensor configuration.');
@@ -1950,13 +1977,16 @@ function addNamedFluidCapture(row, input, flow) {
     }
     const sample = live.registry_inputs?.find(channel => channel.id === input.id);
     const reading = Number(input.driver) === 9 ? calibrationI2cRaw(sample) : sample?.raw;
+    const atRail = thermistor && (reading === 0 || reading === 4095);
     const shown = values[index].valueAsNumber;
-    const value = flow ? shown : fromDispPress(shown);
+    const value = pressure ? fromDispPress(shown) : temperature ? fromDispTemp(shown) : shown;
     points[index] = Number.isInteger(calibrationFrameBoot) &&
-      hasFreshCalibrationTelemetry() && validAdcRaw(reading) && value >= 0
+      hasFreshCalibrationTelemetry() && validAdcRaw(reading) &&
+      !atRail && Number.isFinite(value) && (!kind || value >= 0)
       ? {raw:reading, value} : null;
     if (points[index] && !measurement) measurement = {ecu_id:ecu, boot_count:calibrationFrameBoot};
-    status.textContent = points[index] ? 'Captured ' + adcMvText(reading,input) + ' at ' + (flow ? value + ' L/min' : pressureValueLabel(value)) + '.'
+    status.textContent = points[index] ? 'Captured ' + adcMvText(reading,input) + '.'
+      : atRail ? 'ADC is at its limit. Check the thermistor wiring.'
       : 'Enter the reference measurement and wait for a fresh sensor reading.';
     save.disabled = !points.every(Boolean);
   };
@@ -1964,19 +1994,21 @@ function addNamedFluidCapture(row, input, flow) {
   reference.onclick = () => capture(1);
   save.onclick = async () => {
     if (saving) return;
-    if (!points.every(Boolean) || points[1].value <= points[0].value || points[1].raw === points[0].raw) {
-      status.textContent = 'Capture two distinct readings with the reference value above the baseline.';
+    if (!points.every(Boolean) || points[1].value === points[0].value || points[1].raw === points[0].raw) {
+      status.textContent = 'Capture two distinct sensor readings and reference values.';
       return;
     }
     const captured = measurement;
     const curve = [...points].sort((a,b) => a.raw - b.raw);
+    const fields = {calibration_points:curve,...(thermistor ? {ntc_use_point_table:true} : {})};
     saving = true;
     save.disabled = true;
+    values.forEach(field => { field.disabled = true; });
     try {
       if (pressurePumpSession && !await stopPressurePump()) return;
-      await patchHardware(registryCalibrationPatch(input.id, {calibration_points:curve, _capture:captured}), () => {
-        input.calibration_points = curve;
-        status.textContent = flow ? 'Flow calibration saved.' : 'Pressure calibration saved.';
+      await patchHardware(registryCalibrationPatch(input, {...fields, _capture:captured}), () => {
+        Object.assign(input,fields);
+        status.textContent = (flow ? 'Flow calibration' : pressure ? 'Pressure calibration' : 'Calibration') + ' saved.';
       }, async () => {
         if (captured !== measurement) return false;
         const {ecu, frame} = await readCalibrationSnapshot();
@@ -1986,14 +2018,110 @@ function addNamedFluidCapture(row, input, flow) {
       });
     } finally {
       saving = false;
+      values.forEach(field => { field.disabled = false; });
       save.disabled = !points.every(Boolean);
     }
   };
   row.appendChild(form);
 }
 
-async function readCalibrationSnapshot() {
-  const response = await fetch('/api/data', {cache:'no-store', signal:AbortSignal.timeout(3000)});
+function renderOutputCurrentCalibrations(hw) {
+  const dedicatedPins = new Set(['glow_plug','igniter','igniter2','oil_pump']
+    .map(key => hw.actuators?.[key]).filter(output => output?.enabled && output.has_current)
+    .map(output => Number(output.current_pin)));
+  let insertAfter = document.getElementById('oilpump-current-cal-row');
+  for (const output of hw.channel_registry?.outputs || []) {
+    if (!output.has_current || !(Number(output.current_pin) >= 0) ||
+        !registryChannelInstalled(output) || dedicatedPins.has(Number(output.current_pin))) continue;
+    const row = document.createElement('div');
+    row.className = 'sensor-row';
+    row.id = 'output-current-cal-' + output.id;
+    row.innerHTML = `<div class="sensor-name"></div><div>Live current <strong data-output-current>—</strong></div><div class="wizard">
+      <p>Capture with no current flowing, then capture at a known current measured with a reference meter.</p>
+      <div class="wiz-buttons"><button type="button">Capture zero current</button><output>—</output></div>
+      <label>Reference current (A) <input type="number" min="0" step="any" title="Enter the current measured by the reference meter."></label>
+      <div class="wiz-buttons"><button type="button" disabled>Capture reference</button><output>—</output></div>
+      <button type="button" disabled>Save calibration</button><p role="status"></p></div>`;
+    row.querySelector('.sensor-name').textContent = (output.name || output.id) + ' · Current';
+    const liveCurrent = row.querySelector('[data-output-current]');
+    calibrationFrames.addEventListener('sample', () => {
+      const reading = live.registry_outputs?.find(channel => channel.id === output.id);
+      liveCurrent.textContent = currentReadingText(reading?.current_amps, reading?.current_healthy);
+    });
+    const [zeroButton, refButton, saveButton] = row.querySelectorAll('button');
+    const [zeroDisplay, refDisplay] = row.querySelectorAll('output');
+    const amps = row.querySelector('input');
+    const status = row.querySelector('[role=status]');
+    let zero, reference, busy = false;
+    const update = () => {
+      zeroButton.disabled = busy;
+      refButton.disabled = busy || !zero;
+      saveButton.disabled = busy || !reference;
+      amps.disabled = busy;
+    };
+    const perform = async work => {
+      if (busy) return;
+      busy = true;
+      update();
+      try { await work(); }
+      catch (error) { status.textContent = error.message; }
+      finally { busy = false; update(); }
+    };
+    const sample = async () => {
+      const expectedEcu = requireCalibrationEcu();
+      const {ecu, frame} = await readCalibrationSnapshot(output.id);
+      if (ecu !== expectedEcu || requireCalibrationEcu() !== ecu || frame.mode !== 'STANDBY')
+        throw new Error('Reconnect to the ECU in STANDBY and capture again.');
+      const reading = frame.registry_outputs?.find(channel => channel.id === output.id);
+      if (!reading?.current_healthy || !(reading.current_raw > 10 && reading.current_raw < 4085))
+        throw new Error('No usable current sensor voltage. Check the ADC connection and capture again.');
+      return {raw:reading.current_raw, boot:frame.boot_count};
+    };
+    zeroButton.onclick = () => perform(async () => {
+      zero = reference = null;
+      zeroDisplay.textContent = refDisplay.textContent = '—';
+      zero = await sample();
+      zeroDisplay.textContent = adcMvText(zero.raw);
+      status.textContent = '';
+    });
+    refButton.onclick = () => perform(async () => {
+      reference = null;
+      refDisplay.textContent = '—';
+      const value = amps.valueAsNumber;
+      if (!(value > 0)) throw new Error('Enter the measured reference current in amps.');
+      const reading = await sample();
+      if (reading.boot !== zero.boot) throw new Error('The ECU restarted. Capture zero again.');
+      if (reading.raw <= zero.raw) throw new Error('Reference voltage must be above zero-current voltage. Check sensor direction and wiring.');
+      reference = {...reading, amps:value};
+      refDisplay.textContent = `${adcMvText(reading.raw)} at ${value} A`;
+      status.textContent = '';
+    });
+    amps.oninput = () => {
+      reference = null;
+      refDisplay.textContent = '—';
+      update();
+    };
+    saveButton.onclick = () => perform(async () => {
+      const ecu = requireCalibrationEcu();
+      const zeroV = zero.raw * 3.3 / 4095;
+      const sensitivity = (reference.raw - zero.raw) * 3300 / (4095 * reference.amps);
+      if (!(sensitivity >= 0.001 && sensitivity <= 10000))
+        throw new Error('Calculated sensitivity is outside the supported range. Check the reference current and capture again.');
+      const patch = {channel_registry_calibration:{id:output.id, direction:'output',
+        current_zero_v:+zeroV.toFixed(4), current_mv_a:+sensitivity.toFixed(4)}};
+      const {response, data} = await window.OTSaveHardwarePatch(patch, 'calibration', null, ecu, reference.boot);
+      window.OTSetup?.mark('calibration', response);
+      status.textContent = `${window.OTSavedMessage(data)} · ${zeroV.toFixed(3)} V at zero · ${sensitivity.toFixed(2)} mV/A`;
+      if (data.reboot) window.OTShowRebootOverlay?.({returnPath:'/calibration.html#' + row.id, expectedEcu:ecu});
+    });
+    insertAfter.after(row);
+    insertAfter = row;
+  }
+}
+
+async function readCalibrationSnapshot(currentOutput) {
+  const query = currentOutput ? '?current_calibration_output=' + encodeURIComponent(currentOutput) : '';
+  const response = await fetch('/api/data' + query, {cache:'no-store', signal:AbortSignal.timeout(3000)});
   if (!response.ok) throw new Error('Could not read live calibration data. Try again.');
   const ecu = response.headers.get('X-OpenTurbine-ECU');
   const frame = await response.json();
@@ -2084,7 +2212,7 @@ function addPulseFlowCapture(row, input) {
     render();
     try {
       const capture = {ecu_id:baseline.ecu, boot_count:baseline.boot};
-      await patchHardware(registryCalibrationPatch(input.id, {pulses_per_unit:scale, _capture:capture}), () => {
+      await patchHardware(registryCalibrationPatch(input, {pulses_per_unit:scale, _capture:capture}), () => {
         input.pulses_per_unit = scale;
         status.textContent = `Saved ${Number(scale.toPrecision(7))} pulses/L.`;
       }, async () => {
@@ -2675,7 +2803,7 @@ async function saveOilCal() {
   };
   if (oilPumpAssisted && oilMinPctCaptured !== null) settingsPatch.oil = { min_pct: oilMinPctCaptured };
   saveCalibrationPatch(registryPatch, () => {
-    const registry = registryInputById('oil_pressure');
+    const registry = registryInputForPurpose('oil_pressure');
     if (registry) registry.calibration_points = curve.map(p=>({raw:Math.round(p.raw),value:p.b}));
   }, settingsPatch, 'Oil pressure calibration saved', () => {
     // Reset the wizard only once the ECU accepted the save — a rejection
@@ -2786,7 +2914,7 @@ function flameThresholdAdvisory(thr, activeHigh = true) {
   return '';
 }
 function saveMainFlameCondition(thr) {
-  const registry = registryInputById('flame');
+  const registry = registryInputForPurpose('flame');
   if (!registry) { alert('No canonical main flame input is fitted.'); return; }
   const maxHysteresis = Math.max(0, Math.min(2047, 2 * Math.min(thr, 4095 - thr)));
   const hysteresisMv = document.getElementById('flame-hyst-direct').valueAsNumber;
@@ -2826,7 +2954,7 @@ function saveAbFlameThresholdDirect() {
     return;
   }
   const thr = adcRawFromMv(mv, 'ab_flame');
-  const registry = registryInputById('ab_flame');
+  const registry = registryInputForPurpose('ab_flame');
   const maxHysteresis = Math.max(0, Math.min(2047, 2 * Math.min(thr, 4095 - thr)));
   const hysteresisMv = document.getElementById('ab-flame-hyst-direct').valueAsNumber;
   const hysteresis = Math.max(0, Math.min(maxHysteresis,
@@ -2863,15 +2991,12 @@ function clearFlame() {
 // For servo signal input: captures µs pulse width.
 async function _captureInputAverage(key) {
   const samples = [], until = performance.now() + 1000;
+  const role = key.split('_', 1)[0];
+  const type = {raw:'adc',us:'servo',duty:'duty',frequency:'frequency'}[key.split('_').pop()];
   while (performance.now() < until) {
     const d = await nextCalibrationFrame();
-    const purpose = key.startsWith('throttle_') ? 'throttle' : 'idle';
-    const v = key.endsWith('_raw') ? operatorAdcRaw(d, purpose) : d[key];
-    const receiverValid = key === 'throttle_input_us' ? d.rc_throttle_valid === true
-      : key === 'idle_input_us' ? d.rc_idle_valid === true : false;
-    const valid = key.endsWith('_us')
-      ? receiverValid && Number.isFinite(v) && v >= 500 && v <= 2500 : validAdcRaw(v);
-    if (calibrationConnected() && valid) samples.push(v);
+    const v = operatorSignalRaw(d, role, type);
+    if (calibrationConnected() && Number.isFinite(v)) samples.push(v);
   }
   if (samples.length < 2) throw new Error('Too few valid input samples. Check the connection and signal, then capture again.');
   return Math.round(samples.reduce((a,b)=>a+b,0) / samples.length);
@@ -2919,9 +3044,9 @@ async function captureOperatorEndpoint(role, maximum) {
   status.textContent = 'Hold '+(maximum ? 'maximum' : 'minimum')+' for 1 second…';
   let failure = '';
   try {
-    if (!['adc','servo'].includes(type)) throw new Error('Input is not fitted. Configure it on Hardware before capturing.');
+    if (!['adc','servo','duty','frequency'].includes(type)) throw new Error('This input does not support endpoint capture.');
     if (!Number.isInteger(boot)) throw new Error('Wait for live ECU data before capturing.');
-    const value = await _captureInputAverage(role+'_input_'+(type === 'servo' ? 'us' : 'raw'));
+    const value = await _captureInputAverage(role+'_input_'+({adc:'raw',servo:'us'}[type] ?? type));
     if (boot !== calibrationFrameBoot) throw new Error('The ECU restarted. Capture both endpoints again.');
     if (generation !== _operatorCaptureGeneration[role]) throw new Error('Input type changed during capture. Capture both endpoints again.');
     assign(value);
@@ -2968,9 +3093,12 @@ function renderThStatus() {
 }
 function saveOperatorCalibration(purpose, minimum, maximum, type) {
   const servo = type === 'servo';
-  if (!['adc','servo'].includes(type) || !Number.isInteger(minimum) || !Number.isInteger(maximum) ||
-      minimum < (servo ? 500 : 0) || maximum < (servo ? 500 : 0) ||
-      minimum > (servo ? 2500 : 4095) || maximum > (servo ? 2500 : 4095)) {
+  const duty = type === 'duty';
+  const frequency = type === 'frequency';
+  const lower = duty ? 1 : servo ? 500 : 0;
+  const upper = duty ? 10000 : frequency ? 65535000 : servo ? 2500 : 4095;
+  if (!['adc','servo','duty','frequency'].includes(type) || !Number.isInteger(minimum) || !Number.isInteger(maximum) ||
+      minimum < lower || maximum < lower || minimum > upper || maximum > upper) {
     alert('Capture both valid endpoints first.'); return;
   }
   if (minimum === maximum) { alert('Minimum and maximum cannot be identical.'); return; }
@@ -2980,7 +3108,14 @@ function saveOperatorCalibration(purpose, minimum, maximum, type) {
   }
   const span=maximum-minimum;
   const saveMin=Math.round(minimum+span*.02), saveMax=Math.round(maximum-span*.01);
-  const registry = registryInputById(purpose);
+  const registry = registryInputForPurpose(purpose);
+  const message = `${purpose === 'idle' ? 'Idle input' : 'Throttle'} calibrated: ${inputReadingText(minimum,type,purpose)} – ${inputReadingText(maximum,type,purpose)}`;
+  if (duty || frequency) {
+    if (Number(registry?.driver) !== (duty ? 7 : 2)) { alert('The input changed. Reload Calibration and capture again.'); return; }
+    const scale = duty ? 10000 : 100;
+    const fields = {min:Math.min(saveMin, saveMax) / scale, max:Math.max(saveMin, saveMax) / scale, invert:saveMax < saveMin};
+    return saveCalibrationPatch(registryCalibrationPatch(registry,fields), () => Object.assign(registry,fields), null, message, null, boot);
+  }
   const fields = {min:Math.min(saveMin,saveMax),max:Math.max(saveMin,saveMax),invert:saveMax<saveMin};
   if (!servo) fields.calibration_points=[];
   const patch = registry && [1,3,9].includes(Number(registry.driver)) ? registryCalibrationPatch(purpose,fields) : null;
@@ -2988,7 +3123,7 @@ function saveOperatorCalibration(purpose, minimum, maximum, type) {
   saveCalibrationPatch(patch, () => {
     if (registry && patch) Object.assign(registry,fields);
   }, {calibration},
-  `${purpose === 'idle' ? 'Idle input' : 'Throttle'} calibrated: ${inputReadingText(minimum,type,purpose)} – ${inputReadingText(maximum,type,purpose)}`, () => {
+   message, () => {
     cfg.calibration = Object.assign(cfg.calibration || {},calibration);
   }, boot);
 }
@@ -3018,14 +3153,14 @@ function reportCalibrationSaveError(error) {
 }
 
 // ── Hardware patch ───────────────────────────────────────────
-function patchHardware(patch, onOk, canSave) {
+function patchHardware(patch, onOk, canSave, expectedBoot) {
   const save = async () => {
     const expectedEcu = requireCalibrationEcu();
     const current = await readCalibrationConfig('/api/hardware', expectedEcu);
     if (canSave && !await canSave()) return null;
     requireCalibrationEcu();
     if(!OTConfigPatchChanged(current,patch))return {response:{ok:true},data:{ok:true,unchanged:true}};
-    return window.OTSaveHardwarePatch(patch, '', null, expectedEcu);
+    return window.OTSaveHardwarePatch(patch, '', null, expectedEcu, expectedBoot);
   };
   const request = window.OTWithTelemetryPaused ? window.OTWithTelemetryPaused(save) : save();
   return request
@@ -3072,7 +3207,7 @@ function showNtcCalibrationMethod(registry, legacyCurve = false) {
   document.getElementById('btn-ntc-use-curve').hidden = !hasCurve || usesCurve;
 }
 function useSavedNtcCurve() {
-  const registry = registryInputById('oil_temperature');
+  const registry = registryInputForPurpose('oil_temperature');
   if (Number(registry?.temp_interface) !== 4 || !(registry.calibration_points?.length >= 2)) return;
   patchHardware(registryCalibrationPatch('oil_temperature', {ntc_use_point_table:true}), () => {
     registry.ntc_use_point_table = true;
@@ -3111,7 +3246,7 @@ function saveNtcCal() {
   const registryPatch = registryCalibrationPatch('oil_temperature', {
     ntc_beta: beta, ntc_r0: r0, ntc_r_fixed: rf, ntc_use_point_table:false
   });
-  if (registryPatch && Number(registryInputById('oil_temperature')?.temp_interface) === 4) Object.assign(patch, registryPatch);
+  if (registryPatch && Number(registryInputForPurpose('oil_temperature')?.temp_interface) === 4) Object.assign(patch, registryPatch);
   patchHardware(patch, () => {
     if (!cfg.hardware) cfg.hardware = {};
     if (!cfg.hardware.sensors) cfg.hardware.sensors = {};
@@ -3119,7 +3254,7 @@ function saveNtcCal() {
     cfg.hardware.sensors.oil_temp.ntc_beta = beta;
     cfg.hardware.sensors.oil_temp.ntc_r0 = r0;
     cfg.hardware.sensors.oil_temp.ntc_r_fixed = rf;
-    const registry = registryInputById('oil_temperature');
+    const registry = registryInputForPurpose('oil_temperature');
     if (registry && Number(registry.temp_interface) === 4) {
       registry.ntc_beta = beta; registry.ntc_r0 = r0; registry.ntc_r_fixed = rf;
       registry.ntc_use_point_table = false;
@@ -3134,8 +3269,11 @@ function saveNtcCal() {
 // Registry calibration updates use a dedicated PATCH envelope so the server
 // can change numeric calibration without allowing topology edits.
 function registryInputById(id) {
-  return (cfg.hardware?.channel_registry?.inputs || []).find(c =>
-    c?.installed !== false && (String(c?.id || '') === id || String(c?.purpose || '') === id)) || null;
+  return (cfg.hardware?.channel_registry?.inputs || []).find(c => c?.installed !== false && c?.id === id) || null;
+}
+function registryInputForPurpose(purpose) {
+  return (cfg.hardware?.channel_registry?.inputs || []).find(c => c?.installed !== false &&
+    (c?.purpose || c?.id) === purpose) || null;
 }
 
 function pressureReferenceValue(selectId) {
@@ -3196,10 +3334,12 @@ function refreshCalibrationTemperatureLabels() {
 }
 function changeCalibrationUnits(kind) {
   if (kind === 'temperature') {
-    const field = document.getElementById('oilt-known-temp');
-    const celsius = fromDispTemp(field.valueAsNumber);
-    setTempUnit(tempUnit() === 'C' ? 'F' : 'C', false);
-    if (Number.isFinite(celsius)) field.value = toDispTemp(celsius);
+    const next = tempUnit() === 'C' ? 'F' : 'C';
+    for (const field of document.querySelectorAll('[data-temperature-entry]')) {
+      const value = field.valueAsNumber;
+      if (Number.isFinite(value)) field.value = next === 'F' ? value * 9 / 5 + 32 : (value - 32) * 5 / 9;
+    }
+    setTempUnit(next, false);
     refreshCalibrationTemperatureLabels();
     if (Number.isFinite(live.oil_temp))
       setText('cal-oiltemp', toDispTemp(live.oil_temp).toFixed(1) + ' ' + dispTempUnit());
@@ -3217,7 +3357,7 @@ function changeCalibrationUnits(kind) {
 }
 function restorePressureReference(selectId, purpose) {
   const select = document.getElementById(selectId);
-  const points = registryInputById(purpose)?.calibration_points;
+  const points = registryInputForPurpose(purpose)?.calibration_points;
   if (!select || !Array.isArray(points) || !points.length) return;
   // Curve points are ordered by ADC count. A descending transmitter's
   // ambient point is at the high-count end, but still has the lowest pressure.
@@ -3291,7 +3431,7 @@ function updateAdcSwitchLive(data) {
     const valid = adcSwitchSampleValid(sample);
     const raw = box.querySelector('[data-adc-live]');
     const state = box.querySelector('[data-adc-state]');
-    if (raw) raw.textContent = !valid ? 'unavailable' : adcMvText(sample.raw, box.dataset.channelId);
+    if (raw) raw.textContent = !valid ? 'unavailable' : adcMvText(sample.raw, registryInputById(box.dataset.channelId));
     if (state) state.textContent = !valid ? 'unavailable' : (Number(sample.value) >= .5 ? 'active' : 'inactive');
   });
 }
@@ -3320,11 +3460,12 @@ async function captureAdcSwitchState(id, active, button) {
   finally { button.disabled = false; }
   if (values.length < 4) { status.textContent = 'No healthy ADC samples received.'; return; }
   capture[state] = values;
-  status.textContent = `${active?'Active':'Inactive'} captured: ${adcMvText(Math.min(...values), id)}–${adcMvText(Math.max(...values), id)}.`;
+  const input = registryInputById(id);
+  status.textContent = `${active?'Active':'Inactive'} captured: ${adcMvText(Math.min(...values), input)}–${adcMvText(Math.max(...values), input)}.`;
   if (capture.active && capture.inactive) calculateAdcSwitchCondition(box, capture);
 }
 function calculateAdcSwitchCondition(box, capture) {
-  const id = box.dataset.channelId;
+  const input = registryInputById(box.dataset.channelId);
   const summary = values => ({min:Math.min(...values), max:Math.max(...values), mean:values.reduce((a,b)=>a+b,0)/values.length});
   const inactive = summary(capture.inactive), active = summary(capture.active);
   const activeHigh = active.mean > inactive.mean;
@@ -3336,34 +3477,35 @@ function calculateAdcSwitchCondition(box, capture) {
   const noise = Math.max(inactive.max-inactive.min, active.max-active.min);
   const railMax = 2 * Math.min(threshold, 4095-threshold);
   const hysteresis = Math.max(0, Math.min(2047, railMax, Math.floor(gap/2), Math.max(4, Math.ceil(noise*2))));
-  box.querySelector('[data-adc-threshold]').value = Math.round(adcMv(threshold, id));
-  box.querySelector('[data-adc-hysteresis]').value = Math.round(adcMv(hysteresis, id));
+  box.querySelector('[data-adc-threshold]').value = Math.round(adcMv(threshold, input));
+  box.querySelector('[data-adc-hysteresis]').value = Math.round(adcMv(hysteresis, input));
   box.querySelector('[data-adc-polarity]').value = activeHigh ? '1' : '0';
-  status.textContent = `Calculated threshold ${adcMvText(threshold, id)}, hysteresis ${adcMvText(hysteresis, id)}, active ${activeHigh?'above':'below'}. Review and save.`;
+  status.textContent = `Calculated threshold ${adcMvText(threshold, input)}, hysteresis ${adcMvText(hysteresis, input)}, active ${activeHigh?'above':'below'}. Review and save.`;
 }
 function saveAdcSwitchCondition(id, box) {
+  const input = registryInputById(id);
+  const status = box.querySelector('[data-adc-status]');
+  if (!input) { status.textContent = 'This input is no longer available.'; return; }
   const thresholdMv = Number(box.querySelector('[data-adc-threshold]').value);
-  const threshold = adcRawFromMv(thresholdMv, id);
+  const threshold = adcRawFromMv(thresholdMv, input);
   const maxHysteresis = 2 * Math.min(threshold, 4095-threshold);
   const hysteresisMv = Number(box.querySelector('[data-adc-hysteresis]').value);
-  const hysteresis = adcRawFromMv(hysteresisMv, id);
+  const hysteresis = adcRawFromMv(hysteresisMv, input);
   const activeHigh = box.querySelector('[data-adc-polarity]').value === '1';
-  const status = box.querySelector('[data-adc-status]');
-  if (!Number.isFinite(thresholdMv) || thresholdMv < 0 || thresholdMv > adcReferenceMv(id) ||
+  if (!Number.isFinite(thresholdMv) || thresholdMv < 0 || thresholdMv > adcReferenceMv(input) ||
       !Number.isFinite(hysteresisMv) || hysteresisMv < 0 ||
       hysteresis > Math.min(2047,maxHysteresis)) {
     status.textContent = 'Threshold or hysteresis is outside the usable ADC-pin voltage range.'; return;
   }
-  const patch = registryCalibrationPatch(id, {digital_threshold_raw:threshold,
+  const patch = registryCalibrationPatch(input, {digital_threshold_raw:threshold,
     digital_hysteresis_raw:hysteresis, active_high:activeHigh});
   patchHardware(patch, () => {
-    const card = registryInputById(id);
-    if (card) { card.digital_threshold_raw=threshold; card.digital_hysteresis_raw=hysteresis; card.active_high=activeHigh; }
+    Object.assign(input, {digital_threshold_raw:threshold, digital_hysteresis_raw:hysteresis, active_high:activeHigh});
     status.textContent = 'Saved.';
   });
 }
-function registryCalibrationPatch(id, fields) {
-  const card = registryInputById(id);
+function registryCalibrationPatch(input, fields) {
+  const card = typeof input === 'string' ? registryInputForPurpose(input) : input;
   return card ? { channel_registry_calibration: { id:String(card.id), ...fields } } : null;
 }
 
@@ -3399,7 +3541,7 @@ function oilTempAddPoint(){
 function clearOilTempKnown(){_oilTempKnownPts=[];renderOilTempKnownPoints();}
 function saveOilTempKnown(){
   if(_oilTempKnownPts.length<4)return;
-  const registry = registryInputById('oil_temperature');
+  const registry = registryInputForPurpose('oil_temperature');
   if (registry && [0,4].includes(Number(registry.temp_interface || 0))) {
     const sorted = [..._oilTempKnownPts].sort((a,b)=>a.raw-b.raw);
     const unique = sorted.filter((p,i)=>!i || Math.round(p.raw)!==Math.round(sorted[i-1].raw));
@@ -3474,7 +3616,7 @@ function saveBattVoltDivider() {
     if (!cfg.hardware.sensors) cfg.hardware.sensors = {};
     if (!cfg.hardware.sensors.batt_voltage) cfg.hardware.sensors.batt_voltage = {};
     cfg.hardware.sensors.batt_voltage.divider = divider;
-    const registry = registryInputById('battery_voltage');
+    const registry = registryInputForPurpose('battery_voltage');
     if (registry) registry.analog_divider = divider;
     document.getElementById('bv-status').textContent =
       'Saved divider = ' + divider;
@@ -3498,49 +3640,56 @@ function renderLoadCellWizard(kind, channel) {
   const box = document.getElementById(kind + '-loadcell-wizard');
   if (!box) return;
   const mode = forceCalibrationMode(kind, channel);
+  const state = _loadCellCal[kind] ||= {};
   if (!mode) {
-    _loadCellCal[kind].id = null;
-    _loadCellCal[kind].zero = null;
-    _loadCellCal[kind].mode = null;
+    state.id = state.zero = state.mode = null;
     box.innerHTML = '';
     return;
   }
-  if (_loadCellCal[kind].id !== channel.id || _loadCellCal[kind].mode !== mode) _loadCellCal[kind].zero = null;
-  _loadCellCal[kind].id = channel.id;
-  _loadCellCal[kind].mode = mode;
-  const torque = kind === 'torque';
+  if (state.id !== channel.id || state.mode !== mode) state.zero = null;
+  state.id = channel.id;
+  state.mode = mode;
+  const torque = state.torque = kind === 'torque' || channel.role === 'torque';
   box.innerHTML = `<div class="wizard">
-    <div class="wizard-title">${escapeHtmlText(channel.name || (torque?'Torque':'Thrust'))} · ${torque?'Torque':'Thrust'} ${mode==='analog'?'Sensor (Analog)':'Load Cell ('+(mode==='hx'?'HX711':'NAU7802')+')'}</div>
+    <div class="wizard-title">${kind.startsWith('bridge-') ? '' : escapeHtmlText(channel.name || (torque?'Torque':'Thrust')) + ' · '}${torque?'Torque':'Thrust'} ${mode==='analog'?'Sensor (Analog)':'Load Cell ('+(mode==='hx'?'HX711':'NAU7802')+')'}</div>
     <div class="wizard-steps">1. Remove all load, wait for a steady reading, and capture zero.<br>2. Apply a trusted known load, wait for a steady reading, enter it below, and save. Known loads are converted to newtons.${torque?' Enter the perpendicular lever arm; torque is force × lever arm.':''}</div>
     <div style="display:flex;gap:.5rem;align-items:end;flex-wrap:wrap;margin:.6rem 0">
       <label>Known load <input id="${kind}-lc-known" title="Enter the trusted calibration load currently applied to the sensor." type="number" min="0.000001" step="0.001" style="width:8rem"></label>
       <label>Unit <select id="${kind}-lc-unit" title="Choose the unit used for the known calibration load; it is converted to newtons internally."><option value="N">N</option><option value="kg">kg mass</option><option value="g">grams</option><option value="kgf">kgf</option><option value="lbf">lbf</option></select></label>
-      ${torque?`<label>Lever arm (m) <input id="${kind}-lc-arm" type="number" min="0.000001" max="100" step="0.001" value="${mode==='hx'?'':Number(channel.lever_arm_m??1)}" style="width:7rem"></label>`:''}
+      ${torque?`<label>Lever arm (m) <input id="${kind}-lc-arm" type="number" min="0.000001" max="100" step="0.001" value="${mode==='hx'?'':Number(channel.lever_arm_m??1)}" title="Enter the perpendicular distance from the shaft centre to the calibration force." style="width:7rem"></label>`:''}
     </div>
     <div class="wiz-buttons"><button onclick="captureLoadCellZero('${kind}')">Capture zero</button><button onclick="saveLoadCellKnown('${kind}')">Capture known load &amp; save</button></div>
-    <div id="${kind}-lc-status" style="font-size:.75rem;color:var(--dim);margin-top:.4rem"></div>
+    <div id="${kind}-lc-status" role="status" style="font-size:.75rem;color:var(--dim);margin-top:.4rem"></div>
   </div>`;
 }
 function forceAdcText(kind, raw) {
-  return validAdcRaw(raw) ? adcMvText(raw,_loadCellCal[kind].id || kind) : '—';
+  const id = _loadCellCal[kind].id;
+  return validAdcRaw(raw) ? adcMvText(raw, id ? registryInputById(id) : kind) : '—';
 }
 function loadCellRaw(kind) {
-  if (_loadCellCal[kind].mode === 'analog') return liveAdcRaw(kind + '_raw');
-  const raw = live[kind + '_raw'];
-  if (!live[kind + '_healthy'] || !calibrationConnected()) return NaN;
+  const state = _loadCellCal[kind];
+  if (calibrationEcuChanged || !hasFreshCalibrationTelemetry()) return NaN;
+  if (state.mode === 'analog') return liveAdcRaw(kind + '_raw');
+  const {raw, healthy} = kind.startsWith('bridge-')
+    ? live.registry_inputs?.find(input => input.id === state.id) || {}
+    : {raw:live[kind + '_raw'], healthy:live[kind + '_healthy']};
+  if (healthy !== true) return NaN;
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= -8388608 && raw <= 8388607 ? raw : NaN;
 }
 function captureLoadCellZero(kind) {
+  const state = _loadCellCal[kind];
+  if (state.saving) return;
   const raw = loadCellRaw(kind);
   const status = document.getElementById(kind+'-lc-status');
-  if (!Number.isFinite(raw)) {
-    _loadCellCal[kind].zero = null;
+  if (!Number.isFinite(raw) || !Number.isInteger(calibrationFrameBoot)) {
+    state.zero = null;
     status.textContent = 'Capture failed. Capture zero again before saving.';
     alert('No valid live sensor sample is available. Check the device connection.');
     return;
   }
-  _loadCellCal[kind].zero = raw;
-  status.textContent = `Zero captured at ${_loadCellCal[kind].mode==='analog'?forceAdcText(kind,raw):'raw count '+raw}. Apply the known load next.`;
+  state.zero = raw;
+  state.boot = calibrationFrameBoot;
+  status.textContent = `Zero captured at ${state.mode==='analog'?forceAdcText(kind,raw):'raw count '+raw}. Apply the known load next.`;
 }
 function loadToNewtons(value, unit) {
   if (unit === 'kg' || unit === 'kgf') return value * 9.80665;
@@ -3548,17 +3697,23 @@ function loadToNewtons(value, unit) {
   if (unit === 'lbf') return value * 4.4482216153;
   return value;
 }
-function saveLoadCellKnown(kind) {
-  const zero = _loadCellCal[kind].zero;
+async function saveLoadCellKnown(kind) {
+  const state = _loadCellCal[kind];
+  if (state.saving) return;
+  const {zero,boot,id,mode,torque} = state;
   const raw = loadCellRaw(kind);
   const entered = Number(document.getElementById(kind+'-lc-known')?.value);
   if (!Number.isFinite(zero)) { alert('Capture zero with all load removed first.'); return; }
+  if (boot !== calibrationFrameBoot) {
+    state.zero = null;
+    alert('The ECU restarted. Capture zero again.');
+    return;
+  }
   if (!Number.isFinite(raw) || raw === zero) { alert('No changed live sensor reading. Apply the known load and try again.'); return; }
   if (!(entered > 0) || !Number.isFinite(entered)) { alert('Enter a finite positive known load.'); return; }
   const forceN = loadToNewtons(entered, document.getElementById(kind+'-lc-unit').value);
   const nPerCount = forceN / (raw - zero);
   if (!Number.isFinite(nPerCount) || nPerCount === 0) { alert('The computed calibration scale is invalid. Check the known load.'); return; }
-  const mode = _loadCellCal[kind].mode;
   let fields, summary;
   if (mode === 'analog') {
     const points = [0,4095].map(v=>({raw:v,value:(v-zero)*nPerCount}));
@@ -3569,41 +3724,49 @@ function saveLoadCellKnown(kind) {
     summary = `Saved: zero ${forceAdcText(kind,zero)}, known load ${forceN.toFixed(3)} N at ${forceAdcText(kind,raw)}.`;
   } else {
     let arm = null;
-    if (kind === 'torque') {
+    if (torque) {
       arm = Number(document.getElementById(kind+'-lc-arm')?.value);
       if (!(arm > 0 && arm <= 100)) { alert('Enter a valid perpendicular lever arm in metres.'); return; }
     }
     if (mode === 'hx') {
       const scale = nPerCount * (arm ?? 1);
-      if (!(scale >= 0.000001 && scale <= 1000000)) {
-        alert(scale <= 0 ? 'The loaded HX711 count must be greater than zero count. Check load direction and the A+/A− bridge wiring.' : 'The computed HX711 scale is outside the supported range. Check the known load and lever arm.'); return;
+      if (!(Math.abs(scale) >= 0.000001 && Math.abs(scale) <= 1000000)) {
+        alert('The computed HX711 scale is outside the supported range. Check the known load and lever arm.'); return;
       }
       fields = {hx711_zero:zero,hx711_scale:scale};
-      summary = `Saved: zero ${zero}, ${scale.toExponential(6)} ${kind==='torque'?'Nm':'N'}/count, from ${forceN.toFixed(3)} N${kind==='torque'?' × '+arm+' m':''}.`;
+      summary = `Saved: zero ${zero}, ${scale.toExponential(6)} ${torque?'Nm':'N'}/count, from ${forceN.toFixed(3)} N${torque?' × '+arm+' m':''}.`;
     } else if (mode === 'nau') {
       fields = {loadcell_zero:zero,loadcell_n_per_count:nPerCount};
       if (arm !== null) fields.lever_arm_m = arm;
       summary = `Saved: zero ${zero}, ${nPerCount.toExponential(6)} N/count${arm!==null?', lever arm '+arm+' m':''}.`;
     } else { alert('The configured sensor is no longer available. Reload this page.'); return; }
   }
-  const id = _loadCellCal[kind].id;
   if (!id) { alert('The configured sensor channel is no longer available. Reload this page and try again.'); return; }
-  patchHardware({channel_registry_calibration:{id,...fields}}, () => {
-    const ch = registryInputById(id);
-    if (ch) Object.assign(ch, fields);
-    document.getElementById(kind+'-lc-status').textContent = summary;
-    _loadCellCal[kind].zero = null;
-  });
+  state.saving = true;
+  const buttons = document.querySelectorAll('#'+kind+'-loadcell-wizard button');
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    await patchHardware({channel_registry_calibration:{id,...fields,
+      _capture:{ecu_id:calibrationHardwareEcu,boot_count:boot}}}, () => {
+      const ch = cfg.hardware?.channel_registry?.inputs?.find(input => input.id === id);
+      if (ch) Object.assign(ch, fields);
+      document.getElementById(kind+'-lc-status').textContent = summary;
+      state.zero = null;
+    });
+  } finally {
+    state.saving = false;
+    buttons.forEach(button => { button.disabled = false; });
+  }
 }
 
-let _phaseTorqueZeroDeg = null;
 const PHASE_TORQUE_PENDING_KEY = 'ot-phase-torque-running-calibration';
 function phaseTorqueCalibrationFingerprint(channel) {
-  return JSON.stringify([cfg?.profile_id ?? '',channel?.id,channel?.pin,channel?.phase_pin,
+  return JSON.stringify([window.OTConnectedEcuId(),cfg?.profile_id ?? '',channel?.id,channel?.pin,channel?.phase_pin,
+    channel?.phase_speed_source ?? 0,
     channel?.pulses_per_unit ?? 1,channel?.phase_pulses_per_unit ?? channel?.pulses_per_unit ?? 1]);
 }
 function pendingPhaseTorqueCalibration() {
-  const channel = registryInputById('torque');
+  const channel = registryInputForPurpose('torque');
   if (!channel || Number(channel.torque_interface) !== 2) return null;
   try {
     const pending = JSON.parse(sessionStorage.getItem(PHASE_TORQUE_PENDING_KEY) || 'null');
@@ -3618,7 +3781,7 @@ function showPendingPhaseTorqueCalibration() {
   return pending;
 }
 function stagePhaseTorqueCalibration(fields) {
-  const channel = registryInputById('torque');
+  const channel = registryInputForPurpose('torque');
   if (!channel) return false;
   const pending = {...pendingPhaseTorqueCalibration(),fingerprint:phaseTorqueCalibrationFingerprint(channel),...fields};
   sessionStorage.setItem(PHASE_TORQUE_PENDING_KEY,JSON.stringify(pending));
@@ -3636,7 +3799,7 @@ function savePendingPhaseTorqueCalibration() {
   const patch = registryCalibrationPatch('torque',fields);
   if (!patch) return;
   patchHardware(patch,() => {
-    const channel = registryInputById('torque');
+    const channel = registryInputForPurpose('torque');
     if (channel) Object.assign(channel,fields);
     sessionStorage.removeItem(PHASE_TORQUE_PENDING_KEY);
     showPendingPhaseTorqueCalibration();
@@ -3645,7 +3808,7 @@ function savePendingPhaseTorqueCalibration() {
 }
 document.addEventListener('DOMContentLoaded',showPendingPhaseTorqueCalibration,{once:true});
 function livePhaseTorqueDegrees() {
-  if (!calibrationConnected() || live.torque_healthy !== true || !(Number(live.torque_phase_rpm) > 0) ||
+  if (!hasFreshCalibrationTelemetry() || live.torque_healthy !== true || !(Number(live.torque_phase_rpm) > 0) ||
       typeof live.torque_raw !== 'number' || !Number.isFinite(live.torque_raw)) return null;
   return Number(live.torque_raw) / 1000000;
 }
@@ -3653,7 +3816,6 @@ function capturePhaseTorqueZero() {
   const phase = livePhaseTorqueDegrees();
   if (phase === null) { alert('Spin the shaft at verified zero torque and wait for healthy, fresh readings from both pickups. Static tooth alignment cannot be calibrated.'); return; }
   if (live.mode === 'RUNNING') {
-    _phaseTorqueZeroDeg = phase;
     if (stagePhaseTorqueCalibration({zero_deg:phase,deg_per_nm:null}))
       document.getElementById('torque-phase-status').textContent =
         `Running zero captured at ${phase.toFixed(3)} shaft degrees. Capture known torque, then save in STANDBY.`;
@@ -3662,9 +3824,10 @@ function capturePhaseTorqueZero() {
   const patch = registryCalibrationPatch('torque', {phase_zero_deg:phase});
   if (!patch) return;
   patchHardware(patch, () => {
-    _phaseTorqueZeroDeg = phase;
-    const channel = registryInputById('torque');
+    const channel = registryInputForPurpose('torque');
     if (channel) channel.phase_zero_deg = phase;
+    sessionStorage.removeItem(PHASE_TORQUE_PENDING_KEY);
+    showPendingPhaseTorqueCalibration();
     document.getElementById('torque-phase-status').textContent =
       `Zero saved at ${phase.toFixed(3)} shaft degrees. Apply a known torque to set sensitivity.`;
   });
@@ -3672,8 +3835,9 @@ function capturePhaseTorqueZero() {
 function savePhaseTorqueKnown() {
   const knownNm = Number(document.getElementById('torque-phase-known').value);
   const phase = livePhaseTorqueDegrees();
-  const channel = registryInputById('torque');
-  const zero = _phaseTorqueZeroDeg ?? pendingPhaseTorqueCalibration()?.zero_deg ?? Number(channel?.phase_zero_deg ?? 0);
+  const channel = registryInputForPurpose('torque');
+  const pending = pendingPhaseTorqueCalibration();
+  const zero = pending?.zero_deg ?? Number(channel?.phase_zero_deg ?? 0);
   const ppr = Number(channel?.pulses_per_unit ?? 1);
   if (!Number.isFinite(knownNm) || Math.abs(knownNm) < 0.001 || phase === null ||
       !Number.isFinite(ppr) || ppr <= 0) {
@@ -3688,52 +3852,69 @@ function savePhaseTorqueKnown() {
       Math.abs(sensitivity) > 180) {
     alert('The measured phase change is too small or outside the supported sensitivity. Check the pickup signals and applied torque.'); return;
   }
-  const patch = registryCalibrationPatch('torque', {phase_deg_per_nm:sensitivity});
-  if (!patch) return;
   if (live.mode === 'RUNNING') {
     if (stagePhaseTorqueCalibration({deg_per_nm:sensitivity}))
       document.getElementById('torque-phase-status').textContent =
         `Known-torque point captured: ${sensitivity.toFixed(6)} shaft degrees per Nm. Save after STANDBY.`;
     return;
   }
+  if (pending && live.mode === 'STANDBY') {
+    if (stagePhaseTorqueCalibration({deg_per_nm:sensitivity})) savePendingPhaseTorqueCalibration();
+    return;
+  }
+  const patch = registryCalibrationPatch('torque', {phase_deg_per_nm:sensitivity});
+  if (!patch) return;
   patchHardware(patch, () => {
     if (channel) channel.phase_deg_per_nm = sensitivity;
     document.getElementById('torque-phase-status').textContent =
       `Saved ${sensitivity.toFixed(6)} shaft degrees per Nm from ${knownNm} Nm.`;
   });
 }
-let _torqueZeroRaw = null;
+let _torqueZeroCapture = null;
 function captureTorqueZero() {
-  const raw = liveAdcRaw('torque_raw');
+  const raw = liveFluidAdcRaw('torque_raw');
   if (!Number.isFinite(raw)) {
-    _torqueZeroRaw = null;
+    _torqueZeroCapture = null;
     document.getElementById('torque-status').textContent = 'Capture failed. Saving the scale alone keeps the saved zero.';
     alert('No torque ADC-pin voltage yet.');
     return;
   }
-  _torqueZeroRaw = raw;
-  // Convert raw using the configured ADC reference, then offset_Nm = offset_V * scale
-  // Store as Nm offset (requires knowing scale first, but we store raw and recompute on save)
+  _torqueZeroCapture = {raw,boot:calibrationFrameBoot};
   document.getElementById('torque-status').textContent =
     'Zero captured: ' + adcMvText(raw, 'torque') + ' — now enter full-scale Nm and click Save Scale.';
 }
-function saveTorqueScale() {
+async function saveTorqueScale() {
   const fullScale = parseFloat(document.getElementById('torque-fullscale').value);
   if (isNaN(fullScale) || fullScale <= 0 || fullScale > 10000) {
     alert('Enter a valid full-scale Nm value between 0 and 10000.');
     return;
   }
-  const scaleNmPerV = fullScale / (adcReferenceMv('torque') / 1000);   // Nm per volt at the configured ADC reference
+  const capture = _torqueZeroCapture;
+  if (capture && capture.boot !== calibrationFrameBoot) {
+    _torqueZeroCapture = null;
+    alert('The ECU restarted. Capture torque zero again.');
+    return;
+  }
   const torque = cfg.hardware?.sensors?.torque;
-  const registry = registryInputById('torque');
+  const registry = registryInputForPurpose('torque');
   const legacyZeroMv = torque?.scale > 0 ? 1000 * (torque.offset ?? 0) / torque.scale : 0;
   const savedZeroMv = registry ? Number(registry.analog_zero_mv ?? 0) : legacyZeroMv;
-  const zeroMv = _torqueZeroRaw !== null ? adcMv(_torqueZeroRaw, 'torque') : savedZeroMv;
+  const zeroMv = capture ? adcMv(capture.raw, 'torque') : savedZeroMv;
+  const fullMv = document.getElementById('torque-fullscale-v').valueAsNumber * 1000;
+  if (!(fullMv > zeroMv && fullMv <= adcReferenceMv('torque'))) {
+    alert('Enter a full-scale voltage above the zero voltage and within the ADC range.');
+    return;
+  }
+  if (registry?.calibration_points?.length >= 2 &&
+      !await OTDialog.confirm('Replace the saved sensor curve with this linear calibration?',
+        {title:'Replace torque calibration',confirmText:'Replace and save'})) return;
+  const scaleNmPerV = fullScale * 1000 / (fullMv - zeroMv);
   const offsetNm = zeroMv * scaleNmPerV / 1000;
   const patch = { sensors: { torque: { scale: scaleNmPerV, offset: offsetNm } } };
   const registryPatch = registryCalibrationPatch('torque', {
     analog_zero_mv: zeroMv,
-    analog_mv_per_unit: 1000.0 / scaleNmPerV
+    analog_mv_per_unit: 1000.0 / scaleNmPerV,
+    calibration_points: []
   });
   if (registryPatch) Object.assign(patch, registryPatch);
   patchHardware(patch, () => {
@@ -3745,12 +3926,13 @@ function saveTorqueScale() {
     if (registry) {
       registry.analog_zero_mv = zeroMv;
       registry.analog_mv_per_unit = 1000.0 / scaleNmPerV;
+      registry.calibration_points = [];
     }
     const msg = 'Saved: scale=' + scaleNmPerV.toFixed(2) + ' Nm/V · zero at ' + Math.round(zeroMv) + ' mV';
     document.getElementById('torque-status').textContent = msg;
     document.getElementById('torque-bar-max').textContent = fullScale + ' Nm';
-    _torqueZeroRaw = null;
-  });
+    _torqueZeroCapture = null;
+  }, undefined, capture?.boot);
 }
 
 // ── Config patch ──────────────────────────────────────────────
@@ -3862,7 +4044,7 @@ async function p12Save(ch) {
     calibration_points:[{raw:rawMin,value:ambientBar},{raw:rawMax,value:valMax}]
   });
   saveCalibrationPatch(registryPatch, () => {
-    const registry=registryInputById(purpose);
+    const registry=registryInputForPurpose(purpose);
     if (registry) {
       registry.analog_zero_mv=zeroMv;
       registry.analog_mv_per_unit=mvPerUnit;
@@ -3887,7 +4069,7 @@ function p12Clear(ch) {
     analog_zero_mv:0, analog_mv_per_unit:mvPerUnit, calibration_points:[]
   });
   saveCalibrationPatch(registryPatch, () => {
-    const registry=registryInputById(purpose);
+    const registry=registryInputForPurpose(purpose);
     if (registry) { registry.analog_zero_mv=0; registry.analog_mv_per_unit=mvPerUnit; registry.calibration_points=[]; }
   }, { calibration: { [ch+'_raw_min']:0, [ch+'_raw_max']:4095, [ch+'_val_max']:10 } },
   ch.toUpperCase() + ' calibration reset to defaults', () => {
@@ -3946,7 +4128,7 @@ async function ffSave() {
     calibration_points: [{raw:zeroRaw,value:0},{raw:refRaw,value:refVal}]
   });
   saveCalibrationPatch(registryPatch, () => {
-    const registry = registryInputById('fuel_flow');
+    const registry = registryInputForPurpose('fuel_flow');
     if (registry) { registry.analog_zero_mv = adcMv(zeroRaw, 'fuel_flow'); registry.analog_mv_per_unit = ffScale; registry.calibration_points = [{raw:zeroRaw,value:0},{raw:refRaw,value:refVal}]; }
   }, configPatch, 'Fuel flow calibration saved', () => {
     if (!cfg.calibration) cfg.calibration = {};
@@ -3962,7 +4144,7 @@ function ffClear() {
   const mvPerUnit = adcReferenceMv('fuel_flow') / 10;
   const registryPatch = registryCalibrationPatch('fuel_flow', { analog_zero_mv: 0, analog_mv_per_unit: mvPerUnit, calibration_points: [] });
   saveCalibrationPatch(registryPatch, () => {
-    const registry = registryInputById('fuel_flow');
+    const registry = registryInputForPurpose('fuel_flow');
     if (registry) { registry.analog_zero_mv = 0; registry.analog_mv_per_unit = mvPerUnit; registry.calibration_points = []; }
   }, { calibration: { fuel_flow_raw_min:0, fuel_flow_raw_max:4095, fuel_flow_val_max:10 } },
   'Fuel flow calibration reset', () => {

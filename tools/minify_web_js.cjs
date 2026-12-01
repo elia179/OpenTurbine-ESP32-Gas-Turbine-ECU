@@ -7,7 +7,7 @@ const terser = require('terser');
 async function main() {
   const source = fs.readFileSync(0, 'utf8');
   const result = await terser.minify(source, {
-    compress: true,
+    compress: { passes: 2 },
     mangle: true,
     format: { comments: false },
   });

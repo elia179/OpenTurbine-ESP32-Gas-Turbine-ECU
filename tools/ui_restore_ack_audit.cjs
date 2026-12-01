@@ -61,6 +61,35 @@ const {chromium,firefox,webkit}=require('playwright');
    await p.locator('#ot-dialog-confirm').click();
    await p.waitForFunction(()=>document.getElementById('cfg-backup-state')?.textContent==='Verified');
    assert.equal(posts,2);
+   await p.unroute(engineFile);
+   const requests=[];
+   let retryable=false;
+   const busyResponse=async route=>{
+    if(route.request().method()!=='POST')return route.continue();
+    requests.push([route.request().url(),route.request().postData()]);
+    if(!retryable)return route.fulfill({status:503,json:{error:'Reboot and retry'}});
+    if(requests.length===1)return route.fulfill({status:503,json:{error:'Storage busy',retryable:true}});
+    const response=await route.fetch();
+    assert.equal(response.status(),200);
+    boot++;
+    return route.fulfill({response});
+   };
+   await p.route(engineFile,busyResponse);
+   await p.waitForFunction(()=>document.getElementById('system-backup-restore')?.open);
+   await p.locator('#cfg-restore-file').setInputFiles(file);
+   await p.locator('#ot-dialog-confirm').click();
+   await p.locator('#cfg-backup-msg').filter({hasText:'Reboot and retry'}).waitFor();
+   assert.equal(requests.length,1);
+   requests.length=0;
+   retryable=true;
+   await p.locator('#cfg-restore-file').setInputFiles(file);
+   await p.locator('#ot-dialog-confirm').click();
+   await p.locator('#cfg-backup-msg').filter({hasText:'Retrying the restore'}).waitFor();
+   await p.waitForFunction(()=>document.getElementById('cfg-backup-state')?.textContent==='Verified');
+   assert.equal(requests.length,2);
+   assert.deepEqual(requests[1],requests[0]);
+   assert.equal(new URL(requests[0][0]).searchParams.get('boot_count'),'5');
+   await p.unroute(engineFile,busyResponse);
    // Returning to a section from the same document must refresh the editors.
    await p.goto(base+'/system.html');
    await p.waitForFunction(()=>typeof OTShowRebootOverlay==='function' && document.getElementById('system-backup-restore'));
@@ -74,7 +103,7 @@ const {chromium,firefox,webkit}=require('playwright');
    await p.waitForFunction(()=>!window.beforeRebootDocument && document.getElementById('system-backup-restore')?.open);
    assert.equal(await p.locator('#reboot-overlay.show').count(),0);
    assert.deepEqual(errors,[]);await p.close();
-   console.log(`${name} ${gzip?'gzip':'source'}: confirmation locking/cancel, mode recheck, lost response without false success/retry, bounded stalled POST`);
+   console.log(`${name} ${gzip?'gzip':'source'}: confirmation, mode recheck, lost response, stalled POST, and explicit storage-busy retry`);
   }}finally{await browser.close();}
  }
  process.exit(0);

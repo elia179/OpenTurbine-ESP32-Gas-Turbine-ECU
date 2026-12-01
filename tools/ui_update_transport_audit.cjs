@@ -21,6 +21,38 @@ const {chromium,firefox,webkit}=require('playwright');
    if(packed)await p.route(/\/(?:system\.html|app\.js|theme\.js|ui_dialog\.js)(?:\?.*)?$/,r=>{const file=new URL(r.request().url()).pathname.split('/').pop();return r.fulfill({contentType:file.endsWith('html')?'text/html':'application/javascript',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});});
    await p.request.post(base+'/__sim/scenario/minimal');await p.goto(base+'/system.html');await p.waitForFunction(()=>typeof startSystemOTA==='function'&&runtimeMode==='STANDBY'&&!!document.getElementById('ota-btn'));
    await p.evaluate(async()=>{
+    const fetchBefore=window.fetch, readBefore=window.OTReadJson, timerBefore=window.setTimeout;
+    const busy='START transition or another configuration update is in progress';
+    const patch={profile_desc:'Changed description'};
+    const endpoint='/api/hardware?source=system';
+    const response=(body,status=200)=>new Response(JSON.stringify(body),{status});
+    const requests=[];
+    try{
+     window.setTimeout=(fn,ms,...args)=>timerBefore(fn,[200,400,800].includes(ms)?1:ms,...args);
+     window.fetch=async (url,options)=>{
+      requests.push([url,options.body]);
+      return requests.length===1 ? response({error:busy},409) : response({ok:true});
+     };
+     const saved=await window.OTSavePatch(endpoint,patch,false,'ecualpha',41);
+     if(!saved.data.ok||requests.length!==2||requests.some(([url,body])=>
+      url!==endpoint+'&ecu_id=ecualpha&boot_count=41'||body!==JSON.stringify(patch)))
+      throw Error('A refused write did not retry with the exact ECU, boot and payload');
+     for(const [ecu,message,count] of [['ecualpha',busy,4],['ecualpha','The ECU restarted.',1],['',busy,1]]){
+      let writes=0;
+      window.fetch=async()=>{writes++;return response({error:message},409);};
+      const {response:rejected}=await window.OTSavePatch(endpoint,patch,true,ecu,41);
+      if(rejected.status!==409||writes!==count)throw Error('Save retry admission or attempt limit was bypassed');
+     }
+     let writes=0;
+     window.fetch=async()=>{writes++;throw new TypeError('Save response lost');};
+     window.OTReadJson=async url=>url==='/api/ecu_config'
+      ? {ecu:'ecualpha',value:{hardware:patch}} : {ecu:'ecualpha',value:{restart_pending:true}};
+     const verified=await window.OTSavePatch(endpoint,patch,false,'ecualpha',41);
+     if(writes!==1||!verified.data.verified||!verified.data.reboot)
+      throw Error('An ambiguous write was resent or failed to verify against storage');
+    }finally{window.fetch=fetchBefore;window.OTReadJson=readBefore;window.setTimeout=timerBefore;}
+   });
+   await p.evaluate(async()=>{
     for(const [method,suffix]of [['POST',''],['GET','?csv=1']]){
      const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),25);
      const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error(method+' body timeout was detached at headers')),1500));
@@ -60,6 +92,8 @@ const {chromium,firefox,webkit}=require('playwright');
       await startSystemOTA({files:[new File(['image'],'firmware.bin')],value:'chosen'});
       if(writes!==5||document.getElementById('ota-state').textContent!=='Unconfirmed'||overlays)throw Error('stalled final update not bounded or outcome misreported');
      }
+     // Only the deliberate stalls need an artificially short network deadline.
+     window.setTimeout=(fn,ms,...args)=>actualTimer(fn,ms===800?1:ms,...args);
      let finalAttempts=0;
      window.fetch=async()=>{
       if (++finalAttempts===1) throw new TypeError('final response lost');
@@ -69,24 +103,27 @@ const {chromium,firefox,webkit}=require('playwright');
      if(finalAttempts!==2||document.getElementById('ota-state').textContent!=='Unconfirmed')throw Error('a rejected retry cannot prove the original final chunk failed');
      const offsets=[];window.fetch=async url=>{offsets.push(Number(new URL(url,location.origin).searchParams.get('offset')));if(offsets.length===1)throw new TypeError('lost response');return new Response('{"ok":true}',{status:200});};
      await startSystemOTA({files:[new File([new Uint8Array(9000)],'firmware.bin')],value:'chosen'});
-     if(JSON.stringify(offsets)!=='[0,0,4096,8192]'||overlays!==1||!document.getElementById('ota-state').textContent.startsWith('Done'))throw Error('chunk retry or progress wrong');
+     const firmwareState=document.getElementById('ota-state').textContent;
+     if(JSON.stringify(offsets)!=='[0,0,4096,8192]'||overlays!==1||!firmwareState.startsWith('Done'))throw Error(`Firmware chunk retry or progress wrong: offsets ${offsets.join(', ')}, overlays ${overlays}, state ${firmwareState}`);
      const names=['calibration.html.gz','controllers.html.gz','hardware.html.gz','index.html.gz','log.html.gz','sequence.html.gz','app.js.gz','style.css.gz','system.html.gz','theme.js.gz','ui_dialog.js.gz','tools.html.gz'];
      const files=names.map(name=>new File(['x'],name));
      for(const [status,body,success] of [[200,'{}',false],[200,'null',false],[200,'{"ok":"true"}',false],[500,'{"ok":true}',false],[200,'{"ok":true}',true]]){
-      let writes=0;window.XMLHttpRequest=class{constructor(){this.upload={};}open(){}setRequestHeader(){}send(){writes++;this.status=status;this.responseText=body;queueMicrotask(()=>this.onload());}};
+      let writes=0;window.XMLHttpRequest=class{constructor(){this.upload={};}open(){}setRequestHeader(){}send(){writes++;this.status=status;this.responseText=success&&writes===files.length?'{"ok":true,"reboot":true}':body;queueMicrotask(()=>this.onload());}};
       startSystemWebAssetsUpdate({files,value:'chosen'});
       for(let n=0;n<100&&!/^(Error|Done)/.test(document.getElementById('assets-state').textContent);n++)await new Promise(resolve=>actualTimer(resolve,5));
       if(writes!==(success?12:1)||document.getElementById('assets-state').textContent.startsWith('Done')!==success)throw Error('web assets accepted bad acknowledgement/HTTP status');
      }
-     let assetWrites=0;
-     window.XMLHttpRequest=class{
-      constructor(){this.upload={};}
-      open(){} setRequestHeader(){}
-      send(){this.status=200;this.responseText=++assetWrites===12?'not JSON':'{"ok":true}';queueMicrotask(()=>this.onload());}
-     };
-     startSystemWebAssetsUpdate({files,value:'chosen'});
-     for(let n=0;n<100&&document.getElementById('assets-state').textContent!=='Unconfirmed';n++)await new Promise(resolve=>actualTimer(resolve,5));
-     if(assetWrites!==12||document.getElementById('assets-state').textContent!=='Unconfirmed')throw Error('malformed final web update acknowledgement misreported');
+     for(const final of ['not JSON','{"ok":true}','{"ok":true,"reboot":false}']){
+      let assetWrites=0;
+      window.XMLHttpRequest=class{
+       constructor(){this.upload={};}
+       open(){} setRequestHeader(){}
+       send(){this.status=200;this.responseText=++assetWrites===files.length?final:'{"ok":true}';queueMicrotask(()=>this.onload());}
+      };
+      startSystemWebAssetsUpdate({files,value:'chosen'});
+      for(let n=0;n<100&&document.getElementById('assets-state').textContent!=='Unconfirmed';n++)await new Promise(resolve=>actualTimer(resolve,5));
+      if(assetWrites!==files.length||document.getElementById('assets-state').textContent!=='Unconfirmed')throw Error('missing final web update confirmation misreported: '+final);
+     }
      if(overlays!==2)throw Error('false reboot overlay');return result.length;
     }finally{window.fetch=actualFetch;window.setTimeout=actualTimer;window.XMLHttpRequest=actualXHR;window.OTShowRebootOverlay=actualOverlay;window.alert=actualAlert;}
    });assert.equal(result,5);console.log(`${name} ${packed?'compressed':'source'}: strict firmware/web acknowledgements, bounded header/body stalls, exact-offset retries and complete progress passed`);await p.close();

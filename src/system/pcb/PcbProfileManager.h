@@ -118,6 +118,7 @@ public:
         uint8_t faultLedChannel = 0;
         bool hasOutputEnable = false, outputEnableActiveHigh = true;
         bool healthHeartbeat = false, hasPowerStage = false;
+        bool powerUsesDrv8353s = false;
         int8_t powerControlDevice = -1;
         int8_t powerInh[6] = {-1,-1,-1,-1,-1,-1};
         char powerSpiBusId[24] = {};

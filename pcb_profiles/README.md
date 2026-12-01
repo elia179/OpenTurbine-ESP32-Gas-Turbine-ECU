@@ -10,7 +10,7 @@ GPIO workflow.
 
 ## Profile offered by the installer
 
-The only bundled official choice is [OpenTurbine PCB v1.0](official/openturbine-s3-20261102.md), for the supplied ESP32-S3-WROOM-1-N8 routing. It requires the matching new OpenTurbine 2.7.0 release and Setup Tool 0.7.9 or newer. Plain development boards still work without a profile; Custom PCB profile remains available.
+The setup package offers [OpenTurbine PCB v1.0](official/openturbine-s3-20261102.md) and [OpenTurbine PCB V2](official/openturbine-s3-20261125.md). Choose the revision printed on the board. For a bare ESP32 module use Development board. For other PCB layouts use Custom PCB profile.
 
 `tools/build_setup_package.py` lists the shipped profile explicitly. Older profiles live under `archive/` and are retained for historical compatibility tests and are not included in the installer. Do not choose a profile from a similar-looking board: connector routing, voltage conditioning and output-enable polarity can differ.
 
@@ -128,7 +128,7 @@ format 1.0 PCB profiles. Format 1.1 profiles require S3 firmware.
 
 ### Protected power stage (format 2.0)
 
-Format 2.0 is reserved for the implemented S3 DRV8350S backend: a dedicated
+Format 2.0 supports DRV8350S and shuntless DRV8353S on ESP32-S3. A dedicated
 0x21 TCA9534 controls two CS bits and six INL bits, while six named GPIO
 endpoints drive INH. It requires the health heartbeat, a complete shared SPI
 bus, 100 kHz I²C and safe off connector modes. The parser, source validator
@@ -137,6 +137,13 @@ and Setup Tool reject unsupported combinations. The package declares
 with an older package. Older firmware rejects the major version rather than
 silently treating heartbeat enable as static GPIO. See the current board note
 for reset/latch behavior and the prototype-only driver settings.
+
+Set `fixed_functions.power_stage.driver` to the fitted SPI part, `drv8350s`
+or `drv8353s`. The DRV8353S profile requires firmware that supports this driver
+and wiring with SPx referenced to the external half-bridge source ground.
+Firmware disables the unused shunt-voltage trip while retaining MOSFET VDS,
+gate-drive, undervoltage and thermal protection. The integrated amplifier does
+not add an ECU current reading when the current-sense circuit is unpopulated.
 
 ## Output safety
 

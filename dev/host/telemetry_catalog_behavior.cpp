@@ -67,5 +67,23 @@ int main(){
  ed.registryInputHealthy[0]=true;assert(TelemetryCatalog::sample(0,id,value,healthy));assert(healthy&&value==60000);
  const auto revision=TelemetryCatalog::revision();Config::rpmLimit=65000;assert(revision!=TelemetryCatalog::revision());
  input.installed=false;assert(TelemetryCatalog::count()==0);assert(!TelemetryCatalog::describe(0,info));
+ struct NamedSensor { const char* purpose; const char* role; const char* unit; };
+ for (const auto& sensor : {NamedSensor{"general_voltage", "voltage", "V"},
+                           NamedSensor{"general_torque", "torque", "Nm"},
+                           NamedSensor{"general_thrust", "thrust", "N"},
+                           NamedSensor{"coolant_temp", "temperature", "C"}}) {
+    input.installed = true;
+    input.driver = ChannelRegistry::Analog;
+    strlcpy(input.purpose, sensor.purpose, sizeof(input.purpose));
+    strlcpy(input.role, sensor.role, sizeof(input.role));
+    assert(TelemetryCatalog::describe(0, info));
+    assert(!strcmp(info.unit, sensor.unit));
+    assert(TelemetryCatalog::sample(0,id,value,healthy) && healthy && value==60000);
+ }
+ assert(!strcmp(ChannelRegistry::sessionLogUnitSuffix(input), "c"));
+ strlcpy(input.purpose, "oil_flow", sizeof(input.purpose));
+ assert(!strcmp(ChannelRegistry::sessionLogUnitSuffix(input), "l_min"));
+ input.installed = false;
+ assert(ChannelRegistry::sessionLogUnitSuffix(input) == nullptr);
  std::cout<<"Fitted catalogue, labels, limits, revision and health checks passed\n";
 }

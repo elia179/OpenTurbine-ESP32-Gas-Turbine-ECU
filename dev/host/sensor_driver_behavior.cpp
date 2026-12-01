@@ -166,6 +166,10 @@ int main() {
     hxSample(0x7FFFFF); hxSample(0x7FFFFF); hxSample(0x7FFFFF);
     assert(!hx.isHealthy());
     hxSample(-200); assert(hx.isHealthy() && hx.rawCounts()==-200);
+    hx.begin(7,8,-0.25f,100);
+    fakeMillisClock()+=400;
+    hxSample(-300);
+    assert(hx.isHealthy() && hx.getValue()==100.0f);
     MAX6675TempSensor classic6675(1,2,35,"Classic 6675"); classic6675.begin();
     assert(pinModes[35]==INPUT);
     MAX31855TempSensor classic31855(1,2,35,"Classic 31855"); classic31855.begin();

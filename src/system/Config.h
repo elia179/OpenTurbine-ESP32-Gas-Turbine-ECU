@@ -134,7 +134,7 @@ public:
     static int   idleSource;         // 0=N1, 1=N2, 2=P1, 3=P2
     static int   fuelIdleMode;       // 0=existing setup, 1=off, 2=fixed, 3=input, 4=automatic
     static float fuelIdleFixedPct;   // Running-only floor; never changes startup commands
-    static char  fuelIdleInputId[20]; // empty = configured Idle Input; exact ID otherwise
+    static char  fuelIdleInputId[21]; // empty = configured Idle Input; exact source otherwise
     static float fuelIdleInputLow;
     static float fuelIdleInputHigh;
     static float idleTargetPressure;
@@ -424,10 +424,10 @@ public:
     static constexpr uint8_t MAX_SESSION_REGISTRY_INPUTS = 24;
     static uint32_t sessionLogMask;
     static uint32_t sessionLogIntervalMs;  // session CSV row interval (default 1000 = 1 Hz)
-    // Stable ChannelRegistry IDs selected as additional session CSV columns.
+    // Stable ChannelRegistry IDs, with @ before an output ID for current.
     // IDs, rather than array positions, survive hardware-card reordering.
     static uint8_t sessionRegistryInputCount;
-    static char sessionRegistryInputIds[MAX_SESSION_REGISTRY_INPUTS][20];
+    static char sessionRegistryInputIds[MAX_SESSION_REGISTRY_INPUTS][21];
 
     // ── Calibration ───────────────────────────────────────────
     static int   throttleMinRaw;

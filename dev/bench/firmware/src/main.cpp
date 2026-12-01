@@ -583,12 +583,11 @@ static void emuBegin(EmuMode mode) {
     pinMode(EMU_DATA, OUTPUT);
     emuDataWrite(true);
     g_emuMode = mode;
-    // MAX6675 changes SO after SCK falls (datasheet tDO); the DUT samples
-    // while SCK is high. Advancing on RISING races that sample and corrupts
-    // temperature and open-circuit bits. MAX31855 uses the other read phase.
+    // Both parts present their first bit on CS falling and advance SO on
+    // SCK falling. Advancing on a rising edge drops the MAX31855 sign bit
+    // before the DUT can sample it.
     attachInterrupt(digitalPinToInterrupt(EMU_CLK), emuClkISR,
-                    (mode == EMU_MAX31856 || mode == EMU_HX711) ? CHANGE :
-                    mode == EMU_MAX6675 ? FALLING : RISING);
+                    (mode == EMU_MAX31856 || mode == EMU_HX711) ? CHANGE : FALLING);
     if (mode != EMU_HX711) attachInterrupt(digitalPinToInterrupt(EMU_CS), emuCsISR, CHANGE);
 }
 

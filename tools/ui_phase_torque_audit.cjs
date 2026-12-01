@@ -15,6 +15,7 @@ function installedBrowser() {
 
 (async () => {
   globalThis.OT_UI_SIM_PORT = port;
+  globalThis.OT_UI_PACKAGED_ASSETS = process.env.OT_UI_PACKAGED === '1';
   await import('./ui_mock_server.mjs');
   const executablePath = installedBrowser();
   const browser = await chromium.launch({headless:true,...(executablePath ? {executablePath} : {})});
@@ -178,6 +179,18 @@ function installedBrowser() {
       return simpleControlInputs().map(row => row.id);
     }, selectable);
     assert.ok(controllerInputs.includes('torque_shaft_speed'));
+    const controllerPhaseInputs = await page.evaluate(() => [0,1,2,3].map(route => {
+      hwCfg.channel_registry.inputs = [{id:'torque_main',purpose:'torque',driver:2,torque_interface:2,
+        phase_speed_source:route, pin:32, phase_pin:33}];
+      const purpose = route === 1 ? 'n1_speed' : 'n2_speed';
+      return {custom:simpleControlInputs().map(row => row.id), named:controllerInputs(purpose).map(row => row.id)};
+    }));
+    assert.deepEqual(controllerPhaseInputs,[
+      {custom:['torque_main'],named:[]},
+      {custom:['torque_main','n1_rpm'],named:['n1_rpm']},
+      {custom:['torque_main','n2_rpm'],named:['n2_rpm']},
+      {custom:['torque_main'],named:[]}
+    ]);
     await page.goto(`${base}/sequence.html`);
     await page.waitForFunction(() => typeof getEnabledSensors === 'function');
     const sequenceInputs = await page.evaluate(input => {
@@ -185,6 +198,20 @@ function installedBrowser() {
       return getEnabledSensors().map(row => row.source || row.key);
     }, selectable);
     assert.ok(sequenceInputs.includes('torque_shaft_speed'));
+    const sequencePhaseInputs = await page.evaluate(() => [0,1,2,3].map(route => {
+      hwCfg.channel_registry.inputs = [{id:'torque_main',purpose:'torque',driver:2,torque_interface:2,
+        phase_speed_source:route, pin:32, phase_pin:33}];
+      return {
+        fitted:['n1_rpm','n2_rpm'].filter(sensorEnabled),
+        choices:getEnabledSensors().filter(row => row.unit === 'rpm').map(row => row.source)
+      };
+    }));
+    assert.deepEqual(sequencePhaseInputs,[
+      {fitted:[],choices:[]},
+      {fitted:['n1_rpm'],choices:['n1_rpm']},
+      {fitted:['n2_rpm'],choices:['n2_rpm']},
+      {fitted:[],choices:[]}
+    ]);
     await page.goto(`${base}/`);
     await page.waitForFunction(() => typeof applyData === 'function');
     const dashboard = await page.evaluate(() => {
@@ -212,6 +239,11 @@ function installedBrowser() {
       return ['torque-speed','turbo-power','gov-n2-actual'].map(id=>document.getElementById(id).textContent);
     });
     assert.deepEqual(unavailable,['N/A','N/A','N/A']);
+    const unavailableForce = await page.evaluate(() => {
+      applyData({has_torque:true,torque:0,torque_healthy:false,has_thrust:true,thrust:0,thrust_healthy:false});
+      return ['torque','thrust'].map(id=>document.getElementById(id).textContent);
+    });
+    assert.deepEqual(unavailableForce,['N/A','N/A']);
     const torqueOnlyDashboard = await page.evaluate(() => {
       applyData({has_torque:true,torque:12,torque_healthy:true,turbo_power_w:0,
         registry_inputs:[
@@ -226,6 +258,18 @@ function installedBrowser() {
       'compact numeric zero must not expose speed/power for a torque-only phase sensor');
     await page.goto(`${base}/calibration.html`);
     await page.waitForFunction(() => typeof capturePhaseTorqueZero === 'function' && !!cfg && calibrationConnected());
+    const readings = await page.evaluate(() => {
+      cfg.hardware ||= {};
+      cfg.hardware.channel_registry = {inputs:[{id:'torque_main',purpose:'torque',driver:2,pin:34,phase_pin:35,torque_interface:2}]};
+      const frame = {has_torque:true,has_thrust:true,torque_raw:3000000,torque_phase_rpm:0};
+      const labels = () => ['cal-torque','cal-torque-raw','cal-thrust'].map(id=>document.getElementById(id).textContent);
+      window.applyData({...frame,torque:0,torque_healthy:false,thrust:0,thrust_healthy:false});
+      const unavailable = labels();
+      window.applyData({...frame,torque:0,torque_healthy:true,torque_phase_rpm:500,thrust:0,thrust_healthy:true});
+      return {unavailable,zero:labels()};
+    });
+    assert.deepEqual(readings.unavailable,['N/A','N/A','N/A']);
+    assert.deepEqual(readings.zero,['0.0 Nm','3.0000°','0.0 N']);
     const calibration = await page.evaluate(() => {
       const channel = {id:'torque_main',purpose:'torque',torque_interface:2,
         pulses_per_unit:2,phase_zero_deg:0,phase_deg_per_nm:1};
@@ -237,14 +281,19 @@ function installedBrowser() {
       capturePhaseTorqueZero();
       const stoppedPatches = patches.length;
       live.torque_phase_rpm = 600;
+      calibrationFrameAt = -Infinity;
+      capturePhaseTorqueZero();
+      const stalePatches = patches.length;
+      calibrationFrameAt = performance.now();
       capturePhaseTorqueZero();
       live.torque_raw = 5000000;
       document.getElementById('torque-phase-known').value = '50';
       savePhaseTorqueKnown();
-      return {patches,stoppedPatches,zero:channel.phase_zero_deg,sensitivity:channel.phase_deg_per_nm};
+      return {patches,stoppedPatches,stalePatches,zero:channel.phase_zero_deg,sensitivity:channel.phase_deg_per_nm};
     });
     assert.equal(calibration.zero,3);
     assert.equal(calibration.stoppedPatches,0);
+    assert.equal(calibration.stalePatches,0);
     assert.equal(calibration.sensitivity,0.04);
     assert.deepEqual(calibration.patches.map(p => p.channel_registry_calibration),[
       {id:'torque_main',phase_zero_deg:3},
@@ -253,12 +302,11 @@ function installedBrowser() {
     const runningCalibration = await page.evaluate(() => {
       const channel = cfg.hardware.channel_registry.inputs[0];
       channel.phase_zero_deg = 0; channel.phase_deg_per_nm = 1;
-      _phaseTorqueZeroDeg = null;
       const patches = [];
       patchHardware = (patch,onOk) => { patches.push(patch); onOk(); };
       live = {mode:'RUNNING',torque_healthy:true,torque_phase_rpm:600,torque_raw:3000000};
+      calibrationFrameAt = performance.now();
       capturePhaseTorqueZero();
-      _phaseTorqueZeroDeg = null; // exercise tab storage across page navigation
       live.torque_raw = 5000000;
       document.getElementById('torque-phase-known').value = '50';
       savePhaseTorqueKnown();
@@ -281,10 +329,33 @@ function installedBrowser() {
     assert.equal(runningCalibration.zero,3);
     assert.equal(runningCalibration.sensitivity,0.04);
     assert.equal(runningCalibration.cleared,true);
-    const loadCell = await page.evaluate(() => {
+    const mixedStateCalibration = await page.evaluate(() => {
+      const channel = cfg.hardware.channel_registry.inputs[0];
+      channel.phase_zero_deg = 0;
+      const patches = [];
+      patchHardware = (patch,onOk) => { patches.push(patch.channel_registry_calibration); onOk(); };
+      live = {mode:'RUNNING',torque_healthy:true,torque_phase_rpm:600,torque_raw:3000000};
+      calibrationFrameAt = performance.now();
+      capturePhaseTorqueZero();
+      channel.phase_speed_source = 1;
+      const afterSourceChange = pendingPhaseTorqueCalibration();
+      channel.phase_speed_source = 0;
+      live.mode = 'STANDBY';
+      live.torque_raw = 5000000;
+      document.getElementById('torque-phase-known').value = '50';
+      savePhaseTorqueKnown();
+      return {patches,afterSourceChange,pending:pendingPhaseTorqueCalibration()};
+    });
+    assert.deepEqual(mixedStateCalibration,{
+      patches:[{id:'torque_main',phase_zero_deg:3,phase_deg_per_nm:0.04}],
+      afterSourceChange:null,pending:null
+    });
+    const loadCell = await page.evaluate(async () => {
       const patches = [];
       patchHardware = (patch,onOk) => { patches.push(patch); onOk(); };
       document.getElementById('conn').className = 'conn-dot connected';
+      calibrationFrameAt = performance.now();
+      calibrationFrameBoot = 4;
       const channel = {id:'torque_bridge',driver:10,lever_arm_m:1};
       renderLoadCellWizard('torque',channel);
       live = {torque_healthy:false,torque_raw:100};
@@ -301,10 +372,10 @@ function installedBrowser() {
       captureLoadCellZero('torque');
       document.getElementById('torque-lc-known').value = '20';
       live.torque_raw = 200; live.torque_healthy = false;
-      saveLoadCellKnown('torque');
+      await saveLoadCellKnown('torque');
       const faultSaves = patches.length;
       live.torque_healthy = true;
-      saveLoadCellKnown('torque');
+      await saveLoadCellKnown('torque');
       live.torque_raw = -100;
       captureLoadCellZero('torque');
       renderLoadCellWizard('torque',{...channel,id:'replacement'});
@@ -316,7 +387,8 @@ function installedBrowser() {
     });
     assert.deepEqual(loadCell,{faultZero:null,nullZero:null,disconnectedZero:null,faultSaves:0,
       patches:[{channel_registry_calibration:{id:'torque_bridge',loadcell_zero:100,
-        loadcell_n_per_count:0.2,lever_arm_m:1}}],replacementZero:null,removedZero:null});
+        loadcell_n_per_count:0.2,lever_arm_m:1,
+        _capture:{ecu_id:'0123456789ab',boot_count:4}}}],replacementZero:null,removedZero:null});
     const adcCapture = await page.evaluate(async () => {
       cfg.hardware.channel_registry.inputs = [
         {id:'switch_live',driver:1,role:'digital_switch',installed:true},

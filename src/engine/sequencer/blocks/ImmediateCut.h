@@ -19,6 +19,7 @@ public:
         ed.abFuelOffset       = 0;
         ed.fuelPump2Demand    = 0;
         ed.glowPlugDemand     = 0;
+        ed.wetGlowSequenceMode = 0;
         ed.starterDemand      = 0;
         ed.starterEnabled     = false;
         ed.flameMonitorActive = false;

@@ -158,7 +158,7 @@ function updateRegistryChannel(direction, index, key, value) {
     const range = registryDefaultRange(direction, value, c.role);
     c.min = range.min;
     c.max = range.max;
-    if (direction === 'input' && ![1,9].includes(Number(value))) c.calibration_points = [];
+    if (direction === 'input') c.calibration_points = [];
      c[key] = value;
      if (direction === 'input') clearUnusedTcaInterrupt();
      if (value >= 8) {
@@ -186,7 +186,7 @@ function updateRegistryChannel(direction, index, key, value) {
      }
     if (direction === 'input' && value === 1 && (c.pin ?? -1) >= 0 && !GPIO_DB?.[c.pin]?.adc1) c.pin = -1;
     if (direction === 'input' && (value === 1 || value === 9)) {
-      c.pullup = false; c.pulldown = false; c.active_high = true;
+      c.pullup = false; c.pulldown = false; c.active_high ??= true;
       const cal = registryDefaultAnalogCalibration(c.role);
       c.analog_zero_mv = cal.analog_zero_mv;
       c.analog_mv_per_unit = cal.analog_mv_per_unit;
@@ -205,6 +205,7 @@ function updateRegistryChannel(direction, index, key, value) {
       renderRegistryInventory(); return;
     }
     const oldRole=c.role;
+    const oldDriver=Number(c.driver), oldTempInterface=Number(c.temp_interface||0);
     const physicalPort=pcbProfileActive()?(pcbProfile.ports||[]).find(port=>port.id===c.physical_port):null;
     const currentMode=physicalPort?.modes?.find(mode=>mode.id===c.physical_mode);
     const nextMode=physicalPort?(pcbModeCompatible(direction,def.value,def.role,currentMode)?currentMode:physicalPort.modes.find(mode=>pcbModeCompatible(direction,def.value,def.role,mode))):null;
@@ -223,7 +224,6 @@ function updateRegistryChannel(direction, index, key, value) {
       const adapters = direction === 'input' ? cfg.sensors : cfg.actuators;
       if (adapters?.[oldCoreKey]) adapters[oldCoreKey].enabled = false;
     }
-    c.calibration_points = [];
     if (direction === 'output' && ['oil_pump','scavenge_pump'].includes(oldPurpose) && oldPurpose !== def.value) {
       removePumpFlowInput({...c, purpose:oldPurpose});
       c.has_flow_monitor = false;
@@ -271,7 +271,11 @@ function updateRegistryChannel(direction, index, key, value) {
         else if (registryRoot().bindings.length < 24) registryRoot().bindings.push({key:bindingKey,channel:c.id});
       }
     }
-    if(direction==='input'&&oldRole!==c.role&&[1,9].includes(Number(c.driver)))Object.assign(c,registryDefaultAnalogCalibration(c.role));
+    if (direction === 'input' &&
+        (oldRole !== c.role || oldDriver !== Number(c.driver) || oldTempInterface !== Number(c.temp_interface||0))) {
+      c.calibration_points = [];
+      if ([1,9].includes(Number(c.driver))) Object.assign(c,registryDefaultAnalogCalibration(c.role));
+    }
     if(nextMode&&nextMode.id!==c.physical_mode)updateRegistryProfilePort(direction,index,physicalPort.id+'|'+nextMode.id);
     if ((!c.name || !String(c.name).trim()) && oldPurpose !== def.value) c.name = OTTruncateUtf8(def.label,23);
     dirty(); updateSaveButton(); renderRegistryInventory(); return;
@@ -355,6 +359,7 @@ function updateRegistryChannel(direction, index, key, value) {
   }
   if (key === 'temp_interface') {
     value = Math.max(0, Math.min(5, Number(value) || 0));
+    if (value === Number(c.temp_interface || 0)) return;
     if(c.physical_port && value!==Number(c.temp_interface||0)) {
       c.physical_port='';c.physical_mode='';c.driver=1;c.pin=-1;c.spi_cs=-1;
     }
@@ -365,7 +370,9 @@ function updateRegistryChannel(direction, index, key, value) {
       return;
     }
     c[key] = value;
-    if (![0,4].includes(value)) c.calibration_points = [];
+    c.calibration_points = [];
+    delete c.ntc_use_point_table;
+    if (value === 0) Object.assign(c, registryDefaultAnalogCalibration(c.role));
     if (value >= 1 && value <= 3) {
       c.pin = -1; c.spi_cs ??= -1; c.tc_type ??= 'K';
       syncSharedSpiChannels();
@@ -374,7 +381,7 @@ function updateRegistryChannel(direction, index, key, value) {
     if (value === 5) { c.pin ??= -1; c.temp_resolution ??= 10; }
     dirty(); updateSaveButton(); renderRegistryInventory(); return;
   }
-  if (key === 'pulses_per_unit') value = Math.max(0.001, Math.min(1024, Number(value) || 1));
+  if (key === 'pulses_per_unit') value = Number.isFinite(Math.fround(value)) ? Number(value) : 0;
   if (key === 'phase_pin') value = Number.isFinite(Number(value)) ? Number(value) : -1;
   if (key === 'phase_pulses_per_unit') value = Number(value);
   if (key === 'phase_zero_deg') value = Math.max(-180,Math.min(180,Number(value) || 0));
@@ -388,7 +395,7 @@ function updateRegistryChannel(direction, index, key, value) {
   if (key === 'ntc_beta' || key === 'ntc_r0' || key === 'ntc_r_fixed') value = Math.max(0.001, Number(value) || 1);
   if (key === 'temp_resolution') value = Math.max(9, Math.min(12, Number(value) || 10));
   if (key === 'hx711_clk') value = Number.isFinite(value) ? value : -1;
-  if (key === 'hx711_scale') value = Math.max(0.000001, Math.min(1000000, Number(value) || 1));
+  if (key === 'hx711_scale') value = Number(value);
   if (key === 'hx711_zero') value = Math.round(Number(value) || 0);
   if (key === 'current_mv_a') value = Math.max(0.001, Number(value) || 100);
   if (key === 'current_zero_v') value = Math.max(0, Math.min(3.3, Number(value) || 0));
@@ -992,16 +999,21 @@ function registryRemovalImpact(direction, id) {
   if (bindCount) impact.push(`${bindCount} registry binding(s)`);
   const loopCount = (cfg.oil_loops || []).filter(l => l && (l.pressure_input === id || l.pump_output === id)).length;
   if (loopCount) impact.push(`${loopCount} oil loop definition(s)`);
-  const seqKeys = ['startup_enter_actions','startup_exit_actions','shutdown_enter_actions','shutdown_exit_actions','ab_enter_actions','ab_exit_actions','ab_shut_enter_actions','ab_shut_exit_actions'];
-  let seqCount = 0;
-  seqKeys.forEach(k => (cfg[k] || []).forEach(slot => (slot || []).forEach(a => {
-    if (direction === 'output' && (refMatches(a?.target) || Number(a?.act) === handle)) seqCount++;
-  })));
-  if (seqCount) impact.push(`${seqCount} sequence side action(s)`);
+  if (direction === 'output') {
+    for (const phase of ['startup','shutdown','ab','ab_shut']) {
+      if ((cfg[phase+'_device_target'] || []).some(refMatches)) impact.push('Sequence output selection');
+      for (const suffix of ['_enter_actions','_exit_actions'])
+        if ((cfg[phase+suffix] || []).some(slot => slot?.some(a => a?.target ? refMatches(a.target) : Number(a?.act) === handle)))
+          impact.push('Sequence actions');
+    }
+  }
+  const logId = direction === 'output' ? '@' + id : id;
+  if (settingsCfg?.session_log?.registry_inputs?.includes(logId)) impact.push('Session Data');
   let customCount = 0;
   Object.values(cfg.custom_blocks || {}).forEach(b => {
     if (!b) return;
     if (direction === 'input' && (refMatches(b.condition?.source) || Number(b.condition?.sensor) === handle)) customCount++;
+    if (direction === 'output' && b.condition?.source === '@' + id) customCount++;
     (b.steps || []).forEach(s => {
       if (direction === 'output' && (refMatches(s?.target) || Number(s?.actuator) === handle || Number(s?.act) === handle)) customCount++;
     });
@@ -1014,7 +1026,7 @@ function registryRemovalImpact(direction, id) {
       (direction === 'output' && (refMatches(rule.target) || refMatches(rule.actuator_id) || Number(rule.actuator) === handle))
     )).length;
   if (ruleCount) impact.push(`${ruleCount} custom controller reference(s)`);
-  return impact;
+  return [...new Set(impact)];
 }
 function registryReferenceAliases(direction, id) {
   const aliases = [String(id || '')];
@@ -1170,7 +1182,7 @@ function removeRegistryChannel(direction, index) {
   if (title) title.textContent = `Remove ${registryDisplayName(direction, channel, channel.id || 'device')}?`;
   const body = document.getElementById('registry-remove-body');
   if (body) body.innerHTML = users.length
-    ? `<div>This channel is currently used by:</div><ul>${users.map(i => `<li>${escapeHtmlText(i)}</li>`).join('')}</ul><div>Sequence-step and custom-block bindings keep this exact device ID and remain visible as missing until repaired. Hardware bindings, oil loops, and normal controllers that cannot operate without this device are removed.</div>`
+    ? `<div>Used by:</div><ul>${users.map(i => `<li>${escapeHtmlText(i)}</li>`).join('')}</ul><div>Sequence references stay visible as missing. Dependent hardware bindings and controllers are removed.</div>`
     : '<div>This channel is not currently used by controllers, safeties, sequencer blocks, rules or bindings.</div>';
   document.getElementById('registry-remove-modal').style.display = 'flex';
 }
@@ -1193,8 +1205,8 @@ function removeDisconnectedI2cDevice(address, type) {
   if (body) body.innerHTML =
     `<div>This disconnected device owns ${channels.length} configured channel${channels.length===1?'':'s'}:</div>
      <ul>${channels.map(item=>`<li>${escapeHtmlText(item.name)}</li>`).join('')}</ul>
-     ${impacts.length ? `<div>The following dependent references will also be removed:</div><ul>${impacts.map(text=>`<li>${escapeHtmlText(text)}</li>`).join('')}</ul>` : ''}
-     <div>After Save &amp; Reboot, controllers and safeties whose required hardware is gone are disabled by the normal dependency cleanup. Unrelated hardware and tuning are not changed.</div>`;
+     ${impacts.length ? `<div>Affected settings:</div><ul>${impacts.map(text=>`<li>${escapeHtmlText(text)}</li>`).join('')}</ul>` : ''}
+     <div>After saving, missing Sequence references stay visible. Dependent controllers and protections may be disabled.</div>`;
   document.getElementById('registry-remove-modal').style.display = 'flex';
 }
 function confirmRegistryRemoveChannel() {

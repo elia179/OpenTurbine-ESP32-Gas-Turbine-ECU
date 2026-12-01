@@ -38,6 +38,13 @@ function assertSettingsPreserved(actual, original) {
         expected.sequence[phase][key] = value;
     }
   }
+  // Runtime counters are merged from independent NVS storage on boot.
+  // Compare them monotonically while requiring every user setting to match.
+  for (const [key, value] of Object.entries(expected.stats || {})) {
+    const saved = actual.stats?.[key];
+    assert.ok(Number.isInteger(saved) && saved >= value, `Runtime counter ${key} was lost`);
+    expected.stats[key] = saved;
+  }
   assert.deepEqual(actual, expected);
 }
 
@@ -155,7 +162,7 @@ async function restoreDescription(value) {
     await page.goto(base+'/system.html');
     await page.waitForSelector('#system-engine-description',{state:'attached'});
     const concurrentSave = /\/api\/hardware\?source=system/;
-    let writes = 0, delayedRead;
+    let writes = 0, acceptedAt = 0, delayedRead;
     if (interruptSave) {
       observer = await browser.newPage();
       await observer.addInitScript(()=>{
@@ -168,8 +175,10 @@ async function restoreDescription(value) {
         writes++;
         delayedRead = observer.request.get(base + '/api/ecu_config', {timeout:8000}).catch(() => null);
         const submitted = await route.fetch();
-        if (submitted.ok()) await route.abort('connectionclosed');
-        else await route.fulfill({response:submitted});
+        if (submitted.ok()) {
+          acceptedAt ||= writes;
+          await route.abort('connectionclosed');
+        } else await route.fulfill({response:submitted});
       });
     }
     await page.evaluate(({value,theme})=>{
@@ -181,7 +190,8 @@ async function restoreDescription(value) {
     await page.evaluate(()=>window.__auditSave);
     if (interruptSave) {
       await page.unroute(concurrentSave);
-      assert.equal(writes,1,'the interrupted save must be sent once');
+      assert.ok(acceptedAt,'the ECU must accept the deliberately interrupted save');
+      assert.equal(writes,acceptedAt,'the accepted save must not be sent again');
       await delayedRead;
       await observer.bringToFront();
       await observer.waitForFunction(()=>_dashboardSnapshotReady && Date.now()-_lastMsgMs < 2500 && !_telemetryStale);

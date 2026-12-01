@@ -498,11 +498,13 @@ bool PcbProfileManager::parsePayload(uint8_t* payload, size_t length,
         catalog->healthHeartbeat = !strcmp(enableMode,"health_heartbeat");
         JsonObjectConst power = fixed["power_stage"].as<JsonObjectConst>();
         if (!power.isNull()) {
+            const char* driver = power["driver"] | "";
+            catalog->powerUsesDrv8353s = !strcmp(driver, "drv8353s");
             if (formatMajor!=2 || !catalog->healthHeartbeat || !catalog->hasOutputEnable ||
                 !catalog->outputEnableActiveHigh || (fixed["output_enable"]["frequency_hz"] | 0)!=100 ||
-                strcmp(power["driver"] | "","drv8350s") ||
+                (!catalog->powerUsesDrv8353s && strcmp(driver,"drv8350s")) ||
                 (power["spi_hz"] | 0)!=100000 || (power["maximum_pwm_hz"] | 0)!=20000)
-                return reject("power stage needs format 2.0, 100 Hz heartbeat and supported DRV8350 settings");
+                return reject("power stage needs format 2.0, 100 Hz heartbeat and supported DRV835x settings");
             const char* control=power["control_device"] | "";
             for(uint8_t i=0;i<catalog->deviceCount;i++)
                 if(!strcmp(catalog->devices[i].id,control))catalog->powerControlDevice=i;
@@ -993,7 +995,7 @@ void PcbProfileManager::toJson(JsonObject out, bool includePorts,
         fixed["output_enable"]["mode"] = _catalog->healthHeartbeat?"health_heartbeat":"static";
     }
     if(_catalog->hasPowerStage){
-        JsonObject power=fixed["power_stage"].to<JsonObject>();power["driver"]="drv8350s";power["maximum_pwm_hz"]=20000;
+        JsonObject power=fixed["power_stage"].to<JsonObject>();power["driver"]=_catalog->powerUsesDrv8353s ? "drv8353s" : "drv8350s";power["maximum_pwm_hz"]=20000;
         JsonArray pins=power["inh_gpio"].to<JsonArray>();for(int pin:_catalog->powerInh)pins.add(pin);
     }
 #endif

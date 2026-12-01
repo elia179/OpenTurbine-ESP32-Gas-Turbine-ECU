@@ -27,7 +27,13 @@ const {chromium, firefox, webkit} = require('playwright');
         }});
         const hardware = await (await page.request.get(base + '/api/hardware')).json();
         hardware.channel_registry.inputs.push({id:'test_pressure',name:'Test pressure',
-          purpose:'general_pressure',role:'pressure',driver:1,pin:32});
+          purpose:'general_pressure',role:'pressure',driver:1,pin:32},
+          {id:'test_coolant',name:'Coolant sender',purpose:'coolant_temp',role:'temperature',driver:1,pin:35},
+          {id:'remote_interlock',name:'Remote interlock',purpose:'generic',role:'generic',driver:8,i2c_address:32,device_channel:0},
+          {id:'trim_input',name:'Trim input',purpose:'generic',role:'generic',driver:1,pin:33});
+        hardware.channel_registry.outputs.push({id:'bench_coolant_relay',name:'Bench relay',
+          driver:4,pin:25,has_current:true,current_pin:34},
+          {id:'bench_no_current',name:'No current probe',driver:4,pin:26,has_current:true,current_pin:-1});
         await page.request.patch(base + '/api/hardware',{data:{channel_registry:hardware.channel_registry}});
         const patches = [];
         let held;
@@ -105,9 +111,15 @@ const {chromium, firefox, webkit} = require('playwright');
         assert.deepEqual(settings.session_log.registry_inputs,['unavailable_saved_input']);
 
         await page.locator('[data-registry-log-id="test_pressure"]').check();
+        await page.getByRole('checkbox',{name:'Coolant sender (°C)'}).check();
+        await page.getByRole('checkbox',{name:'Bench relay current (A)'}).check();
+        await page.getByRole('checkbox',{name:'Remote interlock (0/1)',exact:true}).check({timeout:3000});
+        await page.getByRole('checkbox',{name:'Trim input (0–1)',exact:true}).check();
+        assert.equal(await page.locator('[data-registry-log-id="@bench_no_current"]').count(),0);
+        await page.getByRole('checkbox',{name:'Unavailable: unavailable_saved_input'}).uncheck();
         await save.click();
         await saved.filter({hasText:'Saved'}).waitFor();
-        assert.deepEqual(patches[2].body,{session_log:{registry_inputs:['unavailable_saved_input','test_pressure']}});
+        assert.deepEqual(patches[2].body,{session_log:{registry_inputs:['test_pressure','test_coolant','remote_interlock','trim_input','@bench_coolant_relay']}});
         await interval.fill('1600');
         await page.request.post(base + '/__sim/data',{data:{mock_ecu_id:'abcdef012345'}});
         await save.click();

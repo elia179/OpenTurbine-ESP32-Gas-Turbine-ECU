@@ -148,7 +148,8 @@ function registryStatus(c) {
     if (clk < 0) return {kind:'error', text:'HX711 SCK pin required'};
     if (!info || info.r || info.i) return {kind:'error', text:`HX711 SCK GPIO ${clk} must be output-capable`};
     if (clk === Number(c.pin)) return {kind:'error', text:'HX711 DOUT and SCK need different GPIOs'};
-    if (!(Number(c.hx711_scale) >= 0.000001) || Number(c.hx711_scale) > 1000000) return {kind:'error', text:'HX711 scale invalid'};
+    const scale = Math.abs(Number(c.hx711_scale));
+    if (!(scale >= 0.000001 && scale <= 1000000)) return {kind:'error', text:'HX711 scale invalid'};
   }
   if (Number(c.temp_interface||0) === 4 && (!(Number(c.ntc_beta) > 0) || !(Number(c.ntc_r0) > 0) || !(Number(c.ntc_r_fixed) > 0))) return {kind:'error', text:'NTC calibration invalid'};
   if (Number(c.temp_interface||0) === 5 && (Number(c.temp_resolution) < 9 || Number(c.temp_resolution) > 12)) return {kind:'error', text:'DS18B20 resolution invalid'};
@@ -168,7 +169,7 @@ function registryStatus(c) {
       Number(cfg.actuators?.glow_plug?.type || 0) === 2 &&
       Number(cfg.actuators?.glow_plug?.fuel_pin ?? -1) < 0)
     return {kind:'error', text:'Wet-glow pilot-fuel GPIO required'};
-  const dedicatedCurrent = ['oil_pump','glow_plug','igniter','igniter2'].includes(actKey) ? ensureActuatorObject(actKey) : null;
+  const dedicatedCurrent = isDedicatedCurrentActuator(actKey) ? cfg.actuators?.[actKey] || {} : null;
   const currentEnabled = dedicatedCurrent ? !!dedicatedCurrent.has_current : !!c.has_current;
   const currentPin = dedicatedCurrent ? dedicatedCurrent.current_pin : c.current_pin;
   const currentMvA = dedicatedCurrent ? dedicatedCurrent.current_mv_a : c.current_mv_a;
@@ -226,7 +227,8 @@ function registryRangeProblem(c) {
   }
   if (driver === 2) {
     if (min < 0) return 'Pulse range below 0';
-    if (Number(c.pulses_per_unit ?? 1) <= 0) return 'Pulse scale invalid';
+    const scale = Math.fround(c.pulses_per_unit ?? 1);
+    if (!Number.isFinite(scale) || scale <= 0) return 'Enter a positive pulse scale';
     if (String(c.role || '') === 'speed' && max > 1000000000) return 'RPM range max 1000000000';
   }
   if (driver === 7 && (min < 0 || max > 1)) return 'PWM duty range 0-100%';
@@ -393,10 +395,18 @@ function registrySignalSummary(c) {
 }
 function registryPwmResourceProblem() {
   const s3=cfg.platform==='esp32s3',channelLimit=s3?8:16,timerLimit=s3?4:8;
-  const signals=(registryRoot().outputs||[]).filter(c=>c.installed!==false&&[5,6].includes(Number(c.driver))&&!pcbProfile?.fixed_functions?.power_stage?.inh_gpio?.includes(Number(c.pin)));
+  const outputs=registryRoot().outputs;
+  const signals=outputs.filter(c=>c.installed!==false&&[5,6].includes(Number(c.driver))&&!pcbProfile?.fixed_functions?.power_stage?.inh_gpio?.includes(Number(c.pin)));
+  const glow=cfg.actuators?.glow_plug;
+  const pilotType=Number(glow?.fuel_type||0), pilotPin=Number(glow?.fuel_pin??-1);
+  const pilot=Number(glow?.type)===2 && [1,2].includes(pilotType) && pilotPin>=0 && !pcbWetGlowPowerPin(pilotPin) &&
+    (glow.enabled || outputs.some(c=>c.installed!==false && registryCoreActuatorKey(c)==='glow_plug'));
   const buzzer=cfg.buzzer?.enabled?1:0;
-  if(signals.length+buzzer>channelLimit)return `PWM/servo outputs and buzzer need ${signals.length+buzzer} signal channels; this chip provides ${channelLimit}. Use on/off where suitable or remove an output.`;
-  const timers=new Set(signals.map(c=>Number(c.driver)===6?'50:14':`${Number(c.pwm_freq_hz??5000)}:${Number(c.pwm_res_bits??10)}`));
+  const count=signals.length+Number(pilot)+buzzer;
+  if(count>channelLimit)return `PWM/servo outputs and buzzer need ${count} signal channels; this chip provides ${channelLimit}. Use on/off where suitable or remove an output.`;
+  const servoTiming=s3?'50:14':'50:16';
+  const timers=new Set(signals.map(c=>Number(c.driver)===6?servoTiming:`${Number(c.pwm_freq_hz??5000)}:${Number(c.pwm_res_bits??10)}`));
+  if(pilot)timers.add(pilotType===2?servoTiming:`${Number(glow.fuel_freq_hz??1000)}:${Number(glow.fuel_res_bits??10)}`);
   if(timers.size+buzzer>timerLimit)return `Signal outputs need ${timers.size+buzzer} independent PWM timer settings; this chip provides ${timerLimit}. Use matching frequency and resolution on compatible outputs. PCB power PWM uses separate timers.`;
   return '';
 }
@@ -411,6 +421,14 @@ function registryInvalidDetails() {
   }
   const resourceProblem=registryPwmResourceProblem(),index=(r.outputs||[]).findIndex(c=>[5,6].includes(Number(c.driver))&&!pcbProfile?.fixed_functions?.power_stage?.inh_gpio?.includes(Number(c.pin)));
   if(resourceProblem&&index>=0)out.push({direction:'output',index,channel:r.outputs[index],text:resourceProblem,reason:resourceProblem});
+  for (const [limit, name, matches] of [
+    [2,'direct HX711',registryLoadCellIsHx711],
+    [4,'auxiliary OneWire',c=>Number(c.temp_interface)===5 && c.purpose!=='oil_temperature']
+  ]) {
+    const channel=(r.inputs||[]).filter(c=>c.installed!==false && matches(c))[limit];
+    if (channel) out.push({direction:'input',index:r.inputs.indexOf(channel),channel,
+      text:`At most ${limit} fitted ${name} inputs. Review ${channel.name || channel.id}.`});
+  }
   return out;
 }
 function registryInvalidChannels() {
@@ -459,7 +477,6 @@ function registryImpactDisplay(text) {
   const s = String(text || '');
   if (/registry binding|custom controller reference/i.test(s)) return '';
   if (/oil loop/i.test(s)) return 'Controller: oil pressure loop';
-  if (/sequence side action/i.test(s)) return 'Sequence actions';
   if (/custom block/i.test(s)) return 'Sequencer: custom block';
   if (/control rule/i.test(s)) return `Simple controls: ${s}`;
   return s;
@@ -635,7 +652,9 @@ function registryRuleReferencesChannel(rule, direction, c) {
   }
   const actuatorKey = registryCoreActuatorKey(c);
   const numericActuator = actuatorKey ? ACT_RULE_ENUM[actuatorKey] : undefined;
-  return refMatches(rule.target) || refMatches(rule.actuator_id) || Number(rule.actuator) === handle ||
+  const current = '@' + c.id;
+  return rule.source === current || rule.target_source === current ||
+    refMatches(rule.target) || refMatches(rule.actuator_id) || Number(rule.actuator) === handle ||
     (numericActuator !== undefined && Number(rule.actuator) === Number(numericActuator));
 }
 function registryHas(direction, predicate) {
@@ -1318,7 +1337,29 @@ function registryContextLinks(direction, c) {
     };
     if (configTargets[purpose]) add(...configTargets[purpose]);
     if (calibrationTargets[purpose]) add(`/calibration.html#${calibrationTargets[purpose]}`, 'Open its calibration');
-    if (purpose === 'fuel_flow' && Number(c.driver) === 1) add('/calibration.html#fuelflow-cal-row', 'Calibrate fuel flow');
+    const driver = Number(c.driver);
+    const analog = [1,9].includes(driver);
+    const id = encodeURIComponent(c.id);
+    const bridge = driver === 10 ? Number(c.i2c_address) === 0x2a && Number(c.device_channel) >= 0 :
+      driver === 1 && Number(c.torque_interface) === 1 && Number(c.hx711_clk ?? -1) >= 0;
+    const wired = driver === 10 ? bridge : driver === 9 ? Number(c.i2c_address) >= 0x10 &&
+      Number(c.i2c_address) <= 0x17 && Number(c.device_channel) >= 0 : Number(c.pin ?? -1) >= 0;
+    if (wired && c.installed !== false && !c.mirror_of) {
+      if (bridge && ['general_torque','general_thrust'].includes(purpose))
+        add(`/calibration.html#bridge-cal-${id}`, 'Open its calibration');
+      if (purpose === 'fuel_flow' && analog) add('/calibration.html#fuelflow-cal-row', 'Calibrate fuel flow');
+      if (analog && !Number(c.torque_interface || 0) && (
+        ['n1_speed','n2_speed','shaft_speed'].includes(purpose) ||
+        ['general_current','general_voltage','general_torque','general_thrust'].includes(purpose) ||
+        (['general_temperature','coolant_temp','intake_temperature','tot','tit'].includes(purpose) &&
+          [0,4].includes(Number(c.temp_interface || 0)))))
+        add(`/calibration.html#analog-cal-${id}`, 'Open its calibration');
+      if (analog && ['general_pressure','coolant_pressure'].includes(purpose))
+        add(`/calibration.html#pressure-cal-${id}`, 'Open its calibration');
+      if ([1,2,9].includes(driver) && (['general_flow','oil_flow','scavenge_flow'].includes(purpose) ||
+          (purpose === 'fuel_flow' && driver === 2)))
+        add(`/calibration.html#flow-cal-${id}`, 'Open its calibration');
+    }
     if ((purpose === 'throttle' || purpose === 'idle') && Number(c.driver) === 3) {
       add('/controllers.html#cf-rc_fs', 'Set RC signal-loss timeout');
     }

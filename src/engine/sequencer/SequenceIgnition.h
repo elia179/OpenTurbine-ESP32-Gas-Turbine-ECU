@@ -3,6 +3,7 @@
 #include "../EngineData.h"
 #include "../../system/HardwareConfig.h"
 #include "../../system/RulesEngine.h"
+#include "../../hal/actuators/WetGlowControl.h"
 
 inline void setSequenceIgnitionTracked(int8_t outputIndex, bool active) {
     if (outputIndex < 0 || outputIndex >= ChannelRegistry::MAX_OUTPUT_CHANNELS) return;
@@ -26,8 +27,16 @@ inline void trackStartupIgnitionDemand(const char* targetId, uint8_t actuator, f
     }
 }
 
+inline void clearWetGlowSequenceComponents() {
+    auto& ed = EngineData::instance();
+    if (!WetGlowControl::separate(ed.wetGlowSequenceMode)) return;
+    ed.glowPlugDemand = 0.0f;
+    ed.wetGlowSequenceMode = WetGlowControl::Automatic;
+}
+
 inline void clearSequenceIgnitionOutputs() {
     auto& ed = EngineData::instance();
+    clearWetGlowSequenceComponents();
     const uint16_t mask = ed.sequenceIgnitionMask;
     ed.sequenceIgnitionMask = 0;
     for (uint8_t i = 0; i < HardwareConfig::channelRegistry.outputCount && i < 16; ++i) {
@@ -44,4 +53,22 @@ inline void clearSequenceIgnitionOutputs() {
         const int8_t actuator = HardwareConfig::outputActuatorForId(output.id);
         if (actuator >= 0) RulesEngine::applyActuatorDemand((uint8_t)actuator, 0.0f);
     }
+}
+
+inline void applySequenceActuatorDemand(const char* target, uint8_t actuator, float demand) {
+    const auto component = WetGlowControl::component(target);
+    if (component == WetGlowControl::Combined) {
+        if (RulesEngine::applyActuatorDemand(actuator, demand))
+            trackStartupIgnitionDemand(target, actuator, demand);
+        return;
+    }
+    if (actuator != RulesEngine::GLOW_PLUG || !HardwareConfig::hasGlowPlug ||
+        HardwareConfig::glowPlugType != 2 || HardwareConfig::wetGlowFuelPin < 0) return;
+    auto& ed = EngineData::instance();
+    const auto mode = ed.wetGlowSequenceMode;
+    const float heat = component == WetGlowControl::HeaterOnly ? demand : float(ed.glowPlugDemand);
+    if (!RulesEngine::applyActuatorDemand(actuator, heat)) return;
+    const bool fuel = component == WetGlowControl::FuelOnly ? demand > 0.0f : mode == WetGlowControl::SeparateFuelOn;
+    ed.wetGlowSequenceMode = fuel ? WetGlowControl::SeparateFuelOn : WetGlowControl::Separate;
+    trackStartupIgnitionDemand("", actuator, fuel ? 1.0f : heat);
 }

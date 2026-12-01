@@ -11,7 +11,7 @@ const {chromium,firefox,webkit}=require('playwright');
    const p=await browser.newPage({viewport:{width:800,height:1100},hasTouch:true});const errors=[];
    p.on('pageerror',e=>errors.push(e.message));
    await p.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(k,'1');});
-   if(packaged)await p.route(/\/(tools\.html|app\.js|style\.css|theme\.js)(?:\?.*)?$/,async r=>{
+   if(packaged)await p.route(/\/(tools\.html|sequence\.html|app\.js|style\.css|theme\.js|ui_dialog\.js)(?:\?.*)?$/,async r=>{
     const name=new URL(r.request().url()).pathname.split('/').pop();
     await r.fulfill({status:200,contentType:name.endsWith('.html')?'text/html':name.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+name+'.gz'))});
    });
@@ -66,6 +66,26 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.equal(await p.locator('#card-WET_GLOW_FUEL_TEST').count(),0);
    await p.evaluate(()=>{hwCfg.actuators.glow_plug.enabled=false;renderTools();});
    assert.equal(await p.locator('#card-GLOW_TEST,#card-GLOW_ONLY_TEST,#card-WET_GLOW_FUEL_TEST').count(),0);
+   await p.goto(base+'/sequence.html');
+   await p.waitForFunction(()=>getEnabledActuators().some(output=>output.target==='glow_plug'));
+   await p.evaluate(()=>addBlock('startup','SetOutput::glow_plug'));
+   const card=p.locator('#list-startup > .block-card').last();
+   const output=card.locator('select[aria-label="Output device"]');
+   const expand = async () => { if (!await output.isVisible()) await card.locator('.block-name').click(); };
+   await expand();
+   assert.deepEqual(await output.locator('optgroup').evaluate(group=>[group.label,...Array.from(group.querySelectorAll('option'),option=>option.text)]),
+    ['Workshop ignition','Heater + pilot fuel','Heater only','Pilot fuel only']);
+   assert.equal(await output.inputValue(),'glow_plug');
+   for(const [suffix,label] of [['fuel','Pilot fuel only'],['heat','Heater only']]) {
+    const target='@wet_glow_'+suffix;
+    await expand();
+    await output.selectOption(target);
+    assert.match(await card.innerText(),new RegExp(label));
+    assert.deepEqual(await p.evaluate(()=>hwCfg.startup_enter_actions.at(-1)[0]),{act:16,target,value:1});
+   }
+   await p.evaluate(()=>{hwCfg.actuators.glow_plug.type=0;renderFast('startup');});
+   assert.equal(await output.locator('optgroup').count(),0);
+   assert.match(await output.locator('option:checked').innerText(),/Missing output/);
    assert.deepEqual(errors,[]);await p.close();
    console.log(`${engine} ${packaged?'gzip':'source'}: component group, names, isolated payloads, confirmations, exclusive progress, STOP/mode/cooldown locks and mobile layout passed`);
   }}finally{await browser.close();}

@@ -110,7 +110,7 @@ const { chromium, firefox, webkit } = require('playwright');
                   ambient.value = '1.01325';
                   await save();
                   if (writes.length !== before || !alerts.at(-1)?.includes('Capture ambient again'))
-                    throw Error(raw + ' accepted changed ambient');
+                    throw Error(`${raw} did not reject changed ambient as expected (writes: ${writes.length - before}, alert: ${alerts.at(-1) || 'none'})`);
                   ambient.value = '0'; reference.value = '4';
                   await save();
                   if (writes.length !== before || !alerts.at(-1)?.includes('Capture the reference again'))

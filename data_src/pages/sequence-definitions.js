@@ -790,18 +790,6 @@ let customBlocks = {};
 
 // ------ Block info map - describes what config each block uses ---------------------------------------------------
 const BLOCK_INFO = {
-  OilPrime: {
-    desc: 'Runs the oil pump before ignition. With pressure feedback it waits for the minimum pressure and aborts if that is not reached. Without feedback it runs for the configured time. If the pressure-control loop is Off, it uses fixed pump demand even when a pressure sensor is fitted.',
-    links: []
-  },
-  StarterSpin: {
-    desc: 'Enables the starter until N1 reaches the pre-ignition target. Relay starters switch fully on; proportional starters can ramp. Normal completion leaves starter demand active for a later cut action; timeout causes a fault shutdown.',
-    links: []
-  },
-  FuelOpen: {
-    desc: 'Opens the main fuel shutoff.',
-    links: []
-  },
   FlameConfirm: {
     desc: 'Waits for consecutive flame-present readings. A detector already active at entry can pass. Use a separate inactive check before fuel admission if the sequence must establish a new light-off. This step can release sequence-owned ignition on exit.',
     links: [
@@ -823,7 +811,7 @@ const BLOCK_INFO = {
     ]
   },
   SafetyHold: {
-    desc: 'All selected sensors must be healthy and meet their criteria at the same time. The stable timer restarts when any check fails. The overall timeout never restarts and faults startup if the card has not passed. The oil pressure check uses the shared low-pressure limit. Starter and ignition exit actions are separate from the checks. When used in a sequence more than once, this card shares its settings across copies. In Bench Mode, the card waits for the stable time with sensor checks bypassed.',
+    desc: 'All selected checks must pass together for the stable time. A failed check restarts that timer. The overall timeout faults startup. Oil pressure uses the shared limit. Copies share settings. Bench Mode waits for the stable time without checking sensors.',
     links: [
       { label: 'Min RPM',         url: '/controllers.html#engine-limits' },
       { label: 'Shared Oil Low-Pressure Limit', url: '/controllers.html#cf-oil_rm' },
@@ -929,7 +917,7 @@ function showBlockInfo(bname, trigger) {
   const starter = !!card.querySelector('[data-starter-ramp-preview]');
   const info = bname === 'SetOutput' ? {
     desc: `<p>${def.desc} For proportional outputs, 0% is off and 100% is the configured full output.</p>` +
-      (starter ? '<p>Speed change time sets how long the starter command takes to reach its new target. Set it to 0 for an immediate change. STOP and faults still cut starter demand immediately.</p><p>Rate is in percentage points per second (pp/s). If a new command arrives before the previous ramp finishes, it starts from the demand reached so far. After a condition wait, the starting demand depends on when the wait ends.</p>' :
+      (starter ? '<p>Speed change time is the time to reach target. Set 0 for an immediate change. STOP and faults cut demand immediately.</p><p>Rate is in percentage points per second (pp/s). A new ramp starts at the demand reached so far. After a condition wait, that depends on when the wait ends.</p>' :
         '<p>Hardware sets the output level and any ramp for an on/off ignition command.</p>')
   } : BLOCK_INFO[bname] || { desc: def.desc || 'This block is configured entirely within the sequence.', links: [] };
   const infoLinks = info.links || [];

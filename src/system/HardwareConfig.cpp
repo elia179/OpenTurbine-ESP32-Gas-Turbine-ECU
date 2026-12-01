@@ -9,6 +9,7 @@
 #include "pcb/PcbProfileManager.h"
 #include "pcb/PcbProfileResolver.h"
 #include "HardwareConfigInternal.h"
+#include "../hal/actuators/WetGlowControl.h"
 #include "DigitalInputMirror.h"
 #include "../engine/EngineData.h"
 #include <LittleFS.h>
@@ -753,6 +754,13 @@ const char* sequenceSourceId(uint8_t sensor) {
 int8_t sequenceSourceHandle(const char* id) {
     if(id&&!strcmp(id,"mavlink_throttle"))return 28;
     if (!id || !id[0]) return -1;
+    if (id[0] == '@') {
+        const auto& registry = HardwareConfig::channelRegistry;
+        for (uint8_t i = 0; i < registry.outputCount; ++i)
+            if (!strcmp(registry.outputs[i].id, id + 1))
+                return ChannelRegistry::OUTPUT_ACTUATOR_BASE + i;
+        return -1;
+    }
     for (uint8_t i = 0; i <= 27; ++i) {
         if (strcmp(id, sequenceSourceId(i)) == 0 || strcmp(id, customSensorKey(i)) == 0)
             return (int8_t)i;
@@ -887,12 +895,21 @@ bool customActuatorIsAnalog(uint8_t act) {
     }
 }
 
+bool customSensorUsesPercent(uint8_t sensor) {
+    if (sensor == 17 || sensor == 18 || sensor == 24) return true;
+    if (!ChannelRegistry::isInputSensor(sensor)) return false;
+    const auto& registry = HardwareConfig::channelRegistry;
+    const uint8_t index = ChannelRegistry::inputIndexFromSensor(sensor);
+    return index < registry.inputCount && !strcmp(registry.inputs[index].role, "operator");
+}
+
 float customThresholdToStored(uint8_t sensor, float value) {
-    return (sensor == 17 || sensor == 18 || sensor == 24) ? constrain(value, 0.0f, 100.0f) / 100.0f : value;
+    // A threshold relative to block entry can be a negative change.
+    return customSensorUsesPercent(sensor) ? value / 100.0f : value;
 }
 
 float customThresholdToDisplay(uint8_t sensor, float value) {
-    return (sensor == 17 || sensor == 18 || sensor == 24) ? value * 100.0f : value;
+    return customSensorUsesPercent(sensor) ? value * 100.0f : value;
 }
 
 float customActuatorValueToStored(uint8_t actuator, float value) {
@@ -922,6 +939,12 @@ const char* customOpString(uint8_t op) {
         case 4: return "==";
         default: return ">";
     }
+}
+
+int sequenceActionHandle(const char* target) {
+    if (WetGlowControl::component(target) == WetGlowControl::Combined) return sequenceTargetHandle(target);
+    return HardwareConfig::hasGlowPlug && HardwareConfig::glowPlugType == 2 &&
+           HardwareConfig::wetGlowFuelPin >= 0 ? 16 : -1;
 }
 
 void clearSeqSideActions(
@@ -962,7 +985,7 @@ void readSeqSideActions(
         for (JsonObjectConst item : slot) {
             if (out >= HardwareConfig::MAX_SEQ_SIDE_ACTIONS) break;
             const char* target = item["target"] | "";
-            int act = target[0] ? sequenceTargetHandle(target) : (item["act"] | -1);
+            int act = target[0] ? sequenceActionHandle(target) : (item["act"] | -1);
             if (!target[0] && act < 0) continue;
             if (act > 17 && !ChannelRegistry::isOutputActuator((uint8_t)act)) act = -1;
             actions[i][out].enabled = true;
@@ -986,9 +1009,11 @@ void writeCustomBlocks(JsonObject doc) {
     for (int i = 0; i < HardwareConfig::customBlockCount; i++) {
         const auto& def = HardwareConfig::customBlocks[i];
         if (!def.enabled || !def.key[0]) continue;
-        JsonObject item = root[def.key].to<JsonObject>();
-        item["label"] = def.label;
-        item["desc"] = def.desc;
+        // Hardware PATCH reapplies this snapshot to the same live array.
+        // Pointer arguments make ArduinoJson copy these mutable strings.
+        JsonObject item = root[static_cast<const char*>(def.key)].to<JsonObject>();
+        item["label"] = static_cast<const char*>(def.label);
+        item["desc"] = static_cast<const char*>(def.desc);
         item["type"] = def.type == 1 ? "wait" : (def.type == 2 ? "while" : "action");
         JsonArray steps = item["steps"].to<JsonArray>();
         for (uint8_t s = 0; s < def.stepCount; s++) {
@@ -1010,8 +1035,9 @@ void writeCustomBlocks(JsonObject doc) {
             item["duration_ms"] = def.durationMs;
         } else if (def.type == 2) {
             JsonObject cond = item["condition"].to<JsonObject>();
-            cond["sensor"] = customSensorKey(def.sensor);
+            cond["sensor"] = def.exactInput ? def.sensorId : customSensorKey(def.sensor);
             cond["source"] = def.sensorId[0] ? def.sensorId : sequenceSourceId(def.sensor);
+            if (def.exactInput) cond["exact_input"] = true;
             cond["op"] = customOpString(def.op);
             cond["value"] = customThresholdToDisplay(def.sensor, def.threshold);
             cond["stable_ms"] = def.stableMs;
@@ -1053,7 +1079,11 @@ void readCustomBlocks(const JsonDocument& doc) {
         if (def.type == 2 && item["condition"].is<JsonObjectConst>()) {
             JsonObjectConst cond = item["condition"];
             const char* source = cond["source"] | "";
-            int sensor = source[0] ? sequenceSourceHandle(source) : customSensorId(cond["sensor"] | "");
+            const auto* input = source[0] ? HardwareConfig::channelRegistry.find(source, ChannelRegistry::Input) : nullptr;
+            def.exactInput = input || (cond["exact_input"] | false);
+            int sensor = input ? ChannelRegistry::INPUT_SENSOR_BASE + (input - HardwareConfig::channelRegistry.inputs)
+                      : def.exactInput ? -1
+                      : source[0] ? sequenceSourceHandle(source) : customSensorId(cond["sensor"] | "");
             if (!source[0] && sensor < 0) continue;
             def.sensor = sensor >= 0 ? (uint8_t)sensor : 255;
             strlcpy(def.sensorId, source, sizeof(def.sensorId));
@@ -1075,7 +1105,7 @@ void readCustomBlocks(const JsonDocument& doc) {
                     def.stepCount++;
                 } else if (strcmp(st, "set_act") == 0) {
                     const char* target = step["target"] | "";
-                    int act = target[0] ? sequenceTargetHandle(target) : customActuatorId(step["act"] | "");
+                    int act = target[0] ? sequenceActionHandle(target) : customActuatorId(step["act"] | "");
                     if (!target[0] && act < 0) continue;
                     out.type = 0;
                     out.actuator = act >= 0 ? (uint8_t)act : 255;
@@ -1127,6 +1157,8 @@ bool seqActionActuatorAvailable(uint8_t act) {
 }
 
 bool ruleSensorAvailable(uint8_t sensor) {
+    if (ChannelRegistry::isOutputCurrentSensor(sensor))
+        return HardwareConfig::channelRegistry.outputCurrentSensorAvailable(sensor);
     if (ChannelRegistry::isInputSensor(sensor)) {
         uint8_t idx = ChannelRegistry::inputIndexFromSensor(sensor);
         return idx < HardwareConfig::channelRegistry.inputCount &&
@@ -1445,7 +1477,8 @@ bool validateSequenceReferenceIds(JsonVariantConst doc, const ChannelRegistry* r
         if (source.isNull()) return true;
         if (!source.is<const char*>()) return false;
         const char* id = source.as<const char*>();
-        return id && strlen(id) < 20;
+        if (id && id[0] == '@') return ChannelRegistry::validId(id + 1);
+        return id && strlen(id) < sizeof(HardwareConfig::customBlocks[0].sensorId);
     };
     static constexpr const char* sideKeys[] = {
         "startup_enter_actions", "startup_exit_actions",
@@ -1510,8 +1543,9 @@ bool validateSequenceReferenceIds(JsonVariantConst doc, const ChannelRegistry* r
     for (JsonPairConst kv : blocks.as<JsonObjectConst>()) {
         if (!kv.value().is<JsonObjectConst>()) return false;
         JsonObjectConst block = kv.value().as<JsonObjectConst>();
-        if (block["condition"].is<JsonObjectConst>() &&
-            !validSource(block["condition"]["source"])) return false;
+        JsonObjectConst condition = block["condition"].as<JsonObjectConst>();
+        if (!validSource(condition["source"]) ||
+            ((condition["exact_input"] | false) && !ChannelRegistry::validId(condition["source"] | ""))) return false;
         JsonVariantConst steps = block["steps"];
         if (steps.isNull()) continue;
         if (!steps.is<JsonArrayConst>()) return false;
@@ -1779,7 +1813,9 @@ bool validatePlatformPins(const JsonDocument& doc,
         validationStage("platform torque offset");
         return false;
     }
-    if (!canonicalTorque && !numberRange(torque, "hx_scale", 0.000001f, 1000000.0f)) {
+    if (!canonicalTorque && !torque["hx_scale"].isNull() &&
+        (!numberRange(torque, "hx_scale", -1000000.0f, 1000000.0f) ||
+         !ChannelRegistry::hx711ScaleValid(torque["hx_scale"].as<float>()))) {
         validationStage("platform torque HX711 scale");
         return false;
     }
@@ -1789,6 +1825,51 @@ bool validatePlatformPins(const JsonDocument& doc,
     }
 
     JsonVariantConst actuators = doc["actuators"];
+    validationStage("platform actuator GPIOs or electrical ranges");
+    auto fittedCoreOutput = [&](const char* purpose) -> const ChannelRegistry::Channel* {
+        if (!parsedRegistry) return nullptr;
+        for (uint8_t i = 0; i < parsedRegistry->outputCount; ++i) {
+            const auto& output = parsedRegistry->outputs[i];
+            if (!strcmp(output.purpose, purpose) && ChannelRegistry::channelAddressable(output) &&
+                parsedRegistry->ownsCoreOutput(output)) return &output;
+        }
+        return nullptr;
+    };
+    const auto* glowOutput = fittedCoreOutput("glow_plug");
+    const JsonVariantConst glow = actuators["glow_plug"];
+    const bool glowFitted = enabled(glow) || glowOutput;
+    const int glowType = glow["type"] | 0;
+    const bool wetGlow = glowFitted && glowType == 2;
+    const int pilotType = glow["fuel_type"] | 0;
+    const bool pilotUsesLedc = wetGlow && pilotType != 0 &&
+        !PcbProfileManager::isPowerPin(glow["fuel_pin"] | -1);
+    if (glowFitted) {
+        const int glowOutputType = glow["output_type"] | 0;
+        if (glowType < 0 || glowType > 2 || glowOutputType < 0 || glowOutputType > 1) return false;
+    }
+    if (wetGlow) {
+        validationStage("wet-glow pilot-fuel GPIO or electrical settings");
+        const int fuelPin = glow["fuel_pin"] | -1;
+        const int fuelType = glow["fuel_type"] | 0;
+        if (fuelType < 0 || fuelType > 2) return false;
+        if (PcbProfileManager::isPowerPin(fuelPin)) {
+            if (fuelType == 2 || !(glow["fuel_active_h"] | true)) return false;
+            const int frequency = glow["fuel_freq_hz"] | 1000;
+            if (fuelType == 1 && (frequency < 100 || frequency > 20000)) return false;
+        } else if (PcbProfileManager::gpioReserved(fuelPin)) return false;
+        if (fuelPin < 0 || !outputGpioAllowed(fuelPin) ||
+            fuelPin == stopPin || fuelPin == startPin) return false;
+        if (!intRange(glow, "fuel_delay_ms", 0, 3600000) ||
+            !intRange(glow, "fuel_min_us", 500, 2500) ||
+            !intRange(glow, "fuel_max_us", 500, 2500) ||
+            !intRange(glow, "fuel_freq_hz", 1, 100000) ||
+            !intRange(glow, "fuel_res_bits", 8, 14) ||
+            !pwmPercentRange(glow, "fuel_pwm_min_pct", "fuel_pwm_max_pct") ||
+            !numberRange(glow, "fuel_demand_pct", 0.0f, 100.0f)) return false;
+        if (fuelType == 1 && !PcbProfileManager::isPowerPin(fuelPin) &&
+            !ChannelRegistry::pwmTimingValid(glow["fuel_freq_hz"] | 1000,
+                                             glow["fuel_res_bits"] | 10)) return false;
+    }
     validationStage("platform actuator GPIOs or electrical ranges");
     const char* actuatorNames[] = {
         "throttle", "starter", "oil_pump", "fuel_sol", "igniter", "igniter2",
@@ -1850,33 +1931,6 @@ bool validatePlatformPins(const JsonDocument& doc,
                 // settling delay, but an accidental huge imported value must
                 // not hold the enable stage indefinitely before starter demand.
                 if (!intRange(item, "delay_ms", 0, 30000)) return false;
-            } else if (strcmp(key, "glow_plug") == 0) {
-                const int glowType = item["type"] | 0;
-                const int glowOutputType = item["output_type"] | 0;
-                if (glowType < 0 || glowType > 2) return false;
-                if (glowOutputType < 0 || glowOutputType > 1) return false;
-                if (glowType == 2) {
-                    const int fuelPin = item["fuel_pin"] | -1;
-                    const int fuelType = item["fuel_type"] | 0;
-                    if (fuelType < 0 || fuelType > 2) return false;
-                    if (PcbProfileManager::isPowerPin(fuelPin)) {
-                        if (fuelType == 2 || !(item["fuel_active_h"] | true)) return false;
-                        const int frequency = item["fuel_freq_hz"] | 1000;
-                        if (fuelType == 1 && (frequency < 100 || frequency > 20000)) return false;
-                    } else if (PcbProfileManager::gpioReserved(fuelPin)) return false;
-                    if (fuelPin < 0 || !outputGpioAllowed(fuelPin) ||
-                        fuelPin == stopPin || fuelPin == startPin) return false;
-                    if (!intRange(item, "fuel_delay_ms", 0, 3600000) ||
-                        !intRange(item, "fuel_min_us", 500, 2500) ||
-                        !intRange(item, "fuel_max_us", 500, 2500) ||
-                        !intRange(item, "fuel_freq_hz", 1, 100000) ||
-                        !intRange(item, "fuel_res_bits", 8, 14) ||
-                        !pwmPercentRange(item, "fuel_pwm_min_pct", "fuel_pwm_max_pct") ||
-                        !numberRange(item, "fuel_demand_pct", 0.0f, 100.0f)) return false;
-                    if (fuelType == 1 && !PcbProfileManager::isPowerPin(fuelPin) &&
-                        !ChannelRegistry::pwmTimingValid(item["fuel_freq_hz"] | 1000,
-                                                         item["fuel_res_bits"] | 10)) return false;
-                }
             } else if (strcmp(key, "bleed_valve") == 0) {
                 const int type = item["type"] | 0;
                 if (type < 0 || type > 2) return false;
@@ -1894,11 +1948,18 @@ bool validatePlatformPins(const JsonDocument& doc,
         }
     }
 
-    const char* currentSensorOwners[] = { "glow_plug", "igniter", "igniter2", "oil_pump" };
+    static constexpr struct { const char* actuator; const char* purpose; } currentAdapters[] = {
+        {"glow_plug","glow_plug"}, {"igniter","igniter"},
+        {"igniter2","ab_igniter"}, {"oil_pump","oil_pump"}
+    };
+    auto dedicatedCurrentFitted = [&](const auto& adapter, JsonVariantConst item) {
+        if (!(item["has_current"] | false)) return false;
+        return enabled(item) || fittedCoreOutput(adapter.purpose);
+    };
     validationStage("platform current sensor GPIOs or ranges");
-    for (const char* key : currentSensorOwners) {
-        JsonVariantConst item = actuators[key];
-        if (enabled(item) && (item["has_current"] | false) &&
+    for (const auto& adapter : currentAdapters) {
+        JsonVariantConst item = actuators[adapter.actuator];
+        if (dedicatedCurrentFitted(adapter, item) &&
             !requiredPinAllowed(item, "current_pin", adcGpioAllowed)) return false;
         if (!numberRange(item, "current_zero_v", 0.0f, 3.3f) ||
             !numberRange(item, "current_mv_a", 0.001f, 10000.0f)) return false;
@@ -2021,6 +2082,8 @@ bool validatePlatformPins(const JsonDocument& doc,
             if (used[i].pin != pin) continue;
             // SPI CLK/MISO/MOSI may be shared by SPI temperature sensors on one bus.
             if (shareGroup != 0 && used[i].shareGroup == shareGroup) return true;
+            snprintf(g_lastHardwareValidationError, sizeof(g_lastHardwareValidationError),
+                     "GPIO %d is assigned more than once", pin);
             return false;
         }
         if (usedCount >= sizeof(used) / sizeof(used[0])) return false;
@@ -2115,12 +2178,11 @@ bool validatePlatformPins(const JsonDocument& doc,
         if(PcbProfileManager::active() && (!strcmp(key,"status_led") || !strcmp(key,"fault_led"))) continue;
 #endif
         if (enabled(item) && !addPin(jsonPin(item, "pin"))) return false;
-        if (strcmp(key, "glow_plug") == 0 && enabled(item) && ((item["type"] | 0) == 2) &&
-            !addPin(item["fuel_pin"] | -1)) return false;
     }
-    for (const char* key : currentSensorOwners) {
-        JsonVariantConst item = actuators[key];
-        if (enabled(item) && (item["has_current"] | false) &&
+    if (wetGlow && !addPin(glow["fuel_pin"] | -1)) return false;
+    for (const auto& adapter : currentAdapters) {
+        JsonVariantConst item = actuators[adapter.actuator];
+        if (dedicatedCurrentFitted(adapter, item) &&
             !addPin(jsonPin(item, "current_pin"))) return false;
     }
     if (enabled(cluster) &&
@@ -2268,10 +2330,17 @@ bool validatePlatformPins(const JsonDocument& doc,
             const auto& ch = registry.outputs[i];
             if (ch.pin >= 0 && (!outputGpioAllowed(ch.pin) ||
                 ch.pin == stopPin || ch.pin == startPin)) return false;
-            if (ch.hasCurrent && !adcGpioAllowed(ch.currentPin)) return false;
-            if (ch.pin >= 0 && !registry.ownsCoreOutput(ch) && !registry.boundToCoreOutput(ch) &&
+            const bool coreOwner = registry.ownsCoreOutput(ch);
+            if (ch.pin >= 0 && !coreOwner && !registry.boundToCoreOutput(ch) &&
                 !addPin(ch.pin)) return false;
-            if (ch.hasCurrent && !addPin(ch.currentPin)) return false;
+            if (!ch.hasCurrent) continue;
+            // The core driver's adapter owns this ADC. The registry copy is
+            // mirrored for display and can still hold the previous pin while
+            // a Hardware save moves or disables the sensor.
+            bool mirroredCurrent = false;
+            if (coreOwner) for (const auto& adapter : currentAdapters)
+                if (!strcmp(ch.purpose, adapter.purpose)) { mirroredCurrent = true; break; }
+            if (!mirroredCurrent && (!adcGpioAllowed(ch.currentPin) || !addPin(ch.currentPin))) return false;
         }
     }
 
@@ -2290,9 +2359,11 @@ bool validatePlatformPins(const JsonDocument& doc,
     if (enabled(actuators["prop_pitch"]) && (actuators["prop_pitch"]["type"] | 0) != 2 && !PcbProfileManager::isPowerPin(actuators["prop_pitch"]["pin"] | -1)) ++ledcUsed;
     if (enabled(actuators["igniter"]) && (actuators["igniter"]["pwm"] | false) && !PcbProfileManager::isPowerPin(actuators["igniter"]["pin"] | -1)) ++ledcUsed;
     if (enabled(actuators["igniter2"]) && (actuators["igniter2"]["pwm"] | false) && !PcbProfileManager::isPowerPin(actuators["igniter2"]["pin"] | -1)) ++ledcUsed;
-    JsonVariantConst glow = actuators["glow_plug"];
-    if (enabled(glow) && (glow["output_type"] | 0) == 0 && !PcbProfileManager::isPowerPin(glow["pin"] | -1)) ++ledcUsed;
-    if (enabled(glow) && (glow["type"] | 0) == 2 && (glow["fuel_type"] | 0) != 0 && !PcbProfileManager::isPowerPin(glow["fuel_pin"] | -1)) ++ledcUsed;
+    if (glowFitted) {
+        const bool glowUsesPwm = glowOutput ? glowOutput->driver == ChannelRegistry::Pwm : (glow["output_type"] | 0) == 0;
+        if (glowUsesPwm && !PcbProfileManager::isPowerPin(glowOutput ? glowOutput->pin : (glow["pin"] | -1))) ++ledcUsed;
+    }
+    if (pilotUsesLedc) ++ledcUsed;
     if(enabled(buzzer) && PcbProfileManager::isPowerPin(buzzer["pin"] | -1)){setHardwareValidationError("PCB power connectors cannot be used as direct buzzer GPIO");return false;}
     if (enabled(buzzer)) ++ledcUsed;
     if (parsedRegistry) {
@@ -2328,19 +2399,32 @@ bool validatePlatformPins(const JsonDocument& doc,
     // cannot guarantee six signal outputs with incompatible timing can attach.
     if(parsedRegistry){
         uint32_t frequencies[16]={};uint8_t resolutions[16]={};uint8_t timers=0;
+#if defined(OT_PLATFORM_ESP32S3)
+        const int timerLimit=4;
+        constexpr uint8_t servoResolution = 14;
+#else
+        const int timerLimit=8;
+        constexpr uint8_t servoResolution = 16;
+#endif
+        auto countTimer = [&](uint32_t frequency, uint8_t resolution) {
+            for (uint8_t i = 0; i < timers; ++i) {
+                if (frequencies[i] == frequency && resolutions[i] == resolution) return;
+            }
+            if (timers < 16) {
+                frequencies[timers] = frequency;
+                resolutions[timers++] = resolution;
+            }
+        };
         for(uint8_t i=0;i<parsedRegistry->outputCount;i++){
             const auto& c=parsedRegistry->outputs[i];
             if(!c.installed || PcbProfileManager::isPowerPin(c.pin) || (c.driver!=ChannelRegistry::Pwm && c.driver!=ChannelRegistry::Servo))continue;
-            const uint32_t freq=c.driver==ChannelRegistry::Servo?50:c.pwmFrequency;
-            const uint8_t bits=c.driver==ChannelRegistry::Servo?14:c.pwmResolution;
-            bool found=false;for(uint8_t t=0;t<timers;t++)if(frequencies[t]==freq && resolutions[t]==bits)found=true;
-            if(!found && timers<16){frequencies[timers]=freq;resolutions[timers++]=bits;}
+            if (c.driver == ChannelRegistry::Servo) countTimer(50, servoResolution);
+            else countTimer(c.pwmFrequency, c.pwmResolution);
         }
-#if defined(OT_PLATFORM_ESP32S3)
-        const int timerLimit=4;
-#else
-        const int timerLimit=8;
-#endif
+        if (pilotUsesLedc) {
+            if (pilotType == 2) countTimer(50, servoResolution);
+            else countTimer(glow["fuel_freq_hz"] | 1000, glow["fuel_res_bits"] | 10);
+        }
         if(timers+(enabled(buzzer)?1:0)>timerLimit){setHardwareValidationError("PWM/servo outputs need too many independent timer frequencies/resolutions; share timing between compatible signal outputs");return false;}
     }
     if (ledcUsed > LEDC_AVAILABLE) {

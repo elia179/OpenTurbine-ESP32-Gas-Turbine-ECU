@@ -76,12 +76,12 @@ function validateCustomBlockLimits() {
     if (bytes(def?.desc) > MAX_CUSTOM_DESC_LEN) errors.push(`${label}: shorten the description to ${MAX_CUSTOM_DESC_LEN} UTF-8 bytes. Accented characters and symbols can use more than one byte.`);
     if (steps.length > MAX_CUSTOM_STEPS) errors.push(`${label}: ${steps.length}/${MAX_CUSTOM_STEPS} steps.`);
     if (def?.type === 'action' && !steps.length) errors.push(`${label}: action block has no steps.`);
-    if (def?.type === 'while' && !sensors.some(sensor =>
-      def?.condition?.source ? sensor.source === def.condition.source : sensor.key === def?.condition?.sensor))
+    if (def?.type === 'while' && !conditionSensor(sensors,
+      def.condition?.source || def.condition?.sensor, def.condition?.exact_input))
       errors.push(`${label}: condition sensor is not configured.`);
     steps.forEach((step, index) => {
       if (step?.type === 'set_act' && !acts.some(act =>
-        act.key === step.act && (!step.target || act.target === step.target)))
+        step.target ? act.target === step.target : act.key === step.act))
         errors.push(`${label}: step ${index + 1} actuator is not configured.`);
     });
     if (!['action','wait','while'].includes(def?.type)) errors.push(`${label}: unknown custom block type.`);
@@ -100,7 +100,10 @@ async function saveAll() {
 }
 async function _saveSequenceChanges() {
   if (!_seqDirty) return;
-  await refreshEngineStatus();
+  if (!await refreshEngineStatus()) {
+    setSaveStatus('Could not check ECU status. Reconnect and save again.');
+    return;
+  }
   if (engineMode !== 'STANDBY' && engineMode !== 'FAULT') {
     setSaveStatus('Warning: Engine must be in STANDBY or FAULT to save');
     return;

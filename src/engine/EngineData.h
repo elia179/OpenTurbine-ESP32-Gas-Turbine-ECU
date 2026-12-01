@@ -3,6 +3,7 @@
 #include "../system/ChannelRegistry.h"
 #include <stdint.h>
 #include <stddef.h>
+#include <math.h>
 
 // ── Afterburner state machine mode ────────────────────────────
 enum class ABMode : uint8_t {
@@ -61,7 +62,7 @@ struct EngineData {
     volatile int      battVoltageRaw  = 0;
     volatile float    torque          = 0;      // Nm   output shaft torque (turboshaft, optional)
     volatile float    thrust          = 0;      // N    measured engine thrust (optional)
-    volatile float    turboPower      = 0;      // W    torque × its explicitly associated shaft angular speed
+    volatile float    turboPower      = NAN;    // W    unavailable without healthy torque and associated speed
     volatile float    phaseTorqueRpm  = 0;      // RPM from torque reference pickup, zero when stopped/unhealthy
     volatile int      oilPressureRaw  = 0;      // raw ADC counts
     volatile int      flameSensorRaw  = 0;      // raw ADC counts
@@ -142,6 +143,7 @@ struct EngineData {
     // the complete ignition category independently.
     volatile uint16_t sequenceIgnitionMask = 0;
     volatile float    registryOutputCurrentAmps[ChannelRegistry::MAX_OUTPUT_CHANNELS] = {};
+    volatile uint16_t registryOutputCurrentRaw[ChannelRegistry::MAX_OUTPUT_CHANNELS] = {};
     volatile bool     registryOutputCurrentHealthy[ChannelRegistry::MAX_OUTPUT_CHANNELS] = {};
     volatile bool     oilFlowWarningActive = false;
     volatile bool     fuelSolOpen     = false;
@@ -154,6 +156,7 @@ struct EngineData {
     volatile bool     surgeDetected   = false;  // compressor surge detected (N1 oscillation)
     volatile float    glowPlugDemand  = 0;      // 0.0–1.0 heat level for glow-plug ramp
     volatile float    wetGlowFuelDemand = 0;    // 0.0-1.0 wet-glow fuel output demand
+    volatile uint8_t  wetGlowSequenceMode = 0;
     uint8_t glowTestSelection = 0;             // temporary Tools ownership; 0=combined, 1=heater, 2=fuel
     volatile float    glowCurrentAmps    = 0.0f;   // glow plug current (A), 0 if no sensor
     volatile bool     glowCurrentHealthy = false;

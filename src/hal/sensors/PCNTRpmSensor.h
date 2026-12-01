@@ -1,5 +1,6 @@
 #pragma once
 #include "ISensor.h"
+#include "PulseFlowTiming.h"
 #include "driver/pulse_cnt.h"
 #include "../../engine/Types.h"
 #include <Arduino.h>
@@ -89,11 +90,15 @@ public:
         _ready = true;
     }
 
-    void update() override {
+    void update() override { update(nullptr); }
+
+    // Flow meters use the same filtered counter but zero flow is a valid
+    // reading. Poll sparse pulses more often to estimate their period.
+    void update(PulseFlowTiming* flow) {
         if (!_ready) return;
         unsigned long now = millis();
         unsigned long dt  = now - _lastMs;
-        if (dt < _nextIntervalMs()) return;
+        if (dt < (flow && _rpm < 1500.0f ? 20UL : _nextIntervalMs())) return;
 
         // Read the raw hardware counter (bounded 0…H_LIM-1).
         // We use accum_count=0 and accumulate ourselves in int64_t so the
@@ -115,15 +120,24 @@ public:
 
         float newRpm = ((float)delta / _ppr) * (60000.0f / (float)dt);
 
-        _updateHealth(newRpm, dt);
+        if (flow) {
+            const uint32_t nowUs = uint32_t(now) * 1000U;
+            if (delta > 1) {
+                flow->countedWindow(nowUs, (uint32_t(dt) * 1000U) / uint32_t(delta));
+            } else {
+                if (delta == 1) flow->edge(nowUs);
+                const uint32_t intervalUs = flow->interval(nowUs);
+                newRpm = intervalUs ? 60000000.0f / (intervalUs * _ppr) : 0.0f;
+            }
+        } else {
+            _updateHealth(newRpm, dt);
 
-        // ZERO_GLITCH is tolerable (Types.h isTrustworthy): hold the last real
-        // reading for the few glitch ticks instead of publishing a healthy
-        // 0 RPM, which would trip UNDERSPEED / latch limp mode instantly.
-        if (_health.faults & RpmHealth::ZERO_GLITCH) {
-            newRpm = _holdRpm;
-        } else if (newRpm >= 1.0f) {
-            _holdRpm = newRpm;
+            // Hold a trustworthy reading through brief shaft-speed glitches.
+            if (_health.faults & RpmHealth::ZERO_GLITCH) {
+                newRpm = _holdRpm;
+            } else if (newRpm >= 1.0f) {
+                _holdRpm = newRpm;
+            }
         }
         _rpm       = newRpm;
         _lastMs    = now;
@@ -133,7 +147,7 @@ public:
 
     float       getValue()  override { return _rpm; }
     // ZERO_GLITCH alone does not fail health — see RpmHealth::isTrustworthy().
-    bool        isHealthy() override { return _health.isTrustworthy(); }
+    bool        isHealthy() override { return _ready && _health.isTrustworthy(); }
     const char* name()      override { return _name; }
     uint32_t sampleSequence() override { return _sampleSeq; }
     uint32_t sampleTimestampMs() override { return _lastMs; }

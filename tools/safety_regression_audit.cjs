@@ -280,12 +280,14 @@ expect('successful I2C input and output transactions fully reset the 500 ms loss
 expect('relay-style igniters expose and retain only simple on-off behavior',
   hwConfig.includes('if (!igniterPwm) igniterCoil = false') &&
   channelRegistry.includes('c.driver == Relay || c.driver == I2cRelay') &&
-  hardwareCatalog.includes('This relay-style output is a simple on/off igniter') &&
+  hardwareCatalog.includes('const mode = simpleOnly ? 0 : Number(c.ignition_mode || 0)') &&
+  hardwareCatalog.includes("simpleOnly ? '' : `<option value=\"1\"") &&
   hardwareSave.includes('c.ignition_mode = 0') &&
   hardwareSave.includes('Simple on/off (relay capability)'));
 expect('wet-glow pilot fuel remains a dedicated nested GPIO independent of registry Pilot Fuel',
   !hwConfig.includes('The registry card is the sole wet-glow fuel endpoint') &&
-  hwConfig.includes('!addPin(item["fuel_pin"] | -1)') &&
+  hwConfig.includes('const bool glowFitted = enabled(glow) || glowOutput;') &&
+  hwConfig.includes('if (wetGlow && !addPin(glow["fuel_pin"] | -1))') &&
   hardwareSave.includes("requirePin(cfg.actuators.glow_plug, 'fuel_pin', 'Wet Glow Fuel')"));
 expect('native pre-start safety inputs use their asserted physical level',
   main.includes('START blocked by DI ch%d') &&
@@ -422,7 +424,8 @@ expect('independent direct HX711 inputs support both torque and thrust',
 expect('glow output owns sequence behavior and exposes its compound wet-glow hardware',
   main.includes('const float demand = on ? 1.0f : 0.0f') &&
   hardware.includes('simpleIgnitionPhysicalDemand(output, glowDemand, millis()') &&
-  hardware.includes('WetGlowControl::fuelDemand(selection,') &&
+  hardware.includes('WetGlowControl::fuelDemand(ed.glowTestSelection,') &&
+  hardware.includes('WetGlowControl::sequenceFuelDemand(mode,') &&
   read('src/hal/actuators/WetGlowControl.h').includes('uint32_t(now - since) >= delayMs') &&
   hardwareCatalog.includes('Glow-plug type and ignition behavior') &&
   hardwareCatalog.includes('Wet-glow pilot fuel') &&
@@ -560,7 +563,7 @@ expect('ignition has On/Off commands and a device-owned ramp without a Pre-Heat 
   hardware.includes('simpleIgnitionPhysicalDemand(output, glowDemand, millis()') &&
   hardware.includes('ed.igniterOn ? 1.0f : 0.0f, millis()') &&
   hardware.includes('ed.igniter2On ? 1.0f : 0.0f, millis()') &&
-  hardware.includes('WetGlowControl::fuelDemand(selection,') &&
+  hardware.includes('WetGlowControl::sequenceFuelDemand(mode,') &&
   hardware.includes('if (!output || ChannelRegistry::driverIsOnOffOutput(output->driver)) return 1.0f'));
 expect('every forced STANDBY transition stops an active main sequence before all-off',
   main.includes('if (g_sequencer.isRunning()) g_sequencer.stopSequence();') &&
@@ -635,8 +638,8 @@ expect('registry-backed AB command remains available to control rules without a 
   hwConfig.includes('registryHasAddressablePurpose(registry, ChannelRegistry::Input, "ab_command")') &&
   sequenceRules.includes("registryInputPurpose('ab_command')"));
 expect('canonical AB and command-switch rule sources are shown once rather than as custom duplicates',
-  sequenceRules.includes("'ab_command','start_switch','stop_switch'") &&
-  sequenceRules.includes("'throttle','idle','ab_flame','ab_command','start_switch','stop_switch'"));
+  ['ab_command','start_switch','stop_switch'].every(purpose => sequenceRules.includes(`sourceFor('${purpose}')`)) &&
+  sequenceRules.includes('list.some(sensor => sensor.source === c.id)'));
 expect('all AB rule, condition, settings, and telemetry paths recognize the registry command',
   configCpp.includes('registryInputPurposeAvailable("ab_command")') &&
   main.includes('registryPurposeConfigured("ab_command")') &&
@@ -710,19 +713,28 @@ expect('N1 feedback-loss limp is independent of the optional underspeed limit',
   safety.includes('if (Config::underspeedEnabled && minRpm > 0.0f && ed.n1Healthy && ed.n1Rpm < minRpm)') &&
   safety.includes('LIMP: N1 feedback lost'));
 expect('empty session-log selection does not write timestamp-only run files',
-  sessionLogger.includes('if (Config::sessionLogMask == 0 && _registryCaptureMask == 0)') &&
+  sessionLogger.includes('if (Config::sessionLogMask == 0 && _registryCaptureCount == 0)') &&
   sessionLogger.includes('_startPending = false;'));
-expect('general sensor session logging persists and resolves stable selected channel IDs',
+expect('named sensor session logging resolves stable selected IDs and skips invalid samples',
   configSerialize.includes('sl["registry_inputs"].as<JsonArrayConst>()') &&
   configSerialize.includes('sl["registry_inputs"].to<JsonArray>()') &&
-  sessionLogger.includes('_configuredRegistryCaptureMask()') &&
+  sessionLogger.includes('_configuredRegistrySources()') &&
   sessionLogger.includes('Config::sessionRegistryInputIds[selected]') &&
-  sessionLogger.includes('row.registryInputs[i] = ed.registryInputValue[i]'));
-expect('logging UI offers each fitted general sensor independently',
+  sessionLogger.includes('ed.registryInputHealthy[index] ? ed.registryInputValue[index] : NAN') &&
+  sessionLogger.includes('ed.registryOutputCurrentHealthy[index] ? ed.registryOutputCurrentAmps[index] : NAN'));
+expect('logging UI offers each fitted named sensor independently',
   logHtml.includes('data-registry-log-id') &&
-  logHtml.includes("purpose.startsWith('general_')") &&
+  web.includes('const char* unit = ChannelRegistry::sessionLogUnitSuffix(channel);') &&
   logHtml.includes('session_log.registry_inputs') &&
   !logHtml.includes('data-bit="general_inputs"'));
+expect('built-in current CSV fields remain empty when the measurement is unhealthy',
+  ['glow','igniter','igniter2','oilPump'].every(key =>
+    sessionLogger.includes(`ed.${key}CurrentHealthy ? ed.${key}CurrentAmps : NAN`) &&
+    sessionLogger.includes(`APPEND_FINITE_FIELD(",%.2f", row.${key}CurrentAmps)`)));
+expect('pin validation claims the dedicated current adapter pin and skips the owning registry mirror',
+  hardwareConfigCpp.includes('dedicatedCurrentFitted(adapter, item) &&\n            !addPin(jsonPin(item, "current_pin"))') &&
+  hardwareConfigCpp.includes('if (coreOwner) for (const auto& adapter : currentAdapters)') &&
+  hardwareConfigCpp.includes('if (!mirroredCurrent && (!adcGpioAllowed(ch.currentPin) || !addPin(ch.currentPin)))'));
 const backgroundStorage = web.slice(web.indexOf('void WebServer::tick()'), web.indexOf('// Successful OTA uses'));
 expect('flash persistence claims the START gate, then rechecks mode and physical outputs',
   /ConfigApplyGate::tryBeginBackgroundStorage\(\)[\s\S]*_isStandbyLike\(EngineData::instance\(\).mode\)[\s\S]*!_outputsActiveForOta\(\)[\s\S]*_beginStorageWriteWindow\(\)/.test(backgroundStorage) &&
@@ -737,7 +749,9 @@ expect('flash-backed asset responses lease LittleFS against concurrent writes',
   web.includes('if (s_activeAssetResponses) --s_activeAssetResponses') &&
   web.includes('new (std::nothrow) LeasedAssetResponse(source, path, contentType)') &&
   web.includes("File source = LittleFS.open(path, \"r\")") &&
-  web.includes('~LeasedAssetResponse() override') &&
+  web.includes('~LeasedAssetResponse() override { _releaseSource(); }') &&
+  web.includes('if (_source.position() == _contentLength) _releaseSource();') &&
+  web.includes('return !_leaseHeld || (bool)_source;') &&
   web.includes('_releaseAssetResponseLease();') &&
   web.includes('s_storageWriteActive = true') &&
   backgroundStorage.includes('_endStorageWriteWindow();'));
@@ -899,7 +913,7 @@ expect('OTA success uses delayed guarded restart so its HTTP response can leave 
   web.includes('_scheduleRestart("firmware OTA", 3000)') &&
   !web.includes('if (_otaPendingRestart) {\n        _restartCleanly("firmware OTA")'));
 expect('active session logging buffers a bounded newest tail in RAM',
-  sessionLogger.includes('SESSION_QUEUE_BYTES = 64 * sizeof(SessionRow)') &&
+  sessionLogger.includes('SESSION_QUEUE_BYTES = 64 * sizeof(SessionCapture::Row<ChannelRegistry::MAX_INPUT_CHANNELS>)') &&
   sessionLogger.includes('_rowRing.push(reinterpret_cast<const char*>(packed), bytes, true, overwritten)') &&
   sessionLogger.includes('_acceptRows = true;') &&
   sessionLogger.includes('if (!_acceptRows || !_rowStorage) return;') &&
@@ -923,6 +937,11 @@ expect('sequencer runs configured exit actions only on success or accepted timeo
   (sequenceEngine.match(/_applyActions\(_exitActions, _idx\)/g) || []).length === 3);
 expect('session-log listing cannot perform an unbounded directory walk',
   web.includes('checked < 4096 && millis() - started < 500'));
+expect('session archives stay hidden and unavailable until the file is closed',
+  sessionLogger.indexOf('_writingSession.store(static_cast<int>(run));') < sessionLogger.indexOf('_file = LittleFS.open(_currentPath, "w");') &&
+  /_file\.flush\(\);\s*_file\.close\(\);\s*_open = false;\s*_writingSession\.store\(0\);/.test(sessionLogger) &&
+  web.includes('run > 0 && !SessionLogger::isWritingSession(run)') &&
+  web.includes('if (SessionLogger::isWritingSession(run))'));
 expect('valid slow igniter PWM cycles have sufficient LEDC timer resolution',
   hardware.includes('g_actIgniterLedc.begin(hw.igniterPin, freq, 14)') &&
   hardware.includes('g_actIgniter2Ledc.begin(hw.igniter2Pin, freq, 14)') &&
@@ -1133,7 +1152,7 @@ expect('maximum legal hardware JSON is streamed independently of fixed web scrat
 expect('large hardware calibration merges without serialized web-buffer snapshots', (() => {
   const patchRoute = web.slice(web.indexOf('// PATCH /api/hardware'), web.indexOf('// GET /api/ecu_config'));
   return patchRoute.includes('HardwareConfig::toJson(current)') &&
-    patchRoute.includes('HardwareConfig::validateJson(current, &HardwareConfig::channelRegistry)') &&
+    patchRoute.includes('HardwareConfig::validateJson(current, registry)') &&
     patchRoute.includes('_releaseLiveTelemetryWorkspace()') &&
     patchRoute.includes('completeRegistrySnapshot') &&
     patchRoute.includes('current.overflowed()') &&
@@ -1141,6 +1160,13 @@ expect('large hardware calibration merges without serialized web-buffer snapshot
     !patchRoute.includes(': HardwareConfig::save()') &&
     !patchRoute.includes('HardwareConfig::toJson(g_webTxBuf') &&
     !patchRoute.includes('_serializeJsonBounded(current');
+})());
+expect('rejected hardware patches leave the active registry alone when candidate memory is available', (() => {
+  const patchRoute = web.slice(web.indexOf('// PATCH /api/hardware'), web.indexOf('// GET /api/ecu_config'));
+  return patchRoute.includes('const bool borrowsLiveRegistry = !candidate;') &&
+    patchRoute.includes('candidate ? candidate.get() : &HardwareConfig::channelRegistry') &&
+    patchRoute.includes('if (borrowsLiveRegistry) _scheduleRestart("hardware validation rollback")') &&
+    patchRoute.indexOf('candidate.reset();') < patchRoute.indexOf('HardwareConfig::applyValidatedJsonRuntimeOnly(current)');
 })());
 expect('oversized hardware patches use the engine-file staging window and transfer their apply gate once', (() => {
   const patchRoute = web.slice(web.indexOf('// PATCH /api/hardware'), web.indexOf('// GET /api/ecu_config'));
@@ -1251,7 +1277,7 @@ expect('calibration writes require the ECU whose setup was loaded',
   calibrationHtml.includes('hardware.ecu !== settings.ecu') &&
   calibrationHtml.includes('calibrationEcuChanged = true;') &&
   calibrationHtml.includes('OTSaveConfigPatch(patch, expectedEcu, expectedBoot)') &&
-  calibrationHtml.includes("OTSaveHardwarePatch(patch, '', null, expectedEcu)") &&
+  calibrationHtml.includes("OTSaveHardwarePatch(patch, '', null, expectedEcu, expectedBoot)") &&
   ['/api/config", HTTP_PATCH', '/api/hardware", HTTP_PATCH', '/api/ecu_config", HTTP_POST'].every(route => {
     const handler = web.indexOf(route);
     return handler >= 0 && web.slice(handler, handler + 450).includes('if (_rejectWrongConfigEcu(req, index)) return;');
@@ -1329,16 +1355,16 @@ expect('all configuration editors protect unsaved changes during navigation',
   hardwareHtml.includes("window.addEventListener('beforeunload', event => {"));
 expect('generic shared-I2C channels are first-class custom-block and simple-control channels',
   sequenceHtml.includes('if (!registryChannelInstalled(c)) return;') &&
-  sequenceHtml.includes('if (registryInputCoreBound(c)) return;') &&
+  sequenceHtml.includes('if (list.some(sensor => sensor.source === c.id)) return;') &&
   sequenceHtml.includes("if (!registryChannelInstalled(c) || String(c.mirror_of || '') || registryOutputCoreBound(c)) return;") &&
   configHtml.includes('function simpleControlInputs()') &&
   configHtml.includes('function simpleControlOutputs()'));
 expect('configured I2C drain and purge valves participate in device-loss guards',
   hardware.includes('!strcmp(p, "purge_valve") || !strcmp(p, "drain_valve")'));
-expect('Sequence custom-channel ownership follows semantic canonical owners after channel renames',
-  sequenceHtml.includes('SEQUENCE_CORE_INPUT_PURPOSES') &&
+expect('Sequence retains exact named input references while keeping semantic output owners',
+  sequenceHtml.includes('def.condition?.exact_input') &&
   sequenceHtml.includes('SEQUENCE_CORE_OUTPUT_PURPOSES') &&
-  sequenceHtml.includes('return (preferred || peers[0]) === channel;'));
+  hwConfig.includes('def.exactInput ? -1'));
 expect('every main-engine shutdown entry handles an empty shutdown sequence',
   (main.match(/if \(_shutdownCount == 0\)/g) || []).length >= 3 &&
   main.includes('Startup abort: shutdown sequence empty - immediate all-off to STANDBY'));
@@ -1515,7 +1541,7 @@ expect('PWM timing is constrained by real timer capability in firmware and Hardw
   channelRegistry.includes('static constexpr uint32_t LEDC_CLOCK_HZ = 40000000UL') &&
   channelRegistry.includes('static constexpr uint32_t LEDC_CLOCK_HZ = 80000000UL') &&
   channelRegistry.includes('frequency * (1UL << resolution) <= LEDC_CLOCK_HZ') &&
-  hwConfig.includes('ChannelRegistry::pwmTimingValid(item["fuel_freq_hz"] | 1000') &&
+  hwConfig.includes('ChannelRegistry::pwmTimingValid(glow["fuel_freq_hz"] | 1000') &&
   hardwareCatalog.includes("cfg?.platform === 'esp32s3' ? 40000000 : 80000000") &&
   hardwareRegistryView.includes('PWM timing is not achievable'));
 expect('LEDC capacity includes proportional starter-enable and air-starter registry outputs',
@@ -1550,7 +1576,7 @@ expect('session rollover preserves the previous RAM backlog and rejects malforme
   sessionLogger.includes('if (wrote < 0 || (size_t)wrote >= available) rowComplete = false;'));
 expect('disabled session capture does not reserve the Classic capture storage',
   !/SessionLogger::begin\(\)[\s\S]{0,300}std\.malloc/.test(sessionLogger) &&
-  sessionLogger.indexOf('Config::sessionLogMask == 0 && _registryCaptureMask == 0') <
+  sessionLogger.indexOf('Config::sessionLogMask == 0 && _registryCaptureCount == 0') <
     sessionLogger.indexOf('heap_caps_malloc(SESSION_QUEUE_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)'));
 expect('completed session capture returns its row queue memory',
   sessionLogger.includes('std::free(storage);') &&
@@ -1588,7 +1614,7 @@ expect('full telemetry defers without a conflict when the bounded response works
   webApp.includes('async function loadDashboardSnapshot(attempt = 0)') &&
   webApp.includes('data?._snapshot_deferred') &&
   webApp.includes('loadDashboardSnapshot(attempt + 1)'));
-expect('both targets reject low-heap reads through the framework-safe abort path',
+expect('both targets drop low-heap reads without freeing the active receive callback',
   web.includes('#if defined(OT_PLATFORM_ESP32) || defined(OT_PLATFORM_ESP32S3)') &&
   web.includes('request->method() == HTTP_GET &&') &&
   web.includes('(_configReadBusy() || _maintenanceUploadInProgress() ||') &&
@@ -1600,8 +1626,9 @@ expect('both targets reject low-heap reads through the framework-safe abort path
   web.includes('if (request && request->method() == HTTP_GET && largeReplyBusy)') &&
   web.includes('Another snapshot is being sent; retry shortly') &&
   !web.includes('!g_webTxStorage || largeReplyBusy ||') &&
-  (web.match(/request->abort\(\)/g) || []).length >= 1 &&
-  web.includes('if (req->client()) req->abort();') &&
+  web.includes('request->dropResponseAfterReceive();') &&
+  web.includes('req->dropResponseAfterReceive();') &&
+  buildPatches.includes('_sent = true;\n  _client->setRxTimeout(1);') &&
   !web.includes('req->client()->close()'));
 expect('dependency header-retention patch is idempotent across repeated builds',
   buildPatches.includes('if retain_needed in text:') &&
@@ -1727,9 +1754,9 @@ expect('ignition sequence targets remain limited to fitted ignition devices',
   sequenceRules.includes("(!isIgnitionBlock(bname) || purposes.includes(String(channel.purpose || '')))") &&
   main.includes('!ignitionOutputPurpose(output->purpose)') &&
   main.includes('isIgnitionTargetBlock(names[i]) &&'));
-expect('Sequence and Tools use compact REST telemetry without page-local websocket ownership',
+expect('Sequence uses the engine status endpoint and Tools use compact telemetry without local websockets',
   sequenceRules !== undefined &&
-  read('data_src/pages/sequence-runtime.js').includes("fetch('/api/telemetry'") &&
+  read('data_src/pages/sequence-runtime.js').includes("fetch('/api/status'") &&
   !read('data_src/pages/sequence-runtime.js').includes('new WebSocket(') &&
   toolsHtml.includes("fetchJsonWithTimeout('/api/telemetry', 3000)") &&
   !toolsHtml.includes('new WebSocket('));

@@ -103,6 +103,7 @@ async function optionDisabled(page, selector, value) {
 
 (async () => {
   globalThis.OT_UI_SIM_PORT = port;
+  globalThis.OT_UI_PACKAGED_ASSETS = process.env.OT_UI_PACKAGED === '1';
   await import('./ui_mock_server.mjs');
   const executablePath = installedBrowser();
   const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
@@ -235,13 +236,13 @@ async function optionDisabled(page, selector, value) {
     const igniterCapabilityUx = await page.evaluate(() => {
       cfg.actuators = cfg.actuators || {};
       cfg.actuators.igniter = {...(cfg.actuators.igniter || {}), pwm:true, coil:true};
-      const relay = registryIgniterSubcards({driver:11}, 0, 'igniter');
+      const relays = [4,11].map(driver => registryIgniterSubcards({driver}, 0, 'igniter'));
       const pwm = registryIgniterSubcards({driver:5}, 0, 'igniter');
       const simplePwm = registryIgniterSubcards({driver:5, ignition_mode:0}, 0, 'igniter');
       const relayRamp = registryIgnitionOnRampFields({driver:11, ignition_on_demand:1, ignition_ramp_ms:0}, 0);
       return {
-        relaySimple: relay.includes('simple on/off igniter') &&
-          !relay.includes('value="1"') && !relay.includes('value="2"'),
+        relaySimple: relays.every(relay => relay.includes('>Simple on/off</option>') &&
+          !relay.includes('value="1"') && !relay.includes('value="2"')),
         pwmAdvanced: pwm.includes('value="1"') && pwm.includes('value="2"'),
         simplePwmProfile: simplePwm.includes('On level (%)') && simplePwm.includes('Ramp-up time (ms)'),
         relayNoRamp: !relayRamp.includes('Ramp-up time (ms)')

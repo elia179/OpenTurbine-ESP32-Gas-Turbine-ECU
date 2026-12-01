@@ -26,7 +26,9 @@ document.addEventListener('click', async event => {
   if (!link || !_hwDirty || event.defaultPrevented || event.button !== 0 ||
       event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const url = new URL(link.href, location.href);
-  if (url.origin !== location.origin || url.href === location.href) return;
+  if (url.origin !== location.origin ||
+      (url.pathname === location.pathname && url.search === location.search) ||
+      window.OTIsSamePageWarningLink?.(link, url)) return;
   event.preventDefault();
   const leave = await OTDialog.confirm(
     'Hardware has unsaved changes. Leave this page and discard them?',
@@ -34,7 +36,9 @@ document.addEventListener('click', async event => {
   );
   if (leave) {
     _hwDirty = false;
-    location.href = url.href;
+    // Resume the original navigation so the shared handler can drain telemetry.
+    if (link.isConnected) link.click();
+    else location.href = url.href;
   }
 }, true);
 

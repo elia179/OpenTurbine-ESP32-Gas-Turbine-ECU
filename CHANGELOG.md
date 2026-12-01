@@ -10,6 +10,79 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
+## [2.7.7] — 2026-12-01
+
+- Use Set Output in Sequence to command a wet glow plug as a unit or address its heater and pilot-fuel output separately.
+- Show measured PWM duty and let users capture duty endpoints for throttle and idle on Calibration.
+- Show throttle and idle frequency in Hz and let users capture its endpoints. Show digital idle as a switch with polarity set in Hardware.
+- Keep Calibration readings and saves on the intended sensor when another input has an ID such as `throttle` or `oil_pressure`.
+- Avoid the address-only I²C probe that could reboot an ESP32-S3 when a peripheral was disconnected.
+
+- Keep Hardware edits when following links within the page, and finish pending telemetry before leaving after discarding edits.
+
+- Release web page storage handles when the last file bytes are read, and close stalled connections when their acknowledgement deadline expires.
+
+- Offer N1 and N2 RPM in Controllers and Sequence when the phase-torque reference pickup supplies that speed.
+
+- Limit relay-driven igniters to their supported on/off mode in Hardware.
+
+- Record named switches and generic automation inputs in Session Data. Missing readings leave empty CSV cells.
+
+- Show N/A for unavailable Dashboard switch states, operator inputs and auxiliary sensor readings.
+
+- Keep the entered pulse scale and switch polarity when editing Hardware. Clear old temperature curves when changing sensor interface.
+
+- Prevent rejected background reads from rebooting the ECU during a web update or configuration apply.
+
+- Use ON and OFF for Sequence switch conditions, including I²C inputs. Existing numeric comparisons remain editable.
+
+- Calibrate analog N1, N2, and additional shaft-speed transmitters against two RPM references and see live RPM while capturing.
+
+- Retry an engine-file restore once when the ECU reports temporary storage contention before the upload begins.
+
+- Support shuntless DRV8353S gate drivers through the PCB profile. Read back their configuration before enabling power outputs and retain MOSFET overcurrent protection.
+
+- Show fitted current readings next to output commands on Dashboard. Follow the configured primary output binding and display unavailable current as N/A.
+- Use measured actuator current in sequence conditions and custom controllers by selecting the fitted output by name.
+- Record named output-current readings in Session Data and view them in the CSV and chart.
+- Use N/A for unavailable actuator current on Dashboard and Calibration, and leave those readings blank in session CSVs.
+- Accept Hardware saves with dedicated current sensing by counting the physical ADC pin once.
+- Keep the ECU connected when invalid Hardware edits can be rejected before touching the active configuration.
+- Name the GPIO when two assignments conflict.
+- Show current-sense GPIO ownership in Hardware, catch conflicting ADC assignments before saving, and release the old pin when a sensor is moved or disabled.
+- Preserve and validate the wet-glow pilot-fuel pin whenever the glow plug is fitted. Include the pilot output when checking available PWM and servo timers.
+- Keep new custom sequence blocks after saving and remove deleted definitions from the ECU.
+- Edit unused custom blocks in the Sequence block picker, or delete a definition and its placements from the editor.
+- Retry an expired browser web update from its first file and require the ECU to confirm installation before showing success.
+- Calibrate analog TOT and TIT transmitters and fitted NTC temperature sensors from live readings. Show which temperature interface is available on an I²C ADC channel.
+- Explain fitted HX711 and auxiliary OneWire input limits in Hardware before applying a save. Count only fitted inputs against the auxiliary input limits.
+- Calibrate additional HX711 and NAU7802 torque or thrust channels individually. Accept rising or falling HX711 counts under load. Require fresh readings and reject a tare captured before an ECU restart.
+- Use the measured zero and the sensor’s actual full-scale ADC voltage when calibrating primary analog torque. Confirm before replacing an existing curve.
+- Calibrate named analog current, voltage, torque, thrust, and temperature inputs against two known readings in Calibration. Include their measurement units in MAVLink telemetry.
+- Select fitted coolant and intake sensors and oil-flow sensors for session recording. Leave unavailable named sensor samples blank in the CSV.
+- Calibrate a fitted output’s current sensor against a reference meter from Calibration, including outputs with no dedicated current wizard.
+- Keep the captured torque-tube zero and reference together when calibration crosses from RUNNING to STANDBY, and reject stale phase readings.
+- Keep the sign of the shaft phase when a torque pickup edge arrives before the reference edge, including across timer rollover.
+- Show unavailable torque and thrust as N/A in Calibration and Dashboard. Hide stale pickup phase values in Calibration.
+- Ask for a new pressure or flow capture when its entered reference changes, so calibration saves the reading shown.
+- Show live flow during named sensor calibration and display unavailable flow as N/A. Label Sequence flow thresholds in L/min and allow fractional entries.
+- Keep pulse-flow readings steady between sparse pulses, including the main fuel-flow meter, while retaining the independent calibration count. Session CSVs distinguish a valid zero from an unavailable fuel-flow reading.
+- Leave unavailable built-in sensor readings blank in Session Data CSVs and show gaps for them in the chart. Valid zero readings remain visible.
+- Offer archived sessions for preview and download after the ECU finishes saving the CSV.
+- Show unavailable readings and STOP input feedback accurately in the Dashboard start confirmation.
+- Keep calibration when renaming a sensor or changing its purpose while keeping the same measured quantity and interface. Clear stale points when changing ADC interfaces.
+- Warn before removing an output selected directly by a Sequence block or a channel selected for Session Data.
+- Accept fitted actuator current feedback in Sequence condition checks and report the source as missing if its current sensing is disabled.
+- Keep custom Sequence block definitions intact when saving changes on Hardware.
+- Interpret Sequence thresholds for named operator inputs in percent and preserve negative thresholds for changes from block entry.
+- Keep repurposed sensors selectable in Sequence. Named conditions retain the selected input if another sensor takes over its former purpose.
+- Leave unavailable torque and shaft power samples blank in session logs while retaining real zero readings.
+- Keep Sequence connected and read the current engine mode when the ECU uses compact telemetry.
+- Let Session Data refresh recover after an interrupted read and keep the current preview when there are no saved runs.
+- Retry busy session downloads, prevent duplicate downloads of the same log, and explain how to retry if a transfer stalls.
+- Keep connection checks on settings and Log pages from piling up after a slow Wi-Fi response.
+- Recover Sequence status and System diagnostics after stalled reads. Keep Sequence edits available when a save cannot check the current ECU status.
+
 ## [2.7.6] — 2026-11-18
 
 - Give engine STOP priority over afterburner STOP and keep the dashboard STOP available when readings are stale.

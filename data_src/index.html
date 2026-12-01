@@ -7,7 +7,7 @@
 <title>OpenTurbine</title>
 <style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}</style>
 <script>document.documentElement.setAttribute('data-dashboard-accents','on');try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261118x',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261118x');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
+document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
 </head>
 <body data-page="dashboard">
 <nav>
@@ -237,7 +237,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <div class="dashboard-card-links"><a href="/controllers.html#oil-pressure-control">Running pressure target</a><a href="/controllers.html#oil-pressure-protection">Low-pressure protection</a><a href="/sequence.html#oil-arm-min">Startup pressure</a></div>
       </details>
     </div>
-    <div class="card" id="flame-card" style="display:none" title="Combustion flame sensor (optical or ionisation). The bar compares its live signal with the configured detection threshold; the green dot means flame is confirmed. It can verify ignition during startup and detect combustion loss while running.">
+    <div class="card" id="flame-card" style="display:none" title="Compare the flame signal with its detection threshold. A green dot means flame is confirmed.">
       <div class="label"><span id="lbl-flame">Flame</span> <span id="flame-dot" class="dot"></span></div>
       <div class="flame-bar-wrap">
         <div class="flame-bar-track">
@@ -299,22 +299,20 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div class="card" id="glow-current-card" style="display:none">
       <div class="label"><span data-output-name="glow_plug">Glow Plug</span> Current <span id="glow-hot-dot" class="dot" title="Hot"></span></div>
       <div class="value small" id="glow-current-val">—</div>
-      <div class="peak-val">A &nbsp;·&nbsp; <span id="glow-hot-label" style="color:var(--dim)">—</span></div>
+      <div class="peak-val" id="glow-hot-label">—</div>
     </div>
     <div class="card" id="igniter-current-card" style="display:none">
       <div class="label"><span data-output-name="igniter">Igniter 1 / Coil</span> Current</div>
       <div class="value small" id="igniter-current-val">—</div>
-      <div class="peak-val">A</div>
     </div>
     <div class="card" id="igniter2-current-card" style="display:none">
       <div class="label"><span data-output-name="ab_igniter">Secondary Igniter</span> Current</div>
       <div class="value small" id="igniter2-current-val">—</div>
-      <div class="peak-val">A</div>
     </div>
     <div class="card" id="oilpump-current-card" style="display:none">
       <div class="label"><span data-output-name="oil_pump">Oil Pump</span> Current <span id="oilpump-oc-dot" class="dot" title="Overcurrent"></span></div>
       <div class="value small" id="oilpump-current-val">—</div>
-      <div class="peak-val">A &nbsp;·&nbsp; <span id="oilpump-oc-label" style="color:var(--dim)">—</span></div>
+      <div class="peak-val" id="oilpump-oc-label">—</div>
     </div>
     <div class="card" id="fuel-flow-card" style="display:none">
       <div class="label"><span id="lbl-fuel-flow">Fuel Flow</span> <span id="fuel-flow-health" class="dot"></span></div>
@@ -364,12 +362,13 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           <div class="gauge-bar-wrap" style="width:80px;display:inline-block;vertical-align:middle;margin-left:.3rem">
             <div class="gauge-bar" id="starter-gauge-bar" style="width:0%"></div>
           </div>
+          <span id="starter-current" data-current-of="starter" hidden> · Current <b></b></span>
         </div>
         <div id="adv-starter-en" style="display:none">
-          <span data-output-name="starter_enable">Starter enable</span> <span id="starter-en-state" style="font-weight:600">OFF</span>
+          <span data-output-name="starter_enable">Starter enable</span> <span id="starter-en-state" style="font-weight:600">OFF</span><span data-current-of="starter_enable" hidden> · Current <b></b></span>
         </div>
         <div id="adv-fuel-sol" style="display:none">
-          <span data-output-name="fuel_shutoff">Main fuel shutoff</span> <span id="fuel-sol-state" style="font-weight:600">CLOSED</span>
+          <span data-output-name="fuel_shutoff">Main fuel shutoff</span> <span id="fuel-sol-state" style="font-weight:600">CLOSED</span><span data-current-of="fuel_shutoff" hidden> · Current <b></b></span>
         </div>
         <div id="adv-igniter" style="display:none">
           <span data-output-name="igniter">Igniter 1</span> <span id="igniter-state" style="font-weight:600">OFF</span>
@@ -391,33 +390,38 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           <div class="gauge-bar-wrap" style="width:80px;display:inline-block;vertical-align:middle;margin-left:.3rem">
             <div class="gauge-bar" id="bleed-gauge-bar" style="width:0%"></div>
           </div>
+          <span data-current-of="bleed_valve" hidden> · Current <b></b></span>
         </div>
         <div id="adv-pitch" style="display:none">
           <span data-output-name="prop_pitch">Prop pitch</span> <span id="pitch-pct" style="color:var(--text);font-weight:600">0</span><span id="pitch-unit">%</span>
           <div class="gauge-bar-wrap" style="width:80px;display:inline-block;vertical-align:middle;margin-left:.3rem">
             <div class="gauge-bar" id="pitch-gauge-bar" style="width:0%"></div>
           </div>
+          <span data-current-of="prop_pitch" hidden> · Current <b></b></span>
         </div>
         <div id="adv-fp2" style="display:none">
           <span data-output-name="fuel_pump">Secondary / auxiliary fuel pump</span> <span id="fp2-pct" style="color:var(--text);font-weight:600">0</span><span id="fp2-unit">%</span>
           <div class="gauge-bar-wrap" style="width:80px;display:inline-block;vertical-align:middle;margin-left:.3rem">
             <div class="gauge-bar" id="fp2-gauge-bar" style="width:0%"></div>
           </div>
+          <span data-current-of="fuel_pump" hidden> · Current <b></b></span>
         </div>
         <div id="adv-coolfan" style="display:none">
           <span data-output-name="cooling_fan">Cool fan</span> <span id="coolfan-state" style="font-weight:600">OFF</span><span id="coolfan-unit"></span>
           <div class="gauge-bar-wrap" style="width:80px;display:inline-block;vertical-align:middle;margin-left:.3rem">
             <div class="gauge-bar" id="coolfan-gauge-bar" style="width:0%"></div>
           </div>
+          <span data-current-of="cooling_fan" hidden> · Current <b></b></span>
         </div>
         <div id="adv-airstarter" style="display:none">
-          <span data-output-name="air_starter">Air starter valve</span> <span id="airstarter-state" style="font-weight:600">CLOSED</span>
+          <span data-output-name="air_starter">Air starter valve</span> <span id="airstarter-state" style="font-weight:600">CLOSED</span><span data-current-of="air_starter" hidden> · Current <b></b></span>
         </div>
         <div id="adv-scavenge" style="display:none">
           <span data-output-name="scavenge_pump">Scavenge pump</span> <span id="scavenge-state" style="font-weight:600">OFF</span><span id="scavenge-unit"></span>
           <div class="gauge-bar-wrap" style="width:80px;display:inline-block;vertical-align:middle;margin-left:.3rem">
             <div class="gauge-bar" id="scavenge-gauge-bar" style="width:0%"></div>
           </div>
+          <span data-current-of="scavenge_pump" hidden> · Current <b></b></span>
         </div>
       </div>
     </div>
@@ -456,7 +460,9 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       </div>
       <div class="oil-sub">pump: <span id="ab-pump-demand">—</span><span id="ab-pump-unit">%</span>
         <span class="gauge-bar-wrap" style="width:80px;display:inline-block;vertical-align:middle;margin-left:.3rem"><span class="gauge-bar" id="ab-pump-gauge-bar" style="display:block;width:0%"></span></span>
+        <span data-current-of="ab_pump" hidden> · Current <b></b></span>
       </div>
+      <div class="oil-sub" data-current-of="ab_valve" hidden>Valve current <b></b></div>
       <div class="oil-sub" id="ab-fuel-offset-row" style="display:none">main fuel offset: <span id="ab-fuel-offset">—</span>%</div>
       <div class="ab-controls">
         <button id="btn-ab-fire" class="ab-fire-btn" onclick="confirmAbFire()" disabled title="Manual fire is available when Hardware AB trigger source is Manual command only.">MANUAL FIRE</button>
@@ -467,10 +473,11 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 
   <!-- Telemetry cards -->
   <section class="grid-2 telemetry" id="dashboard-secondary-cards">
-    <div class="card small" id="throttle-output-card" title="Actual commanded fuel-metering output after applying its calibrated minimum reliable output. Command details identify the current owner.">
+    <div class="card small" id="throttle-output-card" title="Fuel-metering command after applying the calibrated minimum.">
       <div class="label"><span id="lbl-throttle-output">Main Fuel Metering Output</span></div>
       <div class="value small" id="throttle-demand">—</div>
       <div class="gauge-bar-wrap"><div class="gauge-bar" id="throttle-gauge-bar" style="width:0%"></div></div>
+      <div class="oil-sub" data-current-of="main_fuel" hidden>Current <b></b></div>
       <div class="oil-sub dashboard-card-warning" id="throttle-feedback-inhibit-note" style="display:none;color:var(--yellow)">Throttle increase held: required feedback is unavailable. Review sensor health and the enabled protections.</div>
       <div class="oil-sub operator-input-summary" id="operator-input-row" style="display:none">
         <span id="operator-throttle-wrap" style="display:none">throttle input: <span id="registry-input-value-operator_throttle">???</span>%</span>
@@ -687,17 +694,20 @@ function renderStartChecks(changed = false) {
   const box = document.getElementById('start-confirm-checks');
   if (!box) return;
   const rows = [];
-  const health = ok => ok === false ? '<strong class="bad">FAULT</strong>' : '<strong class="good">OK</strong>';
-  const numeric = (value, digits = 0) => Number.isFinite(Number(value)) ? Number(value).toFixed(digits) : '—';
+  const feedback = (value, healthy, unit, digits = 0, convert = Number) => {
+    if (healthy === false) return '<strong class="bad">FAULT</strong>';
+    if (healthy !== true || !Number.isFinite(value)) return 'Unavailable';
+    return convert(value).toFixed(digits) + ' ' + unit + ' · <strong class="good">OK</strong>';
+  };
   rows.push(['ECU mode', escapeHtmlText(String(d.mode || 'Unknown'))]);
-  if (d.has_n1) rows.push([lbl('n1'), numeric(d.n1, 0) + ' RPM · ' + health(d.n1_healthy)]);
-  const egtKey = d.egt_source === 2 ? 'tit' : (d.egt_source === 1 ? 'tot' : (d.has_tot ? 'tot' : (d.has_tit ? 'tit' : '')));
-  if (egtKey) {
-    const unit = tempUnit();
-    rows.push([lbl(egtKey), numeric(toDispTemp(d[egtKey]), 0) + ' °' + unit + ' · ' + health(d[egtKey + '_healthy'])]);
-  }
-  if (d.has_oil_press) rows.push([lbl('oil_press'), numeric(toDispPress(d.oil), 2) + ' ' + dispPressUnit() + ' · ' + health(d.oil_healthy)]);
-  rows.push(['STOP input', d.stop_switch_active ? '<strong class="bad">ACTIVE</strong>' : 'Released']);
+  if (d.has_n1) rows.push([lbl('n1'), feedback(d.n1, d.n1_healthy, 'RPM')]);
+  const egtKey = selectedEgtKey(d);
+  if (egtKey) rows.push([lbl(egtKey), feedback(d[egtKey], d[egtKey + '_healthy'], '°' + tempUnit(), 0, toDispTemp)]);
+  if (d.has_oil_press) rows.push([lbl('oil_press'), feedback(d.oil, d.oil_healthy, dispPressUnit(), 2, toDispPress)]);
+  const stopState = d.stop_switch_active ? '<strong class="bad">ACTIVE</strong>'
+    : d.stop_switch_configured === false ? 'Not fitted'
+    : d.stop_switch_healthy === true && d.stop_switch_active === false ? 'Released' : 'Unavailable';
+  rows.push(['STOP input', stopState]);
   rows.push(['Safety state', d.bench_mode ? '<strong class="bad">BENCH MODE — BYPASSED</strong>' : 'Normal checks']);
   const sequenceCount = d.startup_seq_count;
   rows.push(['Startup sequence', Number.isInteger(sequenceCount)
@@ -777,9 +787,9 @@ async function confirmAbFire() {
   if (!button || button.disabled) return;
   const d = _lastData || {};
   const snapshot = [];
-  if (d.has_n1 && Number.isFinite(Number(d.n1))) snapshot.push(lbl('n1') + ' ' + Math.round(Number(d.n1)).toLocaleString() + ' RPM');
-  const egtKey = d.egt_source === 2 ? 'tit' : (d.egt_source === 1 ? 'tot' : (d.has_tot ? 'tot' : (d.has_tit ? 'tit' : '')));
-  if (egtKey && Number.isFinite(Number(d[egtKey]))) snapshot.push(lbl(egtKey) + ' ' + Math.round(toDispTemp(Number(d[egtKey]))) + ' °' + tempUnit());
+  if (d.has_n1 && d.n1_healthy === true && Number.isFinite(d.n1)) snapshot.push(lbl('n1') + ' ' + Math.round(d.n1).toLocaleString() + ' RPM');
+  const egtKey = selectedEgtKey(d);
+  if (egtKey && d[egtKey + '_healthy'] === true && Number.isFinite(d[egtKey])) snapshot.push(lbl(egtKey) + ' ' + Math.round(toDispTemp(d[egtKey])) + ' °' + tempUnit());
   const message = 'This requests the configured afterburner ignition sequence and may energize the AB igniter, fuel valve, and fuel pump.' +
     (snapshot.length ? '\n\nLive: ' + snapshot.join(' · ') : '') +
     '\n\nConfirm the engine, fuel system, and test area are ready.';

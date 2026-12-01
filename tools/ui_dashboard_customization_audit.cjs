@@ -40,12 +40,31 @@ const {chromium} = require('playwright');
           {id:'load',purpose:'thrust',role:'thrust',name:'Test stand thrust',value:330,healthy:true},
           {id:'aux',purpose:'general_pressure',role:'pressure',name:'Aux_pressure <test>',value:.2,healthy:true}
         ],
+        has_starter:true, starter_demand:.4, has_throttle:true, has_prop_pitch:true,
         registry_outputs:[{id:'aux_output',name:'Test_valve',purpose:'generic',role:'generic',
-          driver:5,demand:.3,has_current:true,current_amps:1,current_healthy:true}]
+          driver:5,demand:.3,has_current:true,current_amps:1,current_healthy:true},
+        {id:'starter',name:'Auxiliary starter',purpose:'starter',core:false,driver:5,
+          demand:.2,has_current:true,current_amps:3,current_healthy:true},
+        {id:'bound_starter',name:'Test stand starter',purpose:'starter',core:true,driver:5,
+          demand:.4,has_current:true,current_amps:18.2,current_healthy:true},
+        {id:'main_fuel',purpose:'main_fuel',core:true,driver:5,has_current:true,current_amps:7.5,current_healthy:true},
+        {id:'prop_pitch',purpose:'prop_pitch',core:true,driver:6,has_current:true,current_amps:0,current_healthy:true}]
       };
       await page.request.post(base+'/__sim/data',{data:fixture});
       await page.goto(base+'/index.html');
       await page.waitForSelector('#p1-card .sensor-view');
+      assert.equal(await page.locator('#adv-starter [data-output-name]').textContent(),'Test stand starter');
+      assert.match(await page.locator('#starter-current').textContent(),/Current 18.2 A/);
+      assert.match(await page.locator('#registry-output-card-starter .output-current').textContent(),/Current 3.0 A/);
+      assert.match(await page.locator('#throttle-output-card').innerText(),/Current 7.5 A/);
+      assert.match(await page.locator('#adv-pitch').innerText(),/Current 0.0 A/);
+      await page.request.post(base+'/__sim/data',{data:{registry_outputs:fixture.registry_outputs.map(output=>
+        ['bound_starter','main_fuel'].includes(output.id) ? {...output,current_healthy:false} :
+          output.id==='aux_output' ? {...output,current_amps:null} : {...output,current_amps:0})}});
+      await page.waitForFunction(()=>document.querySelector('#starter-current').textContent.includes('N/A') &&
+        document.querySelector('#registry-output-card-aux_output .output-current').textContent.includes('N/A') &&
+        document.querySelector('#registry-output-card-starter .output-current').textContent.includes('0.0 A') &&
+        document.querySelector('#throttle-output-card').innerText.includes('Current N/A'));
       await page.waitForSelector('#registry-card-aux .dashboard-card-settings',{state:'attached'});
       assert.equal(await page.locator('#lbl-p1').textContent(),'Boost Pressure');
       assert.equal(await page.locator('#lbl-p2').textContent(),'Jetpipe pressure');

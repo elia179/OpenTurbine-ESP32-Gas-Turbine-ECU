@@ -110,6 +110,34 @@ int main() {
     assert(output.loopExecMaxMs==1.75f && output.loopOverrunCount==0xf1234567);
     assert(output.torque==-200.5f && output.shaftPower==12345.25f);
     assert(output.registryInputs[0]==-1.2345f && output.registryInputs[23]==999.75f && output.n1==0);
+    input.registryInputs[0]=NAN;
+    input.registryInputs[23]=0;
+    length=layout.pack(&input,packed,sizeof(packed));assert(length && layout.unpack(packed,length,&output));
+    assert(std::isnan(output.registryInputs[0]) && output.registryInputs[23]==0);
+    assert((SessionCapture::configure<Config,24>(layout,Config::SLOG_GLOW_CURRENT |
+        Config::SLOG_IGN_CURRENT | Config::SLOG_IGN2_CURRENT | Config::SLOG_OIL_CURRENT, 0)));
+    input.glowCurrentAmps=0.0f;
+    input.igniterCurrentAmps=NAN;
+    input.igniter2CurrentAmps=2.5f;
+    input.oilPumpCurrentAmps=NAN;
+    length=layout.pack(&input,packed,sizeof(packed));
+    assert(length && layout.unpack(packed,length,&output));
+    assert(output.glowCurrentAmps==0.0f && std::isnan(output.igniterCurrentAmps));
+    assert(output.igniter2CurrentAmps==2.5f && std::isnan(output.oilPumpCurrentAmps));
+    assert((SessionCapture::configure<Config,24>(layout,Config::SLOG_FUEL_FLOW,0)));
+    for (float value : {0.0f, 0.599f, float(NAN)}) {
+        input.fuelFlow=value;
+        length=layout.pack(&input,packed,sizeof(packed));
+        assert(length && layout.unpack(packed,length,&output));
+        assert(std::isnan(value) ? std::isnan(output.fuelFlow) : output.fuelFlow==value);
+    }
+    assert((SessionCapture::configure<Config,24>(layout,Config::SLOG_N1 | Config::SLOG_TOT | Config::SLOG_BATT,0)));
+    input.n1=0.0f;
+    input.tot=NAN;
+    input.battVoltage=12.5f;
+    length=layout.pack(&input,packed,sizeof(packed));
+    assert(length && layout.unpack(packed,length,&output));
+    assert(output.n1==0.0f && std::isnan(output.tot) && output.battVoltage==12.5f);
     assert((SessionCapture::configure<Config,24>(layout,0x07ffffff,0x00ffffff)));
     assert(layout.bytes()<=sizeof(Row) && 64*sizeof(Row)/layout.storedBytes()>=64);
     // Every named field except the per-run mask must survive the all-fields layout.

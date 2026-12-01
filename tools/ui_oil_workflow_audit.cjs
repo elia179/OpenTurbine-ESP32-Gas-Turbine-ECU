@@ -66,7 +66,12 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.equal(await p.evaluate(()=>pressurePumpAllowsAmbient()),true);
    await fuelPanel.getByRole('button',{name:'Run pump'}).click();
    await p.locator('#ot-dialog-confirm').click();
-   await fuelPanel.getByRole('status').filter({hasText:'Pump demand confirmed'}).waitFor();
+   try {
+    await fuelPanel.getByRole('status').filter({hasText:'Pump demand confirmed'}).waitFor({timeout:8000});
+   } catch (error) {
+    const status = await fuelPanel.getByRole('status').textContent();
+    throw new Error(`${engine.name()} ${gzip?'packed':'source'} pump restart status: ${status}`, {cause:error});
+   }
    await p.request.post(base+'/__sim/data',{data:{mock_ecu_id:'abcdef012345'}});
    await fuelPanel.getByRole('status').filter({hasText:'The connected ECU changed'}).waitFor();
    assert.equal(await p.evaluate(()=>window.OTConnectedEcuId()),'abcdef012345');
@@ -153,7 +158,7 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.ok(result.pumpCommands.some(c=>c.fParam===12.5));
    assert.equal(result.pumpCommands.at(-1).fParam,0);
    const rawCapture=await p.evaluate(()=>{
-    const pressure=registryInputById('oil_pressure');
+    const pressure=registryInputForPurpose('oil_pressure');
     const savedDriver=pressure.driver, savedInputs=live.registry_inputs;
     const connection=document.getElementById('conn');
     const wasConnected=connection.classList.contains('connected');
@@ -203,7 +208,7 @@ const {chromium,firefox,webkit}=require('playwright');
    p.off('request',recordPumpCommand);
    await p.unroute('**/api/hardware',noPump);
    const methods=await p.evaluate(()=>{
-    const ntc=registryInputById('oil_temperature');
+    const ntc=registryInputForPurpose('oil_temperature');
     const points=[{raw:300,value:90},{raw:2000,value:30}];
     ntc.calibration_points=points;
     document.getElementById('ntc-beta').value='3950';

@@ -182,8 +182,7 @@ private:
                 _stepIdx++;
                 continue;
             }
-            if (RulesEngine::applyActuatorDemand(step.actuator, step.value))
-                trackStartupIgnitionDemand(step.targetId, step.actuator, step.value);
+            applySequenceActuatorDemand(step.targetId, step.actuator, step.value);
             _stepIdx++;
         }
         clearWaitReason();
@@ -985,6 +984,8 @@ static void validateSequences(bool report) {
             return false;
         };
         auto sensorConfigured = [&](uint8_t sensor) {
+            if (ChannelRegistry::isOutputCurrentSensor(sensor))
+                return hw.channelRegistry.outputCurrentSensorAvailable(sensor);
             if (ChannelRegistry::isInputSensor(sensor)) {
                 const uint8_t index = ChannelRegistry::inputIndexFromSensor(sensor);
                 return index < hw.channelRegistry.inputCount &&
@@ -1671,6 +1672,7 @@ static void cutCombustionAndStarterNow(bool writePhysical = true) {
     ed.igniterOn = false; ed.igniter2On = false;
     ed.sequenceIgnitionMask = 0;
     ed.glowPlugDemand = 0.0f; ed.wetGlowFuelDemand = 0.0f;
+    ed.wetGlowSequenceMode = WetGlowControl::Automatic;
     ed.abSolOpen = false; ed.abPumpDemand = 0.0f;
     ed.starterDemand = 0.0f; ed.effectiveStarterDemand = 0.0f; ed.starterEnabled = false;
     ed.airstarterOpen = false;
@@ -2467,6 +2469,7 @@ static void continueABArming();
 static void enterABShutdown() {
     auto& ed = EngineData::instance();
     if (ed.abMode == ABMode::Off || ed.abMode == ABMode::ShuttingDown) return;
+    clearWetGlowSequenceComponents();
     ed.abMode     = ABMode::ShuttingDown;
     _abInShutSeq  = true;
 
@@ -2495,6 +2498,7 @@ static void enterABShutdown() {
 // Called when AB ignition sequence completes (g_abSequencer done callback)
 static void abSequenceDone(const char*, BlockResult) {
     auto& ed = EngineData::instance();
+    clearWetGlowSequenceComponents();
     if (_abInShutSeq) {
         // Shutdown sequence done
         ed.abMode         = ABMode::Off;
@@ -2532,6 +2536,7 @@ static void abSequenceDone(const char*, BlockResult) {
 
 static void abSequenceAbort(const char*, BlockResult) {
     auto& ed = EngineData::instance();
+    clearWetGlowSequenceComponents();
     ed.abSolOpen      = false;
     ed.abPumpDemand = 0;
     ed.abFuelOffset   = 0.0f;
@@ -2556,6 +2561,7 @@ static void abSequenceAbort(const char*, BlockResult) {
 
 static void abSequenceFault(const char* blockName, BlockResult) {
     auto& ed = EngineData::instance();
+    clearWetGlowSequenceComponents();
     ed.abMode         = ABMode::Fault;
     ed.abEvidenceValid = false;
     ed.abSolOpen      = false;
@@ -2941,6 +2947,7 @@ static void checkCooldownSkip() {
 
 static void enterRunning() {
     auto& ed = EngineData::instance();
+    clearWetGlowSequenceComponents();
     ed.mode               = SysMode::RUNNING;
     RulesEngine::modeEntered(ed.mode);
     ed.thermallyLoaded    = true;

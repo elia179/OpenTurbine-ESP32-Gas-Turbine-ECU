@@ -355,7 +355,7 @@ function enumNames(source, marker) {
     assert.match(mainSource, /for \(int i = 0; i < _abShutCount; i\+\+\)[\s\S]*checkAbActuatorBlockHardware\(_abShutBlocks\[i\]->name\(\)\)/);
     assert.match(mainSource, /class CustomSequenceBlock : public IBlock/);
     assert.match(mainSource, /RulesEngine::sensorConditionMet\(_def->sensor, _def->op, threshold\)/);
-    assert.match(mainSource, /RulesEngine::applyActuatorDemand\(step\.actuator, step\.value\)/);
+    assert.match(mainSource, /applySequenceActuatorDemand\(step\.targetId, step\.actuator, step\.value\)/);
     assert.match(mainSource, /custom\.bind\(def\);[\s\S]*blocks\[count\+\+\] = &custom/);
     assert.match(mainSource, /auto customDefFor = \[\&\]\(const char\* key\)/);
     assert.doesNotMatch(mainSource, /if \(EngineData::instance\(\)\.benchMode\) return BlockResult::Complete;/);

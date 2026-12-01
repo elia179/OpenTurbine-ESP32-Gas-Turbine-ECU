@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { gunzipSync } = require('node:zlib');
-const { chromium } = require('playwright');
+const browsers = require('playwright');
+const browserName = process.env.OT_UI_BROWSER || 'chromium';
 const port = 12400 + Math.floor(Math.random()*400);
 const base = `http://127.0.0.1:${port}`;
 const roots = [process.env.PROGRAMFILES,process.env['PROGRAMFILES(X86)'],process.env.LOCALAPPDATA].filter(Boolean);
@@ -13,17 +13,21 @@ const executablePath = roots.flatMap(root=>[
 const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} != ${b}`);
 (async()=>{
   globalThis.OT_UI_SIM_PORT=port;
+  globalThis.OT_UI_PACKAGED_ASSETS=process.env.OT_UI_PACKAGED==='1';
   await import('./ui_mock_server.mjs');
-  const browser=await chromium.launch({headless:true,...(executablePath?{executablePath}:{})});
+  const browser=await browsers[browserName].launch({headless:true,
+    ...(browserName==='chromium' && executablePath?{executablePath}:{})});
   try {
     const page=await browser.newPage();
-    if(process.env.OT_UI_PACKAGED==='1') {
-      const html=gunzipSync(fs.readFileSync(path.join(__dirname,'../data/calibration.html.gz')));
-      await page.route(/\/calibration\.html(?:\?.*)?$/,route=>route.fulfill({contentType:'text/html',body:html}));
-    }
     const errors=[],alerts=[];
-    page.on('pageerror',error=>errors.push(error.message));
+    page.on('pageerror',error=>errors.push({url:page.url(),message:error.message,stack:error.stack}));
     page.on('dialog',async dialog=>{alerts.push(dialog.message());await dialog.dismiss();});
+    const drainPolling = () => page.evaluate(async () => {
+      window.dispatchEvent(new Event('ot:navigation-prepare'));
+      await Promise.all([window.OTWaitForTelemetryIdle?.(1600),window.OTWaitForPageTelemetryIdle?.(1600)]);
+    });
+    const open = async route => { await drainPolling(); await page.goto(base+route); };
+    const reload = async () => { await drainPolling(); await page.reload(); };
     const state=async()=> (await page.request.get(base+'/__sim/state')).json();
     let externalAdcId;
     const forceSample=(kind,raw,healthy)=>({
@@ -39,7 +43,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
       await page.request.post(base+'/__sim/reset');
       assert.ok((await page.request.patch(base+'/api/hardware',{data:{channel_registry:{inputs:[channel],outputs:[],bindings:[]}}})).ok());
       await page.request.post(base+'/__sim/data',{data:forceSample(kind,raw,healthy)});
-      await page.goto(base+'/calibration.html');
+      await open('/calibration.html');
       await page.waitForFunction(({kind,raw})=>typeof cfg!=='undefined' && calibrationConnected() && live[kind+'_raw']===raw && !!_loadCellCal[kind].mode,{kind,raw});
       await page.locator('#'+kind+'-loadcell-wizard').waitFor({state:'visible'});
     };
@@ -69,9 +73,9 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     assert.equal((await state()).hardware.channel_registry.inputs[0].hx711_scale,1);
     assert.match(await page.locator('#ot-dialog-message').textContent(),/lever arm/);
     await page.locator('#ot-dialog-confirm').click();
-    await stimulus('torque',9000);
+    await stimulus('torque',10000);
     await save('torque',5,'kg',0.2);
-    assert.match(await page.locator('#ot-dialog-message').textContent(),/A\+/);
+    assert.match(await page.locator('#ot-dialog-message').textContent(),/No changed live sensor reading/);
     await page.locator('#ot-dialog-confirm').click();
     assert.equal((await state()).hardware.channel_registry.inputs[0].hx711_scale,1);
     await stimulus('torque',210000,false);
@@ -95,9 +99,10 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     assert.ok(toolMarkAfterNoOp,'saving an unchanged calibration preserves the last tool test mark');
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-    await page.screenshot({path:'artifacts/force-calibration-hx-mobile.png',fullPage:true});
-    await page.locator('#torque-loadcell-wizard').screenshot({path:'artifacts/force-calibration-hx-wizard-mobile.png'});
-    await page.reload();
+    const screenshotSuffix = browserName==='chromium' ? '' : '-'+browserName;
+    await page.screenshot({path:`artifacts/force-calibration-hx-mobile${screenshotSuffix}.png`,fullPage:true});
+    await page.locator('#torque-loadcell-wizard').screenshot({path:`artifacts/force-calibration-hx-wizard-mobile${screenshotSuffix}.png`});
+    await reload();
     await page.waitForFunction(()=>cfg?.hardware?.channel_registry?.inputs[0]?.hx711_zero===10000);
     assert.equal(await page.evaluate(()=>_loadCellCal.torque.zero),null);
     const thrustHx={...hx,id:'thrust_main',name:'Thrust',purpose:'thrust',role:'thrust'};
@@ -121,7 +126,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     // The stored full-ADC line handles loads above the known calibration point.
     const evaluate=raw=>channel.calibration_points[0].value+raw/4095*(channel.calibration_points[1].value-channel.calibration_points[0].value);
     close(evaluate(500),0);close(evaluate(1500),10);close(evaluate(2500),20);
-    await page.reload();
+    await reload();
     await page.waitForFunction(()=>cfg?.hardware?.channel_registry?.inputs[0]?.calibration_points?.length===2);
     assert.equal(await page.evaluate(()=>_loadCellCal.thrust.zero),null);
     const tla={...analog,driver:9,pin:-1,i2c_address:16,device_channel:2,i2c_reference_mv:5000};
@@ -151,7 +156,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
       await setup(nau,'thrust',zero);await capture('thrust');
       await stimulus('thrust',zero+polarity*2000000);
       await save('thrust',200,'N');await saved('thrust');
-      await page.reload();
+      await reload();
       await page.waitForFunction(zero=>cfg?.hardware?.channel_registry?.inputs[0]?.loadcell_zero===zero,zero);
       channel=await page.evaluate(()=>cfg.hardware.channel_registry.inputs[0]);
       assert.equal(channel.loadcell_zero,zero);
@@ -166,13 +171,14 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
       pin:-1,i2c_address:16,device_channel,i2c_reference_mv:5000,min:0,max:4095});
     const channels=[adc('tla_gate','sequence_gate','digital_switch',0),
       adc('tla_flame','flame','flame',1),adc('tla_p1','p1_pressure','pressure',2),
-      adc('tla_battery','battery_voltage','voltage',3),adc('tla_torque','torque','torque',4),
+      adc('tla_battery','battery_voltage','voltage',3),{...adc('tla_torque','torque','torque',4),
+        calibration_points:[{raw:819,value:0},{raw:3686,value:95}]},
       adc('tla_oil','oil_pressure','pressure',5)];
     await page.request.post(base+'/__sim/reset');
     await page.request.patch(base+'/api/hardware',{data:{channel_registry:{inputs:channels,outputs:[],bindings:[]}}});
     await page.request.post(base+'/__sim/data',{data:{batt_voltage_raw:2048,batt_voltage_healthy:true,torque_raw:819,torque_healthy:true,
       registry_inputs:[{id:'tla_battery',raw:2048,raw_fresh:true},{id:'tla_torque',raw:819,raw_fresh:true}]}});
-    await page.goto(base+'/calibration.html');
+    await open('/calibration.html');
     await page.waitForFunction(()=>cfg?.hardware?.channel_registry?.inputs[0]?.id==='tla_gate' && calibrationConnected() && live.batt_voltage_raw===2048);
     const gate=page.locator('[data-channel-id="tla_gate"]');
     assert.equal(await gate.locator('[data-adc-threshold]').getAttribute('max'),'5000');
@@ -214,14 +220,29 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     channel=(await state()).hardware.channel_registry.inputs.find(c=>c.id==='tla_battery');assert.equal(channel.analog_divider,4);
     await page.waitForFunction(()=>liveAdcRaw('torque_raw')===819);
     await page.locator('[onclick="captureTorqueZero()"]').click();await page.locator('#torque-fullscale').fill('100');
+    await page.locator('#torque-fullscale-v').fill('4.5');
     await page.locator('#btn-torque-save').click();
+    await page.getByText('Replace the saved sensor curve with this linear calibration?').waitFor();
+    await page.locator('#ot-dialog-cancel').click();
+    assert.equal((await state()).hardware.channel_registry.inputs.find(c=>c.id==='tla_torque').calibration_points.length,2);
+    await page.locator('#btn-torque-save').click();
+    await page.locator('#ot-dialog-confirm').click();
     await page.waitForFunction(()=>document.getElementById('torque-status').textContent.startsWith('Saved: scale='));
     channel=(await state()).hardware.channel_registry.inputs.find(c=>c.id==='tla_torque');
-    close(channel.analog_zero_mv,1000);close(channel.analog_mv_per_unit,50);
-    const setTorqueSample=async (raw,raw_fresh)=>{
-      await page.request.post(base+'/__sim/data',{data:{registry_inputs:[{id:'tla_torque',raw,raw_fresh}]}});
-      await page.waitForFunction(({raw,raw_fresh})=>live.registry_inputs?.some(s=>s.id==='tla_torque'&&s.raw===raw&&s.raw_fresh===raw_fresh),{raw,raw_fresh});
+    close(channel.analog_zero_mv,1000);close(channel.analog_mv_per_unit,35);
+    assert.deepEqual(channel.calibration_points,[]);
+    const setTorqueSample=async (raw,raw_fresh,boot)=>{
+      await page.request.post(base+'/__sim/data',{data:{...(boot ? {boot_count:boot}:{}),
+        registry_inputs:[{id:'tla_torque',raw,raw_fresh}]}});
+      await page.waitForFunction(({raw,raw_fresh,boot})=>(!boot || calibrationFrameBoot===boot) &&
+        live.registry_inputs?.some(s=>s.id==='tla_torque'&&s.raw===raw&&s.raw_fresh===raw_fresh),{raw,raw_fresh,boot});
     };
+    await setTorqueSample(1638,true);
+    await page.locator('[onclick="captureTorqueZero()"]').click();
+    await setTorqueSample(1638,true,5);
+    await page.locator('#btn-torque-save').click();
+    assert.match(await page.locator('#ot-dialog-message').textContent(),/restarted/i);
+    await page.locator('#ot-dialog-confirm').click();
     await setTorqueSample(1638,true);
     await page.locator('[onclick="captureTorqueZero()"]').click();
     await setTorqueSample(1638,false);
@@ -229,9 +250,9 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     await page.locator('#ot-dialog-confirm').click();
     await page.locator('#torque-fullscale').fill('200');
     await page.locator('#btn-torque-save').click();
-    await page.waitForFunction(()=>document.getElementById('torque-status').textContent.startsWith('Saved: scale=40.00'));
+    await page.waitForFunction(()=>document.getElementById('torque-status').textContent.startsWith('Saved: scale=57.14'));
     channel=(await state()).hardware.channel_registry.inputs.find(c=>c.id==='tla_torque');
-    close(channel.analog_zero_mv,1000);close(channel.analog_mv_per_unit,25);
+    close(channel.analog_zero_mv,1000);close(channel.analog_mv_per_unit,17.5);
     const oilSlope=await page.evaluate(()=>{
       oilPts=[{raw:819,b:0}];document.getElementById('oil-mv-bar').value='500';oilUseDatasheet();return oilFit.c;
     });
@@ -247,7 +268,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
         pulse:hwFuelFlowAnalog({channel_registry:{inputs:[{id:'flow_pulse',purpose:'fuel_flow',driver:2,pin:34}]}})};
     });
     assert.deepEqual(flowVisibility,{analog:true,fallback:true,pulse:false});
-    await page.goto(base+'/hardware.html');
+    await open('/hardware.html');
     await page.waitForFunction(()=>cfg?.channel_registry?.inputs?.some(c=>c.id==='tla_oil'));
     const offset=page.locator('input[oninput*="\'input\',5,\'analog_zero_mv\'"]');
     assert.equal(await offset.getAttribute('max'),'5000');
@@ -260,7 +281,53 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
       updateRegistryChannel('input',5,'analog_zero_mv',4000);return c.analog_zero_mv;
     });
     assert.equal(nativeOffset,3300);
+    await page.evaluate(()=>clearDirty());
+    const additionalTorque = {...hx,id:'aux_torque',name:'Auxiliary torque',purpose:'general_torque'};
+    const additionalThrust = {...nau,id:'aux_thrust',name:'Auxiliary thrust',purpose:'general_thrust'};
+    await page.request.post(base+'/__sim/reset');
+    await page.request.patch(base+'/api/hardware',{data:{
+      channel_registry:{inputs:[additionalTorque,additionalThrust],outputs:[],bindings:[]}
+    }});
+    const bridgeSample=async(boot,torque,thrust)=>{
+      await page.request.post(base+'/__sim/data',{data:{boot_count:boot,registry_inputs:[
+        {id:additionalTorque.id,raw:torque,healthy:true},
+        {id:additionalThrust.id,raw:thrust,healthy:true}
+      ]}});
+    };
+    await bridgeSample(4,-30000,70000);
+    await open('/calibration.html#bridge-cal-aux_torque');
+    await page.waitForFunction(()=>hasFreshCalibrationTelemetry() && live.registry_inputs?.some(row=>row.id==='aux_torque'));
+    const torqueBridge = page.locator('#bridge-cal-aux_torque');
+    const thrustBridge = page.locator('#bridge-cal-aux_thrust');
+    assert.equal(await torqueBridge.getByRole('spinbutton',{name:'Lever arm (m)'}).count(),1);
+    assert.equal(await thrustBridge.getByRole('spinbutton',{name:'Lever arm (m)'}).count(),0);
+    await capture('bridge-0');
+    await capture('bridge-1');
+    await bridgeSample(5,-80000,60000);
+    await page.waitForFunction(()=>calibrationFrameBoot===5 && loadCellRaw('bridge-0')===-80000);
+    await save('bridge-0',50,'N',.25);
+    assert.match(await page.locator('#ot-dialog-message').textContent(),/restarted/i);
+    await page.locator('#ot-dialog-confirm').click();
+    assert.equal((await state()).hardware.channel_registry.inputs[0].hx711_zero,0);
+    await bridgeSample(5,-30000,70000);
+    await page.waitForFunction(()=>loadCellRaw('bridge-0')===-30000 && loadCellRaw('bridge-1')===70000);
+    await capture('bridge-0');
+    await capture('bridge-1');
+    await bridgeSample(5,-80000,60000);
+    await page.waitForFunction(()=>loadCellRaw('bridge-0')===-80000 && loadCellRaw('bridge-1')===60000);
+    await save('bridge-0',50,'N',.25);
+    await saved('bridge-0');
+    assert.equal((await state()).hardware.channel_registry.inputs[1].loadcell_zero,0);
+    await save('bridge-1',100,'N');
+    await saved('bridge-1');
+    const [savedTorque,savedThrust]=(await state()).hardware.channel_registry.inputs;
+    assert.equal(savedTorque.hx711_zero,-30000);close(savedTorque.hx711_scale,-.00025);
+    assert.equal(savedThrust.loadcell_zero,70000);close(savedThrust.loadcell_n_per_count,-.01);
+    await reload();
+    await page.waitForFunction(()=>_loadCellCal['bridge-0']?.zero==null && _loadCellCal['bridge-1']?.mode==='nau');
+    assert.ok(await torqueBridge.isVisible() && await thrustBridge.isVisible());
     assert.deepEqual(errors,[]);
+    console.log('Named HX711 and NAU7802 save independently, reject old tares, and restore their values after reload. Analog torque uses measured span and confirms curve replacement.');
     console.log('Force calibration UI passed: actual wizard clicks and persisted/reloaded HX711 coefficients, required lever arm, invalid/unhealthy HX input rejection, native/TLA thrust curves, rising/falling polarity, above-reference loads, mobile layout, NAU regression, TLA 5 V thresholds/pressure/battery/torque/oil calibration, fuel-flow visibility and Hardware offset editing.');
   } finally {await browser.close();}
   process.exit(0);

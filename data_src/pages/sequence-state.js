@@ -38,7 +38,7 @@ function actuatorHasProportionalOutput(key) {
   return !!registry && [5,6].includes(Number(registry.driver));
 }
 function registryLabel(c, fallback) {
-  return String(c?.name || '').trim() || plainRegistryName(c?.id, fallback);
+  return String(c?.name || '').trim() || fallback || c?.id || '';
 }
 function hasIgnitionOutput(hw = hwCfg) {
   return !!(registryOutputPurpose('igniter') || registryOutputPurpose('ab_igniter') || registryOutputPurpose('glow_plug'));
@@ -675,6 +675,9 @@ function buildFinalStateCard(tab, seq, idleRaw) {
   };
   const write=(meta,value)=>{
     if(!meta)return;
+    if(meta.group) for(const [target,row] of commands){
+      if(row.meta.group===meta.group && Boolean(row.meta.component)!==Boolean(meta.component)) commands.delete(target);
+    }
     commands.set(meta.target,{label:meta.label,val:valueText(meta,value),meta});
     if(meta.ignition){if(Number(value)>0)ignition.add(meta.target);else if(Number(value)===0)ignition.delete(meta.target);}
   };
@@ -682,6 +685,9 @@ function buildFinalStateCard(tab, seq, idleRaw) {
   for(const action of resolveSequenceActions(tab,seq).flat()){
     write(action.meta,action.value);
     if(action.controller)commands.get(action.meta.target).controller=action.controller;
+  }
+  if(tab==='startup') for(const row of commands.values()){
+    if(row.meta.component) row.val=valueText(row.meta,0);
   }
   const endOwners=window.OTControllerTiming?.ownersAtEnd(cfg.rules,hwCfg,tab)||new Map();
   for(const row of commands.values())if(row.controller&&!endOwners.has(row.meta.target)){

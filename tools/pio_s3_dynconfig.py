@@ -65,7 +65,7 @@ def patch_async_webserver_request(env):
             handle.write(header)
 
     with open(request_cpp, "r", encoding="utf-8") as handle:
-        text = handle.read()
+        original = text = handle.read()
     original_poll = """void AsyncWebServerRequest::_onPoll() {
   // os_printf("p\\n");
   if (_response && _client && _client->canSend()) {
@@ -116,9 +116,26 @@ def patch_async_webserver_request(env):
         raise RuntimeError("ESPAsyncWebServer ACK handler changed; review pinned dependency")
     current_method = text[start:end + 2]
     if current_method != patched_method:
-        patched = text[:start] + patched_method + text[end + 2:]
+        text = text[:start] + patched_method + text[end + 2:]
+
+    graceful_timeout = """void AsyncWebServerRequest::_onTimeout(uint32_t time) {
+  (void)time;
+  // os_printf("TIMEOUT: %u, state: %s\\n", time, _client->stateToString());
+  _client->close();
+}"""
+    abandoned_timeout = """void AsyncWebServerRequest::_onTimeout(uint32_t time) {
+  (void)time;
+  // The ACK deadline already elapsed. A graceful close can repeatedly fail
+  // while this peer holds queued bytes, leaving its request and files open.
+  _client->abort();
+}"""
+    if graceful_timeout in text:
+        text = text.replace(graceful_timeout, abandoned_timeout, 1)
+    elif abandoned_timeout not in text:
+        raise RuntimeError("ESPAsyncWebServer timeout handler changed; review pinned dependency")
+    if text != original:
         with open(request_cpp, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(patched)
+            handle.write(text)
 
 
 def patch_asynctcp_accept_reserve(env):
@@ -615,7 +632,40 @@ def patch_async_webserver_paced_streaming(env):
         handle.write(text)
 
 
+def patch_async_webserver_deferred_drop(env):
+    """Drop an HTTP request without destroying the active receive callback."""
+    from pathlib import Path
+
+    source_dir = Path(env.subst("$PROJECT_LIBDEPS_DIR")) / env["PIOENV"] / "ESPAsyncWebServer" / "src"
+    header = source_dir / "ESPAsyncWebServer.h"
+    request = source_dir / "WebRequest.cpp"
+    if not header.is_file() or not request.is_file():
+        return
+
+    declaration = "  void dropResponseAfterReceive();\n"
+    definition = """void AsyncWebServerRequest::dropResponseAfterReceive() {
+  if (_sent || !_client) return;
+  // Suppress the default response, then let the next idle poll close the
+  // socket after both the HTTP parser and AsyncTCP receive callback return.
+  _sent = true;
+  _client->setRxTimeout(1);
+}
+
+"""
+    for path, anchor, addition in (
+        (header, "  void abort();\n", declaration),
+        (request, "void AsyncWebServerRequest::abort() {\n", definition),
+    ):
+        text = path.read_text(encoding="utf-8")
+        if addition in text:
+            continue
+        if text.count(anchor) != 1:
+            raise RuntimeError(f"ESPAsyncWebServer request abort changed in {path.name}; review dependency")
+        path.write_text(text.replace(anchor, addition + anchor, 1), encoding="utf-8", newline="\n")
+
+
 patch_async_webserver_request(env)
+patch_async_webserver_deferred_drop(env)
 patch_asynctcp_accept_reserve(env)
 patch_async_webserver_accept(env)
 patch_async_webserver_responses(env)

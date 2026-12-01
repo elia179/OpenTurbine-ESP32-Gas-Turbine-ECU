@@ -11,6 +11,7 @@ from pathlib import Path
 import zipfile
 
 EXPECTED_SOURCE_SHA256='e3b5d7a43a73c9dabf93fa2271849bcefa8bc327156b16c4f1a752bba0f073c4'
+V2_SOURCE_SHA256='87e16f9d823b5dc38f53e0e04cfda46d18aac3d9cd11be622450fffa296fb3b6'
 
 
 def components(project):
@@ -44,7 +45,7 @@ def components(project):
     return {c['attributes'].get('Designator', key): c for key, c in found.items()}
 
 
-def make_profile(parts):
+def make_profile(parts, *, v2=False):
     module_pins = {4:4,5:5,6:6,7:7,8:15,9:16,10:17,11:18,12:8,13:19,14:20,15:3,16:46,17:9,18:10,19:11,20:12,21:13,22:14,23:21,24:47,25:48,26:45,27:0,28:35,29:36,30:37,31:38,32:39,33:40,34:41,35:42,36:44,37:43,38:2,39:1}
     nets = {net: module_pins[int(pad)] for pad, net in parts['U13']['pads'].items() if int(pad) in module_pins}
     def gpio(net):
@@ -59,9 +60,23 @@ def make_profile(parts):
     for pad in (1,2,3): check('U17', pad, 'GND')
     for ref,channel in [('U20',1),('U21',2)]: check(ref,9,'TC_CS' if channel==1 else 'TC2_CS')
     for ref,offset in [('U5',0),('U6',3)]:
-        for pin,net in [(18,'SPI_MISO'),(19,'SPI_MOSI'),(20,'SPI_SCK'),(21,'DRV1_CS_N' if not offset else 'DRV2_CS_N'),(22,'DRV_ENABLE')]: check(ref,pin,net)
+        group = offset // 3 + 1
+        miso, mosi, sck, cs, enable, pwm = (27,28,29,30,31,32) if v2 else (18,19,20,21,22,23)
+        for pin,net in [(miso,'SPI_MISO'),(mosi,'SPI_MOSI'),(sck,'SPI_SCK'),(cs,f'DRV{group}_CS_N'),(enable,'DRV_ENABLE')]: check(ref,pin,net)
         for i in range(3):
-            check(ref,23+2*i,f'PWM_CMD{offset+i+1}');check(ref,24+2*i,f'INL{offset+i+1}')
+            check(ref,pwm+2*i,f'PWM_CMD{offset+i+1}');check(ref,pwm+2*i+1,f'INL{offset+i+1}')
+        if v2:
+            if parts[ref]['attributes'].get('Manufacturer Part') != 'DRV8353SRTAR':
+                raise ValueError(f'{ref}: expected DRV8353SRTAR')
+            for pin in (9,10,11,12,19,20,25,39,41): check(ref,pin,'GND')
+            for pin in (21,22,23): check(ref,pin,'')
+            for pin,net in [(1,f'DRV{group}_CPL'),(2,f'DRV{group}_CPH'),(3,'+15V_GATE'),(4,'VIN_BAT'),
+                            (5,f'DRV{group}_VCP'),(24,'+3V3'),(26,f'DRV{group}_FAULT_N'),
+                            (38,f'DRV{group}_DVDD'),(40,f'DRV{group}_VGLS')]: check(ref,pin,net)
+            for i, (gh, sh, gl) in enumerate(((6,7,8),(15,14,13),(16,17,18)), start=1):
+                ch = offset + i
+                for pin,net in [(gh,f'GH{ch}'),(sh,f'CH{ch}_OUT_POS'),(gl,f'GL{ch}')]: check(ref,pin,net)
+                check(f'Q{ch+100}',2,'GND')
     for pin,net in zip([4,5,6,7,9,10,11,12],['DRV1_CS_N','DRV2_CS_N']+[f'INL{i}' for i in range(1,7)]):check('U2001',pin,net)
     for pin,net in [(1,'+3V3'),(2,'GND'),(3,'GND')]:check('U2001',pin,net)
     profile = {
@@ -80,9 +95,12 @@ def make_profile(parts):
             {'id':'gate_io','driver':'tca9534','bus':'sensor_i2c','address':33,'expected':True}],
         'fixed_functions':{
             'output_enable':{'gpio':gpio('OUTPUT_ENABLE'),'active_high':True,'safe_demand':0,'mode':'health_heartbeat','frequency_hz':100},
-            'power_stage':{'driver':'drv8350s','control_device':'gate_io','spi_bus':'thermocouple_spi','inh_gpio':[gpio(f'PWM_RAW{i}') for i in range(1,7)],'spi_hz':100000,'maximum_pwm_hz':20000},
+            'power_stage':{'driver':'drv8353s' if v2 else 'drv8350s','control_device':'gate_io','spi_bus':'thermocouple_spi','inh_gpio':[gpio(f'PWM_RAW{i}') for i in range(1,7)],'spi_hz':100000,'maximum_pwm_hz':20000},
             'supply_voltage':{'gpio':gpio('BAT_ADC_MCU'),'divider':37,'reference_mv':3300,'label':'ECU supply voltage'},
             'mavlink':{'bus':'serial_0'}}, 'ports':[]}
+    if v2:
+        profile['board'].update(id='openturbine-s3-20261125', name='OpenTurbine PCB V2', revision='2.0-20261125',
+                                description='25 Nov 2026 PCB with DRV8353S and no load-current measurement')
     ports = profile['ports']
     for i in (1,2):
         ports.append({'id':f'thermocouple_{i}','label':f'Thermocouple {i}','connector':f'J{42+i}','description':'MAX31856 thermocouple input; use an ungrounded probe of the selected alloy','modes':[{'id':'temperature','adapter':'spi_thermocouple','device':f'tc{i}'}]})
@@ -128,10 +146,10 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
     digest=hashlib.sha256(args.project.read_bytes()).hexdigest()
-    if digest!=EXPECTED_SOURCE_SHA256:
+    if digest not in (EXPECTED_SOURCE_SHA256, V2_SOURCE_SHA256):
         raise ValueError('Different PCB export: review routing, fitted components and the profile revision before changing this importer')
     parts=components(args.project)
-    profile=make_profile(parts)
+    profile=make_profile(parts, v2=digest == V2_SOURCE_SHA256)
     args.output.write_text(json.dumps(profile,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print(f'Wrote {args.output}; source SHA256 {digest}')
 

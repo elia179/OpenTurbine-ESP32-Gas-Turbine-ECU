@@ -2,6 +2,7 @@
 #include "../src/hal/AdcThreshold.h"
 #include "../src/hal/sensors/PiecewiseCalibration.h"
 #include "../src/hal/sensors/PhaseTorqueMath.h"
+#include "../src/hal/sensors/PulseFlowTiming.h"
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -74,7 +75,25 @@ int main() {
     assert(near(PhaseTorqueMath::shaftPhaseDegrees(400, 100, 2000, 2), 27.0f));
     assert(near(PhaseTorqueMath::shaftPhaseDegrees(44, UINT32_MAX - 55, 1000, 2), 18.0f));
     assert(near(PhaseTorqueMath::shaftPhaseDegrees(950, 100, 1000, 2), -27.0f));
+    assert(near(PhaseTorqueMath::shaftPhaseDegrees(100, 250, 1000, 2), -27.0f));
+    assert(near(PhaseTorqueMath::shaftPhaseDegrees(UINT32_MAX - 55, 44, 1000, 2), -18.0f));
     assert(near(PhaseTorqueMath::wrappedDeltaDegrees(-27, 27, 2), -54.0f));
     assert(std::isnan(PhaseTorqueMath::shaftPhaseDegrees(100, 0, 0, 2)));
+    PulseFlowTiming flow;
+    flow.edge(100);
+    assert(flow.interval(900100) == 0);
+    flow.edge(1000100);
+    assert(flow.interval(1100100) == 1000000);
+    assert(flow.interval(2000099) == 1000000);
+    assert(flow.interval(2500100) == 1500000);
+    assert(flow.interval(3000100) == 0);
+    flow.edge(3100100);
+    assert(flow.interval(3100100) == 0);
+    flow.edge(4100100);
+    assert(flow.interval(4200100) == 1000000);
+    PulseFlowTiming wrappedFlow;
+    wrappedFlow.edge(UINT32_MAX - 499999);
+    wrappedFlow.edge(500000);
+    assert(wrappedFlow.interval(600000) == 1000000);
     std::cout << "sensor protocol, ADC threshold, calibration and phase vectors passed\n";
 }
