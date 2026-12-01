@@ -1065,7 +1065,7 @@ function getEnabledActuators() {
     list.push(glow);
     if (Number(a.glow_plug?.type) === 2 && Number(a.glow_plug?.fuel_pin ?? -1) >= 0) {
       const group = glow.label === 'Glow Plug' ? 'Wet Glow' : glow.label;
-      Object.assign(glow, {group, label:group, choiceLabel:'Heater + pilot fuel', help:'Starts heating and applies the configured pilot-fuel delay.'});
+      Object.assign(glow, {group, label:group, help:'Starts heating and applies the configured pilot-fuel delay.'});
       for (const [component, label] of [['heat','Heater only'],['fuel','Pilot fuel only']])
         list.push({...glow, component, key:`@wet_glow_${component}`, target:`@wet_glow_${component}`,
           label:`${group} · ${label}`, choiceLabel:label, help:'Commands this part directly at its configured output level.'});

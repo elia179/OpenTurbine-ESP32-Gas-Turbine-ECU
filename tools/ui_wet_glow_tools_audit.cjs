@@ -74,8 +74,9 @@ const {chromium,firefox,webkit}=require('playwright');
    const expand = async () => { if (!await output.isVisible()) await card.locator('.block-name').click(); };
    await expand();
    assert.deepEqual(await output.locator('optgroup').evaluate(group=>[group.label,...Array.from(group.querySelectorAll('option'),option=>option.text)]),
-    ['Workshop ignition','Heater + pilot fuel','Heater only','Pilot fuel only']);
+    ['Workshop ignition','Workshop ignition','Heater only','Pilot fuel only']);
    assert.equal(await output.inputValue(),'glow_plug');
+   assert.match(await card.locator('.param-field').nth(1).getAttribute('title'),/configured pilot-fuel delay/);
    for(const [suffix,label] of [['fuel','Pilot fuel only'],['heat','Heater only']]) {
     const target='@wet_glow_'+suffix;
     await expand();

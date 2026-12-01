@@ -595,7 +595,7 @@ Test outputs individually:
 
 For a wet glow plug, expand **Test individual components** beneath **Wet Glow Test**. **Glow only** heats the element with pilot fuel off; **Pilot-fuel pump / valve only** runs pilot fuel immediately with the element off. Both stop at the shared glow-test duration. The main Wet Glow Test retains the configured heating-to-fuel delay. Configured output mirrors still follow their source. Starter testing retains the starter-enable interlock; use Starter Enable Test to check that output separately.
 
-In **Sequence → Set Output**, the wet-glow group offers **Heater + pilot fuel**, **Heater only**, and **Pilot fuel only**. Combined commands use the configured pilot-fuel delay. To prime, turn pilot fuel on, add a **Timed Delay**, then turn pilot fuel off before the combined command. Each component uses its Hardware output level. Switching to the combined command starts its normal delay again. STOP and fault shutdown cut both outputs.
+In **Sequence → Set Output**, choose the fitted **Wet glow plug** by name to use its normal heating and pilot-fuel timing. **Heater only** and **Pilot fuel only** command each component directly at its Hardware output level. To prime, turn pilot fuel on, add a **Timed Delay**, then turn pilot fuel off before selecting the wet glow plug. Its normal pilot-fuel delay starts again. STOP and fault shutdown cut both outputs.
 
 1. Fuel shutoff direction with no fuel pressure
 2. Oil and scavenge pumps
