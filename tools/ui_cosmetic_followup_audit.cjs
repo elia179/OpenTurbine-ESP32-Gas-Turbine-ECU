@@ -40,7 +40,7 @@ async function text(page, selector) {
     await page.locator('#btn-edit-comms').click();
     assert.match(await text(page, '#hardware-comms-summary'), /MAVLink connection.*MAVLink TX GPIO/is);
     await page.evaluate(() => showRebootOverlay());
-    assert.match(await text(page, '#reboot-overlay'), /Device rebooting.*reconnecting/is);
+    assert.match(await text(page, '#reboot-overlay'), /ECU restarting.*Checking connection in \d+s/is);
     assert.match(await page.locator('#reboot-overlay').getAttribute('class'), /rebooting-overlay.*show/);
 
     await page.goto(`${base}/system.html`);
@@ -85,7 +85,7 @@ async function text(page, selector) {
     assert.match(await text(page, '#save-recap-subtitle'), /restart as Wi-Fi network “sanity-renamed-engine”.*Connect/i);
     await page.locator('#save-recap-confirm-btn').click();
     await page.waitForSelector('#reboot-overlay.rebooting-overlay.show');
-    assert.match(await text(page, '#reboot-overlay'), /Device rebooting.*sanity-renamed-engine/is);
+    assert.match(await text(page, '#reboot-overlay'), /ECU restarting.*sanity-renamed-engine.*Checking connection in \d+s/is);
     let state = await (await page.request.get(`${base}/__sim/state`)).json();
     assert.equal(state.hardware.profile_id, 'sanity-renamed-engine');
     assert.equal(state.settings.profile_id, 'sanity-renamed-engine');
@@ -99,7 +99,7 @@ async function text(page, selector) {
     await page.waitForSelector('#sequence-save-bar');
     await page.evaluate(() => startRebootCountdown());
     assert.match(await page.locator('#reboot-overlay').getAttribute('class'), /rebooting-overlay.*show/);
-    assert.match(await text(page, '#reboot-overlay'), /Device rebooting.*reconnecting/is);
+    assert.match(await text(page, '#reboot-overlay'), /ECU restarting.*Checking connection in \d+s/is);
 
     await page.goto(`${base}/tools.html`);
     await page.waitForSelector('#tool-area');

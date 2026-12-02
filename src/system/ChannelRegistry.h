@@ -310,6 +310,14 @@ public:
                 !strcmp(c.purpose, "scavenge_pump") || !strcmp(c.purpose, "fuel_pump") ||
                 !strcmp(c.purpose, "ab_pump"));
     }
+    static bool isOperatorPosition(const Channel& c) {
+        return !strcmp(c.role, "operator") && (!strcmp(c.purpose, "throttle") || !strcmp(c.purpose, "idle"));
+    }
+    static bool isSlowAnalogTemperature(const Channel& c) {
+        return c.driver == Analog && !c.temperatureInterface && !strcmp(c.role, "temperature") &&
+               (!strcmp(c.purpose, "oil_temperature") || !strcmp(c.purpose, "coolant_temp") ||
+                !strcmp(c.purpose, "intake_temperature"));
+    }
     static bool isSwitchCondition(const Channel& c) {
         if (c.direction != Input) return false;
         return !strcmp(c.role, "digital_switch") || !strcmp(c.role, "fault") ||
@@ -1231,7 +1239,7 @@ private:
                     o["loadcell_n_per_count"] = c.loadCellNPerCount;
                     o["lever_arm_m"] = c.leverArmM;
                     o["filter_alpha"] = c.filterAlpha;
-                } else if (c.filterAlpha != 1.0f) {
+                } else if (c.filterAlpha != 1.0f || (c.driver == I2cAnalog && isOperatorPosition(c))) {
                     o["filter_alpha"] = c.filterAlpha;
                 }
             }
@@ -1354,8 +1362,8 @@ private:
             c.loadCellGain = o["loadcell_gain"] | 128; c.loadCellRate = o["loadcell_rate_sps"] | 80;
             c.loadCellZero = o["loadcell_zero"] | 0; c.loadCellNPerCount = o["loadcell_n_per_count"] | 1.0f;
             c.leverArmM = o["lever_arm_m"] | 1.0f;
-            c.filterAlpha = o["filter_alpha"] |
-                (c.driver == I2cLoadCell ? 0.25f : 1.0f);
+            c.filterAlpha = o["filter_alpha"] | (c.driver == I2cLoadCell ? 0.25f :
+                (c.driver == I2cAnalog && isOperatorPosition(c) ? 0.4f : 1.0f));
             c.pulsesPerUnit = o["pulses_per_unit"] | 1.0f; c.analogZeroMv = o["analog_zero_mv"] | 0.0f; c.analogMvPerUnit = o["analog_mv_per_unit"] | 1000.0f; c.analogDivider = o["analog_divider"] | 1.0f;
             if (!o["calibration_points"].isNull() &&
                 !o["calibration_points"].is<JsonArrayConst>()) return false;

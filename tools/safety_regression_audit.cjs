@@ -1790,8 +1790,14 @@ expect('buzzer owns a reserved LEDC channel and never uses the shared Arduino to
   !main.includes('tone(HardwareConfig::buzzerPin') &&
   !main.includes('noTone(HardwareConfig::buzzerPin'));
 expect('operator input health uses the tested endpoint-window policy',
-  hardware.includes('const bool operatorPot = !strcmp(c.role, "operator")') &&
-  hardware.includes('OperatorAdc::healthy(raw, c.minValue, c.maxValue)'));
+  hardware.includes('const bool operatorPot = ChannelRegistry::isOperatorPosition(c)') &&
+  hardware.includes('OperatorAdc::healthy(raw, c.minValue, c.maxValue)') &&
+  hardware.includes('OperatorAdc::position(value, ed.registryInputValue[i], ed.registryInputHealthy[i])'));
+expect('low-temperature ADC smoothing uses valid sample history and leaves raw counts available',
+  hardware.includes('if (ChannelRegistry::isSlowAnalogTemperature(c))') &&
+  hardware.includes('else if (g_registryInputFlags[i] & REG_INPUT_SLOW_ANALOG_TEMPERATURE)') &&
+  hardware.includes('AnalogReading::smooth(value, ed.registryInputValue[i], ed.registryInputHealthy[i], 0.6f)') &&
+  hardware.includes('ed.oilTempRaw = ed.registryInputRaw[oilTempAnalog]'));
 expect('session deletion waits for final rows and verifies stable per-file removal',
   web.includes('static bool _removeAllSessionFiles()') &&
   web.includes('SessionLogger::captureActive() || SessionLogger::queuedRows() > 0') &&

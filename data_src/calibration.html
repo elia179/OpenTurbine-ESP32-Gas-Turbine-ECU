@@ -413,7 +413,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div class="bar-range"><span id="idle-range-lo">0 mV</span><span id="idle-range-hi">3300 mV</span></div>
     <div class="wizard">
       <div class="wizard-title">Idle Input Min / Max Calibration</div>
-      <div class="wizard-steps" id="idle-wiz-steps">Hold each endpoint steadily while clicking Capture. Each capture averages one second of samples. Saving moves the usable minimum inward by 2% of the captured span and the maximum inward by 1%.</div>
+      <div class="wizard-steps" id="idle-wiz-steps"></div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
         <button id="btn-idle-cap-min" onclick="captureIdleMin()">Capture Min</button>
         <button id="btn-idle-cap-max" onclick="captureIdleMax()">Capture Max</button>
@@ -459,7 +459,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       <div id="ntc-status" style="font-size:.75rem;color:var(--dim)"></div>
       <hr style="border:0;border-top:1px solid var(--border);margin:.8rem 0">
       <div class="wizard-title">Known temperature points</div>
-      <div class="wizard-steps">Use this for an NTC divider or another supported analog temperature input. Stabilise it at four different, well-spaced temperatures covering the useful range. Enter the known temperature in the page-selected unit, capture the live ADC-pin voltage, review all four points, then save.</div>
+      <div class="wizard-steps">For an NTC divider or analog sensor, capture four steady, well-spaced temperatures across the working range. Enter each reference in the selected unit, review the points, then save.</div>
       <div id="oiltemp-known-rows"></div>
       <label>Known temperature <input id="oilt-known-temp" data-temperature-entry type="number" step="0.1" style="width:6rem"> <span data-unit="temp">°C</span></label>
       <div class="wiz-buttons" style="margin-top:.5rem">
@@ -559,7 +559,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div class="bar-range"><span id="th-lo">—</span><span id="th-hi">—</span></div>
     <div class="wizard">
       <div class="wizard-title">Throttle Input Min / Max Calibration</div>
-      <div class="wizard-steps" id="th-wiz-steps">Hold each endpoint steadily while clicking Capture. Each capture averages one second of samples. Saving moves the usable minimum inward by 2% of the captured span and the maximum inward by 1%.</div>
+      <div class="wizard-steps" id="th-wiz-steps"></div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
         <button id="btn-th-cap-min" onclick="captureThMin()">Capture Min</button>
         <button id="btn-th-cap-max" onclick="captureThMax()">Capture Max</button>
@@ -1101,7 +1101,7 @@ function applyInputTypeLabels(d) {
 
 function operatorCaptureInstructions(type) {
   if (type === 'switch') return 'Set switch polarity on <a href="/hardware.html#hardware-inputs-panel">Hardware</a>.';
-  const steps = 'Hold each endpoint steadily while clicking Capture. Each capture averages one second of samples. Saving moves the minimum inward by 2% of the captured span and the maximum inward by 1%.';
+  const steps = 'Hold each endpoint still and click Capture. Capture averages one second. Saving adds a 2% low-end margin and a 1% high-end margin.';
   if (type === 'duty') return steps + '<br><span style="color:var(--dim)">A steady level counts as signal loss. Set 0% or 100% endpoints manually on <a href="/hardware.html#hardware-inputs-panel">Hardware</a>.</span>';
   if (type === 'frequency') return steps;
   return steps + (type === 'servo' ? '<br><span style="color:var(--dim)">Values are captured in microseconds (servo signal).</span>' : '<br><span style="color:var(--dim)">Native ESP32 ADCs have dead zones near 0 V and 3.3 V. The displayed voltage is approximate.</span>');
@@ -1400,14 +1400,17 @@ function renderOperatorInput(data, role, type, capturedMin, capturedMax) {
     hi = cfg.calibration?.[role+'_max_raw'] ?? (type === 'servo' ? 2000 : 4095);
     if (type === 'servo' && lo === 0 && hi === 4095) [lo, hi] = [1000, 2000];
   }
-  if (capturedMin !== null && capturedMax !== null) [lo, hi] = [capturedMin, capturedMax];
-  const position = operatorPercent(raw, lo, hi);
+  const preview = capturedMin !== null && capturedMax !== null;
+  if (preview) [lo, hi] = [capturedMin, capturedMax];
+  const sample = !preview && type === 'adc' && data.registry_inputs?.find(row => row.id === channel?.id);
+  const position = sample?.healthy === true && Number.isFinite(sample.value)
+    ? 100 * sample.value : operatorPercent(raw, lo, hi);
   setText('cal-'+prefix+'-raw', inputReadingText(raw, type, role));
   setText('cal-'+prefix+'-pct', position === null ? '—' : Math.round(position) + '%');
   const range = prefix === 'th' ? 'th-' : 'idle-range-';
   setText(range+'lo', inputReadingText(lo, type, role));
   setText(range+'hi', inputReadingText(hi, type, role));
-  bar('bar-'+prefix, raw, lo, hi, position !== null);
+  bar('bar-'+prefix, position, 0, 100, position !== null);
   return position;
 }
 

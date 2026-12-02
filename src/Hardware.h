@@ -411,7 +411,7 @@ namespace Hardware {
     }
 
     inline volatile uint16_t g_registryPulseCounts[ChannelRegistry::MAX_INPUT_CHANNELS] = {};
-    inline PulseFlowTiming g_registryFlowTiming[ChannelRegistry::MAX_INPUT_CHANNELS];
+    inline PulseFlowTiming g_registryPulseTiming[ChannelRegistry::MAX_INPUT_CHANNELS];
     inline PulseFlowTiming g_fuelFlowTiming;
     inline portMUX_TYPE g_registryFlowMux = portMUX_INITIALIZER_UNLOCKED;
     inline unsigned long     g_registryPulseLastMs = 0;
@@ -437,6 +437,7 @@ namespace Hardware {
     inline ISensor*          g_registryThermocouple[ChannelRegistry::MAX_INPUT_CHANNELS] = {};
     static constexpr uint8_t REG_INPUT_THRESHOLD_SWITCH = 0x01;
     static constexpr uint8_t REG_INPUT_DEDICATED_TEMPERATURE = 0x02;
+    static constexpr uint8_t REG_INPUT_SLOW_ANALOG_TEMPERATURE = 0x04;
     struct RegistryInputPlan {
         int8_t idle = -1, throttle = -1, torque = -1, thrust = -1;
         int8_t flame = -1, abCommand = -1, abFlame = -1;
@@ -714,10 +715,10 @@ namespace Hardware {
         g_registryPulseCounts[idx] = g_registryPulseCounts[idx] + 1;
     }
 
-    static void IRAM_ATTR registryFlowIsr(void* arg) {
+    static void IRAM_ATTR registryTimedPulseIsr(void* arg) {
         const uint8_t idx = (uint8_t)(uintptr_t)arg;
         portENTER_CRITICAL_ISR(&g_registryFlowMux);
-        g_registryFlowTiming[idx].edge(micros());
+        g_registryPulseTiming[idx].edge(micros());
         g_registryPulseCounts[idx] = g_registryPulseCounts[idx] + 1;
         portEXIT_CRITICAL_ISR(&g_registryFlowMux);
     }
@@ -794,6 +795,8 @@ namespace Hardware {
             g_registryCoreKind[i] = registryCoreInputKind(c);
             g_registryInputFlags[i] = ChannelRegistry::isSwitchCondition(c) || ChannelRegistry::isAdcThresholdCondition(c)
                 ? REG_INPUT_THRESHOLD_SWITCH : 0;
+            if (ChannelRegistry::isSlowAnalogTemperature(c))
+                g_registryInputFlags[i] |= REG_INPUT_SLOW_ANALOG_TEMPERATURE;
             if (c.mirrorOf[0]) {
                 ed.registryInputHealthy[i] = false;
                 continue;
@@ -914,11 +917,12 @@ namespace Hardware {
                 pinMode(c.pin, inputMode);
             } else if (c.driver == ChannelRegistry::Pulse) {
                 g_registryPulseCounts[i] = 0;
-                g_registryFlowTiming[i] = {};
+                g_registryPulseTiming[i] = {};
                 g_registryPulseLastMs = millis();
                 ed.registryInputHealthy[i] = false;
                 pinMode(c.pin, inputMode);
-                attachInterruptArg(digitalPinToInterrupt(c.pin), !strcmp(c.role, "flow") ? registryFlowIsr : registryPulseIsr,
+                const bool timed = !strcmp(c.role, "flow") || !strcmp(c.role, "operator");
+                attachInterruptArg(digitalPinToInterrupt(c.pin), timed ? registryTimedPulseIsr : registryPulseIsr,
                                    (void*)(uintptr_t)i, RISING);
             } else if (c.driver == ChannelRegistry::RcPwm) {
                 g_registryRcRiseUs[i] = 0;
@@ -943,15 +947,24 @@ namespace Hardware {
 
     inline void updateRegistryPulseInput(uint8_t i, const ChannelRegistry::Channel& c, EngineData& ed, bool sample, unsigned long dt) {
         if (sample) {
-            if (!strcmp(c.role, "flow")) {
+            const bool flow = !strcmp(c.role, "flow");
+            if (flow || !strcmp(c.role, "operator")) {
                 portENTER_CRITICAL(&g_registryFlowMux);
                 const uint16_t count = g_registryPulseCounts[i];
                 g_registryPulseCounts[i] = 0;
-                const uint32_t interval = g_registryFlowTiming[i].interval(micros());
+                const uint32_t interval = g_registryPulseTiming[i].interval(micros());
                 portEXIT_CRITICAL(&g_registryFlowMux);
-                const float pulsesPerLitre = c.pulsesPerUnit > 0.0f ? c.pulsesPerUnit : 1.0f;
-                ed.registryInputValue[i] = interval ? 60000000.0f / (interval * pulsesPerLitre) : 0.0f;
-                ed.registryInputRaw[i] = int32_t((uint32_t(ed.registryInputRaw[i]) + count) & INT32_MAX);
+                const float hz = interval ? 1000000.0f / interval : 0.0f;
+                if (flow) {
+                    const float pulsesPerLitre = c.pulsesPerUnit > 0.0f ? c.pulsesPerUnit : 1.0f;
+                    ed.registryInputValue[i] = 60.0f * hz / pulsesPerLitre;
+                    ed.registryInputRaw[i] = int32_t((uint32_t(ed.registryInputRaw[i]) + count) & INT32_MAX);
+                } else {
+                    const float normalized = registryMappedInput(hz, c);
+                    ed.registryInputValue[i] = c.inverted ? 1.0f - normalized : normalized;
+                    // Offset the raw sample so measured 0 Hz remains available to Calibration.
+                    ed.registryInputRaw[i] = lroundf(hz * 100.0f) + 1;
+                }
                 ed.registryInputHealthy[i] = true;
                 return;
             }
@@ -967,8 +980,6 @@ namespace Hardware {
             } else {
                 float normalized = registryMappedInput(hz, c);
                 ed.registryInputValue[i] = c.inverted ? 1.0f - normalized : normalized;
-                // Keep zero as the unset raw sample; a measured 0 Hz is valid.
-                if (!strcmp(c.role, "operator")) ed.registryInputRaw[i] = lroundf(hz * 100.0f) + 1;
             }
             ed.registryInputHealthy[i] = true;
         }
@@ -1146,6 +1157,8 @@ namespace Hardware {
                 int raw = analogRead(c.pin);
                 delay(0);
                 ed.registryInputRaw[i] = raw;
+                const bool operatorPot = ChannelRegistry::isOperatorPosition(c);
+                float value;
                 if (g_registryInputFlags[i] & REG_INPUT_THRESHOLD_SWITCH) {
                     bool& state = g_registryAnalogSwitchState[i];
                     const uint16_t configKey = registryThresholdConfigKey(c);
@@ -1155,19 +1168,26 @@ namespace Hardware {
                     }
                     state = AdcThreshold::update((uint16_t)raw, c.digitalThresholdRaw,
                                                  c.digitalHysteresisRaw, state);
-                    ed.registryInputValue[i] = AdcThreshold::logicalValue(state, c.activeHigh);
+                    value = AdcThreshold::logicalValue(state, c.activeHigh);
                 } else {
                     const auto* pcb=PcbProfileManager::active()?PcbProfileManager::catalog():nullptr;
                     if(pcb && pcb->hasSupplyVoltage && c.pin==pcb->supplyVoltageGpio && !strcmp(c.purpose,"battery_voltage") && c.calibrationPointCount<2)
-                        ed.registryInputValue[i]=analogReadMilliVolts(c.pin)*0.001f*c.analogDivider;
-                    else ed.registryInputValue[i] = registryAnalogPhysicalInput((float)raw, c);
+                        value=analogReadMilliVolts(c.pin)*0.001f*c.analogDivider;
+                    else value = registryAnalogPhysicalInput((float)raw, c);
                 }
-                const bool operatorPot = !strcmp(c.role, "operator") &&
-                    (!strcmp(c.purpose, "throttle") || !strcmp(c.purpose, "idle"));
-                ed.registryInputHealthy[i] = isfinite(ed.registryInputValue[i]) &&
+                const bool finite = isfinite(value);
+                const bool healthy = finite &&
                     (operatorPot ? OperatorAdc::healthy(raw, c.minValue, c.maxValue)
                                  : raw >= c.minValue && raw <= c.maxValue);
-                if (!isfinite(ed.registryInputValue[i])) ed.registryInputValue[i] = 0.0f;
+                if (healthy && !(g_registryInputFlags[i] & REG_INPUT_THRESHOLD_SWITCH)) {
+                    if (operatorPot)
+                        value = OperatorAdc::position(value, ed.registryInputValue[i], ed.registryInputHealthy[i]);
+                    else if (g_registryInputFlags[i] & REG_INPUT_SLOW_ANALOG_TEMPERATURE)
+                        // Reach 90% of a step in three 10 ms samples.
+                        value = AnalogReading::smooth(value, ed.registryInputValue[i], ed.registryInputHealthy[i], 0.6f);
+                }
+                ed.registryInputValue[i] = finite ? value : 0.0f;
+                ed.registryInputHealthy[i] = healthy;
                 ed.registryInputSampleSeq[i] = ed.registryInputSampleSeq[i] + 1U;
                 ed.registryInputSampleMs[i] = now;
             } else if (c.driver == ChannelRegistry::Pulse) {
@@ -2585,10 +2605,8 @@ namespace Hardware {
                 I2CDeviceManager::input(oilTempAnalog, value, raw, seq, sampleMs);
                 ed.oilTempRaw = raw;
             } else {
-                // updateRegistryInputs() already sampled this native ADC and
-                // derived oilTemp from that exact count. Reuse it so the raw
-                // diagnostic matches the calibrated value and avoid a second
-                // ADC conversion in every control loop.
+                // Reuse the latest ADC observation for calibration and diagnostics.
+                // The temperature shown to the user can include earlier samples.
                 ed.oilTempRaw = ed.registryInputRaw[oilTempAnalog];
             }
             ed.oilTempHealthy = ed.registryInputHealthy[oilTempAnalog];

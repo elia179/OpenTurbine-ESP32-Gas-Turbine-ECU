@@ -1,5 +1,6 @@
 #include "src/hal/OperatorAdc.h"
 #include <cassert>
+#include <cmath>
 #include <iostream>
 int main() {
     using OperatorAdc::healthy;
@@ -12,5 +13,21 @@ int main() {
     assert(healthy(460,500,3500)); assert(healthy(3540,500,3500));
     assert(!healthy(0,500,3500)); assert(!healthy(4095,500,3500));
     assert(!healthy(-1,82,4054)); assert(!healthy(4096,82,4054));
-    std::cout << "Operator ADC endpoint health passed\n";
+    using OperatorAdc::position;
+    float value = position(0.035f, 0.9f, false);
+    assert(value == 0.035f);
+    for (int i = 0; i < 20; ++i) {
+        const float high = position(0.05f, value, true);
+        value = position(0.035f, high, true);
+        if (i > 5) assert(high - value < 0.004f);
+    }
+    assert(position(0.0f, 0.7f, true) == 0.0f);
+    value = 0.2f;
+    for (int i = 0; i < 5; ++i) value = position(0.8f, value, true);
+    assert(std::fabs(value - 0.8f) < 0.05f);
+    value = 60.0f;
+    for (int i = 0; i < 3; ++i) value = AnalogReading::smooth(90.0f, value, true, 0.6f);
+    assert(value > 87.0f && value < 90.0f);
+    assert(AnalogReading::smooth(-5.0f, value, false, 0.6f) == -5.0f);
+    std::cout << "Operator ADC endpoint health, noise, response and recovery passed\n";
 }

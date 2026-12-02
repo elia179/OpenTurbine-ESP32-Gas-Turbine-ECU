@@ -38,6 +38,12 @@ const {chromium,firefox,webkit}=require('playwright');
     window.applyData({...live,...d,throttle_input_type:'adc',idle_input_type:'adc'});
     const rendered=[document.getElementById('cal-th-raw').textContent,document.getElementById('cal-idle-raw').textContent];
     const physical=[operatorAdcRaw(d,'throttle'),operatorAdcRaw(d,'idle')];
+    thMin=thMax=idleMin=idleMax=null;
+    const smoothFrame={...d,throttle_input_type:'adc',idle_input_type:'adc',registry_inputs:[
+      {id:'pot_th',raw:2048,value:.042,healthy:true},{id:'pot_idle',raw:2048,value:.19,healthy:true}]};
+    window.applyData({...live,...smoothFrame});
+    const smoothed=[document.getElementById('cal-th-pct').textContent,document.getElementById('cal-idle-pct').textContent,
+      operatorAdcRaw(smoothFrame,'throttle'),operatorAdcRaw(smoothFrame,'idle')];
     nextCalibrationFrame=async()=>{await new Promise(r=>setTimeout(r,30));return d;};calibrationConnected=()=>true;
     const captured=[await _captureInputAverage('throttle_input_raw'),await _captureInputAverage('idle_input_raw')];
     let sent;
@@ -121,9 +127,10 @@ const {chromium,firefox,webkit}=require('playwright');
     cfg.hardware.channel_registry.inputs.unshift({id:'retired',purpose:'throttle',driver:1,installed:false});
     const retiredSkipped=operatorAdcRaw(d,'throttle')===4095;
     const missing=Number.isNaN(operatorAdcRaw({throttle_input_raw:157},'throttle'));
-    return {retiredSkipped,cases,rendered,i2cRendered,i2cSaved,dutyRendered,dutyCaptured,dutyThrottle,dutyIdle,dutyUnavailable,dutyUnmeasured,frequencyAndSwitch,switchCaptureHidden,zeroAndUnavailable,frequencyCaptured,frequencySaved,collision,physical,captured,sent,missing,badPercent:operatorPercent(NaN,0,4095),equalPercent:operatorPercent(5,5,5),normalPercent:operatorPercent(2048,82,4054)};
+    return {retiredSkipped,cases,rendered,smoothed,i2cRendered,i2cSaved,dutyRendered,dutyCaptured,dutyThrottle,dutyIdle,dutyUnavailable,dutyUnmeasured,frequencyAndSwitch,switchCaptureHidden,zeroAndUnavailable,frequencyCaptured,frequencySaved,collision,physical,captured,sent,missing,badPercent:operatorPercent(NaN,0,4095),equalPercent:operatorPercent(5,5,5),normalPercent:operatorPercent(2048,82,4054)};
    });
    assert.deepEqual(result.rendered,['3300 mV','0 mV']);assert.deepEqual(result.physical,[4095,0]);assert.deepEqual(result.captured,[4095,0]);
+   assert.deepEqual(result.smoothed,['4%','19%',2048,2048]);
    assert.equal(result.sent.settings.calibration.throttle_min_raw,82);assert.equal(result.sent.settings.calibration.throttle_max_raw,4054);
    assert.ok(Number.isInteger(result.sent.boot));
    assert.equal(result.sent.hw.channel_registry_calibration.min,82);assert.equal(result.sent.hw.channel_registry_calibration.max,4054);

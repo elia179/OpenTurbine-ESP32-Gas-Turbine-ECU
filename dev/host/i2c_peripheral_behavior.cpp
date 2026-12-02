@@ -142,6 +142,30 @@ int main() {
     Wire.tlaCalibrationStuck=false;I2CDeviceManager::requestScan();tick(100);
     assert(read(0,500));
     std::cout << "TLA2528 invalid range rejection, healthy smoothing and stale filter recovery passed\n";
+    {
+        JsonDocument config;
+        auto channel = config["inputs"].to<JsonArray>().add<JsonObject>();
+        channel["id"] = "pot"; channel["name"] = "Throttle";
+        channel["role"] = "operator"; channel["purpose"] = "throttle";
+        channel["driver"] = ChannelRegistry::I2cAnalog;
+        channel["i2c_address"] = 0x10; channel["device_channel"] = 0;
+        channel["min"] = 100; channel["max"] = 4000;
+        ChannelRegistry positions;
+        assert(positions.fromJson(config.as<JsonObjectConst>()));
+        assert(positions.inputs[0].filterAlpha == 0.4f);
+        Wire = FakeWire{}; Wire.tlaPresent = true; Wire.tlaSamples[0] = 1000;
+        I2CDeviceManager::begin(true,21,22,-1,100000,positions); tick(20);
+        Wire.tlaSamples[0] = 1100; tick(2);
+        float filtered; int32_t raw; uint32_t seq, ms;
+        assert(I2CDeviceManager::input(0,filtered,raw,seq,ms));
+        assert(raw == 1100 && std::fabs(filtered - 940.0f/3900.0f) < 0.001f);
+        Wire.tlaSamples[0] = 100; tick(2);
+        assert(I2CDeviceManager::input(0,filtered,raw,seq,ms) && filtered == 0.0f);
+        positions.inputs[0].filterAlpha = 1.0f;
+        JsonDocument saved;
+        positions.toJson(saved.to<JsonObject>());
+        assert(positions.fromJson(saved.as<JsonObjectConst>()) && positions.inputs[0].filterAlpha == 1.0f);
+    }
     // Pot calibration has command deadbands at its physical endpoints. They
     // must remain usable on an external ADC too, including reversed wiring.
     for (const char* purpose : {"throttle", "idle"}) {

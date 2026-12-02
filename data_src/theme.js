@@ -223,22 +223,25 @@
       '<div id="reboot-timer" style="font-size:.85rem;color:var(--dim)"></div>';
     var note = overlay.querySelector('#reboot-wifi-note');
     var timer = overlay.querySelector('#reboot-timer');
-    overlay.querySelector('.reboot-title').textContent = options.message || 'Device rebooting — reconnecting…';
+    overlay.querySelector('.reboot-title').textContent = options.message || 'ECU restarting…';
     var target = 'http://192.168.4.1' + returnPath;
     note.innerHTML = nextWifiName
       ? 'Wi-Fi name changed. Connect to <strong>' + esc(nextWifiName) + '</strong>, then open <a href="' + target + '" style="color:var(--accent)">192.168.4.1</a>.'
-      : 'Keep this page open while the ECU restarts. If it does not reconnect, open <a href="' + target + '" style="color:var(--accent)">192.168.4.1</a>.';
+      : 'Keep this page open. If needed, reopen <a href="' + target + '" style="color:var(--accent)">192.168.4.1</a>.';
     if (options.detail) note.prepend(document.createTextNode(options.detail + ' '));
-    if (window._otRebootOverlayTimer) clearInterval(window._otRebootOverlayTimer);
-    var remaining = seconds;
-    timer.textContent = 'Reconnecting in ~' + remaining + 's…';
-    window._otRebootOverlayTimer = setInterval(function () {
-      remaining--;
-      timer.textContent = remaining > 0 ? 'Reconnecting in ~' + remaining + 's…' : 'Reconnecting…';
-      if (remaining > 0) return;
-      clearInterval(window._otRebootOverlayTimer);
+    if (window._otRebootOverlayTimer) clearTimeout(window._otRebootOverlayTimer);
+    var checkAt = Date.now() + seconds * 1000;
+    function countdown() {
+      var remaining = Math.ceil((checkAt - Date.now()) / 1000);
+      if (remaining > 0) {
+        timer.textContent = 'Checking connection in ' + remaining + 's…';
+        window._otRebootOverlayTimer = setTimeout(countdown, 1000);
+        return;
+      }
       window._otRebootOverlayTimer = null;
       async function poll() {
+        if (!overlay.contains(timer)) return;
+        timer.textContent = nextWifiName ? 'Waiting for Wi-Fi “' + nextWifiName + '”…' : 'Waiting for the ECU…';
         try {
           var response = await fetch('/api/status', {cache:'no-store', signal:AbortSignal.timeout(2500)});
           var connectedEcu = response.headers.get('X-OpenTurbine-ECU');
@@ -248,6 +251,7 @@
             connectedEcu = identity.ok ? identity.headers.get('X-OpenTurbine-ECU') : '';
             await identity.text();
           }
+          if (!overlay.contains(timer)) return;
           if (status && (!expectedEcu || connectedEcu === expectedEcu) && !status.restart_pending) {
             if (options.onReconnect) {
               overlay.classList.remove('show');
@@ -263,11 +267,11 @@
             return;
           }
         } catch (_) {}
-        timer.textContent = nextWifiName ? 'Waiting for Wi-Fi “' + nextWifiName + '”…' : 'Waiting for the ECU to reconnect…';
-        window._otRebootOverlayTimer = setTimeout(poll, 1500);
+        if (overlay.contains(timer)) window._otRebootOverlayTimer = setTimeout(poll, 1500);
       }
       poll();
-    }, 1000);
+    }
+    countdown();
     return overlay;
   };
 

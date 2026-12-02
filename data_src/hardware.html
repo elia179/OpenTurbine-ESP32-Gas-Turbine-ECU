@@ -4966,7 +4966,7 @@ function updateRegistryChannel(direction, index, key, value) {
        c.i2c_address = Number(detected?.address || 0);
        if (value === 9) {
          c.i2c_reference_mv = Number(c.i2c_reference_mv || 3300);
-         c.filter_alpha = Number(c.filter_alpha || 1);
+         c.filter_alpha = Number(c.filter_alpha ?? (['throttle','idle'].includes(c.purpose) ? .4 : 1));
        }
        if (value === 10) {
          c.loadcell_gain = Number(c.loadcell_gain || 128); c.loadcell_rate_sps = Number(c.loadcell_rate_sps || 80);
@@ -5617,7 +5617,7 @@ function createRegistryChannelFromPreset(index, pcbChoice, bareGpio = false) {
     channel.device_channel = Number(preset.device_channel ?? 0);
     if (selectedDriver === 9) {
       channel.i2c_reference_mv = Number(preset.i2c_reference_mv ?? 3300);
-      channel.filter_alpha = Number(preset.filter_alpha ?? 1);
+      channel.filter_alpha = Number(preset.filter_alpha ?? (['throttle','idle'].includes(purpose) ? .4 : 1));
     } else if (selectedDriver === 10) {
       channel.loadcell_gain = Number(preset.loadcell_gain ?? 128);
       channel.loadcell_rate_sps = Number(preset.loadcell_rate_sps ?? 80);

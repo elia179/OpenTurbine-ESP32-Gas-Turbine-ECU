@@ -777,15 +777,14 @@ private:
                     physical = (mv - c.analogZeroMv) / max(c.analogMvPerUnit, 0.001f);
                 }
                 const float alpha = constrain(c.filterAlpha, 0.01f, 1.0f);
-                const bool operatorPot = !strcmp(c.role, "operator") &&
-                    (!strcmp(c.purpose, "throttle") || !strcmp(c.purpose, "idle"));
+                const bool operatorPot = ChannelRegistry::isOperatorPosition(c);
                 valid = isfinite(physical) &&
                     (operatorPot ? OperatorAdc::healthy(raw, c.minValue, c.maxValue)
                                  : raw >= c.minValue && raw <= c.maxValue);
                 if (valid) {
                     // Rejected or stale readings must not seed the next healthy
                     // value. Preserve smoothing only across fresh valid samples.
-                    _values[i] = _adcDigitalChannel[i] ? physical : (_filterFresh(i,c)
+                    _values[i] = _adcDigitalChannel[i] || (operatorPot && physical == 0.0f) ? physical : (_filterFresh(i,c)
                         ? _values[i] + alpha * (physical - _values[i]) : physical);
                     valid = isfinite(_values[i]);
                 }
