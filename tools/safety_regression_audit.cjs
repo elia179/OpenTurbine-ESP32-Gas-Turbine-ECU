@@ -602,6 +602,14 @@ expect('full restore publishes its reboot guard before releasing maintenance own
     const release = route.lastIndexOf('_finishConfigUpload()');
     return reply >= 0 && reply < guard && guard < release;
   })());
+expect('full restore can retry a busy gate before accepting any upload data',
+  (() => {
+    const start = web.indexOf('// POST /api/ecu_config');
+    const admission = web.slice(start, web.indexOf('_openConfigUpload(req, total, true)', start));
+    return !admission.includes('ConfigApplyGate::busy()') &&
+      admission.includes('if (!_beginIdleMaintenanceWriteWindow())') &&
+      admission.includes('retry the restore shortly') && admission.includes('retryable');
+  })());
 expect('Classic full restore streams the exact validated settings and borrows fixed web workspaces safely',
   web.includes('static constexpr const char* SETTINGS_STAGE = "/config_apply.tmp"') &&
   web.includes('static constexpr const char* HARDWARE_STAGE = "/ecu_config.hardware.tmp"') &&

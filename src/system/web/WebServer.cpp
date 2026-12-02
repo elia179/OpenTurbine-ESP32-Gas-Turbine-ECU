@@ -5659,11 +5659,8 @@ void WebServer::_setupRoutes() {
                         "{\"error\":\"Engine must be idle in STANDBY or FAULT to upload config\"}");
                     return;
                 }
-                if (ConfigApplyGate::busy()) {
-                    req->send(409, "application/json",
-                        "{\"error\":\"Wait for the current settings save to finish before restoring an engine file\"}");
-                    return;
-                }
+                // Claim both storage and configuration before accepting any bytes.
+                // Routine flash work can be holding the gate between page visits.
                 if (!_beginIdleMaintenanceWriteWindow()) {
                     req->send(503, "application/json",
                         "{\"error\":\"ECU storage is busy; retry the restore shortly\",\"retryable\":true}");

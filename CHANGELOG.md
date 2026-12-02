@@ -16,6 +16,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - Lightly smooth native analog oil, coolant, and intake temperature readings.
 - Measure frequency-based operator inputs from pulse timing to avoid jumps between adjacent pulse counts.
 - Clarify the restart countdown and connection status after saving.
+- Let an engine-file restore retry when it briefly overlaps background flash work.
 
 ## [2.7.7] — 2026-12-01
 
