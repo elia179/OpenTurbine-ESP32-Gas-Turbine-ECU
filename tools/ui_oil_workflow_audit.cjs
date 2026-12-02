@@ -252,7 +252,11 @@ const {chromium,firefox,webkit}=require('playwright');
    });
    assert.doesNotMatch(duplicate,/Test oil switch/);
    await p.route('**/api/log',r=>r.fulfill({status:200,contentType:'application/json',body:'{damaged'}));
-   await p.goto(base+'/log.html');
+   // Follow the app's navigation so it can finish the current telemetry read.
+   await Promise.all([
+    p.waitForURL(/\/log\.html(?:\?.*)?$/),
+    p.getByRole('link',{name:'Log',exact:true}).click()
+   ]);
    await p.waitForFunction(()=>document.getElementById('runs-container')?.textContent.includes('Event log response could not be read'));
    assert.deepEqual(errors,[]);await p.close();
    console.log(engine.name(),gzip?'gzip':'source','sensor-only/no pump writes, two-point fit, optional pump control, fault action, direct timing, safety expansion and mirrored-switch suppression passed');
