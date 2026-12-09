@@ -77,6 +77,7 @@ public:
 
         if (!installed || !healthy) {
             ed.dynamicIdleFloorDemand = 0.0f;
+            ed.automaticIdleMappingDemand = -1.0f;
             setState(ed, "Feedback lost");
             _idleFloor = 0.0f;
             _integrator = 0.0f;
@@ -106,8 +107,10 @@ public:
         if (feedback > limit) {
             ed.dynamicIdleFloorDemand = 0.0f;
             setState(ed, "Waiting: above cutoff");
-            _idleFloor = 0.0f;
-            _integrator = 0.0f;
+            if (ed.mainFuelMappingMinimum < 0.0f) {
+                _idleFloor = 0.0f;
+                _integrator = 0.0f;
+            }
             _wasEngaged = false;
             return;
         }
@@ -152,6 +155,7 @@ public:
             }
             const float demand = constrain(_idleFloor, minFloor, maxFloor);
             ed.dynamicIdleFloorDemand = demand;
+            ed.automaticIdleMappingDemand = demand;
             if (ed.throttleDemand < demand) ed.throttleDemand = demand;
             return;
         }
@@ -173,10 +177,12 @@ public:
         }
         const float demand = constrain(_idleFloor + _integrator, minFloor, maxFloor);
         ed.dynamicIdleFloorDemand = demand;
+        ed.automaticIdleMappingDemand = demand;
         if (ed.throttleDemand < demand) ed.throttleDemand = demand;
     }
 
     void reset() override {
+        EngineData::instance().automaticIdleMappingDemand = -1.0f;
         _idleFloor = _integrator = _learnedHold = 0.0f;
         _learnedHoldValid = _wasEngaged = false;
         _state = DiState::Trim;

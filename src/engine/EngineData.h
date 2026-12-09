@@ -120,6 +120,8 @@ struct EngineData {
     // ── Actuator demands (written by controllers/sequencer) ───
     volatile float    throttleDemand  = 0;      // 0.0–1.0  main fuel/throttle ESC
     volatile float    dynamicIdleFloorDemand = 0; // current built-in Automatic Idle minimum
+    volatile float    automaticIdleMappingDemand = -1; // last valid value during this run, including above cutoff
+    volatile float    mainFuelMappingMinimum = -1; // effective low endpoint, or unavailable
     volatile float    sequencerIdleDemand = 0; // last Set Main Fuel for Idle result for RUNNING fallback
     volatile float    mainFuelRequestedDemand = 0; // demand before fuel protection
     volatile float    finalCoreFuelDemand = 0; // previous tick after rules/protection; excludes AB

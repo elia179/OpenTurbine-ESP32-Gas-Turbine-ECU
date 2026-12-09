@@ -330,6 +330,7 @@ function _controllerRuleChanges() {
   const changes = [];
   const normalize=rule=>{
     const next={...rule,enabled:rule.enabled!==false};
+    if (!next.use_idle_as_mapping_minimum) delete next.use_idle_as_mapping_minimum;
     if(!window.OTControllerTiming?.scheduled(rule))return next;
     next.activate_events=OTControllerTiming.starts(rule);delete next.activate_event;return next;
   };
@@ -339,6 +340,7 @@ function _controllerRuleChanges() {
     target:'Output', op:'Direction', threshold:'Switch point', hysteresis:'Hysteresis', confirm_ms:'Condition confirmation time',
     on_value:'On output', off_value:'Off output', input_min:'Input low', input_max:'Input high',
     output_min:'Output low', output_max:'Output high', mode_mask:'Operating states',
+    use_idle_as_mapping_minimum:'Use idle as mapping minimum',
     target_source_type:'Target selection', target_source:'Target input', target_fixed:'Fixed target',
     target_low:'Low target', target_high:'High target', target_input_min:'Target input low',
     target_input_max:'Target input high', response_gain:'Immediate response',
@@ -353,6 +355,7 @@ function _controllerRuleChanges() {
     if(key==='activate_events'||key==='deactivate_events')return events.filter((_,i)=>Number(value)&(1<<i)).join(' or ')||'(none)';
     if (key === 'confirm_ms') return `${Number(value||0)} ms`;
     if (key === 'enabled') return value !== false ? 'On' : 'Off';
+    if (key === 'use_idle_as_mapping_minimum') return value === true ? 'On' : 'Off';
     if (key === 'kind') return [controllerSwitchInput(rule.source)?'Switch state':'On / Off with hysteresis', 'Map input to output',
       'Hold a feedback target', 'Fixed output'][Number(value)] || String(value);
     if (key === 'op') return controllerSwitchInput(rule.source)?(Number(value)===1?'Switch is OFF':'Switch is ON'):(Number(value)===1?'Input is below threshold':'Input is above threshold');
@@ -850,90 +853,6 @@ function automaticIdleRequirements() {
   if (!fuel || ![5,6].includes(Number(fuel.driver))) missing.push('a proportional Main Fuel output (PWM or servo/ESC)');
   if (!controllerInputs(purpose).length) missing.push(`a fitted ${name} input`);
   return missing.length ? `Automatic Idle needs ${missing.join(' and ')}. Configure it in Hardware before saving.` : '';
-}
-function configuredIdleSource() {
-  const mode = Number(cfg?.dynamic_idle?.fuel_mode || 0);
-  const minimum = Number(cfg?.throttle?.fuel_pump_min_pct || 0);
-  const maximum = Number(cfg?.throttle?.idle_max_pct ?? 50);
-  const range = `${minimum}%–${maximum}%`;
-  if (mode === 1) return {active:false,title:'Off · no idle floor',description:'Throttle can reach zero when Main Fuel Output low is 0%. Pump minimum calibration still cuts unreliable nonzero commands to zero outside Standby.'};
-  if (mode === 2) {
-    const selected = Number(cfg?.dynamic_idle?.fixed_fuel_pct || 0);
-    const effective = selected > 0 ? Math.max(selected,minimum) : 0;
-    return {active:effective > 0,title:`Fixed · ${effective}% fuel`,description:`${effective !== selected ? `Selected ${selected}%; raised to the reliable pump minimum. ` : ''}Applies only in Running, replacing retained startup idle. Throttle can demand more; STOP, faults and shutdown can still cut fuel.`};
-  }
-  if (mode === 4 || (mode === 0 && hwCfg?.controllers?.dynamic_idle)) {
-    const source = Number(cfg?.dynamic_idle?.source || 0);
-    const feedback = controllerChannelName(controllerInputs(['n1_speed','n2_speed','p1_pressure','p2_pressure'][source])[0]) ||
-      ['N1','N2','Pressure 1','Pressure 2'][source];
-    const missing = automaticIdleRequirements();
-    const multiplier = Number(cfg?.dynamic_idle?.max_multiplier ?? 1.5);
-    const multiplied = maximum * multiplier;
-    const ceiling = Math.min(100,Math.max(minimum,multiplied));
-    const ceilingExplanation = `${maximum}% base ceiling × ${multiplier} range multiplier = ${Number(multiplied.toFixed(3))}%${multiplied > 100 ? ' (capped at 100%)' : minimum > multiplied ? ` (raised to the ${minimum}% pump minimum)` : ''}`;
-    return {active:!missing,title:missing ? 'Automatic Idle · setup incomplete' : `Automatic Idle · ${feedback}`,
-      description:missing || `Regulates the Running fuel floor using ${feedback}. ${ceilingExplanation}. Available idle-control fuel range: ${minimum}%–${Number(ceiling.toFixed(3))}%. Throttle can request more; STOP and hard protection can still cut fuel.`};
-  }
-  const explicitId = mode === 3 ? String(cfg?.dynamic_idle?.input_id || '') : '';
-  const input = explicitId ? simpleControlInputs().find(row=>String(row.id)===explicitId) : controllerInputs('idle')[0];
-  if (input) {
-    const display = controllerInputDisplay(input.id);
-    const endpoints = explicitId ? `${Number(controllerValueToDisplay(cfg.dynamic_idle.input_low??0,input.id).toFixed(4))}–${Number(controllerValueToDisplay(cfg.dynamic_idle.input_high??1,input.id).toFixed(4))}${display.unit ? ' '+display.unit : ''}` : '0–100% calibrated travel';
-    return {active:true,title:`Idle input · ${controllerChannelName(input)}`,description:`Maps ${endpoints} to ${range} fuel in Running. Missing or unhealthy input falls back to retained startup idle, bounded by this fuel range. Startup actions are unchanged.`};
-  }
-  if (mode === 3) return {active:false,title:explicitId ? 'Selected input unavailable' : 'No Idle Input configured',description:'Choose a fitted input below or add an Idle Input in Hardware. No other sensor is selected silently.'};
-  if (displayedIdleMode() === 0)
-    return {active:(hwCfg?.startup_seq || []).some(step => step === 'FuelPumpIdle' || step?.type === 'FuelPumpIdle'),title:'Running idle needs a mode choice',description:'This file retains Startup idle (zero if not established). Choose a Running Idle Mode before changing Idle settings. Other settings can be saved without changing the current behavior.'};
-  return {active:false,title:'No configured idle source',description:'No automatic feedback, idle input, or Set Main Fuel for Idle startup action is configured. The Main Fuel controller’s Output low still defines its mapped minimum.'};
-}
-
-function setRunningIdleSource() {
-  const selected = Number(document.getElementById('cf-fi_mode')?.value || 0);
-  collectConfigFields();
-  cfg.dynamic_idle ||= {};
-  cfg.dynamic_idle.fuel_mode = selected;
-  const mode = Number(cfg.dynamic_idle?.fuel_mode || 0);
-  if (mode !== 0) {
-    hwCfg.controllers ||= {};
-    hwCfg.controllers.dynamic_idle = mode === 4;
-    _controllerHardwareDirty = true;
-  }
-  _markDirty();
-  renderForm(true);
-  _applyAllVisibility(); applyView(); runValidation();
-}
-function idleInputOptions() {
-  const rows = simpleControlInputs(), current = String(cfg?.dynamic_idle?.input_id || '');
-  const options = [{v:'',l:'Automatic: configured Idle Input'}];
-  if (current && !rows.some(row=>String(row.id)===current)) options.push({v:current,l:`Missing input: ${current}`});
-  return options.concat(rows.map(row=>({v:String(row.id),l:controllerChannelName(row)})));
-}
-function setIdleInputChannel() {
-  const selected = document.getElementById('cf-fi_input')?.value || '';
-  const previous = String(cfg?.dynamic_idle?.input_id || '');
-  collectConfigFields();
-  cfg.dynamic_idle.fuel_mode = 3;
-  cfg.dynamic_idle.input_id = selected;
-  hwCfg.controllers ||= {};
-  hwCfg.controllers.dynamic_idle = false;
-  _controllerHardwareDirty = true;
-  if (previous !== String(cfg.dynamic_idle.input_id || '')) {
-    cfg.dynamic_idle.input_low = 0;
-    cfg.dynamic_idle.input_high = 1;
-  }
-  // Rerender without recollecting the previous source's endpoint controls.
-  _markDirty(); renderForm(true);
-  _applyAllVisibility(); applyView(); runValidation();
-}
-function refreshIdleInputSummary() {
-  collectConfigFields();
-  const summary = document.querySelector('[data-configured-idle-source]');
-  const idle = configuredIdleSource();
-  if (summary) {
-    summary.querySelector('strong').textContent = idle.title;
-    summary.querySelector('.cfg-desc').textContent = idle.description;
-  }
-  _markDirty(); runValidation();
 }
 function simpleControlOutputs() {
   const physical = (hwCfg?.channel_registry?.outputs || []).filter(row =>
@@ -1841,7 +1760,7 @@ function renderForm(preserveControllerOpenState = true) {
           </details>`;
         }).join('')}</div>`
       : localSafety.length ? localSafetyHtml : `<div class="cfg-grid">${sec.fields.map(field => renderField(field, sec, group)).join('')}</div>`;
-    if (!isProtection && sec.id === 'idle-control-cfg-section') {
+    if (CONFIG_SURFACE === 'controllers' && !isProtection && sec.id === 'idle-control-cfg-section') {
       const byKey = key => sec.fields.find(field => field.key === key);
       const renderKeys = keys => keys.map(byKey).filter(Boolean).map(field => renderField(field, sec, group)).join('');
       const primary = ['di_src','di_tr','di_tp','di_db','di_pd','di_rl','di_pl','di_mode'];
@@ -1934,11 +1853,13 @@ function renderForm(preserveControllerOpenState = true) {
   const _diSourceEl = document.getElementById('cf-di_src');
   if (_rlModeEl) _rlModeEl.addEventListener('change', () => { updateRpmLimiterFields(); applyView(); });
   if (_diModeEl) _diModeEl.addEventListener('change', () => { updateIdleModeFields(); applyView(); });
-  if (_diSourceEl) _diSourceEl.addEventListener('change', () => { refreshIdleInputSummary(); updateIdleSourceFields(); applyHwConditions(); applyView(); });
-  document.getElementById('cf-fi_mode')?.addEventListener('change', setRunningIdleSource);
-  document.getElementById('cf-fi_fixed')?.addEventListener('change', setRunningIdleSource);
-  document.getElementById('cf-fi_input')?.addEventListener('change', setIdleInputChannel);
-  ['fi_low','fi_high','th_mx','di_mx'].forEach(key=>document.getElementById('cf-'+key)?.addEventListener('change',refreshIdleInputSummary));
+  if (CONFIG_SURFACE === 'controllers') {
+    if (_diSourceEl) _diSourceEl.addEventListener('change', () => { refreshIdleInputSummary(); updateIdleSourceFields(); applyHwConditions(); applyView(); });
+    document.getElementById('cf-fi_mode')?.addEventListener('change', setRunningIdleSource);
+    document.getElementById('cf-fi_fixed')?.addEventListener('change', setRunningIdleSource);
+    document.getElementById('cf-fi_input')?.addEventListener('change', setIdleInputChannel);
+    ['fi_low','fi_high','th_mx','di_mx'].forEach(key=>document.getElementById('cf-'+key)?.addEventListener('change',refreshIdleInputSummary));
+  }
   ['pb_n1e','pb_n2e','pb_egte','pb_p1e','pb_p2e','pb_tqe'].forEach(key => {
     const el = document.getElementById('cf-' + key);
     if (el) el.addEventListener('change', () => { applyHwConditions(); applyView(); refreshProtectionSummaries(); runValidation(); });
@@ -2632,7 +2553,13 @@ function injectLiveBadges() {
   });
 }
 
+let liveFuelMappingMinimum = '';
 function updateLiveBadges(d) {
+  const minimum = d.main_fuel_mapping_minimum;
+  liveFuelMappingMinimum = d.mode === 'RUNNING' && Number.isFinite(minimum) && minimum >= 0
+    ? String(Math.round(minimum * 1000) / 10) : '';
+  const minimumInput = document.querySelector('[data-idle-mapping-value]');
+  if (minimumInput && minimumInput.value !== liveFuelMappingMinimum) minimumInput.value = liveFuelMappingMinimum;
   Object.entries(LIVE_BADGE_KEYS).forEach(([key, fn]) => {
     const el = document.getElementById('live-' + key);
     if (!el) return;

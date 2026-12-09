@@ -471,6 +471,7 @@ public:
         float   offValue;   // false/inactive/unhealthy demand, canonical 0–1
         float   hysteresis; // analog deadband in sensor units; 0 = exact threshold
         uint16_t confirmMs = 0; // continuous condition confirmation, after switch debounce
+        bool useIdleAsMappingMinimum = false; // Running Main Fuel linear map
         float   inputMin;   // map source range in source units
         float   inputMax;
         float   outputMin;  // map target range, canonical 0–1

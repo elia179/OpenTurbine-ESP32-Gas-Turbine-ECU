@@ -229,6 +229,7 @@ public:
     // Called once per configured control-loop tick on Core 1.
     static void evaluate() {
         auto& ed = EngineData::instance();
+        ed.mainFuelMappingMinimum = -1.0f;
         const SysMode modeAtStart = ed.mode;
         // FAULT is never an automation state. The caller has already released
         // the previous overlay; do not claim or alter any target here.
@@ -264,6 +265,7 @@ public:
                                        _sensorUsable(r.targetSensor, ed);
             const bool applies = inputHealthy && targetHealthy;
             float demand = r.activateEvents == 0 ? r.offValue : r.safeDemand;
+            float mapped = 0.0f;
 
             if (applies) {
                 if (r.kind!=0) _confirmation[i].reset();
@@ -291,7 +293,7 @@ public:
                     _ruleLatched[i] = false;
                 } else if (r.kind == 1) {
                     const float span = r.inputMax - r.inputMin;
-                    const float mapped = span != 0.0f
+                    mapped = span != 0.0f
                         ? constrain((value - r.inputMin) / span, 0.0f, 1.0f)
                         : 0.0f;
                     demand = r.outputMin + mapped * (r.outputMax - r.outputMin);
@@ -320,7 +322,8 @@ public:
             // previous non-rule demand before controllers run, so that value
             // can contain yesterday's idle floor and prevent an idle source
             // from backing down.
-            if (r.activateEvents == 0 && r.actuator == THROTTLE && ed.mode == SysMode::RUNNING) {
+            const bool remapIdle = applies && r.kind == 1 && r.useIdleAsMappingMinimum;
+            if ((r.activateEvents == 0 || remapIdle) && r.actuator == THROTTLE && ed.mode == SysMode::RUNNING) {
                 int8_t idleSensor = IDLE_INPUT;
                 const bool explicitInput = Config::fuelIdleMode == 3 && Config::fuelIdleInputId[0];
                 if (explicitInput)
@@ -330,14 +333,24 @@ public:
                 if (explicitInput)
                     idleValue = IdleFuelFloor::normalizedInput(idleValue,
                         Config::fuelIdleInputLow, Config::fuelIdleInputHigh);
+                const int idleMode = Config::fuelIdleMode;
                 const float idleFloor = IdleFuelFloor::select(
-                    Config::fuelIdleMode, HardwareConfig::hasDynamicIdle,
+                    idleMode, HardwareConfig::hasDynamicIdle,
                     idleHealthy, ed.dynamicIdleFloorDemand,
                     idleValue, ed.sequencerIdleDemand,
                     Config::fuelIdleFixedPct / 100.0f,
                     Config::fuelPumpMinPct / 100.0f,
                     Config::throttleIdleMaxPct / 100.0f);
-                demand = IdleFuelFloor::apply(demand, idleFloor);
+                if (remapIdle) {
+                    const bool automatic = idleMode == 4 || (idleMode == 0 && HardwareConfig::hasDynamicIdle);
+                    const float idle = automatic ? float(ed.automaticIdleMappingDemand) :
+                        (idleMode != 1 && (idleMode == 2 || idleHealthy || idleFloor > 0) ? idleFloor : -1.0f);
+                    const float low = IdleFuelFloor::mappingMinimum(idle, r.outputMin, r.outputMax);
+                    ed.mainFuelMappingMinimum = low;
+                    demand = low + mapped * (r.outputMax - low);
+                } else {
+                    demand = IdleFuelFloor::apply(demand, idleFloor);
+                }
             }
 
             // Sequence and built-in subsystem requests share auxiliary

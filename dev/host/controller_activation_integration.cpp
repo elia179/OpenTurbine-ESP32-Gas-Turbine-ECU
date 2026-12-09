@@ -7,6 +7,7 @@ class Print;
 using std::max;
 using std::min;
 #include "../../src/system/RulesEngine.h"
+#include "../../src/engine/controllers/DynamicIdle.h"
 #include "../../src/engine/sequencer/SequenceEngine.h"
 #include "../../src/engine/sequencer/blocks/ABFlameConfirm.h"
 #include "../../src/engine/sequencer/blocks/StarterSpin.h"
@@ -78,6 +79,8 @@ bool HardwareConfig::throttleInputRcPwm = {};
 float Config::fuelPumpMinPct = 0;
 float Config::throttleIdleMaxPct = 50;
 float Config::fuelIdleFixedPct = 0;
+float Config::idleIGain = 0;
+float Config::idleIMax = 0;
 float Config::fuelIdleInputLow = 0;
 float Config::fuelIdleInputHigh = 1;
 char Config::fuelIdleInputId[21] = {};
@@ -319,6 +322,46 @@ int main() {
     ed.mode=SysMode::RUNNING;RulesEngine::modeEntered(ed.mode);
     assert(!RulesEngine::lifecycleActive(0)&&RulesEngine::lifecycleActive(1));
     RulesEngine::evaluate();near(ed.throttleDemand,.4f);
+    auto& running = Config::rules[1];
+    running.kind = 1; running.sensor = RulesEngine::IDLE_INPUT;
+    running.inputMin = 0.0f; running.inputMax = 1.0f;
+    running.outputMin = .1f; running.outputMax = .8f;
+    running.safeDemand = .05f;
+    running.useIdleAsMappingMinimum = true;
+    Config::fuelIdleMode = 4;
+    ed.dynamicIdleFloorDemand = ed.automaticIdleMappingDemand = .2f;
+    ed.idleInputRaw = 0; RulesEngine::evaluate(); near(ed.throttleDemand,.2f);
+    ed.idleInputRaw = 2048; RulesEngine::evaluate(); near(ed.throttleDemand,.5f);
+    ed.dynamicIdleFloorDemand = 0; // Automatic Idle disengaged above its cutoff.
+    RulesEngine::evaluate(); near(ed.throttleDemand,.5f);
+    ed.automaticIdleMappingDemand = .3f;
+    RulesEngine::evaluate(); near(ed.throttleDemand,.55f);
+    ed.idleInputRaw = 4095; RulesEngine::evaluate(); near(ed.throttleDemand,.8f);
+    ed.automaticIdleMappingDemand = .9f;
+    ed.idleInputRaw = 0; RulesEngine::evaluate(); near(ed.throttleDemand,.8f);
+    ed.automaticIdleMappingDemand = -1; // Feedback lost. Use the fixed fallback.
+    RulesEngine::evaluate(); near(ed.throttleDemand,.1f);
+    ed.idleInputValid = false; RulesEngine::evaluate(); near(ed.throttleDemand,.05f);
+    assert(ed.mainFuelMappingMinimum < 0);
+    ed.idleInputValid = true; ed.idleInputRaw = 4095;
+    HardwareConfig::hasN1Rpm = ed.n1Healthy = ed.dynamicIdleEnabled = true;
+    Config::fuelPumpMinPct = 20;
+    DynamicIdle automaticIdle;
+    automaticIdle.begin();
+    ed.n1Rpm = automaticIdle.targetRpm;
+    automaticIdle.tick(); RulesEngine::evaluate(); near(ed.mainFuelMappingMinimum,.2f);
+    ed.n1Rpm = automaticIdle.rpmLimit + 1;
+    automaticIdle.tick(); RulesEngine::evaluate(); near(ed.mainFuelMappingMinimum,.2f);
+    assert(ed.dynamicIdleFloorDemand == 0);
+    ed.n1Rpm = automaticIdle.targetRpm;
+    automaticIdle.tick(); RulesEngine::evaluate(); near(ed.mainFuelMappingMinimum,.2f);
+    ed.n1Healthy = false;
+    automaticIdle.tick(); RulesEngine::evaluate(); near(ed.mainFuelMappingMinimum,.1f);
+    assert(ed.automaticIdleMappingDemand < 0);
+    Config::fuelPumpMinPct = 0;
+    HardwareConfig::hasN1Rpm = ed.dynamicIdleEnabled = false;
+    running.kind = 3; running.safeDemand = 0; running.useIdleAsMappingMinimum = false;
+    Config::fuelIdleMode = 1;
     ed.mode=SysMode::SHUTDOWN;RulesEngine::modeEntered(ed.mode);near(ed.throttleDemand,0);
     assert(RulesEngine::applyActuatorDemand(RulesEngine::THROTTLE,.2f));near(ed.throttleDemand,.2f);
     ed.mode=SysMode::STARTUP;RulesEngine::modeEntered(ed.mode);RulesEngine::controllerCommand(101,true);

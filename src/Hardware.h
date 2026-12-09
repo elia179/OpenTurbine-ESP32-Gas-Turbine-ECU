@@ -3679,6 +3679,7 @@ namespace Hardware {
         if (hw.hasGovernor && hw.hasN2Rpm && (mode == SysMode::RUNNING || governorHandoff))
             g_ctrlGovernor.tick();
         if (hw.hasDynamicIdle && mode == SysMode::RUNNING) g_ctrlDynamicIdle.tick();
+        else ed.automaticIdleMappingDemand = -1.0f;
     }
 
     inline void applyThrottleProtection() {

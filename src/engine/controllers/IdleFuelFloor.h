@@ -35,6 +35,11 @@ public:
         return requested < floor ? floor : requested;
     }
 
+    static float mappingMinimum(float idle, float fallback, float high) {
+        const float low = clamp(idle >= 0.0f ? idle : fallback);
+        return low > high ? high : low;
+    }
+
     // Preserve an authoritative zero when no startup idle was selected. Any
     // nonzero idle request must remain inside the reliable configured range.
     static float boundedNonzero(float requested, float minimum, float maximum) {

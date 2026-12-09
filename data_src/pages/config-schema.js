@@ -387,6 +387,7 @@ function _controllerRuleChanges() {
   const changes = [];
   const normalize=rule=>{
     const next={...rule,enabled:rule.enabled!==false};
+    if (!next.use_idle_as_mapping_minimum) delete next.use_idle_as_mapping_minimum;
     if(!window.OTControllerTiming?.scheduled(rule))return next;
     next.activate_events=OTControllerTiming.starts(rule);delete next.activate_event;return next;
   };
@@ -396,6 +397,7 @@ function _controllerRuleChanges() {
     target:'Output', op:'Direction', threshold:'Switch point', hysteresis:'Hysteresis', confirm_ms:'Condition confirmation time',
     on_value:'On output', off_value:'Off output', input_min:'Input low', input_max:'Input high',
     output_min:'Output low', output_max:'Output high', mode_mask:'Operating states',
+    use_idle_as_mapping_minimum:'Use idle as mapping minimum',
     target_source_type:'Target selection', target_source:'Target input', target_fixed:'Fixed target',
     target_low:'Low target', target_high:'High target', target_input_min:'Target input low',
     target_input_max:'Target input high', response_gain:'Immediate response',
@@ -410,6 +412,7 @@ function _controllerRuleChanges() {
     if(key==='activate_events'||key==='deactivate_events')return events.filter((_,i)=>Number(value)&(1<<i)).join(' or ')||'(none)';
     if (key === 'confirm_ms') return `${Number(value||0)} ms`;
     if (key === 'enabled') return value !== false ? 'On' : 'Off';
+    if (key === 'use_idle_as_mapping_minimum') return value === true ? 'On' : 'Off';
     if (key === 'kind') return [controllerSwitchInput(rule.source)?'Switch state':'On / Off with hysteresis', 'Map input to output',
       'Hold a feedback target', 'Fixed output'][Number(value)] || String(value);
     if (key === 'op') return controllerSwitchInput(rule.source)?(Number(value)===1?'Switch is OFF':'Switch is ON'):(Number(value)===1?'Input is below threshold':'Input is above threshold');

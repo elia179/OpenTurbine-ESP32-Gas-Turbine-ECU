@@ -10,6 +10,8 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
+- Let the Main Fuel controller map the full throttle travel from running idle to the configured full-throttle fuel output.
+
 ## [2.7.8] — 2026-12-02
 
 - Stabilize throttle and idle readings from analog inputs while keeping raw ADC samples for calibration and fault detection.
