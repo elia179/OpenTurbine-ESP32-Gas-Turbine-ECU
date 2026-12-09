@@ -2280,6 +2280,7 @@ static size_t _buildCompactTelemetry(char* buf, size_t len, JsonDocument& doc) {
     q.add((int)ed.abSeqBlockTotal);                         // 71
     q.add(ed.abFlameRaw);                                   // 72
     q.add(lroundf(ed.mainFuelMappingMinimum * 1000.0f));      // 73
+    q.add(ed.mainFuelMappingControllerId);                   // 74
 
     auto setFlag = [](uint32_t& mask, uint8_t bit, bool on) {
         if (on) mask |= (1UL << bit);

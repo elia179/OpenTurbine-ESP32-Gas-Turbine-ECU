@@ -1128,6 +1128,7 @@ function decodeCompactTelemetry(frame, previous) {
     throttle_input_norm:Number(v[17])/1000, rc_throttle_norm:Number(v[18])/1000,
     throttle_demand:Number(v[19])/1000, throttle_effective:Number(v[20])/1000,
     main_fuel_mapping_minimum:Number.isFinite(v[73]) ? v[73]/1000 : undefined,
+    main_fuel_mapping_controller_id:v[74],
     oil_pct:Number(v[21])/10, oil_demand:Number(v[22])/100,
     prop_pitch_demand:Number(v[23])/1000, ab_fuel_offset:Number(v[24])/1000,
     starter_demand:Number(v[25])/1000, ab_pump_demand:Number(v[26])/1000,

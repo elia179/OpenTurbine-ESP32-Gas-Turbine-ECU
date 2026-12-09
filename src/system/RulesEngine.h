@@ -230,6 +230,7 @@ public:
     static void evaluate() {
         auto& ed = EngineData::instance();
         ed.mainFuelMappingMinimum = -1.0f;
+        ed.mainFuelMappingControllerId = 0;
         const SysMode modeAtStart = ed.mode;
         // FAULT is never an automation state. The caller has already released
         // the previous overlay; do not claim or alter any target here.
@@ -285,7 +286,7 @@ public:
                         const float mapped = span != 0.0f
                             ? constrain((source - r.targetInputMin) / span, 0.0f, 1.0f)
                             : 0.0f;
-                        const float low = governorTargetMapLow(r, ed.mode);
+                        const float low = governorTargetMapLow(r);
                         target = low + mapped * (r.targetHigh - low);
                     }
                     demand = FeedbackControlMath::step(_feedbackState[i], millis(),
@@ -324,7 +325,7 @@ public:
             // can contain yesterday's idle floor and prevent an idle source
             // from backing down.
             const bool remapIdle = applies && r.kind == 1 && r.useIdleAsMappingMinimum;
-            if ((r.activateEvents == 0 || remapIdle) && r.actuator == THROTTLE && ed.mode == SysMode::RUNNING) {
+            if (r.actuator == THROTTLE && (remapIdle || (r.activateEvents == 0 && ed.mode == SysMode::RUNNING))) {
                 int8_t idleSensor = IDLE_INPUT;
                 const bool explicitInput = Config::fuelIdleMode == 3 && Config::fuelIdleInputId[0];
                 if (explicitInput)
@@ -347,6 +348,7 @@ public:
                     const float idle = automatic ? float(ed.automaticIdleMappingDemand) :
                         (idleMode != 1 && (idleMode == 2 || idleHealthy || idleFloor > 0) ? idleFloor : -1.0f);
                     const float low = IdleFuelFloor::mappingMinimum(idle, r.outputMin, r.outputMax);
+                    ed.mainFuelMappingControllerId = r.controllerId;
                     ed.mainFuelMappingMinimum = low;
                     demand = low + mapped * (r.outputMax - low);
                 } else {
@@ -378,8 +380,8 @@ public:
     }
 
 private:
-    static float governorTargetMapLow(const Config::Rule& r, SysMode mode) {
-        if (!r.useIdleRpmAsTargetMinimum || mode != SysMode::RUNNING ||
+    static float governorTargetMapLow(const Config::Rule& r) {
+        if (!r.useIdleRpmAsTargetMinimum ||
             (r.actuator != THROTTLE && r.actuator != PROP_PITCH) ||
             !HardwareConfig::hasDynamicIdle || (Config::fuelIdleMode != 0 && Config::fuelIdleMode != 4) ||
             Config::idleSource < 0 || Config::idleSource > 1 || Config::idleTargetRpm <= 0.0f)

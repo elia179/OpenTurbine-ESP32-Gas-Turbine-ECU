@@ -49,12 +49,16 @@ function injectLiveBadges() {
 }
 
 let liveFuelMappingMinimum = '';
+let liveFuelMappingControllerId;
 function updateLiveBadges(d) {
   const minimum = d.main_fuel_mapping_minimum;
-  liveFuelMappingMinimum = d.mode === 'RUNNING' && Number.isFinite(minimum) && minimum >= 0
+  liveFuelMappingMinimum = Number.isFinite(minimum) && minimum >= 0
     ? String(Math.round(minimum * 1000) / 10) : '';
-  const minimumInput = document.querySelector('[data-idle-mapping-value]');
-  if (minimumInput && minimumInput.value !== liveFuelMappingMinimum) minimumInput.value = liveFuelMappingMinimum;
+  liveFuelMappingControllerId = d.main_fuel_mapping_controller_id;
+  document.querySelectorAll('[data-idle-mapping-value]').forEach(input => {
+    const value = Number(input.dataset.idleMappingValue) === liveFuelMappingControllerId ? liveFuelMappingMinimum : '';
+    if (input.value !== value) input.value = value;
+  });
   Object.entries(LIVE_BADGE_KEYS).forEach(([key, fn]) => {
     const el = document.getElementById('live-' + key);
     if (!el) return;

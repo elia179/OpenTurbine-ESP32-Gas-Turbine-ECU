@@ -9,8 +9,8 @@ public:
     static float normalizedInput(float value, float low, float high) {
         return high != low ? clamp((value - low) / (high - low)) : 0.0f;
     }
-    // Called only for Running Main Fuel ownership. Existing setup preserves
-    // automatic -> healthy input -> retained sequence precedence unchanged.
+    // Select the configured idle source. Existing setups keep automatic,
+    // healthy input, then retained sequence in order of precedence.
     static float select(int mode, bool automatic, bool inputHealthy,
                         float automaticFloor, float operatorValue,
                         float retainedSequence, float fixed,

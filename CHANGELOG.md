@@ -12,8 +12,8 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [2.7.9] — 2026-12-09
 
-- Let the Main Fuel controller map the full throttle travel from running idle to the configured full-throttle fuel output.
-- Let a shaft-speed governor use the same shaft's configured Automatic Idle RPM as its low speed target.
+- Let the Main Fuel controller map the full throttle travel from idle fuel to the configured full-throttle output whenever the controller is active.
+- Let an active shaft-speed governor use the same shaft's configured Automatic Idle RPM as its low speed target.
 
 ## [2.7.8] — 2026-12-02
 

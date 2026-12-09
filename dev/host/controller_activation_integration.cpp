@@ -314,6 +314,15 @@ int main() {
     RulesEngine::modeEntered(ed.mode);
     assert(RulesEngine::controllerCommand(101,true));
     ed.idleInputRaw=0;RulesEngine::evaluate();near(ed.throttleDemand,.1f);
+    startup.useIdleAsMappingMinimum = true;
+    Config::fuelIdleMode = 2; Config::fuelIdleFixedPct = 20;
+    RulesEngine::evaluate(); near(ed.throttleDemand,.2f); near(ed.mainFuelMappingMinimum,.2f);
+    assert(ed.mainFuelMappingControllerId == 101);
+    Config::fuelIdleMode = 4;
+    ed.automaticIdleMappingDemand = -1;
+    RulesEngine::evaluate(); near(ed.throttleDemand,.1f);
+    Config::fuelIdleMode = 1;
+    startup.useIdleAsMappingMinimum = false;
     RulesEngine::releaseOwnedTargets();ed.idleInputRaw=2048;RulesEngine::evaluate();near(ed.throttleDemand,.3f);
     RulesEngine::releaseOwnedTargets();ed.idleInputRaw=4095;RulesEngine::evaluate();near(ed.throttleDemand,.5f);
     assert(!RulesEngine::applyActuatorDemand(RulesEngine::THROTTLE,.9f));near(ed.throttleDemand,.5f);
@@ -517,7 +526,7 @@ int main() {
     Config::idleTargetRpm = 70000; testGovernor(0, .3f);
     Config::idleTargetRpm = 40000;
     Config::idleSource = 0; testGovernor(0, 0); // N1 idle target does not feed the N2 governor.
-    Config::idleSource = 1; ed.mode = SysMode::STARTUP; testGovernor(0, 0);
+    Config::idleSource = 1; ed.mode = SysMode::STARTUP; testGovernor(0, .1f);
     ed.mode = SysMode::RUNNING; ed.mavlinkThrottleValid = false; testGovernor(0, .04f);
     RulesEngine::releaseForConfiguration();
     Config::fuelIdleMode = 1;

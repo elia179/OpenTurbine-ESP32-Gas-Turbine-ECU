@@ -3678,8 +3678,10 @@ namespace Hardware {
         governorHandoffWasActive = governorHandoff;
         if (hw.hasGovernor && hw.hasN2Rpm && (mode == SysMode::RUNNING || governorHandoff))
             g_ctrlGovernor.tick();
+        // Keep the last learned endpoint for controllers active during a normal shutdown.
         if (hw.hasDynamicIdle && mode == SysMode::RUNNING) g_ctrlDynamicIdle.tick();
-        else ed.automaticIdleMappingDemand = -1.0f;
+        else if (!hw.hasDynamicIdle || mode != SysMode::SHUTDOWN || ed.faultLatched)
+            ed.automaticIdleMappingDemand = -1.0f;
     }
 
     inline void applyThrottleProtection() {

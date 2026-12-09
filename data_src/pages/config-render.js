@@ -1047,7 +1047,7 @@ function renderSimpleControls() {
   const optionRows = (rows, selected, disabled = new Set()) =>
     (!String(selected || '') ? '<option value="" selected>Choose device</option>' : !rows.some(row=>String(row.id)===String(selected))?`<option value="${esc(selected)}" selected disabled>${esc(controllerChannelName([...(hwCfg?.channel_registry?.inputs||[]),...(hwCfg?.channel_registry?.outputs||[])].find(row=>String(row.id)===String(selected)))||selected)} — unavailable</option>`:'') + rows.map(row =>
       `<option value="${esc(row.id)}"${String(row.id)===String(selected)?' selected':''}${disabled.has(String(row.id))&&String(row.id)!==String(selected)?' disabled':''}>${esc(controllerChannelName(row))}</option>`).join('');
-  const numberField = (index, key, label, value, attrs='step="any"') => {
+  const numberField = (index, key, label, value, attrs='step="any"', idleLink) => {
     const rule = cfg.rules?.[index];
     const {id:inputId,delta} = controllerFieldInput(rule,key);
     const display = controllerInputDisplay(inputId);
@@ -1064,7 +1064,13 @@ function renderSimpleControls() {
       ? `<span class="cfg-desc" data-idle-floor-note>In Running, the lower fuel command is limited by the idle source: ${esc(idle.title)}. See Idle under Fuel-metering support.</span>` : '';
     const accessibleLabel = `${gain?label.replace('unit',gainDisplay.unit||'unit'):label}${display.unit ? ` (${display.unit})` : ''}`;
     const edited = gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
-    return `<label class="cfg-field"><span class="cfg-label">${accessibleLabel}</span><input type="number" aria-label="${esc(accessibleLabel)}" ${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})">${note}</label>`;
+    const inputLabel = `<span class="cfg-label">${accessibleLabel}</span>`;
+    const inputAttrs = idleLink?.readOnly
+      ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Shown while active"` : ''}`
+      : `${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
+    const input = `<input type="number" aria-label="${esc(accessibleLabel)}" ${inputAttrs}>`;
+    if (!idleLink) return `<label class="cfg-field">${inputLabel}${input}${note}</label>`;
+    return `<div class="cfg-field idle-mapping-field"><label class="idle-mapping-number">${inputLabel}${input}</label><label class="idle-mapping-toggle"><input type="checkbox" data-idle-mapping-toggle ${idleLink.checked?'checked':''} onchange="updateSimpleControl(${index},'${idleLink.key}',this.checked)">${idleLink.label}</label><span class="cfg-desc">${idleLink.help}</span></div>`;
   };
   const flowBlock = (step, title, desc, body) => `<div class="controller-function-block"><div class="controller-function-heading"><b><span>${step}</span>${title}</b><span>${desc}</span></div><div class="cfg-grid">${body}</div></div>`;
   const rules = cfg.rules || [];
@@ -1109,11 +1115,14 @@ function renderSimpleControls() {
       const lowLabel = throttleMap ? 'Fuel at minimum throttle (%)' : 'Output at input low (%)';
       const highLabel = throttleMap ? 'Fuel at full throttle (%)' : 'Output at input high (%)';
       const useIdle = mainFuelMap && rule.use_idle_as_mapping_minimum === true;
-      const minimum = useIdle
-        ? `<label class="cfg-field" data-logical-disabled="1"><span class="cfg-label">${lowLabel}</span><input type="number" aria-label="${lowLabel}" data-idle-mapping-value disabled value="${liveFuelMappingMinimum}" placeholder="Available in Running"><span class="cfg-desc">Fixed fallback ${Number((Number(rule.output_min ?? 0)*100).toFixed(2))}%.</span></label>`
-        : numberField(index,'output_min',lowLabel,Number(rule.output_min??0)*100,'min="0" max="100" step="any"');
-      const idleChoice = mainFuelMap ? `<label class="cfg-field"><span class="automation-state"><input type="checkbox" ${useIdle?'checked':''} onchange="updateSimpleControl(${index},'use_idle_as_mapping_minimum',this.checked)">Use idle as mapping minimum</span><span class="cfg-desc">In Running, start at the current idle value and keep the last value above the Automatic Idle cutoff.</span></label>` : '';
-      topology = flowBlock('02','Input range','Choose the signal and its two endpoints.',`${inputChoice}${numberField(index,'input_min',throttleMap?'Minimum throttle':'Input low',rule.input_min??0)}${numberField(index,'input_max',throttleMap?'Full throttle':'Input high',rule.input_max??1)}`) + flowBlock('03','Output mapping','Intermediate input values scale between the two output endpoints.',`${minimum}${idleChoice}${numberField(index,'output_max',highLabel,Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`);
+      const savedMinimum = Number(((rule.output_min ?? 0)*100).toPrecision(15));
+      const minimum = numberField(index,'output_min',lowLabel,savedMinimum,'min="0" max="100" step="any"',mainFuelMap ? {
+        key:'use_idle_as_mapping_minimum', label:'Use idle as mapping minimum', checked:useIdle,
+        readOnly:useIdle, live:true, controllerId:Number(rule.controller_id || 0),
+        value:Number(rule.controller_id || 0) === liveFuelMappingControllerId ? liveFuelMappingMinimum : '',
+        help:useIdle?`Uses saved ${savedMinimum}% when idle is unavailable.`:'Follow idle fuel while this controller is active.'
+      } : undefined);
+      topology = flowBlock('02','Input range','Choose the signal and its two endpoints.',`${inputChoice}${numberField(index,'input_min',throttleMap?'Minimum throttle':'Input low',rule.input_min??0)}${numberField(index,'input_max',throttleMap?'Full throttle':'Input high',rule.input_max??1)}`) + flowBlock('03','Output mapping','Intermediate input values scale between the two output endpoints.',`${minimum}${numberField(index,'output_max',highLabel,Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`);
       topology += flowBlock('04','Input loss','If this input becomes unhealthy or stale, command this output. No fallback input is selected.',window.OTControllerTiming?.scheduled(rule)
         ? `<div class="cfg-field"><span class="cfg-label">Output if input is unavailable</span><b>${Math.round(Number(target?.safe_demand ?? (rule.target==='prop_pitch_main'?1:0))*100)}%</b><span class="cfg-desc">Uses the output's safe demand. Set it on Hardware in this output's settings.</span></div>`
         : numberField(index,'off_value','Output if input is unavailable (%)',Number(rule.off_value??0)*100,'min="0" max="100" step="any"'));
@@ -1126,16 +1135,19 @@ function renderSimpleControls() {
       const idleRpm = Number(cfg.dynamic_idle?.target_rpm || 0);
       const idleRpmAvailable = displayedIdleMode() === 4 && sameIdleShaft && idleRpm > 0;
       const useIdleRpm = speedGovernor && rule.use_idle_rpm_as_target_minimum === true;
-      const lowTarget = useIdleRpm && idleRpmAvailable
-        ? `<label class="cfg-field" data-logical-disabled="1"><span class="cfg-label">Target at input low (RPM)</span><input aria-label="Target at input low (RPM)" type="number" disabled value="${Math.min(idleRpm, Number(rule.target_high ?? 1))}"><span class="cfg-desc">Fixed fallback ${Number(rule.target_low ?? 0)} RPM.</span></label>`
-        : numberField(index,'target_low','Target at input low',rule.target_low??0);
-      const idleRpmChoice = speedGovernor && (idleRpmAvailable || useIdleRpm)
-        ? `<label class="cfg-field"><span class="automation-state"><input type="checkbox" ${useIdleRpm?'checked':''} onchange="updateSimpleControl(${index},'use_idle_rpm_as_target_minimum',this.checked)">Use idle RPM as low target</span><span class="cfg-desc">${idleRpmAvailable?'Uses the configured idle RPM for this shaft in Running.':'Using the fixed low target. Set Automatic Idle to this shaft to link it.'}</span></label>` : '';
+      const lowTarget = numberField(index,'target_low','Target at input low',rule.target_low??0,'step="any"',
+        speedGovernor && (idleRpmAvailable || useIdleRpm) ? {
+          key:'use_idle_rpm_as_target_minimum', label:'Use idle RPM as low target', checked:useIdleRpm,
+          readOnly:useIdleRpm && idleRpmAvailable, value:Math.min(idleRpm, Number(rule.target_high ?? 1)),
+          help:!idleRpmAvailable?'Set Automatic Idle to this shaft to use its RPM.':
+            useIdleRpm?`Uses saved ${Number(rule.target_low ?? 0)} RPM if the idle setup becomes unavailable.`:
+            'Follow idle RPM while this controller is active.'
+        } : undefined);
       const targetValues = targetSourceType === 0
         ? numberField(index,'target_fixed','Target',rule.target_fixed??0)
         : targetSourceType === 1
           ? `<div class="controller-switch-target"><span class="controller-switch-target-head"><b>Low target</b><span>OFF</span></span>${numberField(index,'target_low','When selector input is OFF',rule.target_low??0)}</div><div class="controller-switch-target"><span class="controller-switch-target-head"><b>High target</b><span class="on">ON</span></span>${numberField(index,'target_high','When selector input is ON',rule.target_high??1)}</div>`
-          : `${numberField(index,'target_input_min','Target input low',rule.target_input_min??0)}${numberField(index,'target_input_max','Target input high',rule.target_input_max??1)}${lowTarget}${idleRpmChoice}${numberField(index,'target_high','Target at input high',rule.target_high??1)}`;
+          : `${numberField(index,'target_input_min','Target input low',rule.target_input_min??0)}${numberField(index,'target_input_max','Target input high',rule.target_input_max??1)}${lowTarget}${numberField(index,'target_high','Target at input high',rule.target_high??1)}`;
       topology = flowBlock('02','Feedback','Choose the sensor this controller will hold near the target.',methodChoice+inputChoice) + flowBlock('03','Target','Choose where the requested feedback value comes from.',`<label class="cfg-field"><span class="cfg-label">How is the target selected?</span><select onchange="updateSimpleControl(${index},'target_source_type',+this.value)"><option value="0"${targetSourceType===0?' selected':''}>Fixed value</option><option value="1" title="Two-state switch"${targetSourceType===1?' selected':''}>Input switch</option><option value="2" title="Variable input mapping"${targetSourceType===2?' selected':''}>Variable input</option></select></label>${targetSource}${targetValues}`) + flowBlock('04','Output authority','The lowest and highest commands this controller can request.',`${numberField(index,'output_min','Minimum output (%)',Number(rule.output_min??0)*100,'min="0" max="100" step="any"')}${numberField(index,'output_max','Maximum output (%)',Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`) + `<details class="protection-card" style="grid-column:1/-1"><summary><span><span class="protection-card-title">Response tuning</span><span class="protection-card-desc">Start gently, then tune during safe bench tests</span></span><span class="protection-card-chevron">›</span></summary><div class="cfg-grid">${numberField(index,'response_gain','Immediate response (% / unit)',Number(rule.response_gain??.02)*100,'min="0" step="any"')}${numberField(index,'integral_gain','Correction rate (% / unit / s)',Number(rule.integral_gain??.005)*100,'min="0" step="any"')}${numberField(index,'deadband','Target deadband',rule.deadband??0,'min="0" step="any"')}${numberField(index,'off_value','Feedback-loss output (%)',Number(rule.off_value??0)*100,'min="0" max="100" step="any"')}</div></details>`;
     } else {
       topology = flowBlock('02','Output command','Choose the command to send while this controller is active.',`${numberField(index,'on_value',relay?'Fixed state (0 = Off, above 0 = On)':'Fixed output (%)',Number(rule.on_value??0)*100,'min="0" max="100" step="any"')}<div class="cfg-field"><span class="cfg-label">No feedback input required</span><span class="cfg-desc">Applied while this controller is active. Deactivation sends the Hardware safe command before releasing ownership; a following sequence block or controller can then take over.</span></div>`);
@@ -1251,7 +1263,10 @@ function _refreshDependencyEditability() {
           ? 'Saved for future use; inactive now. ' + _fieldInactiveReason(field)
           : _fieldInactiveReason(field))
       : '';
-    if (control) control.disabled = isLocked || activeLocked || logicallyDisabled || (inactive && (!futureEditMode || activationLocked));
+    const disabled = isLocked || logicallyDisabled || (inactive && (!futureEditMode || activationLocked));
+    if (control) control.disabled = disabled || activeLocked;
+    const idleToggle = field.querySelector('[data-idle-mapping-toggle]');
+    if (idleToggle) idleToggle.disabled = disabled;
   });
 
   document.querySelectorAll('select option[data-hardware-unavailable]').forEach(option => {

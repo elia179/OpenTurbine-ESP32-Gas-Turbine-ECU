@@ -47,8 +47,19 @@ const {chromium} = require('playwright');
       const liveMinimum=page.locator('[data-idle-mapping-value]');
       assert.ok(await liveMinimum.isDisabled());
       assert.equal(await liveMinimum.inputValue(),'');
-      await page.evaluate(()=>updateLiveBadges({mode:'RUNNING',main_fuel_mapping_minimum:.251}));
+      assert.ok(await useIdle.evaluate(el=>el.closest('.cfg-field').contains(document.querySelector('[data-idle-mapping-value]'))));
+      await page.evaluate(()=>updateLiveBadges({mode:'STARTUP',main_fuel_mapping_minimum:.251,
+        main_fuel_mapping_controller_id:Number(cfg.rules[0].controller_id)}));
       assert.equal(await liveMinimum.inputValue(),'25.1');
+      await page.evaluate(()=>updateLiveBadges({mode:'SHUTDOWN',main_fuel_mapping_minimum:.31,
+        main_fuel_mapping_controller_id:65535}));
+      assert.equal(await liveMinimum.inputValue(),'');
+      await page.evaluate(()=>updateLiveBadges({mode:'SHUTDOWN',main_fuel_mapping_minimum:.251,
+        main_fuel_mapping_controller_id:Number(cfg.rules[0].controller_id)}));
+      assert.equal(await liveMinimum.inputValue(),'25.1');
+      await page.evaluate(()=>updateLiveBadges({mode:'STANDBY',main_fuel_mapping_minimum:-1,
+        main_fuel_mapping_controller_id:0}));
+      assert.equal(await liveMinimum.inputValue(),'');
       const idleMapChange=await page.evaluate(()=>_buildChanges());
       assert.ok(idleMapChange.some(row=>row.label.endsWith('Use idle as mapping minimum') && row.now==='On'));
       await useIdle.uncheck();
@@ -174,6 +185,7 @@ const {chromium} = require('playwright');
       await useIdleRpm.check();
       assert.equal(await targetLow.inputValue(),'42000');
       assert.ok(await targetLow.isDisabled());
+      assert.ok(await useIdleRpm.evaluate(el=>el.closest('.cfg-field').contains(el.closest('.cfg-field').querySelector('input[type="number"]'))));
       assert.ok((await page.evaluate(()=>_buildChanges())).some(row=>row.label.endsWith('Use idle RPM as low target')&&row.now==='On'));
       governor.settings.rules[0].use_idle_rpm_as_target_minimum=true;
       governor.settings.dynamic_idle.source=0;
