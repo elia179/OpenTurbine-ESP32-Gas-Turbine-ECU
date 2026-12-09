@@ -22,7 +22,7 @@ const fs=require('node:fs'),{gunzipSync}=require('node:zlib');
    await p.goto('http://127.0.0.1:14951/controllers.html');await p.waitForFunction(()=>!!hwCfg.channel_registry);
    await p.evaluate(()=>{hwCfg.mavlink={enabled:true,rx_pin:16};if(!simpleControlInputs().some(c=>c.id==='mavlink_throttle'))throw Error('missing virtual input');hwCfg.mavlink.rx_pin=-1;if(simpleControlInputs().some(c=>c.id==='mavlink_throttle'))throw Error('TX only exposes input');});
    await p.locator('#configured-controller-cards').waitFor({state:'attached'});
-   await p.evaluate(()=>{
+   const outputId=await p.evaluate(()=>{
     hwCfg.mavlink={enabled:true,rx_pin:16};
     const output=simpleControlOutputs().find(c=>[5,6].includes(Number(c.driver))&&!c.virtual);
     if(!output)throw Error('missing mapped-output fixture');
@@ -32,9 +32,28 @@ const fs=require('node:fs'),{gunzipSync}=require('node:zlib');
     if(!field||Number(field.value)!==12)throw Error('legacy input-loss output is hidden or incorrectly scaled');
     cfg.rules[0].activate_events=4;cfg.rules[0].deactivate_events=24;renderForm();
     const body=document.querySelector('#configured-controller-cards').textContent;
-    if(!body.includes("Uses the output's safe demand")||document.querySelector('input[onchange*="off_value"]'))throw Error('scheduled input-loss explanation differs from runtime');
+    if(!body.includes('Safe demand in Hardware')||document.querySelector('input[onchange*="off_value"]'))throw Error('scheduled map input-loss explanation differs from runtime');
+    output.safe_demand = .2375;
+    cfg.rules[0].kind=2;renderForm();
+    const link=document.querySelector('a[href*="#safe-demand="]');
+    assertInputLoss(link?.closest('.cfg-field')?.querySelector('b')?.textContent==='23.75%' &&
+      !document.querySelector('input[onchange*="off_value"]'),'scheduled feedback must show exact Hardware value');
+    delete cfg.rules[0].activate_events;renderForm();
+    assertInputLoss(document.querySelector('input[onchange*="off_value"]')?.value==='12','mode-only feedback must retain its editable input-loss command');
+    cfg.rules[0].activate_events=4;renderForm();
+    document.querySelector('details[data-controller-card]').open=true;
+    _clearDirty();
+    function assertInputLoss(ok, message){if(!ok)throw Error(message);}
+    return output.id;
    });
-   await p.goto('http://127.0.0.1:14951/hardware.html');await p.locator('#hardware-comms-summary').waitFor();
+   await p.getByRole('link',{name:'Safe demand in Hardware',exact:true}).click();
+   await p.waitForURL(url=>url.pathname==='/hardware.html' &&
+     new URLSearchParams(url.hash.slice(1)).get('safe-demand')===outputId,{waitUntil:'domcontentloaded',timeout:15000})
+     .catch(error=>{throw new Error('Safe demand link opened '+p.url(),{cause:error});});
+   const demand=p.locator('#registry-outputs [data-registry-id="'+outputId+'"] [data-safe-demand]');
+   await demand.waitFor({state:'visible'});
+   assert.match(await demand.textContent(),/Safe demand.*power-on.*input loss/);
+   await p.locator('#hardware-comms-summary').waitFor();
    await p.evaluate(()=>{cfg.mavlink={enabled:true,tx_pin:17,rx_pin:16};_workflowEditOpen.add('comms');renderHardwareWorkflowSummaries();});
    const hardware=await p.locator('#hardware-comms-summary').textContent();assert(hardware.includes('MAVLink RX GPIO'));assert(!hardware.includes('OT Cluster serial'));
    await p.evaluate(()=>{cfg.mavlink={enabled:false,tx_pin:17,rx_pin:16,migration_review:true,legacy_cluster:{tx_pin:18,rx_pin:19,baud:115200}};chooseMavlinkRoute(true);if(cfg.mavlink.migration_review||cfg.mavlink.tx_pin!==18||cfg.mavlink.rx_pin!==19||cfg.mavlink.allow_commands)throw Error('migration selection failed');});

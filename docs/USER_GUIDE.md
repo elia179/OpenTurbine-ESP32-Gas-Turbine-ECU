@@ -366,7 +366,7 @@ Open **Hardware** and describe the actual installation. Do not enable a sensor o
 - With a flashed PCB profile, select the labelled **Connected to** port instead of a GPIO. An unavailable fixed I²C port means its chip is not responding. You can plan a known onboard connection offline; correct the hardware before expecting it to operate.
 - Assign each GPIO once; resolve every conflict reported by the page.
 - Select the real electrical output type: relay, PWM, servo/ESC, or other offered mode.
-- Open an output card by clicking it or selecting **Edit**. Review its **Power-on demand** in **Advanced output settings**. Where offered, **Use power-on demand during fault shutdown** or **Hold output off during fault shutdown** overrides the shutdown sequence for that output. Verify actual electrical behavior at startup and on fault.
+- Open an output card by clicking it or selecting **Edit**. Review its **Safe demand** in **Advanced output settings**. This command applies at power-on. Controllers with activation events also use it on input loss and when they release the output. Where offered, **Use safe demand during fault shutdown** or **Hold output off during fault shutdown** overrides the shutdown sequence for that output. Verify actual electrical behavior at startup and on fault.
 - Configure sensor chips and inputs exactly as wired.
 - Enable safety functions only after their required sensors are fitted and calibrated.
 - Save Hardware and allow the ECU to reboot.

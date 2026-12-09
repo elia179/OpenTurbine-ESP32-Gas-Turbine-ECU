@@ -273,6 +273,7 @@ async function loadHardware() {
     updateSaveButton();
     startI2cDiscoveryPoll();
     if(editingSurface)editingSurface.inert=false;
+    revealHardwareSafeDemand();
     return true;
   } catch(e) {
     document.getElementById('save-msg').textContent = 'Load failed: ' + e + '. Refresh Hardware to retry.';

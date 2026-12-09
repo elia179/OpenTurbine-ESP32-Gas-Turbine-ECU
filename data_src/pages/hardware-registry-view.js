@@ -14,6 +14,17 @@ function toggleRegistryEdit(direction, index) {
   if (_registryEditOpen.has(key)) _registryEditOpen.delete(key); else _registryEditOpen.add(key);
   renderRegistryInventory();
 }
+function revealHardwareSafeDemand() {
+  const id = new URLSearchParams(location.hash.slice(1)).get('safe-demand');
+  if (!id || !cfg || _hwLoading) return;
+  const index = registryRoot().outputs.findIndex(output => output.id === id);
+  if (index >= 0 && !_registryEditOpen.has(registryEditKey('output', index))) toggleRegistryEdit('output', index);
+  const card = [...document.querySelectorAll('#registry-outputs [data-registry-id]')].find(row => row.dataset.registryId === id);
+  const advanced = card?.querySelector('.registry-output-advanced');
+  if (advanced) advanced.open = true;
+  (card?.querySelector('[data-safe-demand]') || card)?.scrollIntoView({block:'center'});
+}
+window.addEventListener('hashchange', revealHardwareSafeDemand);
 function toggleWorkflowEditor(key) {
   if (_workflowEditOpen.has(key)) _workflowEditOpen.delete(key); else _workflowEditOpen.add(key);
   renderHardwareWorkflowSummaries();
@@ -1497,7 +1508,7 @@ function renderRegistryInventory() {
           ${registryAnalogCurveEditor(direction, c, i)}
            ${!(direction==='input' && registryTemperatureIsSpi(c)) ? registryRangeEditor(direction, c, i) : ''}
            ${registryOutputSubcards(direction, c, i)}
-           ${direction==='output' ? `<details class="registry-output-advanced" style="grid-column:1/-1"${openAdvancedOutputs.has(c.id) ? ' open' : ''}><summary>Advanced output settings</summary><div class="hw-grid" style="margin-top:.65rem">${registryPwmTimingEditor(c, i)}${profileChannel?'':registryDemandEditor(c, i)}${registryFaultSafeEditor(c, i)}</div></details>` : ''}
+           ${direction==='output' ? `<details class="registry-output-advanced" style="grid-column:1/-1"${openAdvancedOutputs.has(c.id) ? ' open' : ''}><summary>Advanced output settings</summary><div class="hw-grid" style="margin-top:.65rem">${registryPwmTimingEditor(c, i)}${registryDemandEditor(c, i, profileChannel)}${registryFaultSafeEditor(c, i)}</div></details>` : ''}
            ${registryContextLinks(direction, c)}
         </div>
         </div>

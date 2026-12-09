@@ -552,21 +552,29 @@ function registryInvertEditor(direction, c, index) {
   }
   return `<div class="hw-field"><span class="hw-label">Output direction</span><span class="hw-desc">Reversed maps semantic 0% to the configured 100% electrical endpoint and semantic 100% to the 0% endpoint.</span><select onchange="updateRegistryChannel('${direction}',${index},'invert',this.value==='1')"><option value="0"${c.invert?'':' selected'}>Normal</option><option value="1"${c.invert?' selected':''}>Reversed</option></select></div>`;
 }
-function registryDemandEditor(c, index) {
-  if(pcbProfile?.fixed_functions?.power_stage?.inh_gpio?.includes(Number(c.pin)))
-    return `<div class="hw-field"><span class="hw-label">Power-on demand</span><output>Off (fixed by PCB)</output></div>`;
+function registryDemandEditor(c, index, fixed) {
+  const pitch = registryDerivedPurpose('output', c) === 'prop_pitch';
+  const discrete = outputDriverIsOnOff(c.driver);
+  const title = '<div class="hw-field" data-safe-demand><span class="hw-label">Safe demand'+(!discrete||pitch?' (%)':'')+'</span>';
+  const help = 'Used at power-on. Controllers with activation events also use it on input loss and release.';
+  if (pcbProfile?.fixed_functions?.power_stage?.inh_gpio?.includes(Number(c.pin)))
+    return `${title}<output>Off (fixed by PCB)</output></div>`;
+  if (fixed) {
+    const demand = c.safe_demand ?? (pitch ? 1 : 0);
+    return `${title}<span class="hw-desc">${help} Fixed by the board profile.</span><output>${discrete && !pitch ? (demand >= .5 ? 'On' : 'Off') : Number((demand*100).toPrecision(12))+'%'}</output></div>`;
+  }
   const safeChanged = registryFieldChangedClass('output', index, 'safe_demand');
   const safeInvalid = registryDemandProblem(c.safe_demand) ? ' field-error' : '';
-  if (registryDerivedPurpose('output', c) === 'prop_pitch') {
-    return `<div class="hw-field"><span class="hw-label">Power-up / standby pitch (%)</span><span class="hw-desc">Semantic 0% is fine/minimum load; 100% is coarse/maximum load. Inversion maps these meanings to physical travel. Running N2-feedback loss, Reduced-Power mode and fault always command 100% coarse.</span><input class="${safeChanged}${safeInvalid}" type="number" min="0" max="100" step="1" value="${Math.round(Number(c.safe_demand ?? 1)*100)}" oninput="updateRegistryChannel('output',${index},'safe_demand',(+this.value)/100)"></div>`;
+  if (pitch) {
+    return `${title}<span class="hw-desc">${help} Also used in Standby. 0% is fine and 100% is coarse. Pitch protection can command 100% coarse regardless of this setting.</span><input class="${safeChanged}${safeInvalid}" type="number" min="0" max="100" step="1" value="${Math.round(Number(c.safe_demand ?? 1)*100)}" oninput="updateRegistryChannel('output',${index},'safe_demand',(+this.value)/100)"></div>`;
   }
   if (registryCoreActuatorPurposeKey(c)) {
-    return `<div class="hw-field"><span class="hw-label">Power-on demand</span><span class="hw-desc">Applied once the firmware starts. During reset and bootloader startup, external wiring and driver bias determine the output.</span><output>Off (fixed)</output></div>`;
+    return `${title}<span class="hw-desc">${help} Wiring determines the output during reset.</span><output>Off (fixed)</output></div>`;
   }
-  if (outputDriverIsOnOff(c.driver)) {
-    return `<div class="hw-field"><span class="hw-label">Power-on demand</span><span class="hw-desc">Applied once the firmware starts. Keep Off unless the attached hardware requires another position at startup.</span><select class="${safeChanged}${safeInvalid}" onchange="updateRegistryChannel('output',${index},'safe_demand',+this.value)"><option value="0"${Number(c.safe_demand||0)<0.5?' selected':''}>Off</option><option value="1"${Number(c.safe_demand||0)>=0.5?' selected':''}>On</option></select></div>`;
+  if (discrete) {
+    return `${title}<span class="hw-desc">${help}</span><select class="${safeChanged}${safeInvalid}" onchange="updateRegistryChannel('output',${index},'safe_demand',+this.value)"><option value="0"${Number(c.safe_demand||0)<0.5?' selected':''}>Off</option><option value="1"${Number(c.safe_demand||0)>=0.5?' selected':''}>On</option></select></div>`;
   }
-  return `<div class="hw-field"><span class="hw-label">Power-on demand (%)</span><span class="hw-desc">Demand written while this general-purpose output is initialised. Keep 0% unless the attached hardware explicitly requires another boot position.</span><input class="${safeChanged}${safeInvalid}" type="number" min="0" max="100" step="1" value="${Math.round((c.safe_demand||0)*100)}" oninput="updateRegistryChannel('output',${index},'safe_demand',(+this.value)/100)"></div>`;
+  return `${title}<span class="hw-desc">${help}</span><input class="${safeChanged}${safeInvalid}" type="number" min="0" max="100" step="1" value="${Math.round((c.safe_demand||0)*100)}" oninput="updateRegistryChannel('output',${index},'safe_demand',(+this.value)/100)"></div>`;
 }
 function registryFaultSafeEditor(c, index) {
   const purpose = registryDerivedPurpose('output', c);
@@ -575,7 +583,7 @@ function registryFaultSafeEditor(c, index) {
     return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Running fault state</span><output>Combustion fuel and ignition are cut and held Off</output></div>`;
   if (purpose === 'prop_pitch')
     return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Running fault state</span><output>100% coarse / maximum load (fixed)</output></div>`;
-  const label = registryCoreActuatorKey(c) ? 'Hold output off during fault shutdown' : 'Use power-on demand during fault shutdown';
+  const label = registryCoreActuatorKey(c) ? 'Hold output off during fault shutdown' : 'Use safe demand during fault shutdown';
   return `<div class="hw-field output-fault-override" style="grid-column:1/-1"><span class="hw-label">Fault override</span><label class="hw-toggle"><input class="${registryFieldChangedClass('output',index,'force_safe_on_fault')}" data-registry-fault-override type="checkbox" ${c.force_safe_on_fault ? 'checked' : ''} onchange="updateRegistryChannel('output',${index},'force_safe_on_fault',this.checked)"><span></span> ${label}</label><span class="hw-desc">Overrides commands from the shutdown sequence for this output. Leave unchecked to let the sequence control it.</span></div>`;
 }
 function registryPwmTimingEditor(c, index) {
