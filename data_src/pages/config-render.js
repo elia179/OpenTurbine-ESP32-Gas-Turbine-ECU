@@ -1066,7 +1066,7 @@ function renderSimpleControls() {
     const edited = gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
     const inputLabel = `<span class="cfg-label">${accessibleLabel}</span>`;
     const inputAttrs = idleLink?.readOnly
-      ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Shown while active"` : ''}`
+      ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Live value when active"` : ''}`
       : `${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
     const input = `<input type="number" aria-label="${esc(accessibleLabel)}" ${inputAttrs}>`;
     if (!idleLink) return `<label class="cfg-field">${inputLabel}${input}${note}</label>`;
@@ -1117,10 +1117,10 @@ function renderSimpleControls() {
       const useIdle = mainFuelMap && rule.use_idle_as_mapping_minimum === true;
       const savedMinimum = Number(((rule.output_min ?? 0)*100).toPrecision(15));
       const minimum = numberField(index,'output_min',lowLabel,savedMinimum,'min="0" max="100" step="any"',mainFuelMap ? {
-        key:'use_idle_as_mapping_minimum', label:'Use idle as mapping minimum', checked:useIdle,
+        key:'use_idle_as_mapping_minimum', label:'Use idle fuel', checked:useIdle,
         readOnly:useIdle, live:true, controllerId:Number(rule.controller_id || 0),
         value:Number(rule.controller_id || 0) === liveFuelMappingControllerId ? liveFuelMappingMinimum : '',
-        help:useIdle?`Uses saved ${savedMinimum}% when idle is unavailable.`:'Follow idle fuel while this controller is active.'
+        help:useIdle?`Uses the saved ${savedMinimum}% if idle fuel is unavailable.`:'Sets the minimum to the current idle fuel output.'
       } : undefined);
       topology = flowBlock('02','Input range','Choose the signal and its two endpoints.',`${inputChoice}${numberField(index,'input_min',throttleMap?'Minimum throttle':'Input low',rule.input_min??0)}${numberField(index,'input_max',throttleMap?'Full throttle':'Input high',rule.input_max??1)}`) + flowBlock('03','Output mapping','Intermediate input values scale between the two output endpoints.',`${minimum}${numberField(index,'output_max',highLabel,Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`);
       topology += flowBlock('04','Input loss','If this input becomes unhealthy or stale, command this output. No fallback input is selected.',window.OTControllerTiming?.scheduled(rule)
@@ -1137,11 +1137,11 @@ function renderSimpleControls() {
       const useIdleRpm = speedGovernor && rule.use_idle_rpm_as_target_minimum === true;
       const lowTarget = numberField(index,'target_low','Target at input low',rule.target_low??0,'step="any"',
         speedGovernor && (idleRpmAvailable || useIdleRpm) ? {
-          key:'use_idle_rpm_as_target_minimum', label:'Use idle RPM as low target', checked:useIdleRpm,
+          key:'use_idle_rpm_as_target_minimum', label:'Use idle RPM', checked:useIdleRpm,
           readOnly:useIdleRpm && idleRpmAvailable, value:Math.min(idleRpm, Number(rule.target_high ?? 1)),
           help:!idleRpmAvailable?'Set Automatic Idle to this shaft to use its RPM.':
-            useIdleRpm?`Uses saved ${Number(rule.target_low ?? 0)} RPM if the idle setup becomes unavailable.`:
-            'Follow idle RPM while this controller is active.'
+            useIdleRpm?`Uses the saved ${Number(rule.target_low ?? 0)} RPM if Automatic Idle is unavailable.`:
+            'Sets the low target to the configured idle RPM.'
         } : undefined);
       const targetValues = targetSourceType === 0
         ? numberField(index,'target_fixed','Target',rule.target_fixed??0)

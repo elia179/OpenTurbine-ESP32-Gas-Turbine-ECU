@@ -36,7 +36,7 @@ main{max-width:1380px;padding:1.1rem 1.5rem 5.5rem}
 .config-group[open]>.group-content{padding:0 1rem 1rem}.config-group[open] .cfg-section{padding:1rem .35rem .45rem}.config-group[open] .cfg-section+.cfg-section{margin-top:.35rem;padding-top:1.15rem}.config-group[open] .cfg-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:.8rem}.config-group[open] .cfg-field{padding:.85rem;gap:.45rem}
 .system-surface .system-category{border-color:color-mix(in srgb,var(--accent) 24%,var(--border));background:var(--surface);border-radius:13px}.system-surface .system-category>summary{min-height:82px;padding:.9rem 1rem;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 10%,transparent),transparent 62%);border-left:3px solid var(--accent)}.system-surface .system-category>summary .group-title{color:var(--accent)}.system-surface .system-category-body{padding:0 1rem 1rem}.system-surface .system-subcard-grid{grid-template-columns:minmax(0,1fr);gap:0;padding-top:0}.system-surface .system-subcard-grid>.config-group{border:0;border-radius:0;border-top:1px solid var(--border);background:transparent}.system-surface .system-subcard-grid>.config-group:first-child{border-top:0}.system-surface .system-subcard-grid>.config-group>summary{padding:.8rem .15rem;min-height:68px}.system-surface .system-subcard-grid>.config-group[open]>.group-content{padding:0 0 .8rem}.system-surface .system-subcard-grid>.config-group[open] .cfg-section{padding:.35rem 0 0}
 .automation-states{display:flex;gap:.4rem;flex-wrap:wrap}.automation-state{display:flex;align-items:center;gap:.3rem;min-height:34px;padding:.18rem .5rem;border:1px solid var(--border);border-radius:999px;font-size:.68rem;color:var(--text-2);cursor:pointer}.automation-state:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text)}.automation-state input{margin:0}
-.idle-mapping-number{display:flex;flex-direction:column;gap:inherit}.idle-mapping-toggle{display:flex;align-items:center;gap:.45rem;min-height:32px;font-size:.73rem;cursor:pointer}.idle-mapping-toggle input{margin:0}.idle-mapping-field>.cfg-desc{min-height:0}
+.idle-mapping-number{display:flex;flex-direction:column;gap:inherit}.idle-mapping-toggle{display:flex;align-items:center;gap:.45rem;min-height:32px;font-size:.73rem;cursor:pointer}.cfg-field .idle-mapping-toggle input[type=checkbox]{width:16px;height:16px;min-height:16px;margin:0;align-self:center;flex:none}.idle-mapping-field>.cfg-desc{min-height:0}.cfg-field .idle-mapping-number input:disabled{opacity:.72}
 .protection-nav{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0 .8rem}.protection-nav button{font-size:.75rem;min-height:36px;padding:.3rem .7rem}.protection-card{border-top:3px solid var(--accent)!important;scroll-margin-top:80px}.protection-card-title{color:var(--text)!important}.protection-part{--protection-accent:var(--accent);border:1px solid var(--border);border-top:3px solid var(--protection-accent)!important;margin:.7rem;padding:.8rem;background:var(--surface-2);border-radius:10px}.protection-part-trip{--protection-accent:var(--red)}.protection-part-startup{--protection-accent:var(--yellow)}.protection-part{position:relative}.protection-part::before{content:"";position:absolute;top:-3px;left:0;right:0;height:3px;background:var(--protection-accent);border-radius:10px 10px 0 0;pointer-events:none;forced-color-adjust:none}.protection-part h4{margin:0 0 .35rem;color:var(--text);font-size:.88rem}.protection-part p{margin:.35rem 0 .6rem;color:var(--dim);font-size:.76rem;line-height:1.5}.protection-part .cfg-grid{padding:.5rem 0!important;border-top:0!important}.protection-modes{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.4rem}.protection-modes [data-enabled="true"]{color:var(--green);font-weight:700}.protection-modes>span{border:1px solid var(--border);padding:.12rem .4rem;border-radius:4px;font-size:.67rem;color:var(--text-2)}.protection-dormant{opacity:.5}.protection-note{font-size:.73rem!important}.protection-card[data-state="unavailable"]{border-top-color:var(--yellow)!important}
 .protection-part-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.7rem;flex-wrap:wrap}.protection-enable{border:0;background:none;padding:.2rem 0}.protection-enable label{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;cursor:pointer}.protection-enable input[type=checkbox]{width:22px;height:22px;flex:0 0 auto;accent-color:var(--accent)}.protection-enable b{font-size:.75rem;color:var(--text)}.protection-part-head .safety-local-toggle{margin:0;max-width:100%}.protection-dashboard-note{font-size:.75rem;margin:.6rem .8rem;color:var(--dim)}.protection-dashboard-note a{color:var(--accent)}
 .safety-local-toggle.protection-enable{display:block;border:0;background:none;padding:.2rem 0;margin:0}.safety-local-toggle.protection-enable small{display:block;font-size:.7rem;color:var(--dim)}.protection-part-head .protection-enable{width:auto;max-width:100%}.startup-trip-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin-top:.75rem}.startup-trip-card{border:1px solid var(--border);border-top:3px solid var(--yellow);border-radius:9px;padding:.75rem;min-width:0}.startup-trip-card .cfg-grid{grid-template-columns:minmax(0,1fr)}.startup-trip-card>.protection-enable{margin-bottom:.65rem}.startup-trip-card .protection-enable label{justify-content:flex-end}.startup-trip-card .protection-enable .cfg-label{margin-right:auto}.protection-active-count{font-size:.75rem;font-weight:700;color:var(--dim);white-space:nowrap}.protection-active-count[data-active="true"]{color:var(--green)}@media(max-width:700px){.startup-trip-grid{grid-template-columns:minmax(0,1fr)}.config-group[data-group="safety"]>summary{flex-wrap:wrap}.config-group[data-group="safety"]>summary .group-heading{flex-basis:70%}.protection-active-count{font-size:.7rem}}
@@ -682,8 +682,8 @@ function _controllerRuleChanges() {
     target:'Output', op:'Direction', threshold:'Switch point', hysteresis:'Hysteresis', confirm_ms:'Condition confirmation time',
     on_value:'On output', off_value:'Off output', input_min:'Input low', input_max:'Input high',
     output_min:'Output low', output_max:'Output high', mode_mask:'Operating states',
-    use_idle_as_mapping_minimum:'Use idle as mapping minimum',
-    use_idle_rpm_as_target_minimum:'Use idle RPM as low target',
+    use_idle_as_mapping_minimum:'Use idle fuel',
+    use_idle_rpm_as_target_minimum:'Use idle RPM',
     target_source_type:'Target selection', target_source:'Target input', target_fixed:'Fixed target',
     target_low:'Low target', target_high:'High target', target_input_min:'Target input low',
     target_input_max:'Target input high', response_gain:'Immediate response',
@@ -1791,7 +1791,7 @@ function renderSimpleControls() {
     const edited = gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
     const inputLabel = `<span class="cfg-label">${accessibleLabel}</span>`;
     const inputAttrs = idleLink?.readOnly
-      ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Shown while active"` : ''}`
+      ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Live value when active"` : ''}`
       : `${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
     const input = `<input type="number" aria-label="${esc(accessibleLabel)}" ${inputAttrs}>`;
     if (!idleLink) return `<label class="cfg-field">${inputLabel}${input}${note}</label>`;
@@ -1842,10 +1842,10 @@ function renderSimpleControls() {
       const useIdle = mainFuelMap && rule.use_idle_as_mapping_minimum === true;
       const savedMinimum = Number(((rule.output_min ?? 0)*100).toPrecision(15));
       const minimum = numberField(index,'output_min',lowLabel,savedMinimum,'min="0" max="100" step="any"',mainFuelMap ? {
-        key:'use_idle_as_mapping_minimum', label:'Use idle as mapping minimum', checked:useIdle,
+        key:'use_idle_as_mapping_minimum', label:'Use idle fuel', checked:useIdle,
         readOnly:useIdle, live:true, controllerId:Number(rule.controller_id || 0),
         value:Number(rule.controller_id || 0) === liveFuelMappingControllerId ? liveFuelMappingMinimum : '',
-        help:useIdle?`Uses saved ${savedMinimum}% when idle is unavailable.`:'Follow idle fuel while this controller is active.'
+        help:useIdle?`Uses the saved ${savedMinimum}% if idle fuel is unavailable.`:'Sets the minimum to the current idle fuel output.'
       } : undefined);
       topology = flowBlock('02','Input range','Choose the signal and its two endpoints.',`${inputChoice}${numberField(index,'input_min',throttleMap?'Minimum throttle':'Input low',rule.input_min??0)}${numberField(index,'input_max',throttleMap?'Full throttle':'Input high',rule.input_max??1)}`) + flowBlock('03','Output mapping','Intermediate input values scale between the two output endpoints.',`${minimum}${numberField(index,'output_max',highLabel,Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`);
       topology += flowBlock('04','Input loss','If this input becomes unhealthy or stale, command this output. No fallback input is selected.',window.OTControllerTiming?.scheduled(rule)
@@ -1862,11 +1862,11 @@ function renderSimpleControls() {
       const useIdleRpm = speedGovernor && rule.use_idle_rpm_as_target_minimum === true;
       const lowTarget = numberField(index,'target_low','Target at input low',rule.target_low??0,'step="any"',
         speedGovernor && (idleRpmAvailable || useIdleRpm) ? {
-          key:'use_idle_rpm_as_target_minimum', label:'Use idle RPM as low target', checked:useIdleRpm,
+          key:'use_idle_rpm_as_target_minimum', label:'Use idle RPM', checked:useIdleRpm,
           readOnly:useIdleRpm && idleRpmAvailable, value:Math.min(idleRpm, Number(rule.target_high ?? 1)),
           help:!idleRpmAvailable?'Set Automatic Idle to this shaft to use its RPM.':
-            useIdleRpm?`Uses saved ${Number(rule.target_low ?? 0)} RPM if the idle setup becomes unavailable.`:
-            'Follow idle RPM while this controller is active.'
+            useIdleRpm?`Uses the saved ${Number(rule.target_low ?? 0)} RPM if Automatic Idle is unavailable.`:
+            'Sets the low target to the configured idle RPM.'
         } : undefined);
       const targetValues = targetSourceType === 0
         ? numberField(index,'target_fixed','Target',rule.target_fixed??0)
