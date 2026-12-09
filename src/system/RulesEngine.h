@@ -285,7 +285,8 @@ public:
                         const float mapped = span != 0.0f
                             ? constrain((source - r.targetInputMin) / span, 0.0f, 1.0f)
                             : 0.0f;
-                        target = r.targetLow + mapped * (r.targetHigh - r.targetLow);
+                        const float low = governorTargetMapLow(r, ed.mode);
+                        target = low + mapped * (r.targetHigh - low);
                     }
                     demand = FeedbackControlMath::step(_feedbackState[i], millis(),
                         baseDemand, value, target, r.responseGain, r.integralGain,
@@ -377,6 +378,24 @@ public:
     }
 
 private:
+    static float governorTargetMapLow(const Config::Rule& r, SysMode mode) {
+        if (!r.useIdleRpmAsTargetMinimum || mode != SysMode::RUNNING ||
+            (r.actuator != THROTTLE && r.actuator != PROP_PITCH) ||
+            !HardwareConfig::hasDynamicIdle || (Config::fuelIdleMode != 0 && Config::fuelIdleMode != 4) ||
+            Config::idleSource < 0 || Config::idleSource > 1 || Config::idleTargetRpm <= 0.0f)
+            return r.targetLow;
+
+        const bool n2 = Config::idleSource == 1;
+        if (n2 ? !HardwareConfig::hasN2Rpm : !HardwareConfig::hasN1Rpm) return r.targetLow;
+        bool sameShaft = r.sensor == (n2 ? N2_RPM : N1_RPM);
+        if (ChannelRegistry::isInputSensor(r.sensor)) {
+            const auto idx = ChannelRegistry::inputIndexFromSensor(r.sensor);
+            const auto& registry = HardwareConfig::channelRegistry;
+            sameShaft = idx < registry.inputCount && !strcmp(registry.inputs[idx].purpose, n2 ? "n2_speed" : "n1_speed");
+        }
+        return sameShaft ? min(Config::idleTargetRpm, r.targetHigh) : r.targetLow;
+    }
+
     static bool _usesAdditiveSubsystemAuthority(uint8_t act) {
         if (ChannelRegistry::isOutputActuator(act)) {
             const uint8_t idx = ChannelRegistry::outputIndexFromActuator(act);

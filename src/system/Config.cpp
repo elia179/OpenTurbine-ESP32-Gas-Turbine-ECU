@@ -1096,6 +1096,7 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
             }
             if (!validBool(rule["enabled"]) ||
                 !validBool(rule["use_idle_as_mapping_minimum"]) ||
+                !validBool(rule["use_idle_rpm_as_target_minimum"]) ||
                 !validInt(rule["kind"], 0, 3) ||
                 !validInt(rule["op"], 0, 1) ||
                 !validNumber(rule["threshold"], -1000000.0f, 1000000.0f) ||

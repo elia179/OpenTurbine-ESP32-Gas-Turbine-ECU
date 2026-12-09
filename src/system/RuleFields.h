@@ -25,9 +25,11 @@ inline constexpr Field floats[] = {
 inline void read(Config::Rule& rule,JsonObjectConst object) {
     for(const auto& field:floats) rule.*field.member=object[field.key]|field.fallback;
     rule.useIdleAsMappingMinimum = object["use_idle_as_mapping_minimum"] | false;
+    rule.useIdleRpmAsTargetMinimum = object["use_idle_rpm_as_target_minimum"] | false;
 }
 inline void write(JsonObject object,const Config::Rule& rule) {
     for(const auto& field:floats) object[field.key]=rule.*field.member;
     if (rule.useIdleAsMappingMinimum) object["use_idle_as_mapping_minimum"] = true;
+    if (rule.useIdleRpmAsTargetMinimum) object["use_idle_rpm_as_target_minimum"] = true;
 }
 }

@@ -478,6 +478,7 @@ public:
         float   outputMax;
         uint8_t targetSourceType; // feedback: 0=fixed, 1=two-state, 2=variable map
         uint8_t targetSensor;     // compact handle resolved from targetSourceId
+        bool useIdleRpmAsTargetMinimum = false; // same-shaft governor target map in Running
         float   targetFixed;      // feedback engineering-unit target
         float   targetLow;        // switch OFF / variable low target
         float   targetHigh;       // switch ON / variable high target
