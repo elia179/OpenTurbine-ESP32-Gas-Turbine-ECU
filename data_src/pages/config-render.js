@@ -1065,12 +1065,16 @@ function renderSimpleControls() {
     const accessibleLabel = `${gain?label.replace('unit',gainDisplay.unit||'unit'):label}${display.unit ? ` (${display.unit})` : ''}`;
     const edited = gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
     const inputLabel = `<span class="cfg-label">${accessibleLabel}</span>`;
+    const manualAttrs = `${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
     const inputAttrs = idleLink?.readOnly
       ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Live value when active"` : ''}`
-      : `${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
+      : manualAttrs;
     const input = `<input type="number" aria-label="${esc(accessibleLabel)}" ${inputAttrs}>`;
     if (!idleLink) return `<label class="cfg-field">${inputLabel}${input}${note}</label>`;
-    return `<div class="cfg-field idle-mapping-field"><label class="idle-mapping-number">${inputLabel}${input}</label><label class="idle-mapping-toggle"><input type="checkbox" data-idle-mapping-toggle ${idleLink.checked?'checked':''} onchange="updateSimpleControl(${index},'${idleLink.key}',this.checked)">${idleLink.label}</label><span class="cfg-desc">${idleLink.help}</span></div>`;
+    const help = idleLink.readOnly
+      ? `<details class="cfg-desc idle-saved"><summary>Uses the <span>saved ${displayed}${idleLink.unit}</span> if ${idleLink.unavailable}.</summary><label class="idle-mapping-number"><span class="cfg-label">${idleLink.savedLabel}</span><input type="number" data-idle-saved ${manualAttrs}></label></details>`
+      : `<span class="cfg-desc">${idleLink.help}</span>`;
+    return `<div class="cfg-field idle-mapping-field"><label class="idle-mapping-number">${inputLabel}${input}</label><label class="idle-mapping-toggle"><input type="checkbox" data-idle-mapping-toggle ${idleLink.checked?'checked':''} onchange="updateSimpleControl(${index},'${idleLink.key}',this.checked)">${idleLink.label}</label>${help}</div>`;
   };
   const flowBlock = (step, title, desc, body) => `<div class="controller-function-block"><div class="controller-function-heading"><b><span>${step}</span>${title}</b><span>${desc}</span></div><div class="cfg-grid">${body}</div></div>`;
   const rules = cfg.rules || [];
@@ -1120,7 +1124,8 @@ function renderSimpleControls() {
         key:'use_idle_as_mapping_minimum', label:'Use idle fuel', checked:useIdle,
         readOnly:useIdle, live:true, controllerId:Number(rule.controller_id || 0),
         value:Number(rule.controller_id || 0) === liveFuelMappingControllerId ? liveFuelMappingMinimum : '',
-        help:useIdle?`Uses the saved ${savedMinimum}% if idle fuel is unavailable.`:'Sets the minimum to the current idle fuel output.'
+        unit:'%', savedLabel:'Saved minimum fuel (%)', unavailable:'idle fuel is unavailable',
+        help:'Sets the minimum to the current idle fuel output.'
       } : undefined);
       topology = flowBlock('02','Input range','Choose the signal and its two endpoints.',`${inputChoice}${numberField(index,'input_min',throttleMap?'Minimum throttle':'Input low',rule.input_min??0)}${numberField(index,'input_max',throttleMap?'Full throttle':'Input high',rule.input_max??1)}`) + flowBlock('03','Output mapping','Intermediate input values scale between the two output endpoints.',`${minimum}${numberField(index,'output_max',highLabel,Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`);
       topology += flowBlock('04','Input loss','If this input becomes unhealthy or stale, command this output. No fallback input is selected.',window.OTControllerTiming?.scheduled(rule)
@@ -1139,9 +1144,8 @@ function renderSimpleControls() {
         speedGovernor && (idleRpmAvailable || useIdleRpm) ? {
           key:'use_idle_rpm_as_target_minimum', label:'Use idle RPM', checked:useIdleRpm,
           readOnly:useIdleRpm && idleRpmAvailable, value:Math.min(idleRpm, Number(rule.target_high ?? 1)),
-          help:!idleRpmAvailable?'Set Automatic Idle to this shaft to use its RPM.':
-            useIdleRpm?`Uses the saved ${Number(rule.target_low ?? 0)} RPM if Automatic Idle is unavailable.`:
-            'Sets the low target to the configured idle RPM.'
+          unit:' RPM', savedLabel:'Saved low target (RPM)', unavailable:'Automatic Idle is unavailable',
+          help:idleRpmAvailable?'Sets the low target to the configured idle RPM.':'Set Automatic Idle to this shaft to use its RPM.'
         } : undefined);
       const targetValues = targetSourceType === 0
         ? numberField(index,'target_fixed','Target',rule.target_fixed??0)
@@ -1265,8 +1269,7 @@ function _refreshDependencyEditability() {
       : '';
     const disabled = isLocked || logicallyDisabled || (inactive && (!futureEditMode || activationLocked));
     if (control) control.disabled = disabled || activeLocked;
-    const idleToggle = field.querySelector('[data-idle-mapping-toggle]');
-    if (idleToggle) idleToggle.disabled = disabled;
+    field.querySelectorAll('[data-idle-mapping-toggle],[data-idle-saved]').forEach(input => { input.disabled = disabled; });
   });
 
   document.querySelectorAll('select option[data-hardware-unavailable]').forEach(option => {
