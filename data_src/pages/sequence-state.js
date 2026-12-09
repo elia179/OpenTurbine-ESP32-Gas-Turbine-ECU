@@ -185,17 +185,23 @@ function revealSequenceDeepLink() {
   const id = decodeURIComponent(String(location.hash || '').replace(/^#/, ''));
   if (!id) return;
   document.getElementById('sequence-link-notice')?.remove();
-  const stepMatch = /^step-(startup|shutdown|afterburner)-(.+)$/.exec(id);
+  const stepMatch = /^step-(startup|shutdown|afterburner|ab-shut)-(.+)$/.exec(id);
   if (stepMatch) {
-    switchTab(stepMatch[1]);
-    const card = Array.from(document.querySelectorAll('#list-'+stepMatch[1]+' .block-card')).find(el=>el.dataset.block===stepMatch[2]);
+    const tab = stepMatch[1] === 'ab-shut' ? 'afterburner' : stepMatch[1];
+    switchTab(tab);
+    const cards = [...document.querySelectorAll('#list-'+stepMatch[1]+' .block-card')].filter(el=>el.dataset.block===stepMatch[2]);
+    const lightUp = id === 'step-startup-TimedDelay' && cards.find(el => {
+      const earlier = (hwCfg.startup_seq || []).slice(0, Number(el.dataset.idx));
+      return earlier.lastIndexOf('IgniterOn') > earlier.lastIndexOf('IgniterOff');
+    });
+    const card = lightUp || cards[0];
     if (card) {
       card.querySelector('.block-params')?.classList.add('open');
       card.classList.add('deep-link-target');
       requestAnimationFrame(()=>card.scrollIntoView({behavior:'smooth',block:'center'}));
       return;
     }
-    showMissingSequenceLink(stepMatch[1]);return;
+    showMissingSequenceLink(tab);return;
   }
   if (id === 'oil-running-min') {
     switchTab('startup');

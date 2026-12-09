@@ -20,20 +20,17 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 <style>
 #seq-validation-banner { margin-bottom: .6rem; }
 .seq-val-error, .seq-val-warn {
-  display: flex; align-items: flex-start; gap: .55rem;
+  display: block; overflow-wrap: anywhere;
   padding: .45rem .7rem; border-radius: 6px; margin-bottom: .35rem;
-  font-size: .75rem; line-height: 1.45; max-width: 100%; box-sizing: border-box;
+  font-size: .75rem; line-height: 1.45;
 }
 .seq-val-error { background: rgba(220,50,50,.10); border: 1px solid rgba(220,50,50,.45); color: #f06060; }
 .seq-val-warn  { background: rgba(255,180,0,.08);  border: 1px solid rgba(255,180,0,.40);  color: #ffc840; }
-.seq-val-icon  { font-size: .85rem; flex-shrink: 0; margin-top: .05rem; }
-.seq-val-block { font-weight: 600; margin-right: .25rem; }
 .seq-val-error, .seq-val-warn { text-decoration: none; }
 .seq-val-error:hover, .seq-val-warn:hover { text-decoration: underline; }
 .seq-val-error:focus-visible, .seq-val-warn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.seq-val-action { display: block; margin-top: .2rem; font-weight: 600; }
+.seq-val-note { display: block; color: var(--dim); font-size: .75rem; padding: .3rem .6rem; }
 #startup-oil-protection { margin-bottom: .6rem; }
-.seq-val-text  { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; word-break: normal; white-space: normal; }
 .seq-val-start-blocked {
   display: block; text-decoration: none;
   background: rgba(220,50,50,.13); border: 1px solid rgba(220,50,50,.6);
@@ -1843,17 +1840,23 @@ function revealSequenceDeepLink() {
   const id = decodeURIComponent(String(location.hash || '').replace(/^#/, ''));
   if (!id) return;
   document.getElementById('sequence-link-notice')?.remove();
-  const stepMatch = /^step-(startup|shutdown|afterburner)-(.+)$/.exec(id);
+  const stepMatch = /^step-(startup|shutdown|afterburner|ab-shut)-(.+)$/.exec(id);
   if (stepMatch) {
-    switchTab(stepMatch[1]);
-    const card = Array.from(document.querySelectorAll('#list-'+stepMatch[1]+' .block-card')).find(el=>el.dataset.block===stepMatch[2]);
+    const tab = stepMatch[1] === 'ab-shut' ? 'afterburner' : stepMatch[1];
+    switchTab(tab);
+    const cards = [...document.querySelectorAll('#list-'+stepMatch[1]+' .block-card')].filter(el=>el.dataset.block===stepMatch[2]);
+    const lightUp = id === 'step-startup-TimedDelay' && cards.find(el => {
+      const earlier = (hwCfg.startup_seq || []).slice(0, Number(el.dataset.idx));
+      return earlier.lastIndexOf('IgniterOn') > earlier.lastIndexOf('IgniterOff');
+    });
+    const card = lightUp || cards[0];
     if (card) {
       card.querySelector('.block-params')?.classList.add('open');
       card.classList.add('deep-link-target');
       requestAnimationFrame(()=>card.scrollIntoView({behavior:'smooth',block:'center'}));
       return;
     }
-    showMissingSequenceLink(stepMatch[1]);return;
+    showMissingSequenceLink(tab);return;
   }
   if (id === 'oil-running-min') {
     switchTab('startup');
@@ -4001,29 +4004,23 @@ function refreshCustomBlockDraft() {
 }
 
 // ------ Sequence validation ------------------------------------------------------------------------------------------------------------------------------------------------------------
+function startupOilCommanded(hw) {
+  return ['startup_enter_actions','startup_exit_actions'].some(key =>
+    (hw[key] || []).flat().some(action => action.value > 0 && sideActionMeta(action)?.key === 'oil_pump'));
+}
+
 function _validateSequence(blocks) {
   const warnings = [];
   const has = b => blocks.includes(b);
-  const manualFuelWorkflow = has('OilPumpOn') && has('FuelPumpIdle');
-
-  // Timed sequences remain valid when the installation does not require feedback.
-  if (!has('FlameConfirm') && !has('TempConfirm')) {
-    warnings.push('No built-in flame or temperature check is present. If this installation requires verified light-off, review its custom checks or add suitable feedback.');
-  }
-  // Should have oil priming - running without it risks bearing damage
-  if (actuatorEnabled('oil_pump') && !manualFuelWorkflow && !has('OilPrime') && !has('OilPumpOn')) {
-    warnings.push('An oil pump is fitted, but startup has no oil-priming step. If this engine needs pre-lubrication, add Build Oil Pressure before ignition or explicitly command and verify the oil supply.');
-  }
-  // Spool without a SafetyHold means no final RPM/oil sanity check before RUNNING
-  if (has('Spool') && !has('SafetyHold')) {
-    warnings.push('Accelerate to Idle has no Final Startup Checks step. Add one if you need verified sensor checks before Running; enable only the checks this engine requires.');
+  if (actuatorEnabled('oil_pump') && !has('OilPrime') && !has('OilPumpOn') && !startupOilCommanded(hwCfg)) {
+    warnings.push('No startup oil pump command. Verify pre-lubrication before ignition if required.');
   }
   // FuelOpen before StarterSpin risks unspun fuel ingestion
   if (has('FuelOpen') && has('StarterSpin')) {
     const fuelIdx   = blocks.indexOf('FuelOpen');
     const startIdx  = blocks.indexOf('StarterSpin');
     if (fuelIdx < startIdx) {
-      warnings.push('Open Main Fuel Shutoff appears before Set Starter. Fuel may enter before rotor airflow is established, risking unburned fuel pooling. Move the starter block before main fuel opens.');
+      warnings.push('Main Fuel Shutoff opens before Set Starter. Check airflow before admitting fuel.');
     }
   }
   return warnings;
@@ -4131,53 +4128,57 @@ function sequenceIssueDestination(issue) {
   if (['Governor','N2 Governor','N2 speed control'].includes(issue.block)) return '/controllers.html#controller-overview';
   if (issue.block === 'N2 Cluster Warning') return '/system.html#cf-cl_n2';
   if (['startup','shutdown'].includes(issue.block)) return '#tab-' + issue.block;
+  if (issue.block === 'TimedDelay' && /^Timed light-up/i.test(issue.msg || '')) return '#step-startup-TimedDelay';
   if (issue.block === 'AB Trigger' || issue.block === 'Oil Sensor') return '/hardware.html#hardware-inputs-panel';
   if (['Afterburner','AB Pump','Starter'].includes(issue.block)) return '/hardware.html#hardware-outputs-panel';
   // Device assignments and safety switches live in Hardware. Unknown issues
   // still have a useful destination rather than a guessed settings field.
   if (!BLOCKS[issue.block]) return '/hardware.html';
-  const tab = AFTERBURNER_BLOCKS.includes(issue.block) || AB_SHUT_BLOCKS.includes(issue.block)
-    ? 'afterburner' : SHUTDOWN_BLOCKS.includes(issue.block) ? 'shutdown' : 'startup';
+  const tabs = ['startup','shutdown','afterburner','ab-shut'];
+  const placements = tabs.filter(tab => (hwCfg[seqKey(tab)] || []).includes(issue.block));
+  if (placements.length > 1) return '#seq-validation-banner';
+  const tab = placements[0] || (issue.block.startsWith('AB') ? 'afterburner' : 'startup');
   return '#step-' + tab + '-' + encodeURIComponent(issue.block);
 }
 
 function _applySeqValidation(d) {
-  const issues   = d.seq_issues   || [];
-  const hasErr   = d.seq_has_structural_errors || (d.seq_has_errors && !d.bench_mode);
-  const banner   = document.getElementById('seq-validation-banner');
+  const issues = [...new Map((d.seq_issues || []).map(issue =>
+    [JSON.stringify([issue.block, issue.msg, !!issue.error]), issue])).values()];
+  const blocked = !!(d.seq_has_structural_errors || (d.seq_has_errors && !d.bench_mode));
+  const banner = document.getElementById('seq-validation-banner');
   if (!banner) return;
-
-  if (issues.length === 0) { banner.innerHTML = ''; return; }
-
-  let html = '';
-  if (hasErr) {
-    html += `<a class="seq-val-start-blocked" data-ot-warning-link href="${sequenceIssueDestination(issues.find(issue => issue.error) || issues[0])}">` +
-      `&#9888; START is blocked - one or more sequence errors must be resolved. ` +
-      `Select a warning below to review the relevant configuration.` +
-      `</a>`;
-  }
-  for (const iss of issues) {
-    const cls  = iss.error ? 'seq-val-error' : 'seq-val-warn';
-    const icon = iss.error ? '&#10060;' : '&#9888;';
+  const routes = issues.map(sequenceIssueDestination);
+  const state = JSON.stringify([blocked, issues, routes]);
+  if (banner.dataset.state === state) return;
+  banner.dataset.state = state;
+  const notesOpen = banner.querySelector('details')?.open;
+  const firstError = routes[issues.findIndex((issue, index) => issue.error && routes[index] !== '#seq-validation-banner')];
+  let html = !blocked ? '' : firstError
+    ? `<a class="seq-val-start-blocked" data-ot-warning-link href="${firstError}">START blocked. Review error.</a>`
+    : '<div class="seq-val-start-blocked">START blocked. Review setup.</div>';
+  let notes = '';
+  for (const [index, iss] of issues.entries()) {
+    const advisory = !iss.error && /^(Timed light-up|No starter action:.*manual spooling|Prop pitch uses relay|Relight uses the higher)/i.test(iss.msg || '');
+    const cls = iss.error ? 'seq-val-error' : advisory ? 'seq-val-note' : 'seq-val-warn';
     const issueLabels = {
       AutoRelight:'Automatic Relight', Flameout:'Flameout Protection', Overtemp:'Overtemperature Protection',
       OilSafety:'Oil Protection', Battery:'Battery / Bus Protection', Governor:'Power-Turbine Governor',
       DynamicIdle:'Automatic Idle Control'
     };
     const friendlyBlock = BLOCKS[iss.block]?.label || issueLabels[iss.block] || iss.block || 'Sequence';
-    const block = String(friendlyBlock).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const block = esc(friendlyBlock);
     const tripSensor = {'P1 Hard Trip':'P1', 'P2 Hard Trip':'P2', 'Torque Hard Trip':'torque'}[iss.block];
     const guidance = tripSensor && /without.*sensor/i.test(iss.msg || '')
-      ? ` Assign the intended ${tripSensor} sensor in Hardware, or switch off Fault shutdown in this protection card. Keep the limit if you still want its Dashboard reference.` : '';
-    const msg = String((iss.msg || '') + guidance).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    html += `<a class="${cls}" data-ot-warning-link href="${sequenceIssueDestination(iss)}">` +
-      `<span class="seq-val-icon">${icon}</span>` +
-      `<span class="seq-val-text"><span class="seq-val-block">${block}:</span>${msg}<span class="seq-val-action">Review configuration &rarr;</span></span>` +
-      `</a>`;
+      ? ` Assign the ${tripSensor} sensor in Hardware or switch off Fault shutdown. The Dashboard can still use the limit.` : '';
+    const msg = esc((iss.msg || '') + guidance);
+    const text = `<b>${block}</b> ${msg}`;
+    const href = routes[index];
+    const row = href === '#seq-validation-banner' ? `<div class="${cls}">${text}</div>`
+      : `<a class="${cls}" data-ot-warning-link href="${href}">${text}</a>`;
+    if (advisory) notes += row;
+    else html += row;
   }
-  banner.innerHTML = html;
+  banner.innerHTML = html + (notes ? `<details${notesOpen ? ' open' : ''}><summary>Setup notes</summary>${notes}</details>` : '');
 }
 
 // ------ Init ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -4311,12 +4312,10 @@ async function _saveSequenceChanges() {
     return;
   }
   const startup = hwCfg.startup_seq || [];
-  if (!startup.length) {
-    setSaveStatus('Warning: Startup sequence is empty');
-    await OTDialog.alert('Add the startup actions and waits your turbine needs before saving.', {title:'Startup sequence is empty'});
-    return;
-  }
-  const warnings = _validateSequence(startup);
+  const startupChanged = JSON.stringify(startup) !== JSON.stringify(loadedHwCfg.startup_seq || []);
+  const oilActionsChanged = startupOilCommanded(hwCfg) !== startupOilCommanded(loadedHwCfg);
+  const warnings = !startup.length && startupChanged ? ['Startup will be empty. START will remain blocked.']
+    : startup.length && (startupChanged || oilActionsChanged) ? _validateSequence(startup) : [];
   if (warnings.length && !await OTDialog.confirm('Sequence warnings:\n\n' + warnings.map(w => '- ' + w).join('\n') + '\n\nSave anyway?', {title:'Sequence safety warnings', confirmText:'Save anyway', danger:true})) return;
   setSaveStatus('Saving…');
   const editingSurface=document.querySelector('main');if(editingSurface)editingSurface.inert=true;

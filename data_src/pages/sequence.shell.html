@@ -19,20 +19,17 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 <style>
 #seq-validation-banner { margin-bottom: .6rem; }
 .seq-val-error, .seq-val-warn {
-  display: flex; align-items: flex-start; gap: .55rem;
+  display: block; overflow-wrap: anywhere;
   padding: .45rem .7rem; border-radius: 6px; margin-bottom: .35rem;
-  font-size: .75rem; line-height: 1.45; max-width: 100%; box-sizing: border-box;
+  font-size: .75rem; line-height: 1.45;
 }
 .seq-val-error { background: rgba(220,50,50,.10); border: 1px solid rgba(220,50,50,.45); color: #f06060; }
 .seq-val-warn  { background: rgba(255,180,0,.08);  border: 1px solid rgba(255,180,0,.40);  color: #ffc840; }
-.seq-val-icon  { font-size: .85rem; flex-shrink: 0; margin-top: .05rem; }
-.seq-val-block { font-weight: 600; margin-right: .25rem; }
 .seq-val-error, .seq-val-warn { text-decoration: none; }
 .seq-val-error:hover, .seq-val-warn:hover { text-decoration: underline; }
 .seq-val-error:focus-visible, .seq-val-warn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.seq-val-action { display: block; margin-top: .2rem; font-weight: 600; }
+.seq-val-note { display: block; color: var(--dim); font-size: .75rem; padding: .3rem .6rem; }
 #startup-oil-protection { margin-bottom: .6rem; }
-.seq-val-text  { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; word-break: normal; white-space: normal; }
 .seq-val-start-blocked {
   display: block; text-decoration: none;
   background: rgba(220,50,50,.13); border: 1px solid rgba(220,50,50,.6);

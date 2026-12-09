@@ -122,12 +122,10 @@ async function _saveSequenceChanges() {
     return;
   }
   const startup = hwCfg.startup_seq || [];
-  if (!startup.length) {
-    setSaveStatus('Warning: Startup sequence is empty');
-    await OTDialog.alert('Add the startup actions and waits your turbine needs before saving.', {title:'Startup sequence is empty'});
-    return;
-  }
-  const warnings = _validateSequence(startup);
+  const startupChanged = JSON.stringify(startup) !== JSON.stringify(loadedHwCfg.startup_seq || []);
+  const oilActionsChanged = startupOilCommanded(hwCfg) !== startupOilCommanded(loadedHwCfg);
+  const warnings = !startup.length && startupChanged ? ['Startup will be empty. START will remain blocked.']
+    : startup.length && (startupChanged || oilActionsChanged) ? _validateSequence(startup) : [];
   if (warnings.length && !await OTDialog.confirm('Sequence warnings:\n\n' + warnings.map(w => '- ' + w).join('\n') + '\n\nSave anyway?', {title:'Sequence safety warnings', confirmText:'Save anyway', danger:true})) return;
   setSaveStatus('Saving…');
   const editingSurface=document.querySelector('main');if(editingSurface)editingSurface.inert=true;

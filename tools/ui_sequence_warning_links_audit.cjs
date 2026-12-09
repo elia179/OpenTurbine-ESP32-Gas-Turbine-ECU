@@ -28,6 +28,11 @@ const { chromium } = require('playwright');
       await page.request.post(base + '/__sim/scenario/full');
       await page.request.post(base + '/__sim/data', {data:{mode:'STANDBY',config_locked:false,dev_mode:false}});
     }
+    if (process.argv.includes('--packaged')) await page.route(/\/(?:sequence\.html|app\.js|ui_dialog\.js)(?:\?.*)?$/, route => {
+      const file = new URL(route.request().url()).pathname.slice(1);
+      return route.fulfill({contentType:file.endsWith('html')?'text/html':'application/javascript',
+        body:require('node:zlib').gunzipSync(fs.readFileSync(path.join(__dirname,'../data',file+'.gz')))});
+    });
     await page.goto(base + `/sequence.html?v=${webRevision}`);
     await page.waitForFunction(() => typeof loadedCfg !== 'undefined' && Object.keys(loadedCfg).length > 0 && document.body.textContent.includes('No unsaved changes'));
     if (!liveBase) {
@@ -55,14 +60,36 @@ const { chromium } = require('playwright');
       // A poll already in flight can otherwise erase the injected warnings.
       const assertTelemetryIdle = await window.OTWaitForPageTelemetryIdle(10000);
       if (!assertTelemetryIdle) throw new Error('Sequence telemetry did not become idle');
-      _applySeqValidation({seq_has_errors:true, seq_issues:[
+      window.warningFixture = {seq_has_errors:true, seq_issues:[
         {block:'P2 Hard Trip', msg:'P2 hard trip is configured without a P2 sensor', error:true},
         {block:'Oil Safety', msg:'No oil pressure sensor is configured', error:true},
         {block:'StarterSpin', msg:'Review starter configuration', error:false},
-        {block:'<img src=x onerror=alert(1)>', msg:'<script>alert(1)</script>', error:true}
-      ]});
+        {block:'<img src=x onerror=alert(1)>', msg:'<script>alert(1)</script>', error:true},
+        {block:'StarterSpin', msg:'Review starter configuration', error:false},
+        {block:'TimedDelay', msg:'Timed light-up does not verify combustion.', error:false}
+      ]};
+      _applySeqValidation(warningFixture);
     });
     const warnings = page.locator('#seq-validation-banner > .seq-val-error, #seq-validation-banner > .seq-val-warn');
+    assert.equal(await warnings.count(),4);
+    const notes = page.locator('#seq-validation-banner details');
+    const timed = notes.getByRole('link');
+    assert.equal(await notes.evaluate(el=>el.open),false);
+    await notes.locator('summary').click();
+    assert.match(await timed.getAttribute('href'),/#step-startup-TimedDelay$/);
+    await timed.focus();
+    await page.evaluate(()=>_applySeqValidation(structuredClone(warningFixture)));
+    assert.ok(await timed.evaluate(el=>document.activeElement===el));
+    if (!liveBase) {
+      await page.evaluate(() => {
+        hwCfg.startup_seq.unshift('TimedDelay','IgniterOn','TimedDelay');
+        renderFast('startup');
+      });
+      await timed.click();
+      await page.locator('#list-startup [data-idx="2"].deep-link-target').waitFor();
+      await page.evaluate(() => { hwCfg.startup_seq.splice(0,3); renderFast('startup'); });
+    }
+    await notes.locator('summary').click();
     const trip = warnings.first();
     assert.match(await trip.getAttribute('href'), /^\/controllers\.html(?:\?v=\w+)?#cf-sf_p2t$/);
     assert.match(await trip.textContent(), /switch off Fault shutdown/);
@@ -110,7 +137,8 @@ const { chromium } = require('playwright');
         }
         if (pathname === '/sequence.html' && target.id.startsWith('step-')) {
           await page.evaluate(hash=>{location.hash=hash;},target.id);
-          await page.locator('#tab-'+target.id.split('-')[1]).waitFor({state:'visible'});
+          const tab = target.id.startsWith('step-ab-shut-') ? 'afterburner' : target.id.split('-')[1];
+          await page.locator('#tab-'+tab).waitFor({state:'visible'});
           continue;
         }
         if (pathname === '/sequence.html' && ['starter-target','starter-assist','oil-arm-min'].includes(target.id)) {

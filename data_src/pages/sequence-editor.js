@@ -1466,29 +1466,23 @@ function refreshCustomBlockDraft() {
 }
 
 // ------ Sequence validation ------------------------------------------------------------------------------------------------------------------------------------------------------------
+function startupOilCommanded(hw) {
+  return ['startup_enter_actions','startup_exit_actions'].some(key =>
+    (hw[key] || []).flat().some(action => action.value > 0 && sideActionMeta(action)?.key === 'oil_pump'));
+}
+
 function _validateSequence(blocks) {
   const warnings = [];
   const has = b => blocks.includes(b);
-  const manualFuelWorkflow = has('OilPumpOn') && has('FuelPumpIdle');
-
-  // Timed sequences remain valid when the installation does not require feedback.
-  if (!has('FlameConfirm') && !has('TempConfirm')) {
-    warnings.push('No built-in flame or temperature check is present. If this installation requires verified light-off, review its custom checks or add suitable feedback.');
-  }
-  // Should have oil priming - running without it risks bearing damage
-  if (actuatorEnabled('oil_pump') && !manualFuelWorkflow && !has('OilPrime') && !has('OilPumpOn')) {
-    warnings.push('An oil pump is fitted, but startup has no oil-priming step. If this engine needs pre-lubrication, add Build Oil Pressure before ignition or explicitly command and verify the oil supply.');
-  }
-  // Spool without a SafetyHold means no final RPM/oil sanity check before RUNNING
-  if (has('Spool') && !has('SafetyHold')) {
-    warnings.push('Accelerate to Idle has no Final Startup Checks step. Add one if you need verified sensor checks before Running; enable only the checks this engine requires.');
+  if (actuatorEnabled('oil_pump') && !has('OilPrime') && !has('OilPumpOn') && !startupOilCommanded(hwCfg)) {
+    warnings.push('No startup oil pump command. Verify pre-lubrication before ignition if required.');
   }
   // FuelOpen before StarterSpin risks unspun fuel ingestion
   if (has('FuelOpen') && has('StarterSpin')) {
     const fuelIdx   = blocks.indexOf('FuelOpen');
     const startIdx  = blocks.indexOf('StarterSpin');
     if (fuelIdx < startIdx) {
-      warnings.push('Open Main Fuel Shutoff appears before Set Starter. Fuel may enter before rotor airflow is established, risking unburned fuel pooling. Move the starter block before main fuel opens.');
+      warnings.push('Main Fuel Shutoff opens before Set Starter. Check airflow before admitting fuel.');
     }
   }
   return warnings;
