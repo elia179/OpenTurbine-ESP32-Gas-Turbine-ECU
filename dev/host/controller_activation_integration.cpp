@@ -297,7 +297,67 @@ static void testAfterburnerConfirmation() {
     std::cout<<"Afterburner evidence rejects pre-fuel readings, a cached flame frame and late EGT. Timed confirmation and deadline use the fuel command.\n";
 }
 
+static void testSequenceWarnings() {
+    auto& report = EngineData::instance();
+    using Severity = EngineData::SeqIssueSeverity;
+    for (int i = 0; i < EngineData::MAX_SEQ_ISSUES; ++i)
+        assert(report.addSequenceIssue("TimedDelay", "Advisory", Severity::Warning));
+    assert(!report.seqHasErrors && !report.seqHasStructuralErrors);
+    assert(report.addSequenceIssue("FinalStop", "Missing timeout", Severity::Error));
+    assert(report.seqIssueCount == EngineData::MAX_SEQ_ISSUES && report.seqHasErrors);
+    assert(report.seqIssues[0].isError() && !strcmp(report.seqIssues[0].blockName, "FinalStop"));
+    assert(!report.addSequenceIssue("Starter", "Advisory", Severity::Warning));
+    for (int i = 1; i < EngineData::MAX_SEQ_ISSUES; ++i)
+        assert(report.addSequenceIssue("WaitForInput", "Invalid input", Severity::Error));
+    assert(!report.addSequenceIssue("Other", "Too many errors", Severity::Error));
+    assert(report.addSequenceIssue("startup", "Empty sequence", Severity::Structural));
+    assert(report.seqHasStructuralErrors && !strcmp(report.seqIssues[0].blockName, "startup"));
+    assert(!strcmp(report.seqIssues[1].blockName, "FinalStop"));
+    report.seqIssueCount = 0;
+    report.seqHasErrors = report.seqHasStructuralErrors = false;
+
+    HardwareConfig::hasThrottle = HardwareConfig::hasFuelPump2 = HardwareConfig::hasFuelSol = true;
+    assert(RulesEngine::isFuelDeliveryCommand(RulesEngine::THROTTLE, .2f));
+    assert(RulesEngine::isFuelDeliveryCommand(RulesEngine::FUEL_PUMP2, .002f));
+    assert(!RulesEngine::isFuelDeliveryCommand(RulesEngine::THROTTLE, 0));
+    assert(!RulesEngine::isFuelDeliveryCommand(RulesEngine::FUEL_SOL, .49f));
+    assert(RulesEngine::isFuelDeliveryCommand(RulesEngine::FUEL_SOL, .5f));
+    assert(!RulesEngine::isFuelDeliveryCommand(RulesEngine::GLOW_PLUG, 1));
+    HardwareConfig::hasThrottle = HardwareConfig::hasFuelPump2 = HardwareConfig::hasFuelSol = false;
+    assert(!RulesEngine::isFuelDeliveryCommand(RulesEngine::THROTTLE, 1));
+
+    registry.outputCount = 2;
+    auto& output = registry.outputs[0];
+    output.direction = ChannelRegistry::Output;
+    output.driver = ChannelRegistry::Pwm;
+    output.pin = 25;
+    output.installed = true;
+    strcpy(output.id, "independent_output");
+    const auto actuator = ChannelRegistry::OUTPUT_ACTUATOR_BASE;
+    strcpy(output.purpose, "fuel_pump");
+    auto& other = registry.outputs[1];
+    other = output;
+    other.pin = 26;
+    strcpy(other.id, "other_output");
+    assert(RulesEngine::isFuelDeliveryCommand(actuator, .2f));
+    strcpy(output.purpose, "fuel_shutoff");
+    strcpy(other.purpose, "fuel_shutoff");
+    output.driver = ChannelRegistry::Relay;
+    assert(RulesEngine::isFuelDeliveryCommand(actuator, .2f));
+    assert(!RulesEngine::isFuelDeliveryCommand(actuator, 0));
+    output.installed = false;
+    assert(!RulesEngine::isFuelDeliveryCommand(actuator, 1));
+    output.installed = true;
+    strcpy(output.purpose, "pilot_fuel");
+    assert(!RulesEngine::isFuelDeliveryCommand(actuator, 1));
+    output = {};
+    other = {};
+    registry.outputCount = 0;
+    std::cout << "Sequence blockers displace advisories. Startup fuel recognizes fitted metering and shutoff commands.\n";
+}
+
 int main() {
+    testSequenceWarnings();
     testOutputCurrentSensor();
     assert(RulesEngine::supportedSensor(RulesEngine::MAVLINK_THROTTLE));
     assert(RulesEngine::supportedSensor(ChannelRegistry::INPUT_SENSOR_BASE));

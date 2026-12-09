@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <math.h>
+#include <string.h>
 
 // ── Afterburner state machine mode ────────────────────────────
 enum class ABMode : uint8_t {
@@ -257,10 +258,12 @@ struct EngineData {
     // validateSequences() walks the active block list and checks hardware
     // requirements. Results are read by Core 0 for telemetry / UI display.
     // Written only while mode == STANDBY so no mutex required.
+    enum class SeqIssueSeverity : uint8_t { Warning, Error, Structural };
     struct SeqIssue {
         char blockName[24];
         char reason[192];
-        bool isError;   // true = blocks START, false = warning only
+        SeqIssueSeverity severity;
+        bool isError() const { return severity != SeqIssueSeverity::Warning; }
     };
     static constexpr int MAX_SEQ_ISSUES = 9;
     SeqIssue         seqIssues[MAX_SEQ_ISSUES] = {};
@@ -268,6 +271,28 @@ struct EngineData {
     bool             seqHasErrors   = false;
     bool             seqHasStructuralErrors = false;
     uint16_t         controllerInhibitMask = 0; // setup issues: inactive for next run
+
+    bool addSequenceIssue(const char* block, const char* reason, SeqIssueSeverity severity) {
+        if (severity != SeqIssueSeverity::Warning) seqHasErrors = true;
+        if (severity == SeqIssueSeverity::Structural) seqHasStructuralErrors = true;
+
+        // Keep the earliest issues at each priority. When full, a blocker
+        // displaces the last lower-priority issue rather than disappearing.
+        int index = 0;
+        while (index < seqIssueCount && seqIssues[index].severity >= severity) ++index;
+        if (index >= MAX_SEQ_ISSUES) return false;
+        if (seqIssueCount < MAX_SEQ_ISSUES) ++seqIssueCount;
+        const int moved = seqIssueCount - index - 1;
+        if (moved > 0) memmove(&seqIssues[index + 1], &seqIssues[index], moved * sizeof(SeqIssue));
+
+        auto& issue = seqIssues[index];
+        strncpy(issue.blockName, block, sizeof(issue.blockName) - 1);
+        issue.blockName[sizeof(issue.blockName) - 1] = '\0';
+        strncpy(issue.reason, reason, sizeof(issue.reason) - 1);
+        issue.reason[sizeof(issue.reason) - 1] = '\0';
+        issue.severity = severity;
+        return true;
+    }
 
     // ── Sequence progress (written by SequenceEngine) ─────────
     char              currentBlock[32]   = {};     // name of active block, "" when idle

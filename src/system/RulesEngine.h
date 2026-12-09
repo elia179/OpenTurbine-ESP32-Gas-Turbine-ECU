@@ -372,6 +372,17 @@ public:
 
     }
 
+    static bool isFuelDeliveryCommand(uint8_t actuator, float demand) {
+        if (!RelayDemand::requested(demand) || !_actuatorUsable(actuator)) return false;
+        if (actuator == FUEL_SOL) return RelayDemand::midpoint(demand);
+        if (actuator == THROTTLE || actuator == FUEL_PUMP2) return true;
+        if (!ChannelRegistry::isOutputActuator(actuator)) return false;
+        const char* purpose = HardwareConfig::channelRegistry.outputs[
+            ChannelRegistry::outputIndexFromActuator(actuator)].purpose;
+        return !strcmp(purpose, "main_fuel") || !strcmp(purpose, "fuel_pump") ||
+               !strcmp(purpose, "fuel_shutoff");
+    }
+
     static bool sensorReading(uint8_t sensor, float& value) {
         auto& ed = EngineData::instance();
         if (!_sensorUsable(sensor, ed)) return false;

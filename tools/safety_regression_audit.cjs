@@ -966,8 +966,8 @@ expect('startup feedback follows actual block consumers',
 expect('startup validation warns when rotor spooling is entirely external',
   main.includes('No starter action: add one unless external/manual spooling is intentional.') &&
   main.includes('strcmp(nm, "AirstarterOn") == 0') &&
-  main.includes('action.actuator == RulesEngine::STARTER') &&
-  main.includes('action.actuator == RulesEngine::AIRSTARTER'));
+  main.includes('enter.actuator == RulesEngine::STARTER') &&
+  main.includes('enter.actuator == RulesEngine::AIRSTARTER'));
 expect('per-card timed delays are edited and summarized in seconds while stored as milliseconds',
   sequenceState.includes("p.unitType === 'duration_ms_as_s'") &&
   sequenceRules.includes('timedDelayValue(tab, idx) / 1000') &&

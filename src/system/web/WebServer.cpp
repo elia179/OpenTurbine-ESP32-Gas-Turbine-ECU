@@ -2981,7 +2981,7 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
             auto obj = issArr.add<JsonObject>();
             obj["block"] = ed.seqIssues[i].blockName;
             obj["msg"]   = ed.seqIssues[i].reason;
-            obj["error"] = ed.seqIssues[i].isError;
+            obj["error"] = ed.seqIssues[i].isError();
         }
         // This full snapshot carries both live values and channel metadata.
         auto diArr = doc["di_channels"].to<JsonArray>();

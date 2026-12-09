@@ -668,16 +668,10 @@ static void validateSequences(bool report) {
     ed.seqHasStructuralErrors = false;
     ed.controllerInhibitMask = 0;
 
-    auto addIssue = [&](const char* block, const char* reason, bool isError) {
-        if (isError) ed.seqHasErrors = true;
-        if (ed.seqIssueCount >= EngineData::MAX_SEQ_ISSUES) return;
-        auto& iss = ed.seqIssues[ed.seqIssueCount++];
-        strncpy(iss.blockName, block, sizeof(iss.blockName) - 1);
-        iss.blockName[sizeof(iss.blockName) - 1] = '\0';
-        strncpy(iss.reason, reason, sizeof(iss.reason) - 1);
-        iss.reason[sizeof(iss.reason) - 1] = '\0';
-        iss.isError = isError;
-        if (report) {
+    using Severity = EngineData::SeqIssueSeverity;
+    auto addIssue = [&](const char* block, const char* reason, bool isError, bool structural = false) {
+        const auto severity = structural ? Severity::Structural : isError ? Severity::Error : Severity::Warning;
+        if (ed.addSequenceIssue(block, reason, severity) && report) {
             Serial.printf("[VALIDATE] %s %s: %s\n",
                           isError ? "ERROR" : "WARN", block, reason);
         }
@@ -739,8 +733,7 @@ static void validateSequences(bool report) {
                 char truncated[24];
                 strncpy(truncated, names[i], sizeof(truncated) - 1);
                 truncated[sizeof(truncated) - 1] = '\0';
-                addIssue(truncated, reason, true);
-                ed.seqHasStructuralErrors = true;
+                addIssue(truncated, reason, true, true);
             }
         }
     };
@@ -1211,10 +1204,9 @@ static void validateSequences(bool report) {
 
     // ── Startup sequence structural checks ────────────────────
     if (_startupCount == 0) {
-        addIssue("startup", "Startup sequence is empty - START is blocked", true);
+        addIssue("startup", "Startup sequence is empty - START is blocked", true, true);
         // Structural: a zero-block sequence never completes or calls back —
         // STARTUP would hang. Bench mode must not be able to bypass this.
-        ed.seqHasStructuralErrors = true;
     } else {
         // Warn if no sustained fuel-delivery block is present. FuelPulse is
         // intentionally pre-prime only and does not mark a combustion attempt.
@@ -1227,16 +1219,26 @@ static void validateSequences(bool report) {
             if (strcmp(nm, "StarterSpin") == 0 || strcmp(nm, "Spool") == 0 ||
                 strcmp(nm, "AirstarterOn") == 0)
                 hasSpoolAction = true;
-            // Set Output cards execute through per-slot side actions. Count a
-            // positive starter or air-starter command exactly like the older
-            // dedicated blocks so a valid visual sequence is not warned as
-            // externally spooled.
-            for (int j = 0; j < HardwareConfig::MAX_SEQ_SIDE_ACTIONS && !hasSpoolAction; j++) {
-                const auto& action = hw.startupEnterActions[i][j];
-                if (action.enabled && action.value > 0.01f &&
-                    (action.actuator == RulesEngine::STARTER ||
-                     action.actuator == RulesEngine::AIRSTARTER))
+            // Set Output and side actions can command the same fuel hardware
+            // as dedicated blocks, including independently assigned outputs.
+            for (int j = 0; j < HardwareConfig::MAX_SEQ_SIDE_ACTIONS && (!hasSpoolAction || !hasFuelDelivery); j++) {
+                const auto& enter = hw.startupEnterActions[i][j];
+                const auto& exit = hw.startupExitActions[i][j];
+                if (enter.enabled && enter.value > 0.01f &&
+                    (enter.actuator == RulesEngine::STARTER || enter.actuator == RulesEngine::AIRSTARTER))
                     hasSpoolAction = true;
+                if ((enter.enabled && RulesEngine::isFuelDeliveryCommand(enter.actuator, enter.value)) ||
+                    (exit.enabled && RulesEngine::isFuelDeliveryCommand(exit.actuator, exit.value)))
+                    hasFuelDelivery = true;
+            }
+            if (!hasFuelDelivery) {
+                if (const auto* def = customDefFor(nm)) {
+                    for (uint8_t j = 0; j < def->stepCount && !hasFuelDelivery; ++j) {
+                        const auto& step = def->steps[j];
+                        hasFuelDelivery = step.type == 0 &&
+                            RulesEngine::isFuelDeliveryCommand(step.actuator, step.value);
+                    }
+                }
             }
             if (strcmp(nm, "FuelOpen") == 0 || strcmp(nm, "FuelPumpIdle") == 0 ||
                 strcmp(nm, "FuelPumpRamp") == 0 || strcmp(nm, "FuelPump2Set") == 0 ||
@@ -1345,9 +1347,8 @@ static void validateSequences(bool report) {
 
     // ── Shutdown sequence structural check ────────────────────
     if (_shutdownCount == 0) {
-        addIssue("shutdown", "Shutdown sequence is empty - STOP/faults fall back to an immediate all-off with no cooldown", true);
         // Structural: you should not be able to start what you cannot stop.
-        ed.seqHasStructuralErrors = true;
+        addIssue("shutdown", "Shutdown sequence is empty - STOP/faults fall back to an immediate all-off with no cooldown", true, true);
     }
 
     for (int i = 0; i < _shutdownCount; i++) {
