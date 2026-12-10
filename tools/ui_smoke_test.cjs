@@ -1548,7 +1548,6 @@ function installedBrowser() {
       await route.fulfill({status:400, json:{ok:false,error:'Proposed settings rejected'}});
     }, {times:1});
     await clickSaveControls(page,'#save-btn');
-    await page.locator('#ot-dialog-confirm').click();
     await page.waitForFunction(() => document.querySelector('#save-status').textContent.includes('Proposed settings rejected'));
     assert.equal(attemptedMixedSave.startup_delay_ms.filter(Boolean).at(-1), 6000);
     assert.deepEqual(attemptedMixedSave._settings_patch, {sequence:{shutdown:{final_stop_timeout_ms:13000,final_stop_speed_source:2}}});
@@ -1557,7 +1556,6 @@ function installedBrowser() {
     assert.deepEqual(rejectedMixedSave.settings, beforeMixedSave.settings);
     assert.equal(await page.evaluate(() => _seqDirty), true);
     await clickSaveControls(page,'#save-btn');
-    await page.locator('#ot-dialog-confirm').click();
     await page.waitForFunction(() => document.querySelector('#reboot-overlay')?.classList.contains('show'));
     const acceptedMixedSave = await state(page);
     assert.equal(acceptedMixedSave.hardware.startup_delay_ms.filter(Boolean).at(-1), 6000);
@@ -1776,7 +1774,7 @@ function installedBrowser() {
     await fuelSupportCard.locator(':scope > summary').click();
     assert.equal(await fuelSupportCard.locator('.controller-subcard[open]').count(), 0);
     const throttleSubcard = fuelSupportCard.locator('.controller-subcard').filter({hasText:'Throttle Response'}).first();
-    const idleSubcard = fuelSupportCard.locator('.controller-subcard').filter({hasText:'Minimum normal-running fuel authority'}).first();
+    const idleSubcard = fuelSupportCard.locator('[data-subcard=Idle]');
     assert.equal(await throttleSubcard.locator('#cf-th_mx').count(), 0);
     assert.equal(await idleSubcard.locator('#cf-th_mx').count(), 1);
     await throttleSubcard.locator(':scope > summary').click();
