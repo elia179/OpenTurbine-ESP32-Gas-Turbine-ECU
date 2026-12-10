@@ -7,3 +7,9 @@ U5 and U6 are DRV8353SRTAR. The supplied V2 project grounds SPx and SNx, connect
 PWM igniter outputs support simple on/off and timed dwell. Current-limited coil dwell requires dedicated current feedback. For external current monitoring, add a **General current** input on a PCB ADC connector.
 
 The generated profile comes from the 25 November 2026 EasyEDA Pro export, SHA-256 `87e16f9d823b5dc38f53e0e04cfda46d18aac3d9cd11be622450fffa296fb3b6`. GPIO assignments and driver configuration were checked against the file. Electrical operation under load requires a populated board.
+
+## First bench check
+
+Use **Clean install / reinstall** and select **OpenTurbine PCB V2**. Start with the engine and output loads disconnected. After reboot, open Hardware and confirm the board identifies as V2 and displays its named connectors. With bench power applied, check both power drivers under **Hardware → Shared sensor buses**. Exercise the Stop input before testing outputs. The power outputs should offer no built-in current measurement.
+
+Next, test one connector and one low-energy load at a time on the bench. Check that the selected output responds and returns to Off, and that Stop cancels a temporary output test. Test the ADC, pulse inputs, temperature inputs and indicators separately before trying an engine setup. A software build or a profile audit cannot establish that an assembled board’s power stage behaves correctly under load.

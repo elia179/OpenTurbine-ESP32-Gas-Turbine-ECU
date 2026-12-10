@@ -12,9 +12,6 @@ permissions:
 jobs:
   build-test-publish:
     runs-on: windows-latest
-    env:
-      WINDOWS_SIGNING_CERT_BASE64: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 }}
-      WINDOWS_SIGNING_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -41,6 +38,29 @@ jobs:
           if ($env:GITHUB_REF_NAME -ne $expected) {
             throw "Release tag $env:GITHUB_REF_NAME does not match firmware $expected"
           }
+
+      - name: Check Windows signing policy
+        id: signing
+        shell: pwsh
+        env:
+          SIGNING_REQUIRED: ${{ vars.WINDOWS_SIGNING_REQUIRED }}
+          HAS_SIGNING_CERT: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 != '' }}
+          HAS_SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD != '' }}
+        run: |
+          if ($env:SIGNING_REQUIRED -and $env:SIGNING_REQUIRED -notin @('true', 'false')) {
+            throw "Set WINDOWS_SIGNING_REQUIRED to true or false."
+          }
+          $hasCert = $env:HAS_SIGNING_CERT -eq 'true'
+          $hasPassword = $env:HAS_SIGNING_PASSWORD -eq 'true'
+          if ($hasCert -xor $hasPassword) {
+            throw "Configure both Windows signing secrets or leave both unset."
+          }
+          if ($env:SIGNING_REQUIRED -eq 'true' -and -not $hasCert) {
+            throw "Windows signing is required. Configure both signing secrets."
+          }
+          $status = if ($hasCert) { 'Sign and verify before generating checksums.' } else { 'Publish unsigned. Authenticode signing is optional and its secrets are unset.' }
+          "Windows setup tool signing: $status" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          "enabled=$($hasCert.ToString().ToLowerInvariant())" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
 
       - name: Install canonical gate dependencies
         shell: pwsh
@@ -80,8 +100,11 @@ jobs:
         run: .\tools\test_setup_tool_window.ps1 -ExePath .\tools\setup_tool\OpenTurbineSetupTool.exe
 
       - name: Sign setup tool
-        if: env.WINDOWS_SIGNING_CERT_BASE64 != ''
+        if: steps.signing.outputs.enabled == 'true'
         shell: pwsh
+        env:
+          WINDOWS_SIGNING_CERT_BASE64: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 }}
+          WINDOWS_SIGNING_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
         run: |
           $certPath = Join-Path $env:RUNNER_TEMP "OpenTurbineCodeSigning.pfx"
           [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERT_BASE64))
@@ -151,8 +174,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $releaseNotePath = Join-Path "docs/releases" "$($env:GITHUB_REF_NAME.TrimStart('v')).md"
-          $releaseNoteArgs = @("--generate-notes")
-          if (Test-Path -LiteralPath $releaseNotePath) { $releaseNoteArgs = @("--notes-file", $releaseNotePath) }
+          $signingNote = if ('${{ steps.signing.outputs.enabled }}' -eq 'true') {
+            'The Windows setup tool is Authenticode-signed.'
+          } else {
+            'The Windows setup tool in this release is unsigned.'
+          }
+          $releaseNoteArgs = @("--generate-notes", "--notes", $signingNote)
+          if (Test-Path -LiteralPath $releaseNotePath) {
+            $notes = Join-Path $env:RUNNER_TEMP "openturbine-release-notes.md"
+            Get-Content -LiteralPath $releaseNotePath -Raw | Set-Content -LiteralPath $notes -Encoding utf8
+            "" | Add-Content -LiteralPath $notes
+            $signingNote | Add-Content -LiteralPath $notes
+            $releaseNoteArgs = @("--notes-file", $notes)
+          }
           gh release create $env:GITHUB_REF_NAME `
             dist/release/OpenTurbineSetupTool.exe `
             dist/release/OpenTurbineSetupTool.exe.sha256 `
@@ -161,3 +195,11 @@ jobs:
             dist/release/OpenTurbine_PCB_v1.0.otpcb.json `
             dist/release/OpenTurbine_PCB_v1.0.otpcb.json.sha256 `
             --verify-tag @releaseNoteArgs --title "OpenTurbine $env:GITHUB_REF_NAME" --latest
+
+      - name: Verify the public flasher downloads
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $commit = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw "Could not read the tagged source commit" }
+          python -m tools.verify_published_release $env:GITHUB_REPOSITORY $env:GITHUB_REF_NAME $commit

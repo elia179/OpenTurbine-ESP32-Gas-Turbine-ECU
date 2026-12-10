@@ -1,11 +1,9 @@
 # OpenTurbine Setup Tool
 
-For OpenTurbine 2.7.1: Setup Tool 0.8.0 uses package schema 5,
-including a separate Quad-PSRAM N8R2 image. Selecting OpenTurbine PCB v1.0
-selects that image automatically. A plain N8R2 development-board choice is
-also available; N8 and existing no-PSRAM boards retain the generic S3 image.
-Wi-Fi updates preserve the reported memory variant and reject a package that
-lacks its image. Exact-module boot/update qualification is still pending.
+Setup Tool 0.8.0 uses package schema 5 and offers Classic ESP32, generic S3,
+and S3 N8R2 development-board images. OpenTurbine PCB v1.0 selects the N8R2
+image automatically. OpenTurbine PCB V2 selects generic S3. Wi-Fi updates
+preserve the reported memory variant and reject a package that lacks its image.
 
 OpenTurbine 2.7.0 with Setup Tool 0.7.9 shows final reconnect/identity/file-verification progress, retries transient reads and offers verification-only retry after uploads finish. The real Classic keep-setup Wi-Fi update has passed with preserved configuration and byte-matched web assets. Both Classic and S3 have also passed the one-confirmation automatic reconnect flow. The assembled PCB remains a separate qualification item; see the [iteration record](../../docs/internal/MAVLINK_REPLACEMENT_PLAN.md).
 
@@ -49,9 +47,9 @@ go build -ldflags="-H windowsgui -s -w" -o OpenTurbineSetupTool.exe .
 `rsrc_windows_amd64.syso` embeds the tracked `.ico` and manifest. Regenerate it
 after changing either source file; CI also regenerates it before release builds.
 
-For public releases, sign `OpenTurbineSetupTool.exe` before hashing or
-publishing it. See `docs/SETUP_TOOL.md` for the Authenticode signing workflow
-and GitHub Actions secrets.
+See [Setup Tool release documentation](../../docs/SETUP_TOOL.md) for the
+signing policy and repository configuration. Signed releases verify
+Authenticode before generating the checksum.
 
 The app downloads `OpenTurbine_Recommended.zip` from the latest GitHub release,
 or uses a checksum-verified cached copy. A local
@@ -91,6 +89,7 @@ directory, including when multiple snapshots are made in the same second.
 
 The release pipeline launches the freshly built Windows EXE and checks its
 initial window and message loop before publishing. This invokes no install or
-update action. Managed Windows signing policies can still reject an unsigned
-build; the pipeline signs releases when the project's signing certificate is
-configured, and otherwise the published tool remains unsigned.
+update action. After publication it follows the public download URLs and
+checks the released ZIP, EXE, and firmware manifest. Managed Windows signing
+policies can reject unsigned builds. Set `WINDOWS_SIGNING_REQUIRED=true` in
+GitHub to require signing before publication.

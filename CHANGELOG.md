@@ -10,6 +10,12 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
+## [2.7.10] — Unreleased
+
+- Verify the published flasher downloads and board package against the release tag.
+- Run regular CI on branches and pull requests. Release tags use the publishing workflow’s full gate.
+- Document which Windows releases are signed and let the project require signing before publication.
+
 ## [2.7.9] — 2026-12-10
 
 - Let the Main Fuel controller map the full throttle travel from idle fuel to the configured full-throttle output whenever the controller is active.

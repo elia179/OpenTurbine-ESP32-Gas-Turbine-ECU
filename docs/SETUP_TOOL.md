@@ -3,7 +3,7 @@
 Release packages must contain firmware and web assets built from the same commit
 and must report the packaged version/target/build during post-install verification.
 
-OpenTurbine 2.7.1 uses Setup Tool 0.8.0 and package schema 5. It adds a separate N8R2 image for 2 MB Quad PSRAM; selecting OpenTurbine PCB v1.0 selects that image automatically. Bare boards can use Classic, generic S3, or the exact N8R2 development-board choice. Exact N8R2 module boot/update qualification is pending.
+Setup Tool 0.8.0 uses package schema 5. It offers Classic ESP32, generic S3, and a separate S3 N8R2 image for 2 MB Quad PSRAM. OpenTurbine PCB v1.0 selects the N8R2 image. OpenTurbine PCB V2 selects the generic S3 image for 8 MB flash. Use the profile that matches the PCB revision.
 
 Wi-Fi updates ask for the initial connection once, then check both restarts automatically. If a long Wi-Fi interruption expires the dashboard transfer, the tool rechecks that the engine is safe and restarts the complete dashboard set once. It does not resend firmware; a second failure or a safety rejection stops the update.
 Verification reports identity and per-file progress, retries transient reads and
@@ -42,7 +42,7 @@ https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/latest/dow
 ```
 
 Publish `OpenTurbine_Recommended.zip.sha256` beside it so the tool can verify
-the download.
+the download. After publishing, the release workflow follows the public default URLs, verifies the downloaded ZIP and EXE against their checksums, and checks the package version, source commit, and three board targets. Branch and pull request CI remains separate from the release-tag gate.
 
 ## Firmware Support
 
@@ -60,15 +60,15 @@ contains both ESP32 and ESP32-S3 firmware.
 ## Build The Recommended Package
 
 Run the complete release gate first. It assembles split web sources, compresses
-the web assets, runs browser/firmware/package tests, builds both targets and
-LittleFS images, and checks memory/partition margins:
+the web assets, runs browser, firmware, and package tests, builds all three
+firmware targets and their LittleFS images, and checks memory and partition margins:
 
 ```bash
 python tools/run_release_checks.py
 ```
 
 The equivalent manual build steps begin with web-source assembly and then build
-both firmware targets and their LittleFS images:
+all three firmware targets and their LittleFS images:
 
 ```bash
 python tools/build_web_sources.py
@@ -78,6 +78,8 @@ pio run -e esp32dev
 pio run -e esp32dev -t buildfs
 pio run -e esp32s3dev
 pio run -e esp32s3dev -t buildfs
+pio run -e esp32s3n8r2
+pio run -e esp32s3n8r2 -t buildfs
 ```
 
 Then create the release ZIP:
@@ -164,13 +166,7 @@ WINDOWS_SIGNING_CERT_BASE64   base64-encoded PFX file
 WINDOWS_SIGNING_CERT_PASSWORD PFX password
 ```
 
-The release workflow intentionally produces an unsigned executable when those
-secrets are absent; the release notes must say so. It always publishes a SHA-256
-sidecar. When signing is configured, it verifies the Authenticode signature and
-generates the checksum only after signing. If your production certificate uses a cloud HSM,
-Azure Trusted Signing, or a USB token that cannot be exported as a PFX, run that
-provider's signing step before the checksum step and keep the same publish rule:
-sign first, hash second.
+Set the repository variable `WINDOWS_SIGNING_REQUIRED=true` to require signing before publication. Leave it unset or set it to `false` to allow an unsigned release when neither secret is configured. A partial secret configuration fails before the build. The workflow summary and published release notes record the signing mode. When both secrets are configured, the workflow signs the EXE, verifies Authenticode, and then generates its SHA-256 checksum. Use the same order if signing with a cloud HSM or USB token.
 
 References:
 

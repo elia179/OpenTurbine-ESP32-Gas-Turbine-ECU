@@ -98,6 +98,7 @@ def main() -> int:
             "-m",
             "unittest",
             "tools/test_build_setup_package.py",
+            "tools/test_verify_published_release.py",
             "tools/test_pcb_profile.py",
             "tools/test_run_native_behavior_tests.py",
             "tools/test_mavlink_console.py",
