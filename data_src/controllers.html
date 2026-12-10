@@ -1362,7 +1362,7 @@ function _mountControllerLocalSettings(outputs) {
     if (!host) return;
     if (subsystem === 'fuel-support') {
       wrapSection(host, document.getElementById('throttle'), 'Throttle Response', 'Normal operator-demand movement and sensitivity');
-      wrapSection(host, document.getElementById('idle-control-cfg-section'), 'Idle', 'Minimum normal-running fuel authority');
+      wrapSection(host, document.getElementById('idle-control-cfg-section'), 'Idle', 'Idle fuel source');
       wrapSection(host, document.getElementById('reduced-power-section'), 'Reduced-Power Mode', 'Fuel cap used after selected feedback is lost or when requested manually');
       return;
     }
@@ -2459,7 +2459,7 @@ function renderForm(preserveControllerOpenState = true) {
   const renderSection = (sec, group) => {
     if (sec.title === 'Gradual Fuel Limit Protection') return '';
     const noteHtml = sec.id === 'idle-control-cfg-section'
-      ? `<p class="idle-context">Startup fuel commands remain in Sequence. These settings apply in Running.</p>`
+      ? `<p class="idle-context">Sets the Running fuel floor and feeds linked controllers while active.</p>`
       : sec.sectionNote
       ? `<div style="font-size:.72rem;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:5px;padding:.35rem .65rem;margin:.25rem 0 .5rem;line-height:1.5">${sec.sectionNote}</div>`
       : '';

@@ -10,10 +10,12 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
-## [2.7.9] — 2026-12-09
+## [2.7.9] — 2026-12-10
 
 - Let the Main Fuel controller map the full throttle travel from idle fuel to the configured full-throttle output whenever the controller is active.
 - Let an active shaft-speed governor use the same shaft's configured Automatic Idle RPM as its low speed target.
+- Show the Hardware safe demand used by controllers with activation events when an input is lost.
+- Keep Sequence warning links stable and prioritize START blockers. Recognize fuel commands from Set Output and allow Shutdown and Afterburner edits to be saved before Startup is configured.
 
 ## [2.7.8] — 2026-12-02
 
