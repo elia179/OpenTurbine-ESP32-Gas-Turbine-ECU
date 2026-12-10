@@ -133,7 +133,6 @@ const {chromium, firefox, webkit} = require('playwright');
           request.method()==='PATCH' && new URL(request.url()).pathname==='/api/hardware');
         saveCall.catch(()=>{});
         await page.getByRole('button',{name:'Save',exact:true}).click();
-        await page.getByRole('button',{name:'Save anyway'}).click();
         const patch = (await saveCall).postDataJSON();
         assert.deepEqual(Object.keys(patch.custom_blocks),['custom_unused']);
         assert.equal(patch.custom_blocks.custom_unused.label,'Updated spare wait');

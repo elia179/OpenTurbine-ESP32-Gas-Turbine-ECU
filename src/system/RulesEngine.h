@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include "../hal/actuators/WetGlowControl.h"
 #include "../hal/actuators/RelayDemand.h"
 #include "../hal/SwitchTiming.h"
@@ -406,7 +407,7 @@ private:
             const auto& registry = HardwareConfig::channelRegistry;
             sameShaft = idx < registry.inputCount && !strcmp(registry.inputs[idx].purpose, n2 ? "n2_speed" : "n1_speed");
         }
-        return sameShaft ? min(Config::idleTargetRpm, r.targetHigh) : r.targetLow;
+        return sameShaft ? std::min(Config::idleTargetRpm, r.targetHigh) : r.targetLow;
     }
 
     static bool _usesAdditiveSubsystemAuthority(uint8_t act) {
