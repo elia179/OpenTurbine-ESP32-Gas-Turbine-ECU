@@ -1781,7 +1781,7 @@ function renderForm(preserveControllerOpenState = true) {
         </div></div>` : '';
       const idle = configuredIdleSource();
       const idleLinks = [0,3].includes(idleMode) ? '<a href="/hardware.html">Configure inputs</a> · <a href="/sequence.html">Startup sequence</a>' : idleMode === 4 && automaticIdleRequirements() ? '<a href="/hardware.html">Configure hardware</a>' : '';
-      fieldHtml = `<div class="idle-setup"><div class="cfg-grid idle-mode-grid">${renderKeys(['fi_mode'])}${idleMode === 2 ? renderKeys(['fi_fixed']) : ''}${[0,3,4].includes(idleMode) ? renderKeys(['th_mx']) : ''}</div>${idleMode === 3 ? `<div class="cfg-grid">${renderKeys(['fi_input'])}${Number(cfg?.dynamic_idle?.fuel_mode || 0) === 3 && cfg?.dynamic_idle?.input_id ? renderKeys(['fi_low','fi_high']) : ''}</div>` : ''}<div class="idle-summary" data-configured-idle-source><span class="cfg-label">Effective Running idle</span><strong>${_escHtml(idle.title)}</strong><span class="cfg-desc">${_escHtml(idle.description)}</span>${idleLinks ? `<span class="cfg-desc">${idleLinks}</span>` : ''}</div>${automaticIdleFields}</div>`;
+      fieldHtml = `<div class="idle-setup"><div class="cfg-grid idle-mode-grid">${renderKeys(['fi_mode'])}${idleMode === 2 ? renderKeys(['fi_fixed']) : ''}${[0,3,4].includes(idleMode) ? renderKeys(['th_mx']) : ''}</div>${idleMode === 3 ? `<div class="cfg-grid">${renderKeys(['fi_input'])}${Number(cfg?.dynamic_idle?.fuel_mode || 0) === 3 && cfg?.dynamic_idle?.input_id ? renderKeys(['fi_low','fi_high']) : ''}</div>` : ''}<div class="idle-summary" data-configured-idle-source><span class="cfg-label">Effective idle source</span><strong>${_escHtml(idle.title)}</strong><span class="cfg-desc">${_escHtml(idle.description)}</span>${idleLinks ? `<span class="cfg-desc">${idleLinks}</span>` : ''}</div>${automaticIdleFields}</div>`;
     }
     return `
     <section class="cfg-section"${sec.id ? ` id="${sec.id}"` : ''} data-section="${_escHtml(sec.title)}">
@@ -3610,7 +3610,7 @@ function applyHwConditions() {
     ? 'The afterburner fuel pump is configured as relay/on-off. Pump Test % is ignored; use the test duration instead.'
     : 'Pump-test demand requires an installed afterburner fuel pump.');
   ['di_src','di_tr','di_tp','di_ru','di_rd','di_db','di_rl','di_pd','di_pl','di_mx','di_ig','di_im','di_mode','di_de','di_dd','di_lk','di_sb','di_fr','di_tu','di_td','di_lr','di_la','di_pde','di_psb','di_pfr','di_plr'].forEach(k =>
-    ghostField(k, hasDynamicIdle, automaticIdleRequirements() || 'Select Automatic Idle under Running Idle Mode to use these settings.'));
+    ghostField(k, hasDynamicIdle, automaticIdleRequirements() || 'Select Automatic Idle under Idle Mode to use these settings.'));
   ghostSelectOption('di_src', 0, hasN1, 'N1 speed input is not configured in Hardware.');
   ghostSelectOption('di_src', 1, hasN2, 'N2 speed input is not configured in Hardware.');
   ghostSelectOption('di_src', 2, hasP1, 'P1 pressure input is not configured in Hardware.');

@@ -71,7 +71,7 @@ Calibrate the actual fuel pump through **Calibration → Minimum Reliable Fuel-M
 <h3 id="idle-setup">Configure automatic idle</h3>
 
 1. Open **Controllers → Main Fuel** and change mapped **Output low** to the measured reliable pump minimum ({{ e.fuel_min_pct }}% in the example). Leave Output high at {{ e.fuel_max_pct }}% and the Running activation unchanged.
-2. Open **Fuel-metering support → Idle**, select **Running Idle Mode → Automatic Idle**, and select **N1 Speed** as feedback.
+2. Open **Fuel-metering support → Idle**, select **Idle Mode → Automatic Idle**, and select **N1 Speed** as feedback.
 3. Enter the example settings below. Keep the standard method initially; predictive settings are a later tuning choice.
 
 | Field | Teaching value | Meaning |

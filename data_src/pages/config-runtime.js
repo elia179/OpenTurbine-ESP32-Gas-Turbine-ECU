@@ -1098,7 +1098,7 @@ function applyHwConditions() {
     ? 'The afterburner fuel pump is configured as relay/on-off. Pump Test % is ignored; use the test duration instead.'
     : 'Pump-test demand requires an installed afterburner fuel pump.');
   ['di_src','di_tr','di_tp','di_ru','di_rd','di_db','di_rl','di_pd','di_pl','di_mx','di_ig','di_im','di_mode','di_de','di_dd','di_lk','di_sb','di_fr','di_tu','di_td','di_lr','di_la','di_pde','di_psb','di_pfr','di_plr'].forEach(k =>
-    ghostField(k, hasDynamicIdle, automaticIdleRequirements() || 'Select Automatic Idle under Running Idle Mode to use these settings.'));
+    ghostField(k, hasDynamicIdle, automaticIdleRequirements() || 'Select Automatic Idle under Idle Mode to use these settings.'));
   ghostSelectOption('di_src', 0, hasN1, 'N1 speed input is not configured in Hardware.');
   ghostSelectOption('di_src', 1, hasN2, 'N2 speed input is not configured in Hardware.');
   ghostSelectOption('di_src', 2, hasP1, 'P1 pressure input is not configured in Hardware.');

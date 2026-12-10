@@ -592,7 +592,7 @@ function configuredIdleSource() {
   }
   if (mode === 3) return {active:false,title:explicitId ? 'Selected input unavailable' : 'No Idle Input configured',description:'Choose a fitted input below or add an Idle Input in Hardware. No other sensor is selected silently.'};
   if (displayedIdleMode() === 0)
-    return {active:(hwCfg?.startup_seq || []).some(step => step === 'FuelPumpIdle' || step?.type === 'FuelPumpIdle'),title:'Running idle needs a mode choice',description:'This file retains Startup idle (zero if not established). Choose a Running Idle Mode before changing Idle settings. Other settings can be saved without changing the current behavior.'};
+    return {active:(hwCfg?.startup_seq || []).some(step => step === 'FuelPumpIdle' || step?.type === 'FuelPumpIdle'),title:'Choose an idle mode',description:'This file retains Startup idle (zero if not established). Choose an Idle Mode before changing Idle settings. Other settings can be saved without changing the current behavior.'};
   return {active:false,title:'No configured idle source',description:'No automatic feedback, idle input, or Set Main Fuel for Idle startup action is configured. The Main Fuel controller’s Output low still defines its mapped minimum.'};
 }
 
@@ -1126,15 +1126,15 @@ function renderSimpleControls() {
       const useIdle = mainFuelMap && rule.use_idle_as_mapping_minimum === true;
       const savedMinimum = Number(((rule.output_min ?? 0)*100).toPrecision(15));
       const idleSourceLink = {
-        2:'<a href="#cf-fi_fixed">Fixed idle fuel</a>',
+        2:`<a href="#cf-fi_fixed">Fixed idle fuel setting</a> ${Number(cfg.dynamic_idle?.fixed_fuel_pct ?? 0)}%`,
         3:'<a href="#cf-fi_input">Idle Input Channel</a>',
         4:'<a href="#cf-di_src">Automatic Idle settings</a>'
-      }[displayedIdleMode()] || '<a href="#cf-fi_mode">Running Idle Mode</a>';
+      }[displayedIdleMode()] || '<a href="#cf-fi_mode">Idle Mode</a>';
       const minimum = numberField(index,'output_min',lowLabel,savedMinimum,'min="0" max="100" step="any"',mainFuelMap ? {
         key:'use_idle_as_mapping_minimum', label:'Use idle fuel', checked:useIdle,
         readOnly:useIdle, live:true, controllerId:Number(rule.controller_id || 0),
         value:Number(rule.controller_id || 0) === liveFuelMappingControllerId ? liveFuelMappingMinimum : '',
-        help:useIdle?`See ${idleSourceLink}. If idle fuel is unavailable, uses the ${savedMinimum}% set here with the box unchecked.`:'Sets the minimum to the current idle fuel output.'
+        help:useIdle?`${idleSourceLink}<br>Manual fallback ${savedMinimum}% if idle is unavailable. Edit with the box unchecked.`:'Sets the minimum to the current idle fuel output.'
       } : undefined);
       topology = flowBlock('02','Input range','Choose the signal and its two endpoints.',`${inputChoice}${numberField(index,'input_min',throttleMap?'Minimum throttle':'Input low',rule.input_min??0)}${numberField(index,'input_max',throttleMap?'Full throttle':'Input high',rule.input_max??1)}`) + flowBlock('03','Output mapping','Intermediate input values scale between the two output endpoints.',`${minimum}${numberField(index,'output_max',highLabel,Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`);
       topology += inputLoss('04','Requested when the input is lost.');
@@ -1835,7 +1835,7 @@ function renderForm(preserveControllerOpenState = true) {
         </div></div>` : '';
       const idle = configuredIdleSource();
       const idleLinks = [0,3].includes(idleMode) ? '<a href="/hardware.html">Configure inputs</a> · <a href="/sequence.html">Startup sequence</a>' : idleMode === 4 && automaticIdleRequirements() ? '<a href="/hardware.html">Configure hardware</a>' : '';
-      fieldHtml = `<div class="idle-setup"><div class="cfg-grid idle-mode-grid">${renderKeys(['fi_mode'])}${idleMode === 2 ? renderKeys(['fi_fixed']) : ''}${[0,3,4].includes(idleMode) ? renderKeys(['th_mx']) : ''}</div>${idleMode === 3 ? `<div class="cfg-grid">${renderKeys(['fi_input'])}${Number(cfg?.dynamic_idle?.fuel_mode || 0) === 3 && cfg?.dynamic_idle?.input_id ? renderKeys(['fi_low','fi_high']) : ''}</div>` : ''}<div class="idle-summary" data-configured-idle-source><span class="cfg-label">Effective Running idle</span><strong>${_escHtml(idle.title)}</strong><span class="cfg-desc">${_escHtml(idle.description)}</span>${idleLinks ? `<span class="cfg-desc">${idleLinks}</span>` : ''}</div>${automaticIdleFields}</div>`;
+      fieldHtml = `<div class="idle-setup"><div class="cfg-grid idle-mode-grid">${renderKeys(['fi_mode'])}${idleMode === 2 ? renderKeys(['fi_fixed']) : ''}${[0,3,4].includes(idleMode) ? renderKeys(['th_mx']) : ''}</div>${idleMode === 3 ? `<div class="cfg-grid">${renderKeys(['fi_input'])}${Number(cfg?.dynamic_idle?.fuel_mode || 0) === 3 && cfg?.dynamic_idle?.input_id ? renderKeys(['fi_low','fi_high']) : ''}</div>` : ''}<div class="idle-summary" data-configured-idle-source><span class="cfg-label">Effective idle source</span><strong>${_escHtml(idle.title)}</strong><span class="cfg-desc">${_escHtml(idle.description)}</span>${idleLinks ? `<span class="cfg-desc">${idleLinks}</span>` : ''}</div>${automaticIdleFields}</div>`;
     }
     return `
     <section class="cfg-section"${sec.id ? ` id="${sec.id}"` : ''} data-section="${_escHtml(sec.title)}">

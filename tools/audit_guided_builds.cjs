@@ -142,7 +142,7 @@ const server = http.createServer((req,res) => {
     assert.equal(new URL(page.url()).hash,'#field-rpm_limit');
     await page.waitForFunction(()=>document.querySelector('#field-rpm_limit').closest('details').open);
     assert.equal(await page.locator('#field-rpm_limit').isVisible(),true,'deep setting link expands its reference');
-    for (const [label,key] of [['Running Idle Mode','fi_mode'],['Fixed Running Idle Fuel (%)','fi_fixed']]) {
+    for (const [label,key] of [['Idle Mode','fi_mode'],['Fixed Idle Fuel (%)','fi_fixed']]) {
       const requestsBefore = searchRequests;
       await page.goto(`${base}/reference/`);
       await page.locator('#docs-query').fill(label);

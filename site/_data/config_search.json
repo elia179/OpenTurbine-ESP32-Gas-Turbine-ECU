@@ -444,16 +444,16 @@
     "text": "Shared main-fuel cap when Reduced-Power Mode is turned on from Tools or a configured switch, or automatically because feedback used by an enabled protection/controller becomes unhealthy. A high value also permits higher fuel after that safety feedback is lost."
   },
   {
-    "title": "Running Idle Mode",
+    "title": "Idle Mode",
     "context": "Setting · Idle",
     "url": "/user-guide/#field-fi_mode",
-    "text": "Applies after Startup finishes. Off adds no idle floor; Fixed uses a fuel percentage; Input channel follows a fitted input; Automatic Idle adjusts fuel using feedback. Startup commands and Main Fuel Output low remain separate."
+    "text": "Sets the Running fuel floor. Controllers with Use idle fuel checked follow this source whenever active."
   },
   {
-    "title": "Fixed Running Idle Fuel (%)",
+    "title": "Fixed Idle Fuel (%)",
     "context": "Setting · Idle",
     "url": "/user-guide/#field-fi_fixed",
-    "text": "Replaces the retained startup idle floor in Running. Throttle may command more. A nonzero value below the calibrated pump minimum is raised to that minimum; zero adds no idle floor."
+    "text": "Sets the idle value for active linked controllers and the Running floor. Nonzero values are raised to the pump minimum when needed."
   },
   {
     "title": "Idle Input Channel",

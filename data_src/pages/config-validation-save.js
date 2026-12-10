@@ -406,13 +406,13 @@ async function validateBeforeSave(cfg) {
   const idleSourceAvailable = [hasN1, hasN2, hasP1, hasP2][idleSource] === true;
   if (Number(cfg.dynamic_idle?.fuel_mode || 0) === 0 && displayedIdleMode() === 0 &&
       String(document.getElementById('cf-th_mx')?.value) !== String(_fieldSnap['cf-th_mx']))
-    errors.push('Choose a Running Idle Mode before changing Idle settings. Startup currently supplies the Running idle value; it will not be converted to a guessed percentage.');
+    errors.push('Choose an Idle Mode before changing Idle settings. Startup currently supplies the Running idle value; it will not be converted to a guessed percentage.');
   const automaticIdleError = Number(cfg.dynamic_idle?.fuel_mode || 0) === 4 ? automaticIdleRequirements() : '';
   if (automaticIdleError) errors.push(automaticIdleError);
   if (Number(cfg.dynamic_idle?.fuel_mode || 0) === 3) {
     const inputId = String(cfg.dynamic_idle.input_id || '');
     if (inputId ? !installedInputs.has(inputId) : !controllerInputs('idle').length)
-      errors.push('Idle: choose a fitted input channel, configure an Idle Input in Hardware, or select another Running Idle Mode.');
+      errors.push('Idle: choose a fitted input channel, configure an Idle Input in Hardware, or select another Idle Mode.');
     if (inputId && Number(cfg.dynamic_idle.input_low ?? 0) === Number(cfg.dynamic_idle.input_high ?? 1))
       errors.push('Idle Input Low and High must differ.');
   }
