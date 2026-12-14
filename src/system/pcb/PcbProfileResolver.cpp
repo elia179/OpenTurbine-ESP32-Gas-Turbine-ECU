@@ -9,6 +9,20 @@ bool fail(char* reason, size_t size, const char* message) {
     return false;
 }
 
+void resolveSupplyVoltage(ChannelRegistry::Channel& channel,
+                          const PcbProfileManager::Catalog& catalog) {
+    channel.installed = true;
+    channel.driver = ChannelRegistry::Analog;
+    channel.pin = catalog.supplyVoltageGpio;
+    channel.minValue = 0;
+    channel.maxValue = 4095;
+    if (!channel.analogDividerConfigured)
+        channel.analogDivider = catalog.supplyVoltageDivider;
+    channel.physicalPortId[0] = channel.physicalModeId[0] = '\0';
+    strlcpy(channel.role, "voltage", sizeof(channel.role));
+    strlcpy(channel.purpose, "battery_voltage", sizeof(channel.purpose));
+}
+
 const char* deviceDriver(const PcbProfileManager::Mode& mode) {
     const auto* device = PcbProfileManager::deviceForMode(mode);
     return device ? device->driver : "";
@@ -143,10 +157,8 @@ bool PcbProfileResolver::resolveChannel(ChannelRegistry::Channel& channel, char*
     if (!PcbProfileManager::active()) return !PcbProfileManager::faulted();
     const auto* catalog=PcbProfileManager::catalog();
     if(catalog && catalog->hasSupplyVoltage && channel.direction==ChannelRegistry::Input && !strcmp(channel.id,"battery_voltage")){
-        channel.installed=true;channel.driver=ChannelRegistry::Analog;channel.pin=catalog->supplyVoltageGpio;
-        channel.minValue=0;channel.maxValue=4095;channel.analogDivider=catalog->supplyVoltageDivider;
-        channel.physicalPortId[0]=channel.physicalModeId[0]='\0';
-        strlcpy(channel.role,"voltage",sizeof(channel.role));strlcpy(channel.purpose,"battery_voltage",sizeof(channel.purpose));return true;
+        resolveSupplyVoltage(channel, *catalog);
+        return true;
     }
     const bool hasPort=channel.physicalPortId[0],hasMode=channel.physicalModeId[0];
     if(hasPort!=hasMode)return fail(reason,reasonSize,"PCB channel has an incomplete named-port assignment");
@@ -167,17 +179,10 @@ bool PcbProfileResolver::resolve(ChannelRegistry& registry,
             registry.findMutable("battery_voltage", ChannelRegistry::Input);
         if (!battery) {
             ChannelRegistry::Channel fixed;
-            fixed.installed = true;
             fixed.direction = ChannelRegistry::Input;
-            fixed.driver = ChannelRegistry::Analog;
             strlcpy(fixed.id, "battery_voltage", sizeof(fixed.id));
             strlcpy(fixed.name, "ECU Supply", sizeof(fixed.name));
-            strlcpy(fixed.role, "voltage", sizeof(fixed.role));
-            strlcpy(fixed.purpose, "battery_voltage", sizeof(fixed.purpose));
-            fixed.pin = catalog->supplyVoltageGpio;
-            fixed.minValue = 0.0f;
-            fixed.maxValue = 4095.0f;
-            fixed.analogDivider = catalog->supplyVoltageDivider;
+            resolveSupplyVoltage(fixed, *catalog);
             if (!registry.add(fixed))
                 return fail(reason, reasonSize,
                             "cannot add the PCB's fixed supply-voltage monitor");
@@ -185,17 +190,7 @@ bool PcbProfileResolver::resolve(ChannelRegistry& registry,
         }
         if (!battery)
             return fail(reason, reasonSize, "fixed supply-voltage monitor is unavailable");
-        battery->installed = true;
-        battery->direction = ChannelRegistry::Input;
-        battery->driver = ChannelRegistry::Analog;
-        battery->pin = catalog->supplyVoltageGpio;
-        battery->minValue = 0.0f;
-        battery->maxValue = 4095.0f;
-        battery->analogDivider = catalog->supplyVoltageDivider;
-        battery->physicalPortId[0] = '\0';
-        battery->physicalModeId[0] = '\0';
-        strlcpy(battery->role, "voltage", sizeof(battery->role));
-        strlcpy(battery->purpose, "battery_voltage", sizeof(battery->purpose));
+        resolveSupplyVoltage(*battery, *catalog);
     }
 
     const char* claimed[ChannelRegistry::MAX_INPUT_CHANNELS +

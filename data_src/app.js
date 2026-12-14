@@ -911,6 +911,8 @@ let _dashboardBootstrapTimer = null;
 let _dashboardBootstrapRetryTimer = null;
 let _dashboardSnapshotRequest = null;
 let _dashboardSnapshotReady = false;
+let _dashboardSnapshotEcu = '';
+let _dashboardStartPending = '';
 
 function isLiveTelemetryPage() {
   if (document.body?.dataset?.page === 'dashboard') return true;
@@ -1000,6 +1002,16 @@ async function restTelemetryFallbackNow() {
     const r = await fetch('/api/telemetry', { cache: 'no-store', signal: controller.signal });
     if (r.ok) {
       const d = await r.json();
+      const ecu = r.headers.get('X-OpenTurbine-ECU');
+      if (isDashboardPage() && ecu && _dashboardSnapshotEcu && ecu !== _dashboardSnapshotEcu) {
+        _dashboardSnapshotEcu = '';
+        _dashboardSnapshotReady = false;
+        _lastData = null;
+        _lastUptimeS = null;
+        setDashboardSnapshotLoading(true);
+        loadDashboardSnapshot();
+        return;
+      }
       if (Number(d?.cv) === 2 && d.tr !== undefined)
         _pendingTelemetryTextRevision = Number(d.tr) >>> 0;
       _lastMsgMs = Date.now();
@@ -1119,7 +1131,7 @@ function decodeCompactTelemetry(frame, previous) {
     tot:v[4], tit:v[5], oil:Number(v[6])/100,
     p1:Number(v[7])/100, p2:Number(v[8])/100,
     fuel_press:Number(v[9])/100, fuel_flow:Number(v[10])/10,
-    oil_temp:v[11], batt_voltage:Number(v[12])/10,
+    oil_temp:v[11], batt_voltage:frame.bv ? Number(frame.bv[1])/100 : Number(v[12])/10,
     torque:Number(v[13])/10, thrust:Number(v[14])/10,
     throttle_input_raw:v[15], idle_input_raw:v[16],
     // RC PWM inputs use the same published raw slots; expose the explicit
@@ -1145,6 +1157,7 @@ function decodeCompactTelemetry(frame, previous) {
     turbo_power_w:v[47], extra_cooldown_remaining_s:v[48], relight_attempts:v[49],
     flame_raw:v[50], oil_raw:v[51], p1_raw:v[52], p2_raw:v[53],
     fuel_press_raw:v[54], oil_temp_raw:v[55], batt_voltage_raw:v[56],
+    batt_voltage_adc_mv:frame.bv?.[0],
     torque_raw:v[57], thrust_raw:v[58], fuel_flow_raw:v[59],
     glow_current_raw:v[60], igniter_current_raw:v[61], igniter2_current_raw:v[62],
     oil_pump_current_raw:v[63], last_run_flame_avg:Number(v[64])/10,
@@ -1154,6 +1167,7 @@ function decodeCompactTelemetry(frame, previous) {
     ri_on:frame.io, ri_ok:frame.ih, ro_on:frame.oo, di_on:frame.di,
     torque_phase_rpm:frame.pr,
     uptime_s:frame.u, boot_count:frame.bc, reset_reason:frame.rr,
+    pcb_reset_required:frame.pbr === true,
     session_dropped_rows:frame.lg, session_queued_rows:frame.lq,
     session_logger_error:frame.lc,
     ab_mode:['Off','Arming','Igniting','Running','ShuttingDown','Fault'][Number(frame.am)] || 'Off'
@@ -1237,6 +1251,8 @@ function applyData(d) {
       return null;
     }
   }
+  if (d?.pcb_reset_required !== undefined)
+    window.OTUpdatePcbResetBanner?.(d.pcb_reset_required === true);
   if (isDashboardPage()) {
     if (bootChanged) _dashboardSnapshotReady = false;
     const complete = !d?._snapshot_deferred && d?.rpm_limit !== undefined &&
@@ -1678,11 +1694,7 @@ function applyData(d) {
   const running = d.mode === 'RUNNING' || d.mode === 'STARTUP' || d.mode === 'SHUTDOWN';
   const startBtn = document.getElementById('btn-start');
   if (startBtn) {
-    startBtn.textContent = d.mode === 'STARTUP' ? 'Starting...' : 'START';
-    if (d.mode !== 'STANDBY' && startBtn._startTimeout) {
-      clearTimeout(startBtn._startTimeout);
-      startBtn._startTimeout = null;
-    }
+    startBtn.textContent = _dashboardStartPending || (d.mode === 'STARTUP' ? 'Starting...' : 'START');
   }
   // Mirror the backend start-check reasons visible in telemetry, so
   // START is disabled with an explanation instead of accepting the click
@@ -1706,7 +1718,7 @@ function applyData(d) {
              d.di_channels.some(ch => ch && ch.pin >= 0 && ch.state && ch.role === 'inhibit_start'))
                                            startBlock = 'Start-inhibit input is active';
   }
-  setDisabled('btn-start', running || (!!startBlock && !acknowledgeToStart));
+  setDisabled('btn-start', !!_dashboardStartPending || running || (!!startBlock && !acknowledgeToStart));
   if (startBtn) startBtn.title = acknowledgeToStart ? 'Acknowledge the stopped-engine fault, then review start conditions.' : startBlock;
   const sbr = document.getElementById('start-block-reason');
   if (sbr) {
@@ -1765,7 +1777,8 @@ function applyData(d) {
     faultCard.style.display = showFault ? '' : 'none';
     if (showFault) {
       const context = inputFaultContext(d);
-      setText('fault-title', limitedAllowed ? 'Reduced-power start available' : d.fault_latched ? 'Fault shutdown — acknowledgment required' : '⚠ Startup locked — exact reason');
+      setText('fault-title', limitedAllowed ? 'Reduced-power start available' :
+        d.fault_latched ? (d.mode === 'SHUTDOWN' ? 'Fault shutdown' : 'Fault latched') : '⚠ Startup locked — exact reason');
       faultCard.classList.toggle('reduced-start-available', limitedAllowed);
       const hardwareLink = document.getElementById('fault-hardware-link');
       if (hardwareLink) hardwareLink.hidden = !context;
@@ -1773,7 +1786,8 @@ function applyData(d) {
       const limitsLink=document.getElementById('fault-limits-link');
       if(limitsLink){
         const destination=faultSettingsDestination(d,context);
-        limitsLink.hidden=!!context&&!context.oil;
+        limitsLink.hidden=(!!context&&!context.oil) ||
+          destination.url===document.getElementById('fault-event-link')?.getAttribute('href');
         limitsLink.textContent=destination.label;
         limitsLink.href=destination.url;
       }
@@ -2827,23 +2841,28 @@ function formatUptime(s) {
 }
 
 // ── REST helpers ──────────────────────────────────────────────
-function sendCmd(url) {
+function sendCmd(url, expectedEcu = '') {
   const stopLabel = url === '/api/stop' ? 'STOP' : url === '/api/ab-stop' ? 'Afterburner STOP' : '';
   const stopUnconfirmed = `${stopLabel} unconfirmed. Check the ECU state or use physical STOP.`;
-  return fetch(url, {method:'POST', ...(stopLabel ? {signal:AbortSignal.timeout(2500)} : {})})
+  const startCommand = url === '/api/start' || url === '/api/start-limited';
+  const startUnconfirmed = 'START unconfirmed. Check the live ECU state before trying again.';
+  const target = startCommand && expectedEcu ? url + '?ecu_id=' + encodeURIComponent(expectedEcu) : url;
+  return fetch(target, {method:'POST', ...((stopLabel || startCommand) ? {signal:AbortSignal.timeout(2500)} : {})})
     .then(async r => {
       let d = {};
       try { d = await r.json(); } catch {}
-      if (!r.ok || !d.ok) {
-        const msg = d.error || (stopLabel && r.ok ? stopUnconfirmed : 'HTTP ' + r.status);
+      if (!r.ok || d?.ok !== true) {
+        const msg = d?.error || (r.ok && stopLabel ? stopUnconfirmed :
+          r.ok && startCommand ? startUnconfirmed : 'HTTP ' + r.status);
         console.warn('Command failed', d);
         alert(msg);
+        return {ok:false, error:msg};
       }
       return d;
     })
     .catch(e => {
       console.error('Network error', e);
-      alert(stopLabel ? stopUnconfirmed : 'Network error: ' + e.message);
+      alert(stopLabel ? stopUnconfirmed : startCommand ? startUnconfirmed : 'Network error: ' + e.message);
       return { ok:false, error:e.message };
     });
 }
@@ -2854,12 +2873,18 @@ async function clearFault() {
       {title:'Clear ECU fault', confirmLabel:'Clear fault'})) return;
   const result = await fetch('/api/command', {
     method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({cmd:'CLEAR_FAULT'})
+    body:JSON.stringify({cmd:'CLEAR_FAULT'}), signal:AbortSignal.timeout(2500)
   }).then(async response => {
     const body = await response.json().catch(() => ({}));
-    if (!response.ok || body.ok === false) throw new Error(body.error || body.reason || `HTTP ${response.status}`);
+    if (!response.ok || body?.ok !== true) throw new Error(body?.error || body?.reason ||
+      (response.ok ? 'The response did not confirm the command. Check the live fault state.' : `HTTP ${response.status}`));
     return body;
-  }).catch(error => { alert('Fault could not be cleared: ' + error.message); return null; });
+  }).catch(error => {
+    alert(error instanceof TypeError || ['AbortError','TimeoutError'].includes(error.name)
+      ? 'Fault clear unconfirmed. Check the live fault state before trying again.'
+      : 'Fault clear: ' + error.message);
+    return null;
+  });
   if (result) requestTelemetryNow();
   return !!result;
 }
@@ -2993,6 +3018,7 @@ async function loadDashboardSnapshot(attempt = 0) {
         !Array.isArray(data.registry_inputs) || !Array.isArray(data.registry_outputs)) {
       retry(); return false;
     }
+    _dashboardSnapshotEcu = response.headers.get('X-OpenTurbine-ECU') || '';
     applyData(data);
     return true;
   } catch (_) {
@@ -3444,6 +3470,7 @@ function inputFaultContext(data) {
 }
 function faultSettingsDestination(data,context) {
   if(context?.oil)return {url:'/controllers.html#protection-low_oil',label:'Review oil-switch protection'};
+  if(context)return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
   const raw=String(data?.fault_description || ''),code=raw.split(':',1)[0];
   const index=Number.isInteger(data?.oil_fault_loop)&&data.oil_fault_loop>=0&&data.oil_fault_loop<6?data.oil_fault_loop:null;
   if(code==='OIL_PRESSURE_LOW'||code==='OIL_FEEDBACK_LOST')return {
@@ -3456,17 +3483,20 @@ function faultSettingsDestination(data,context) {
     STARTUP_OVERTEMP:'sf_st',STARTUP_TEMP_DWELL:'sf_sd',OIL_FLOW_LOW:'oil_ufd'};
   if(fields[code])return {url:'/controllers.html#cf-'+fields[code],label:'Review '+(code.startsWith('STARTUP_')?'startup protection':'fault setting')};
   if(code==='LOW_OIL'||code==='OIL_ZERO')return {url:'/controllers.html#protection-low_oil',label:'Review general oil protection'};
-  if(code==='PCB_OUTPUT_STAGE_FAULT')return {url:'/hardware.html#hardware-buses-editor',label:'Check PCB devices'};
-  if(code==='OUTPUT_OVERCURRENT')return {url:'/hardware.html#hardware-outputs-panel',label:'Check output hardware'};
-  if(code==='STARTUP_TEMP_SENSOR'||code==='MULTIPLE_SENSOR_FAILURE'||data?.limited_start_allowed)return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
-  return {url:'/controllers.html#controller-overview',label:'Review controllers'};
+  if(code==='PCB_OUTPUT_STAGE_FAULT'||code==='PCB output stage')return {url:'/hardware.html#hardware-buses-editor',label:'Check PCB devices'};
+  if(code==='OUTPUT_OVERCURRENT'||code==='I2C_OUTPUT_LOST'||raw.startsWith('I2C output '))return {url:'/hardware.html#hardware-outputs-panel',label:'Check output hardware'};
+  if(code==='STARTUP_TEMP_SENSOR'||code==='MULTIPLE_SENSOR_FAILURE'||code==='STOP_INPUT_LOST'||raw.startsWith('STOP input device ')||data?.limited_start_allowed)
+    return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
+  if(code==='STARTUP_SEQUENCE_FAULT'||raw.startsWith('Startup sequence fault at '))return {url:'/sequence.html',label:'Review startup sequence'};
+  if(data?.config_storage_fault||data?.profile_match===false)return {url:'/system.html#system-backup-restore',label:'Open Backup & restore'};
+  return {url:'/log.html?view=events',label:'Open event log'};
 }
 function faultDescriptionText(data) {
   const input=inputFaultContext(data);
   if(input){const location=Number.isInteger(input.pin)&&input.pin>=0?' (GPIO '+input.pin+')':'';
     return input.name+location+(input.unavailable?': safety input became unavailable. Check its connection and Hardware assignment.':input.oil?': oil-pressure switch stayed ON for the configured confirmation time and requested fault shutdown. Check the oil supply and switch. Monitoring phases and confirmation time are in Controllers → Shutdown & Protection → Oil pressure protection.':': switch requested fault shutdown. Check its wiring, polarity and assigned action in Hardware.');}
 
-  const raw=String(data?.fault_description||'');
+  const raw=String(data?.fault_description||'').replace(/^PCB output stage:/,'PCB_OUTPUT_STAGE_FAULT:');
   const match=/^([A-Z][A-Z0-9_]*)(?:: ([\s\S]*))?$/.exec(raw);
   if(!match)return raw;
   if(match[1]==='MULTIPLE_SENSOR_FAILURE')return `Reduced-power operation stopped: another required sensor failed while ${match[2]||'a sensor'} was overridden. Inspect both sensor circuits before restarting.`;

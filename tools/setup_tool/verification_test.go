@@ -44,7 +44,7 @@ func TestVerificationProgressAndReadRetry(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "index.html.gz")
 	os.WriteFile(file, packed.Bytes(), 0600)
 	messages := []string{}
-	err := verifyUpdatedECUWithProgress("2.6.1", "esp32-s3", "test", []string{file}, func(s string) { messages = append(messages, s) })
+	err := verifyUpdatedECUWithProgress("2.6.1", "esp32-s3", "test", []string{file}, "", func(s string) { messages = append(messages, s) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestAutomaticReconnectWaitsForInstalledBuild(t *testing.T) {
 		body := `{"project":"OpenTurbine","firmware_version":"2.6.1-dev","target":"esp32s3dev","build_id":"` + build + `","ota_allowed":` + ready + `}`
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 	})
-	if err := waitForUpdatedECUWithProgress(8*time.Second, "2.6.1-dev", "esp32s3dev", "new-build", nil); err != nil {
+	if err := waitForUpdatedECUWithProgress(8*time.Second, "2.6.1-dev", "esp32s3dev", "new-build", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 3 {
@@ -189,7 +189,7 @@ func TestAutomaticReconnectRejectsWrongFirmwareIdentity(t *testing.T) {
 			}
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(data)), Header: make(http.Header)}, nil
 		})
-		if waitForUpdatedECUWithProgress(5*time.Millisecond, "2.6.1-dev", "esp32dev", "new", nil) == nil {
+		if waitForUpdatedECUWithProgress(5*time.Millisecond, "2.6.1-dev", "esp32dev", "new", "", nil) == nil {
 			t.Fatalf("accepted wrong identity: %+v", identity)
 		}
 	}
@@ -201,7 +201,7 @@ func TestVerificationHonorsCancelledDeadline(t *testing.T) {
 	old := http.DefaultTransport
 	defer func() { http.DefaultTransport = old }()
 	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) { return nil, context.Canceled })
-	if _, err := readVerificationURL(ctx, "http://192.168.4.1/api/device_info", nil); err == nil {
+	if _, err := readVerificationURL(ctx, "http://192.168.4.1/api/device_info", "", nil); err == nil {
 		t.Fatal("cancelled context accepted")
 	}
 }

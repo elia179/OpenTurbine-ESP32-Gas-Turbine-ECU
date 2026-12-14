@@ -10,7 +10,18 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
-## [2.7.10] — Unreleased
+## [2.7.10] — 2026-12-14
+
+- Apply display-name edits and Sequence block-only saves in Standby without rebooting. Keep START locked until a saved sequence is active.
+- Apply individual logging intervals and Tools test defaults in Standby without rebooting, including on Classic ESP32.
+- Show when a save is confirmed, when the ECU is restarting, and when it reconnects. Keep pending edits available if a save fails.
+- Correct voltage-divider calibration so the captured ADC reference matches the one used for live readings.
+- Keep a fault raised in Standby from starting the engine shutdown sequence. Cancel temporary outputs and keep START locked.
+- Improve OpenTurbine PCB V2 driver checks and reconnect guidance. Show the physical reset instruction when the board reports a power-stage initialization fault after reboot.
+
+- Recognize fitted SPI thermocouples in Sequence conditions and Controllers. Link sequence warnings to the affected custom block and input.
+- Offer MAVLink throttle demand in Sequence conditions when its receive input is configured. Enter thresholds in percent.
+- List every fitted pump separately in Sequence and route commands to the selected output even when a primary binding has changed.
 
 - Verify the published flasher downloads and board package against the release tag.
 - Run regular CI on branches and pull requests. Release tags use the publishing workflow’s full gate.

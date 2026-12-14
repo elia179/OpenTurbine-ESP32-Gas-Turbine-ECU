@@ -25,7 +25,7 @@ namespace ResetRecovery {
 
 class PlatformInit {
 public:
-    static void begin(bool genericDevBoardMode = true) {
+    static void begin(bool genericDevBoardMode = true, bool waitForSerial = true) {
         // Only an erased PCB-profile partition selects the generic development-board
         // pinout. A valid profile has already parked all of its native outputs;
         // a profile fault deliberately leaves pins high-impedance and locks
@@ -47,7 +47,7 @@ public:
         }
 
         Serial.begin(115200);
-        delay(100);
+        if (waitForSerial) delay(100);
         Serial.println("\n[OT] OpenTurbine booting - default profile: " OT_PROFILE_ID);
 
         // LittleFS

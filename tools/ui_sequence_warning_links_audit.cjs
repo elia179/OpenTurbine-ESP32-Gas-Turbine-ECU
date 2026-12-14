@@ -36,6 +36,38 @@ const { chromium } = require('playwright');
     await page.goto(base + `/sequence.html?v=${webRevision}`);
     await page.waitForFunction(() => typeof loadedCfg !== 'undefined' && Object.keys(loadedCfg).length > 0 && document.body.textContent.includes('No unsaved changes'));
     if (!liveBase) {
+      await page.evaluate(async () => {
+        stopSequenceTelemetry();
+        if (!await window.OTWaitForPageTelemetryIdle(10000)) throw new Error('Sequence telemetry did not become idle');
+        const key = 'custom_1797162387081';
+        const definition = {
+          label:'Wait for fuel pressure', type:'while', timeout_ms:10000, steps:[],
+          condition:{sensor:'fuel_press',source:'old_fuel_pressure',exact_input:true,op:'>=',value:0.2}
+        };
+        hwCfg.custom_blocks ??= {};
+        loadedHwCfg.custom_blocks ??= {};
+        hwCfg.custom_blocks[key] = loadedHwCfg.custom_blocks[key] = definition;
+        customBlocks[key] = buildRuntimeBlockDef(key, definition);
+        hwCfg.startup_seq.unshift(key);
+        renderFast('startup');
+        _applySeqValidation({seq_has_errors:true,seq_issues:[
+          {block:key,msg:'Custom while-block sensor is not configured',error:true}
+        ]});
+      });
+      const customWarning = page.locator('#seq-validation-banner > .seq-val-error');
+      assert.match(await customWarning.textContent(), /Wait for fuel pressure.*old_fuel_pressure/);
+      assert.match(await customWarning.getAttribute('href'), /#step-startup-custom_1797162387081$/);
+      await customWarning.click();
+      await page.locator('#list-startup [data-block="custom_1797162387081"].deep-link-target').waitFor();
+      await page.evaluate(() => {
+        const key = 'custom_1797162387081';
+        hwCfg.startup_seq.shift();
+        delete hwCfg.custom_blocks[key];
+        delete loadedHwCfg.custom_blocks[key];
+        delete customBlocks[key];
+        history.replaceState(null, '', location.pathname + location.search);
+        renderFast('startup');
+      });
       const cards = await page.evaluate(() => ['ABFlameConfirm','ABStabilize'].map(name => {
         const params = document.createElement('div');
         params.innerHTML = buildParamsHtml(name,0,'ab');

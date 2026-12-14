@@ -129,9 +129,24 @@ const {chromium,firefox,webkit}=require('playwright');
    await p.evaluate(()=>{window.__save=_doSave();});await(await captured(writes,3)).fulfill({status:400,contentType:'application/json',body:'{"ok":false,"error":"test rejection"}'});await p.evaluate(()=>__save);
    assert.ok(await p.evaluate(()=>_cfgDirty));assert.match(await p.locator('#save-msg').textContent(),/test rejection/);
    if (surface==='system') await p.setViewportSize({width:390,height:844});
-   await p.evaluate(()=>{window.__save=_doSave();});await(await captured(writes,4)).fulfill({json:{ok:true,saved:true,applying:true}});await p.evaluate(()=>__save);
+   let applyRead;
+   await p.route('**/api/status?apply_generation=27',route=>{applyRead=route;});
+   await p.evaluate(()=>{window.__save=_doSave();});
+   await(await captured(writes,4)).fulfill({json:{ok:true,saved:true,applying:true,apply_generation:27,apply_boot:12}});
+   await p.locator('#save-msg').filter({hasText:'Saved — applying'}).waitFor({state:'visible'});
+   for(let i=0;!applyRead && i<100;i++) await new Promise(resolve=>setTimeout(resolve,10));
+   assert.ok(applyRead,'Settings must confirm the pending generation');
+   assert.equal(await p.locator('#btn-save').isDisabled(),true);
+   await applyRead.fulfill({json:{boot_count:12,apply_result:'applied'},headers:{'X-OpenTurbine-ECU':'0123456789ab'}});
+   await p.evaluate(()=>__save);
    assert.equal(await p.evaluate(()=>_cfgDirty),false);
-   await p.locator('#save-msg').filter({hasText:'ECU applying changes'}).waitFor({state:'visible'});
+   await p.locator('#save-msg').filter({hasText:'Saved and applied'}).waitFor({state:'visible'});
+   await p.route('**/api/status?apply_generation=28',route=>route.fulfill({
+    json:{boot_count:13,apply_result:'applied'},headers:{'X-OpenTurbine-ECU':'0123456789ab'}
+   }));
+   const wrongBoot=await p.evaluate(()=>OTConfirmConfigApply({apply_generation:28,apply_boot:12},'0123456789ab')
+    .catch(error=>error.message));
+   assert.match(wrongBoot,/restarted before apply was confirmed/);
    if (surface==='system') await p.setViewportSize({width:1280,height:720});
    // A mixed save must carry both edits in one request and keep the draft on a false acknowledgement.
    await p.evaluate(surface=>{if(surface==='system'){setSystemHardware('profile_id','Pending test');}else{hwCfg.safety.overtemp=!hwCfg.safety.overtemp;_controllerHardwareDirty=true;_markDirty();}},surface);

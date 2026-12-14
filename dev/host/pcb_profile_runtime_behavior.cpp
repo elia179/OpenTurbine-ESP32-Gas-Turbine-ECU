@@ -52,6 +52,25 @@ int main(int argc,char** argv){
  assert(p->gpioHeaderCount==4);for(int pin:p->powerInh)assert(PcbProfileManager::gpioReserved(pin));
  for(int pin:{17,48,46,47})assert(!PcbProfileManager::gpioReserved(pin));
 
+ JsonDocument supplyConfig;
+ auto supply=supplyConfig["inputs"].to<JsonArray>().add<JsonObject>();
+ supply["id"]="battery_voltage";
+ supply["name"]="ECU Supply";
+ supply["pin"]=0;
+ ChannelRegistry supplyRegistry;
+ char supplyReason[128]={};
+ const auto checkDivider=[&](float expected) {
+   assert(supplyRegistry.fromJson(supplyConfig.as<JsonObjectConst>(),PcbProfileResolver::resolveChannel));
+   assert(PcbProfileResolver::resolve(supplyRegistry,supplyReason,sizeof(supplyReason)));
+   const auto* battery=supplyRegistry.find("battery_voltage",ChannelRegistry::Input);
+   assert(battery && battery->pin==p->supplyVoltageGpio && battery->analogDivider==expected);
+ };
+ checkDivider(p->supplyVoltageDivider);
+ supply["analog_divider"]=38.85f;
+ checkDivider(38.85f);
+ supply["analog_divider"]=1.0f;
+ checkDivider(1.0f);
+
  // Exercise canonicalization even when the release runner supplies no exported files.
  JsonDocument oldChannel;oldChannel["inputs"].to<JsonArray>();
  auto tc=oldChannel["inputs"].as<JsonArray>().add<JsonObject>();

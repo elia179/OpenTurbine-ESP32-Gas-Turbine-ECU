@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),{gunzipSync}=require('node:zlib');
+const assert=require('node:assert/strict');
 const {chromium,firefox,webkit}=require('playwright');
 (async()=>{
  globalThis.OT_UI_SIM_PORT=18600+Math.floor(Math.random()*100);await import('./ui_mock_server.mjs');const base=`http://127.0.0.1:${OT_UI_SIM_PORT}`;
@@ -6,7 +6,7 @@ const {chromium,firefox,webkit}=require('playwright');
   const browser=await engine.launch();try{
    const page=await browser.newPage({viewport:{width:1280,height:960}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(k,'1');});
-   if(compressed)await page.route(/\/(controllers\.html|index\.html|app\.js|style\.css|theme\.js)(?:\?.*)?$/,async r=>{const f=new URL(r.request().url()).pathname.split('/').pop();await r.fulfill({status:200,contentType:f.endsWith('.html')?'text/html':f.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+f+'.gz'))});});
+   globalThis.OT_UI_PACKAGED_ASSETS=compressed;
    await page.request.post(base+'/__sim/reset');await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});
    await page.goto(base+'/controllers.html');await page.waitForFunction(()=>document.querySelector('#cf-sf_p1en'));
    const matrix=await page.evaluate(()=>{

@@ -444,20 +444,39 @@ function _releaseInactivePinConflicts() {
   return changed;
 }
 
+function hardwareRoutingState(state) {
+  const {profile_desc, labels, di_channels, channel_registry, ...rest} = state;
+  rest.di_channels = Array.isArray(di_channels) ? di_channels.map(row => {
+    if (!row) return row;
+    const {label, ...channel} = row;
+    return channel;
+  }) : di_channels;
+  if (!channel_registry) return rest;
+  const {inputs, outputs, ...registry} = channel_registry;
+  const withoutName = ({name, ...channel}) => channel;
+  return {...rest, channel_registry:{
+    ...registry, inputs:inputs?.map(withoutName), outputs:outputs?.map(withoutName)
+  }};
+}
+
 async function saveHardware() {
   if(_hwSavePending||_hwLoading)return;
-  if (OTConfigEqual(hardwareEditState(),_hardwareModelSnap)) { dirty(); return; }
-  normalizeUnavailableInputBias();
-  reconcileRegistryDigitalInputs();
-  _releaseInactivePinConflicts();
-  syncSharedSpiChannels();
-  // v2.3 briefly stored wet-glow links on registry outputs. Wet glow now owns
-  // dedicated pilot-fuel hardware, so retire those links during the next save.
-  (registryRoot().outputs || []).forEach(channel => {
-    delete channel.paired_output;
-    delete channel.paired_output_delay_ms;
-    delete channel.paired_output_demand;
-  });
+  const edited = hardwareEditState();
+  if (OTConfigEqual(edited,_hardwareModelSnap)) { dirty(); return; }
+  const displayOnly = OTConfigEqual(
+    hardwareRoutingState(edited), hardwareRoutingState(_hardwareModelSnap));
+  if (!displayOnly) {
+    normalizeUnavailableInputBias();
+    reconcileRegistryDigitalInputs();
+    _releaseInactivePinConflicts();
+    syncSharedSpiChannels();
+    // Older files may still contain wet-glow links on registry outputs.
+    (registryRoot().outputs || []).forEach(channel => {
+      delete channel.paired_output;
+      delete channel.paired_output_delay_ms;
+      delete channel.paired_output_demand;
+    });
+  }
   // Firmware string capacities are byte based. HTML maxlength counts UTF-16
   // characters, so accented text and symbols can otherwise pass the browser
   // check and be rejected only after the user reviews the save.
@@ -482,7 +501,7 @@ async function saveHardware() {
     return;
   }
   const igniterModeConversions = [];
-  for (const [purpose, key, label] of [
+  for (const [purpose, key, label] of displayOnly ? [] : [
     ['igniter','igniter','Igniter'], ['ab_igniter','igniter2','Afterburner / Secondary Igniter']
   ]) {
     (registryRoot().outputs || []).filter(c => registryDerivedPurpose('output', c) === purpose)
@@ -508,7 +527,7 @@ async function saveHardware() {
       (ch?.pin ?? -1) >= 0 &&
       ch.role === role &&
       (((ch.active_modes ?? 0xFF) & modeBit) !== 0));
-  if (!pcbProfileActive() && cfg.platform === 'esp32s3') {
+  if (!displayOnly && !pcbProfileActive() && cfg.platform === 'esp32s3') {
     if (!cfg.actuators) cfg.actuators = {};
     if (!cfg.actuators.status_led) cfg.actuators.status_led = {};
     if (cfg.actuators.status_led.mode === 1) {
@@ -706,7 +725,7 @@ async function saveHardware() {
     ['P2 pressure (experimental)', registryHasPurpose('input','p2_pressure')]
   ];
   const idleFallback = idleSources.findIndex(source => source[1]);
-  const idleSourceWillChange = !!cfg.controllers?.dynamic_idle &&
+  const idleSourceWillChange = !displayOnly && !!cfg.controllers?.dynamic_idle &&
     !idleSources[idleSource]?.[1] && idleFallback >= 0;
   const changes = _buildChanges();
   changes.push(...igniterModeConversions);
@@ -728,8 +747,9 @@ async function saveHardware() {
   const renamedWifi = (cfg.profile_id || 'OpenTurbine').trim() || 'OpenTurbine';
   const profileWillChange = renamedWifi !== (_loadedProfileId || 'OpenTurbine');
   subtitle.textContent = changes.length + ' field' + (changes.length > 1 ? 's' : '') +
-    ' changed. The ECU will restart.' +
+    ' changed.' +
     (profileWillChange ? ` Its Wi-Fi network name will change to “${renamedWifi}”; reconnect to that network afterward.` : '') +
+    (!displayOnly && !profileWillChange ? ' The ECU may restart when applying these changes.' : '') +
     (idleSourceWillChange ? ' Review the highlighted Automatic Idle feedback-source fallback before continuing.' : '');
 
   let rows = changes.map(c =>
@@ -796,12 +816,19 @@ async function _saveHardwareChanges() {
     const hardwarePatch = mergeHardwareEdits(_loadedHardwareCfg, saveCfg, {});
     const {response:r,data:j}=await window.OTSavePatch('/api/hardware?source=hardware',hardwarePatch,true,expectedEcu);
     if (r.ok && j.ok === true) {
+      if (j.apply_generation) document.getElementById('save-msg').textContent = 'Saved — applying…';
+      const applied = await window.OTConfirmConfigApply(j, expectedEcu);
       window.OTSetup?.mark('hardware', r);
       clearDirty();
       const rebooting = j.reboot === true;
-      document.getElementById('save-msg').textContent = rebooting ? 'Saved — ECU restarting…' : window.OTSavedMessage(j);
-      if (rebooting) showRebootOverlay(profileChanged ? nextProfileId : '');
-      else startStatusPoll();
+      document.getElementById('save-msg').textContent = rebooting ? 'Saved — ECU restarting…'
+        : applied ? 'Saved and applied' : window.OTSavedMessage(j);
+      if (rebooting) showRebootOverlay(profileChanged ? nextProfileId : '', expectedEcu);
+      else {
+        _loadedHardwareCfg = cloneHardwareJson(cfg);
+        delete _loadedHardwareCfg._i2c_discovery;
+        startStatusPoll();
+      }
     } else {
       const message = friendlyHardwareSaveError(j);
       document.getElementById('save-msg').textContent = 'Not saved — ' + message;
@@ -842,9 +869,9 @@ function friendlyHardwareSaveError(response) {
   return reason || rawDetail || 'The ECU did not give a reason. Check the connection and try the Hardware save again.';
 }
 
-function showRebootOverlay(nextWifiName = '') {
+function showRebootOverlay(nextWifiName = '', expectedEcu) {
   if (typeof window.OTShowRebootOverlay === 'function') {
-    window.OTShowRebootOverlay({nextWifiName, returnPath:location.pathname});
+    window.OTShowRebootOverlay({nextWifiName, returnPath:location.pathname, expectedEcu});
     return;
   }
   const ov = document.getElementById('reboot-overlay');

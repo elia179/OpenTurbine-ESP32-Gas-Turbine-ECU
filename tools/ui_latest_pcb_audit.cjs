@@ -37,6 +37,9 @@ globalThis.OT_UI_SIM_I2C_DISCOVERY=discovery;
    };
    if(packed)await p.route(/\/(hardware\.html|index\.html|tools\.html|theme\.js|app\.js|ui_dialog\.js|style\.css)(?:\?.*)?$/,r=>{const name=new URL(r.request().url()).pathname.slice(1);return r.fulfill({status:200,contentType:name.endsWith('html')?'text/html':name.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+name+'.gz'))});});
    const initial=await(await p.request.get(base+'/__sim/state')).json();const fixture=latestPcbFixture(initial);
+   const startInput=fixture.hardware.channel_registry.inputs.find(c=>c.purpose==='start_switch');
+   fixture.hardware.sensors.n1_rpm={enabled:false,pin:startInput.pin};
+   fixture.hardware.actuators.starter={enabled:false,pin:startInput.pin};
    const restored=await p.request.post(base+'/api/ecu_config',{data:fixture});assert(restored.ok(),await restored.text());await navigate('/hardware.html');
    await p.waitForFunction(expected=>document.querySelector('#hardware-board-summary')?.textContent.includes(expected),source.board.revision);
    assert.ok((await p.locator('#hardware-board-summary').innerText()).includes('OpenTurbine PCB v1.0'));
@@ -66,15 +69,51 @@ globalThis.OT_UI_SIM_I2C_DISCOVERY=discovery;
          throw Error('An imported current-limited mode must tell the user how to resolve it');
      }finally{pcbProfile=original;}
    },shuntlessSource);
-   await p.evaluate(async()=>{
-     const original=structuredClone(cfg);
-     try{
-       const start=registryRoot().inputs.findIndex(c=>c.purpose==='start_switch');
-       updateRegistryChannel('input',start,'name','Reviewed start switch');await saveHardware();
-       if(document.getElementById('save-recap-modal').style.display!=='flex')throw Error('PCB indicator wrongly requires a raw GPIO: '+document.body.innerText.slice(-1200));
-       _cancelSaveRecap();
-     }finally{cfg=original;renderRegistryInventory();dirty();}
+   const hardwareSave=/\/api\/hardware\?source=hardware/;
+   await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY'}});
+   await p.waitForFunction(()=>engineMode==='STANDBY');
+   let namePatch;
+   await p.route(hardwareSave,async route=>{
+     namePatch=route.request().postDataJSON();
+     const response=await route.fetch();
+     await route.fulfill({response,json:{ok:response.ok(),saved:response.ok()}});
    });
+   const startCard=p.locator('[data-registry-id="'+startInput.id+'"]');
+   await startCard.locator('[data-card-edit]').click();
+   const startNameField=startCard.locator('input[oninput*="\'name\'"]');
+   const originalName=await startNameField.inputValue();
+   const compactTelemetry=/\/api\/telemetry$/;
+   const ecuId=await p.evaluate(()=>window.OTConnectedEcuId());
+   let frame={cv:2,m:2};
+   let telemetryStatus=200;
+   await p.route(compactTelemetry,route=>route.fulfill({status:telemetryStatus,json:frame,headers:{'X-OpenTurbine-ECU':ecuId}}));
+   await startNameField.fill('Reviewed start switch');
+   await p.waitForFunction(()=>engineMode==='RUNNING');
+   assert.equal(await p.locator('#btn-save').isDisabled(),true);
+   frame={cv:2,m:4,pbr:true};
+   await p.locator('#pcb-reset-banner').waitFor();
+   assert.match(await p.locator('#pcb-reset-banner').innerText(),/press RESET \(SW1\).*power-cycle/i);
+   frame={cv:2,m:0};
+   await p.locator('#pcb-reset-banner').waitFor({state:'detached'});
+   await p.waitForFunction(()=>engineMode==='STANDBY');
+   telemetryStatus=503;
+   await p.waitForFunction(()=>engineMode==='UNKNOWN');
+   assert.equal(await p.locator('#btn-save').isDisabled(),true);
+   await p.unroute(compactTelemetry);
+   await p.waitForFunction(()=>engineMode==='STANDBY');
+   for(const name of ['Reviewed start switch',originalName]){
+     await startNameField.fill(name);
+     await p.evaluate(()=>window.OTScrollControls?.reveal());
+     await p.locator('#btn-save').click();
+     await p.locator('#save-recap-confirm-btn').click();
+     await p.waitForFunction(()=>document.getElementById('save-msg').textContent==='Saved');
+     assert.deepEqual(Object.keys(namePatch),['channel_registry']);
+     assert.deepEqual(Object.keys(namePatch.channel_registry),['inputs']);
+     assert.equal(namePatch.channel_registry.inputs.find(c=>c.id===startInput.id).name,name);
+     assert.equal(await p.locator('#reboot-overlay').evaluate(el=>el.classList.contains('show')),false);
+   }
+   await p.unroute(hardwareSave);
+   await p.request.post(base+'/__sim/data',{data:{mode:initial.data.mode}});
    await p.evaluate(()=>{
      const inputs=registryRoot().inputs,index=inputs.length;
      const c={id:'gpio_transfer',name:'N2 test',purpose:'n2_speed',role:'speed',driver:2,pin:-1,min:0,max:100000,pulses_per_unit:1};inputs.push(c);

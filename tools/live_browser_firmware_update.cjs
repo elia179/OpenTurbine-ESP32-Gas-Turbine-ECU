@@ -14,18 +14,30 @@ const read=async path=>{for(let n=0;n<5;n++){try{const r=await fetch(base+path,{
  for(let n=0;info.state==='SHUTDOWN'&&!info.outputs_active&&n<90;n++){await new Promise(r=>setTimeout(r,1000));info=await read('/api/device_info');}
  assert(['STANDBY','FAULT'].includes(info.state),'unsafe initial engine state');assert.equal(info.outputs_active,false);
  const bootBefore=(await read('/api/data')).boot_count;
- const image=fs.readFileSync(`.pio3/${target}/firmware.bin`);assert.equal(image.readUInt32LE(32),0xABCD5432);const expectedBuild=image.subarray(176,184).toString('hex');
+ const imagePath=process.env.OT_FIRMWARE_IMAGE||`.pio3/${target}/firmware.bin`;
+ const image=fs.readFileSync(imagePath);assert.equal(image.readUInt32LE(32),0xABCD5432);const expectedBuild=image.subarray(176,184).toString('hex');
  const browser=await chromium.launch();let finalText;const errors=[];const chunks=[];
+ const dropReply=process.argv.includes('--interrupt-reply');
+ let lostReply=false;
  try{
   const p=await browser.newPage();p.on('pageerror',e=>{errors.push(e.message);console.log('Browser error: '+e.message);});p.on('request',r=>{if(r.url().includes('/api/firmware_chunk')){chunks.push(r.url());if(chunks.length===1||chunks.length%80===0)console.log(target+': update chunk '+chunks.length);}});
   await p.addInitScript(()=>{for(const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(key,'1');});
   await p.goto(base+'/system.html',{waitUntil:'domcontentloaded',timeout:45000});
-  await p.waitForFunction(state=>runtimeMode===state&&document.getElementById('ota-file')&&!document.querySelector('main').inert&&typeof cfg!=='undefined'&&cfg.profile_id&&typeof _fieldSnap!=='undefined'&&Object.keys(_fieldSnap).length>0&&typeof startSystemOTA==='function',info.state,{timeout:30000});
+  await p.waitForFunction(state=>runtimeMode===state&&document.getElementById('ota-file')&&!document.querySelector('main').inert&&typeof cfg!=='undefined'&&cfg.profile_id&&typeof _fieldSnap!=='undefined'&&Object.keys(_fieldSnap).length>0&&typeof startSystemOTA==='function'&&Boolean(window.OTConnectedEcuId?.()),info.state,{timeout:30000});
   assert(await p.locator('#ota-btn').isEnabled(),'Updater must be interactive before file selection');
   console.log(target+': System editor ready; selecting firmware.');
-  await p.locator('#ota-file').setInputFiles(`.pio3/${target}/firmware.bin`);
+  if(dropReply){
+   await p.route('**/api/firmware_chunk?*',async route=>{
+    if(lostReply)return route.continue();
+    const response=await route.fetch();
+    assert.equal(response.status(),202,'first chunk must be committed before dropping the reply');
+    lostReply=true;
+    await route.abort('connectionclosed');
+   });
+  }
+  await p.locator('#ota-file').setInputFiles(imagePath);
   await p.waitForTimeout(300);console.log('Update state: '+JSON.stringify(await p.evaluate(()=>({state:document.getElementById('ota-state')?.textContent,message:document.getElementById('ota-msg')?.textContent,dialogs:[...document.querySelectorAll('[role=dialog]')].filter(n=>getComputedStyle(n).display!=='none').map(n=>n.textContent)}))));
-  await p.waitForFunction(()=>/^(Done|Error)/.test(document.getElementById('ota-state')?.textContent||''),null,{timeout:300000});
+  await p.waitForFunction(()=>/^(Done|Error|Unconfirmed)/.test(document.getElementById('ota-state')?.textContent||''),null,{timeout:300000});
   finalText=await p.locator('#ota-state').textContent();assert(finalText.startsWith('Done'),await p.locator('#ota-msg').textContent());assert.deepEqual(errors,[]);
  }finally{await browser.close();}
  let final,verified=false;
@@ -39,6 +51,15 @@ const read=async path=>{for(let n=0;n<5;n++){try{const r=await fetch(base+path,{
   }catch(error){if(n===24)throw error;}
  }
  assert(verified&&final&&final.target===target&&final.state===info.state&&!final.outputs_active);assert(chunks.length>1);
+ if(dropReply){
+  assert(lostReply);
+  const first=new URL(chunks[0]);const retry=new URL(chunks[1]);
+  assert.equal(first.searchParams.get('offset'),'0');
+  assert.match(first.searchParams.get('ecu_id')||'',/^[a-f0-9]{12}$/);
+  assert.equal(retry.search,first.search);
+  assert(chunks.every(url=>new URL(url).searchParams.get('ecu_id')===first.searchParams.get('ecu_id')));
+  console.log('The browser retried a lost acknowledgement with the same ECU identity and offset.');
+ }
  fs.mkdirSync(out,{recursive:true});fs.writeFileSync(`${out}/${target}-browser-ota.json`,JSON.stringify({passed:true,before:info,after:final,finalText,chunks:chunks.length,errors,configurationUnchanged:true,expectedBuild,recoveredReadRetries},null,2));
  console.log(`${target}: actual System firmware updater accepted ${chunks.length} chunks, reported success, reconnected and preserved the complete engine file.`);
 })().catch(e=>{console.error(e);process.exit(1)});

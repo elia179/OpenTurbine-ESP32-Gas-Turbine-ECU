@@ -112,7 +112,12 @@ def main() -> int:
     )
     setup_tool_dir = ROOT / "tools" / "setup_tool"
     if os.name == "nt":
-        run("setup-tool Go tests", [go, "test", "./..."], setup_tool_dir)
+        # Match the native tests: a stable path lets managed Windows hosts
+        # review the generated executable instead of blocking a temporary one.
+        setup_tests = str(ROOT / "artifacts" / "OpenTurbineSetupToolTests.exe")
+        run("compile setup-tool Go tests", [go, "test", "-c", "-o", setup_tests, "."], setup_tool_dir)
+        print("\n=== setup-tool Go tests ===", flush=True)
+        run_fresh_executable([setup_tests], cwd=setup_tool_dir, label="setup-tool Go tests")
     else:
         # The setup tool deliberately uses Windows build tags throughout. A
         # Linux gate cannot execute its tests, but it must still prove that the

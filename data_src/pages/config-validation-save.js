@@ -693,11 +693,15 @@ async function saveConfig() {
   const inactiveChanges = changes.filter(change => change.inactive);
   const renamedWifi = _systemHardwareChangedPaths.has('profile_id')
     ? String(hwCfg.profile_id || 'OpenTurbine').trim() || 'OpenTurbine' : '';
+  const liveSystemEdit = changes.every(change =>
+    ['__system_hardware_profile_desc','__system_hardware_mavlink.interval_ms'].includes(change.key));
   subtitle.textContent = changes.length + ' field' + (changes.length > 1 ? 's' : '') +
     ' will be updated on the device.' +
     (renamedWifi ? ` The ECU will restart as Wi-Fi network “${renamedWifi}”. Connect to it after the restart.` :
+      liveSystemEdit ? '' :
       _controllerHardwareDirty || _systemHardwareDirty ? ' The ECU will restart.' :
-      runtimeMode === 'RUNNING' ? '' : ' Classic ESP32 restarts after saving settings.') +
+      runtimeMode !== 'RUNNING' && (hwCfg?.platform === 'esp32' ||
+        hwCfg?._pcb_profile?.fixed_functions?.power_stage) ? ' The ECU will restart.' : '') +
     (inactiveChanges.length
       ? ` ${inactiveChanges.length} amber-marked value${inactiveChanges.length === 1 ? ' is' : 's are'} being saved for future hardware and will remain inactive for now.`
       : '');
@@ -745,14 +749,15 @@ async function _saveControllerChanges(payload, saveMsg, confirmButton) {
       throw Error('Sequence changed since the review. Reload Controllers and review the changes again.');
     Object.assign(hardwarePatch,cleanup.patch);
   }
-  const {response, data} = await window.OTSaveHardwarePatch(hardwarePatch, 'controllers', payload, window.OTConfigEditor.requireEcu());
+  const expectedEcu = window.OTConfigEditor.requireEcu();
+  const {response, data} = await window.OTSaveHardwarePatch(hardwarePatch, 'controllers', payload, expectedEcu);
   const rebooting = data.reboot === true;
   window.OTSetup?.mark('config', response);
   _clearDirty();
   window.OTShowSaveNotice(saveMsg, rebooting ? 'Saved — ECU restarting…' : window.OTSavedMessage(data));
   saveMsg.style.color = 'var(--green)';
   if (confirmButton) confirmButton.disabled = rebooting;
-  if (rebooting) window.OTShowRebootOverlay?.({returnPath:'/controllers.html'});
+  if (rebooting) window.OTShowRebootOverlay?.({returnPath:'/controllers.html', expectedEcu});
   else if (typeof startTelemetryBoot === 'function') startTelemetryBoot();
 }
 
@@ -766,15 +771,19 @@ async function _saveSystemChanges(payload, saveMsg, confirmButton) {
     const value = getPath(hwCfg, path.split('.'));
     if (value !== undefined) setPath(hardwarePatch, path.split('.'), value);
   }
-  const {data} = await window.OTSaveHardwarePatch(hardwarePatch, 'system', payload, window.OTConfigEditor.requireEcu());
+  const expectedEcu = window.OTConfigEditor.requireEcu();
+  const {data} = await window.OTSaveHardwarePatch(hardwarePatch, 'system', payload, expectedEcu);
+  if (data.apply_generation) saveMsg.textContent = 'Saved — applying…';
+  const applied = await window.OTConfirmConfigApply(data, expectedEcu);
   const rebooting = data.reboot === true;
   const nextWifiName = _systemHardwareChangedPaths.has('profile_id')
     ? String(hwCfg.profile_id || 'OpenTurbine').trim() || 'OpenTurbine' : '';
   _clearDirty();
-  window.OTShowSaveNotice(saveMsg, rebooting ? 'Saved — ECU restarting…' : window.OTSavedMessage(data));
+  window.OTShowSaveNotice(saveMsg, rebooting ? 'Saved — ECU restarting…'
+    : applied ? 'Saved and applied' : window.OTSavedMessage(data));
   saveMsg.style.color = 'var(--green)';
   if (confirmButton) confirmButton.disabled = rebooting;
-  if (rebooting) window.OTShowRebootOverlay?.({nextWifiName, returnPath:'/system.html'});
+  if (rebooting) window.OTShowRebootOverlay?.({nextWifiName, returnPath:'/system.html', expectedEcu});
   else if (typeof startTelemetryBoot === 'function') startTelemetryBoot();
 }
 
@@ -855,12 +864,16 @@ async function _performConfigSave() {
   const sendSave = async () => {
     if (typeof window.OTSaveConfigPatch !== 'function')
       throw new Error('Shared save support did not load; reload this page and retry');
-    const { response, data } = await window.OTSaveConfigPatch(payload, window.OTConfigEditor.requireEcu());
-    if (response?.ok && data?.ok === true) return {response, data};
+    const expectedEcu = window.OTConfigEditor.requireEcu();
+    const { response, data } = await window.OTSaveConfigPatch(payload, expectedEcu);
+    if (response?.ok && data?.ok === true) return {response, data, expectedEcu};
     throw new Error(data?.error || data?.reason || ('HTTP ' + (response?.status || 0)));
   };
-  const finishSave = () => sendSave().then(async ({response, data:d}) => {
+  const finishSave = () => sendSave().then(async ({response, data:d, expectedEcu}) => {
     if (d.ok) {
+      if (d.apply_generation) saveMsg.textContent = d.persist === 'deferred_until_safe'
+        ? 'Applying live changes…' : 'Saved — applying…';
+      const applied = await window.OTConfirmConfigApply(d, expectedEcu);
       if (CONFIG_SURFACE === 'controllers' && d.persist !== 'deferred_until_safe') {
         window.OTSetup?.mark('config', response);
       }
@@ -881,13 +894,13 @@ async function _performConfigSave() {
         saveMsg.textContent = '✓ Saved — ECU rebooting…';
         saveMsg.style.color = 'var(--green)';
         if (cb) cb.disabled = true;
-        window.OTShowRebootOverlay?.({returnPath:CONFIG_SURFACE === 'system' ? '/system.html' : '/controllers.html'});
+        window.OTShowRebootOverlay?.({returnPath:CONFIG_SURFACE === 'system' ? '/system.html' : '/controllers.html', expectedEcu});
         return;
       }
       window.OTShowSaveNotice(saveMsg, d.warn ? 'Saved — ' + d.warn :
         (d.persist === 'deferred_until_safe'
-          ? 'Live update queued · flash save deferred until STOP'
-          : d.live_now ? 'Applied live' : window.OTSavedMessage(d)));
+          ? (applied ? 'Applied live · saves when stopped' : 'Live update queued · flash save deferred until STOP')
+          : d.live_now ? 'Applied live' : applied ? 'Saved and applied' : window.OTSavedMessage(d)));
       saveMsg.style.color = d.warn ? 'var(--yellow)' : 'var(--green)';
       if (cb) cb.disabled = false;
     } else {
@@ -896,7 +909,7 @@ async function _performConfigSave() {
       if (cb) cb.disabled = false;
     }
   }).catch(e => {
-    saveMsg.textContent = '✗ ' + e;
+    saveMsg.textContent = e.message;
     saveMsg.style.color = '#f55';
     if (cb) cb.disabled = false;
   }).finally(() => {

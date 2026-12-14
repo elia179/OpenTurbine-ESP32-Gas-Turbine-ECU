@@ -424,6 +424,56 @@ bool Config::applyJsonRuntimeOnly(const JsonDocument& doc, bool allowActiveLive,
     return true;
 }
 
+template <typename T, size_t N>
+static bool isTypedConfigField(JsonPairConst pair, const ConfigField<T> (&fields)[N]) {
+    if (!pair.value().is<T>()) return false;
+    for (const auto& field : fields) {
+        if (!strcmp(pair.key().c_str(), field.key)) return true;
+    }
+    return false;
+}
+
+bool Config::isStandbySettingsPatch(JsonObjectConst patch) {
+    if (patch.size() == 0) return false;
+    for (JsonPairConst section : patch) {
+        const auto values = section.value().as<JsonObjectConst>();
+        const char* name = section.key().c_str();
+        if (!strcmp(name, "tools")) {
+            if (values.size() == 0) return false;
+            for (JsonPairConst field : values) {
+                if (!isTypedConfigField(field, TOOL_U32_FIELDS) &&
+                    !isTypedConfigField(field, TOOL_FLOAT_FIELDS)) return false;
+            }
+            continue;
+        }
+        if (values.size() != 1) return false;
+        if (!strcmp(name, "session_log")) {
+            const auto interval = values["interval_ms"];
+            if (!interval.is<uint32_t>() || interval.as<uint32_t>() < 100 || interval.as<uint32_t>() > 60000)
+                return false;
+        } else if (!strcmp(name, "telemetry")) {
+            const auto interval = values["snapshot_interval_ms"];
+            if (!interval.is<uint32_t>() || interval.as<uint32_t>() < 500 || interval.as<uint32_t>() > 3600000)
+                return false;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool Config::applyStandbySettingsPatch(const JsonDocument& patch) {
+    if (!isStandbySettingsPatch(patch.as<JsonObjectConst>())) return false;
+    sessionLogIntervalMs = patch["session_log"]["interval_ms"] | sessionLogIntervalMs;
+    snapshotIntervalMs = patch["telemetry"]["snapshot_interval_ms"] | snapshotIntervalMs;
+    const JsonVariantConst toolSettings = patch["tools"];
+    if (!toolSettings.isNull()) {
+        readConfigFields(toolSettings, TOOL_U32_FIELDS);
+        readConfigFields(toolSettings, TOOL_FLOAT_FIELDS);
+    }
+    return true;
+}
+
 bool Config::applyJsonLivePatch(const JsonDocument& patch) {
     JsonObjectConst root = patch.as<JsonObjectConst>();
     if (root.isNull() || root.size() == 0) return false;
@@ -456,7 +506,7 @@ bool Config::applyJsonLivePatch(const JsonDocument& patch) {
 
 bool Config::persistJsonCandidateReleasing(JsonDocument& doc, char*& outJson,
                                            size_t& outLen, char* scratch,
-                                           size_t scratchLen) {
+                                           size_t scratchLen, bool stageForRuntime) {
     outJson = nullptr;
     outLen = 0;
     if (!validateJson(doc)) return false;
@@ -500,7 +550,7 @@ bool Config::persistJsonCandidateReleasing(JsonDocument& doc, char*& outJson,
     doc.shrinkToFit();
 #endif
     const char* persistedCandidate = candidate ? candidate : scratch;
-    if (!_saveSettingsJson(persistedCandidate, required)) {
+    if (!_saveSettingsJson(persistedCandidate, required, false, stageForRuntime)) {
         free(candidate);
         return false;
     }

@@ -8,6 +8,7 @@
 #include "../SharedPeripheralBus.h"
 #include "../../system/pcb/PcbProfileManager.h"
 #include "../../engine/EngineData.h"
+#include "../../system/ConfigApplyGate.h"
 #include "../../system/HardwareConfig.h"
 #include "../../system/Config.h"
 #include <Wire.h>
@@ -23,6 +24,8 @@ enum class State:uint8_t {Off,Wake,Configure,Ready,Fault};
 State state=State::Off;
 enum class DriverCheck : uint8_t {NotChecked,Responding,Fault,Unavailable};
 std::atomic<DriverCheck> driverChecks[2]={DriverCheck::NotChecked,DriverCheck::NotChecked};
+std::atomic<bool> startupDriverUnavailable{false};
+std::atomic<bool> heartbeatTimedOut{false};
 uint8_t latch=safeLatch;
 bool heartbeat=false,recoverableFault=false,driverStatusFault=false;
 char driverDiagnostic[96]={};
@@ -85,8 +88,29 @@ bool frame(uint8_t chip,uint16_t tx,uint16_t& rx){
     const bool ok=setLatch(csLatch(latch,chip,false));
     delayMicroseconds(1);rx&=dataMask;return ok;
 }
-bool read(uint8_t chip,uint8_t address,uint16_t& value){return frame(chip,Drv8350Protocol::frame(true,address),value);}
-bool program(uint8_t chip,uint8_t address,uint16_t value){uint16_t ignored,actual;return frame(chip,Drv8350Protocol::frame(false,address,value),ignored)&&read(chip,address,actual)&&actual==value;}
+bool read(uint8_t chip, uint8_t address, uint16_t& value) {
+    if (frame(chip, Drv8350Protocol::frame(true, address), value)) return true;
+    snprintf(driverDiagnostic, sizeof(driverDiagnostic),
+             "Driver %u SPI read failed at register 0x%02X", unsigned(chip + 1), unsigned(address));
+    return false;
+}
+bool checkRegister(uint8_t chip, uint8_t address, uint16_t expected) {
+    uint16_t actual;
+    if (!read(chip, address, actual)) return false;
+    if (actual == expected) return true;
+    snprintf(driverDiagnostic, sizeof(driverDiagnostic),
+             "Driver %u communication: register 0x%02X read 0x%03X, expected 0x%03X",
+             unsigned(chip + 1), unsigned(address), unsigned(actual), unsigned(expected));
+    return false;
+}
+bool program(uint8_t chip, uint8_t address, uint16_t value) {
+    uint16_t ignored;
+    if (frame(chip, Drv8350Protocol::frame(false, address, value), ignored))
+        return checkRegister(chip, address, value);
+    snprintf(driverDiagnostic, sizeof(driverDiagnostic),
+             "Driver %u SPI write failed at register 0x%02X", unsigned(chip + 1), unsigned(address));
+    return false;
+}
 bool verifyExpander(){uint8_t dir,pol,out;return regRead(3,dir)&&regRead(2,pol)&&regRead(1,out)&&dir==0&&pol==0&&out==latch;}
 bool verifyDriver(uint8_t chip){
     driverChecks[chip]=DriverCheck::Unavailable;
@@ -95,12 +119,11 @@ bool verifyDriver(uint8_t chip){
     // Prove chip identity/configuration before interpreting fault bits. An
     // unplugged, pulled-high MISO also returns 0x7ff, not a real overcurrent.
     for(uint8_t addr=2;addr<=5;addr++){
-        uint16_t actual;const uint16_t expected=addr==2?control:addr==3?gateHSLocked:addr==4?gateLS:ocp;
-        if(!read(chip,addr,actual)||actual!=expected)return false;
+        const uint16_t expected=addr==2?control:addr==3?gateHSLocked:addr==4?gateLS:ocp;
+        if(!checkRegister(chip,addr,expected))return false;
     }
     if (profile()->powerUsesDrv8353s) {
-        uint16_t actual;
-        if(!read(chip,csaControl,actual) || actual!=csaWithoutShunts)return false;
+        if(!checkRegister(chip,csaControl,csaWithoutShunts))return false;
     }
     if(status||value){
         driverStatusFault=true;driverChecks[chip]=DriverCheck::Fault;
@@ -232,6 +255,8 @@ bool parkControlExpander(){
 void begin(bool prerequisitesReady){
     if(!active())return;
     state=State::Off;recoverableFault=false;reason[0]=0;
+    startupDriverUnavailable=false;
+    heartbeatTimedOut=false;
     for(auto& check:driverChecks)check=DriverCheck::NotChecked;
     for(int i=0;i<6;i++){
         // Reconfiguring an attached pin as GPIO can disconnect its MCPWM route.
@@ -252,7 +277,26 @@ void begin(bool prerequisitesReady){
     auto& ed=EngineData::instance();ed.hardwareReady=false;strlcpy(ed.hardwareFault,"PCB drivers initializing",sizeof(ed.hardwareFault));
     state=State::Wake;lastProgress=lastEdge=wakeAt=millis();heartbeat=false;
 }
-void checkDeadline(){if(active() && state!=State::Off && (state!=State::Fault || recoverableFault) && deadlineMissed(millis(),lastProgress))fail("control heartbeat deadline missed");}
+void checkDeadline() {
+    if (!active() || state == State::Off || (state == State::Fault && !recoverableFault)) return;
+    const uint32_t now = millis();
+    if (!deadlineMissed(now, lastProgress)) return;
+    const char* activity = "";
+#if !defined(OT_PCB_POWER_TEST)
+    switch (ConfigApplyGate::state()) {
+        case ConfigApplyGate::WebWriting: activity = " during settings save"; break;
+        case ConfigApplyGate::BackgroundStorage: activity = " during background storage"; break;
+        case ConfigApplyGate::ReadyForCore:
+        case ConfigApplyGate::CoreApplying: activity = " during settings apply"; break;
+        default: break;
+    }
+#endif
+    char detail[sizeof(reason)];
+    snprintf(detail, sizeof(detail), "control heartbeat deadline missed (%lu ms%s)",
+             (unsigned long)(now - lastProgress), activity);
+    fail(detail);
+    heartbeatTimedOut=true;
+}
 void service(bool controlHealthy){
     if(!active()||state==State::Off||(state==State::Fault&&!recoverableFault))return;
     checkDeadline();if(state==State::Fault&&!recoverableFault)return;
@@ -272,16 +316,20 @@ void service(bool controlHealthy){
     // while the heartbeat charges its front end, then require real SPI proof.
     if(state==State::Wake){if(lastProgress-wakeAt>=250){state=State::Configure;setupChip=0;}return;}
     if(state==State::Configure){
+        driverChecks[setupChip]=DriverCheck::Unavailable;
         bool ok=program(setupChip,3,gateHS)&&program(setupChip,4,gateLS)&&program(setupChip,5,ocp)&&program(setupChip,2,control)&&
             (!profile()->powerUsesDrv8353s || program(setupChip,csaControl,csaWithoutShunts))&&
             program(setupChip,3,gateHSLocked)&&verifyDriver(setupChip);
-        if(!ok){driverChecks[setupChip]=DriverCheck::Unavailable;fail("Gate driver setup/readback failed");return;}
+        if(!ok){
+            startupDriverUnavailable=driverChecks[setupChip]==DriverCheck::Unavailable;
+            fail(driverDiagnostic);return;
+        }
         checkDeadline();if(state==State::Fault)return;
         if(++setupChip==2){state=State::Ready;ed.hardwareReady=true;ed.hardwareFault[0]=0;lastPoll=millis();}
     }else if(lastProgress-lastPoll>=500){
         SharedPeripheralBus::Guard guard;
         if(!guard||!verifyExpander()){fail("power expander communication/readback failure");return;}
-        if(!verifyDriver(pollChip)){fail(driverStatusFault?driverDiagnostic:"Gate driver communication/configuration failure",driverStatusFault);return;}
+        if(!verifyDriver(pollChip)){fail(driverDiagnostic,driverStatusFault);return;}
         // Alternate at 500 ms: each driver is checked once per second.
         pollChip^=1;lastPoll=millis();
     }
@@ -294,5 +342,7 @@ void service(bool controlHealthy){
         w.pending=false;
     }
 }
+bool startupCommunicationFault(){return startupDriverUnavailable.load();}
+bool resetRequired(){return active() && (heartbeatTimedOut.load() || startupCommunicationFault());}
 }
 #endif

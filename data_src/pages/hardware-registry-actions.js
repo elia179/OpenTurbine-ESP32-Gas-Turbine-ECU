@@ -439,7 +439,8 @@ function updateRegistryChannel(direction, index, key, value) {
   }
   if (direction === 'input' && registryTemperatureIsSpi(c) &&
       ['spi_cs','tc_type'].includes(key)) syncSharedSpiChannels();
-  if (direction === 'input' && registryDerivedPurpose(direction, c) === 'torque') syncRegistryTorqueAdapter(c);
+  if (key !== 'name' && direction === 'input' && registryDerivedPurpose(direction, c) === 'torque')
+    syncRegistryTorqueAdapter(c);
   dirty(); updateSaveButton();
   if (['pin','phase_pin','phase_speed_source','current_pin','spi_clk','spi_cs','spi_miso','spi_mosi','hx711_clk',
        'pullup','pulldown','active_high','invert','ntc_pullup','has_current','has_flow_monitor',

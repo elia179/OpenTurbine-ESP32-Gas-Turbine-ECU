@@ -232,6 +232,7 @@ public:
         float analogZeroMv = 0.0f;      // analog physical roles: mV at zero output
         float analogMvPerUnit = 1000.0f; // speed=RPM, pressure=bar, temp=C, flow=L/min, torque=Nm
         float analogDivider = 1.0f;     // voltage role: Vbatt = ADC volts * divider
+        bool analogDividerConfigured = false;
         // Optional datasheet/measured curve. Zero points keeps the compact
         // linear calibration above. Raw points must increase; values must
         // consistently increase or decrease. Runtime clamps outside endpoints.
@@ -345,6 +346,8 @@ public:
             return c.i2cAddress >= 0x10 && c.i2cAddress <= 0x17 && c.deviceChannel < 8;
         if (c.driver == I2cLoadCell)
             return c.i2cAddress == 0x2A && c.deviceChannel < 2;
+        if (c.temperatureInterface >= 1 && c.temperatureInterface <= 3)
+            return temperatureInterfaceValid(c);
         return c.pin >= 0 || (c.physicalPortId[0] && c.physicalModeId[0]);
     }
     // Built-in keys include primary_secondary_igniter (25 bytes including NUL).
@@ -1365,6 +1368,7 @@ private:
             c.filterAlpha = o["filter_alpha"] | (c.driver == I2cLoadCell ? 0.25f :
                 (c.driver == I2cAnalog && isOperatorPosition(c) ? 0.4f : 1.0f));
             c.pulsesPerUnit = o["pulses_per_unit"] | 1.0f; c.analogZeroMv = o["analog_zero_mv"] | 0.0f; c.analogMvPerUnit = o["analog_mv_per_unit"] | 1000.0f; c.analogDivider = o["analog_divider"] | 1.0f;
+            c.analogDividerConfigured = !o["analog_divider"].isNull();
             if (!o["calibration_points"].isNull() &&
                 !o["calibration_points"].is<JsonArrayConst>()) return false;
             JsonArrayConst calibrationPoints = o["calibration_points"].as<JsonArrayConst>();

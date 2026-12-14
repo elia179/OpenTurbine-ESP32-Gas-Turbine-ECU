@@ -11,7 +11,7 @@
 :root{--bg:#101012;--surface:#17171a;--surface-2:#1d1d20;--surface-3:#262629;--border:#313135;--border-light:#42424a;--text:#f5f5f7;--text-2:#cecdd4;--dim:#a0a0a8;--green:#33cf7a;--red:#ff4d5f;--yellow:#ffcf4d;--blue:#5ab8ca;--accent:#ee7620;--font-ui:system-ui,-apple-system,'Segoe UI',sans-serif;--font-mono:'SF Mono','Menlo','Consolas',monospace}
 *,*::before,*::after{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:var(--font-ui);font-size:14px;line-height:1.5}nav{overflow-x:auto;max-width:100%;height:48px;display:flex;align-items:center;padding:0 1.25rem;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}nav a{height:48px;line-height:48px;padding:0 .9rem;color:var(--dim);text-decoration:none;text-transform:uppercase;letter-spacing:.06em;font-size:.75rem;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}nav a.active{color:var(--text);border-bottom-color:var(--accent)}.conn-dot{flex-shrink:0;width:7px;height:7px;border-radius:50%;display:inline-block;margin-left:auto}.conn-dot.connected{background:var(--green);box-shadow:0 0 6px var(--green)}.conn-dot.disconnected{background:var(--red)}.conn-label{font-size:.63rem;color:var(--dim);margin-left:.4rem;text-transform:uppercase;letter-spacing:.05em}main{padding:1.5rem;max-width:920px;margin:0 auto}button{font-family:var(--font-ui);font-size:.78rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;min-height:44px;padding:.42rem 1.1rem;border-radius:6px;border:1px solid var(--border-light);background:var(--surface-3);color:var(--text-2);cursor:pointer}button:hover{color:var(--text);background:var(--surface-2)}button:disabled{opacity:.3;cursor:default}button.primary{background:var(--accent);border-color:var(--accent);color:#2b1405}.view-toggle{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--surface-2)}.view-toggle button{border:0;border-radius:0;background:transparent}.view-toggle button.active{background:var(--accent);color:#2b1405}select,input{font-family:var(--font-mono);font-size:.82rem;padding:.32rem .55rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)}input[type=checkbox]{width:auto;accent-color:var(--accent)}.cfg-section{background:var(--surface-2);border:1px solid var(--border);border-radius:9px;padding:1rem 1.2rem;margin-bottom:.85rem}.cfg-title{font-size:.68rem;font-weight:800;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin-bottom:.7rem}.cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.75rem}.cfg-field{display:flex;flex-direction:column;gap:.22rem;min-width:0}.cfg-label{font-size:.65rem;color:var(--dim);text-transform:uppercase;letter-spacing:.07em;font-weight:700}.cfg-desc{font-size:.72rem;color:var(--dim);line-height:1.45}.cfg-field input,.cfg-field select{width:100%;max-width:100%}.cfg-field input:focus,.cfg-field select:focus{outline:none;border-color:var(--accent)}.cfg-field input:disabled,.cfg-field select:disabled{opacity:.45}.error-banner{border-radius:9px;padding:.7rem 1rem;margin-bottom:.85rem;font-size:.82rem;background:color-mix(in srgb,var(--red) 8%,transparent);border:1px solid color-mix(in srgb,var(--red) 40%,transparent);color:var(--red)}.save-bar{position:sticky;bottom:0;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:1rem;display:flex;align-items:center;gap:.75rem;margin-top:1rem}.save-bar a{color:var(--dim)}.save-msg{font-size:.78rem;color:var(--dim)}.live-val{font-size:.72rem;color:var(--accent);margin-left:.5rem}.field-changed{border-color:var(--yellow)!important;box-shadow:0 0 0 1px var(--yellow)}.save-recap-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:999}.save-recap-card{width:min(720px,92vw);max-height:82vh;background:var(--surface);border:1px solid var(--border-light);border-radius:9px;overflow:hidden}.save-recap-header,.save-recap-footer{display:flex;align-items:center;gap:.7rem;padding:.85rem 1rem;border-bottom:1px solid var(--border)}.save-recap-footer{border-top:1px solid var(--border);border-bottom:0;justify-content:flex-end}.save-recap-body{padding:1rem;overflow:auto;max-height:55vh}.save-recap-subtitle{padding:.75rem 1rem;color:var(--dim);font-size:.78rem;border-bottom:1px solid var(--border)}@media(max-width:700px){main{padding:1rem}.cfg-grid{grid-template-columns:minmax(0,1fr)}.save-bar{position:static;flex-wrap:wrap}nav{overflow-x:auto}.conn-dot{margin-left:.75rem}}
 </style>
-<style>
+<style data-ot-config-workspace>
 /* Configuration workspace */
 main{max-width:1380px;padding:1.1rem 1.5rem 5.5rem}
 .cfg-workspace{position:sticky;top:48px;z-index:80;margin:-1.1rem 0 .8rem;padding:.9rem 0 .65rem;background:linear-gradient(180deg,var(--bg) 82%,transparent)}
@@ -1113,9 +1113,8 @@ function renderSystemSetup() {
   }
   const frBtn = document.getElementById('btn-factory-reset');
   if (frBtn) frBtn.disabled = !['STANDBY', 'FAULT'].includes(runtimeMode);
-  const cfgRestoreBtn = document.getElementById('cfg-restore-btn');
-  if (cfgRestoreBtn) {
-    cfgRestoreBtn.disabled = _engineFileRestoreBusy || !['STANDBY', 'FAULT'].includes(runtimeMode);
+  updateEngineFileButtons();
+  if (document.getElementById('cfg-restore-btn')) {
     if (window._otRestoredEngineVerified) {
       const state = document.getElementById('cfg-backup-state');
       const message = document.getElementById('cfg-backup-msg');
@@ -2304,11 +2303,15 @@ async function saveConfig() {
   const inactiveChanges = changes.filter(change => change.inactive);
   const renamedWifi = _systemHardwareChangedPaths.has('profile_id')
     ? String(hwCfg.profile_id || 'OpenTurbine').trim() || 'OpenTurbine' : '';
+  const liveSystemEdit = changes.every(change =>
+    ['__system_hardware_profile_desc','__system_hardware_mavlink.interval_ms'].includes(change.key));
   subtitle.textContent = changes.length + ' field' + (changes.length > 1 ? 's' : '') +
     ' will be updated on the device.' +
     (renamedWifi ? ` The ECU will restart as Wi-Fi network “${renamedWifi}”. Connect to it after the restart.` :
+      liveSystemEdit ? '' :
       _controllerHardwareDirty || _systemHardwareDirty ? ' The ECU will restart.' :
-      runtimeMode === 'RUNNING' ? '' : ' Classic ESP32 restarts after saving settings.') +
+      runtimeMode !== 'RUNNING' && (hwCfg?.platform === 'esp32' ||
+        hwCfg?._pcb_profile?.fixed_functions?.power_stage) ? ' The ECU will restart.' : '') +
     (inactiveChanges.length
       ? ` ${inactiveChanges.length} amber-marked value${inactiveChanges.length === 1 ? ' is' : 's are'} being saved for future hardware and will remain inactive for now.`
       : '');
@@ -2347,15 +2350,19 @@ async function _saveSystemChanges(payload, saveMsg, confirmButton) {
     const value = getPath(hwCfg, path.split('.'));
     if (value !== undefined) setPath(hardwarePatch, path.split('.'), value);
   }
-  const {data} = await window.OTSaveHardwarePatch(hardwarePatch, 'system', payload, window.OTConfigEditor.requireEcu());
+  const expectedEcu = window.OTConfigEditor.requireEcu();
+  const {data} = await window.OTSaveHardwarePatch(hardwarePatch, 'system', payload, expectedEcu);
+  if (data.apply_generation) saveMsg.textContent = 'Saved — applying…';
+  const applied = await window.OTConfirmConfigApply(data, expectedEcu);
   const rebooting = data.reboot === true;
   const nextWifiName = _systemHardwareChangedPaths.has('profile_id')
     ? String(hwCfg.profile_id || 'OpenTurbine').trim() || 'OpenTurbine' : '';
   _clearDirty();
-  window.OTShowSaveNotice(saveMsg, rebooting ? 'Saved — ECU restarting…' : window.OTSavedMessage(data));
+  window.OTShowSaveNotice(saveMsg, rebooting ? 'Saved — ECU restarting…'
+    : applied ? 'Saved and applied' : window.OTSavedMessage(data));
   saveMsg.style.color = 'var(--green)';
   if (confirmButton) confirmButton.disabled = rebooting;
-  if (rebooting) window.OTShowRebootOverlay?.({nextWifiName, returnPath:'/system.html'});
+  if (rebooting) window.OTShowRebootOverlay?.({nextWifiName, returnPath:'/system.html', expectedEcu});
   else if (typeof startTelemetryBoot === 'function') startTelemetryBoot();
 }
 
@@ -2436,12 +2443,16 @@ async function _performConfigSave() {
   const sendSave = async () => {
     if (typeof window.OTSaveConfigPatch !== 'function')
       throw new Error('Shared save support did not load; reload this page and retry');
-    const { response, data } = await window.OTSaveConfigPatch(payload, window.OTConfigEditor.requireEcu());
-    if (response?.ok && data?.ok === true) return {response, data};
+    const expectedEcu = window.OTConfigEditor.requireEcu();
+    const { response, data } = await window.OTSaveConfigPatch(payload, expectedEcu);
+    if (response?.ok && data?.ok === true) return {response, data, expectedEcu};
     throw new Error(data?.error || data?.reason || ('HTTP ' + (response?.status || 0)));
   };
-  const finishSave = () => sendSave().then(async ({response, data:d}) => {
+  const finishSave = () => sendSave().then(async ({response, data:d, expectedEcu}) => {
     if (d.ok) {
+      if (d.apply_generation) saveMsg.textContent = d.persist === 'deferred_until_safe'
+        ? 'Applying live changes…' : 'Saved — applying…';
+      const applied = await window.OTConfirmConfigApply(d, expectedEcu);
       if (CONFIG_SURFACE === 'controllers' && d.persist !== 'deferred_until_safe') {
         window.OTSetup?.mark('config', response);
       }
@@ -2462,13 +2473,13 @@ async function _performConfigSave() {
         saveMsg.textContent = '✓ Saved — ECU rebooting…';
         saveMsg.style.color = 'var(--green)';
         if (cb) cb.disabled = true;
-        window.OTShowRebootOverlay?.({returnPath:CONFIG_SURFACE === 'system' ? '/system.html' : '/controllers.html'});
+        window.OTShowRebootOverlay?.({returnPath:CONFIG_SURFACE === 'system' ? '/system.html' : '/controllers.html', expectedEcu});
         return;
       }
       window.OTShowSaveNotice(saveMsg, d.warn ? 'Saved — ' + d.warn :
         (d.persist === 'deferred_until_safe'
-          ? 'Live update queued · flash save deferred until STOP'
-          : d.live_now ? 'Applied live' : window.OTSavedMessage(d)));
+          ? (applied ? 'Applied live · saves when stopped' : 'Live update queued · flash save deferred until STOP')
+          : d.live_now ? 'Applied live' : applied ? 'Saved and applied' : window.OTSavedMessage(d)));
       saveMsg.style.color = d.warn ? 'var(--yellow)' : 'var(--green)';
       if (cb) cb.disabled = false;
     } else {
@@ -2477,7 +2488,7 @@ async function _performConfigSave() {
       if (cb) cb.disabled = false;
     }
   }).catch(e => {
-    saveMsg.textContent = '✗ ' + e;
+    saveMsg.textContent = e.message;
     saveMsg.style.color = '#f55';
     if (cb) cb.disabled = false;
   }).finally(() => {
@@ -2511,6 +2522,8 @@ async function _performConfigSave() {
 
 // Source: data_src/pages/config-runtime.js
 let _engineFileRestoreBusy = false;
+let _engineFileBackupBusy = false;
+let _engineFileBackupNoticeTimer;
 let _factoryResetPending = false;
 window.addEventListener('ot-setup-change', () => {
   if (!window.OTConnectedEcuId()) return;
@@ -2670,8 +2683,7 @@ window.applyData = function(d) {
   updateLoopDiagnostics(d);
   const frBtn = document.getElementById('btn-factory-reset');
   if (frBtn) frBtn.disabled = _factoryResetPending || !['STANDBY', 'FAULT'].includes(runtimeMode);
-  const cfgRestoreBtn = document.getElementById('cfg-restore-btn');
-  if (cfgRestoreBtn) cfgRestoreBtn.disabled = _engineFileRestoreBusy || !['STANDBY', 'FAULT'].includes(runtimeMode);
+  if (CONFIG_SURFACE === 'system') updateEngineFileButtons();
 
   // Dev Mode button label
 };
@@ -2816,17 +2828,32 @@ function compactEngineFileForRestore(text) {
   return JSON.stringify(root);
 }
 
+function updateEngineFileButtons() {
+  const busy = _engineFileBackupBusy || _engineFileRestoreBusy;
+  const backup = document.getElementById('cfg-backup-btn');
+  const restore = document.getElementById('cfg-restore-btn');
+  if (backup) backup.disabled = busy;
+  if (restore) restore.disabled = busy || !['STANDBY', 'FAULT'].includes(runtimeMode);
+}
+
 async function backupConfig() {
+  if (_engineFileBackupBusy || _engineFileRestoreBusy) return;
   window._otRestoredEngineVerified = false;
+  const expectedEcu = window.OTConnectedEcuId();
+  _engineFileBackupBusy = true;
+  clearTimeout(_engineFileBackupNoticeTimer);
+  updateEngineFileButtons();
   const msg = document.getElementById('cfg-backup-msg');
   const state = document.getElementById('cfg-backup-state');
+  if (state) { state.textContent = 'Reading backup…'; state.className = 'tool-state active'; }
+  if (msg) msg.style.display = 'none';
   const fetchEngineFile = async () => {
     let lastError;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const cfgRes = await fetch('/api/ecu_config', {cache:'no-store', signal:AbortSignal.timeout(20000)});
         if (!cfgRes.ok) throw new Error('HTTP ' + cfgRes.status);
-        return await cfgRes.blob();
+        return {savedFile:await cfgRes.blob(), ecu:cfgRes.headers.get('X-OpenTurbine-ECU')};
       } catch (error) {
         lastError = error;
         if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
@@ -2834,15 +2861,21 @@ async function backupConfig() {
     }
     throw lastError || new Error('No response');
   };
-  fetchEngineFile()
-    .then(async savedFile => {
+  return fetchEngineFile()
+    .then(async ({savedFile, ecu}) => {
+      if (expectedEcu && ecu && ecu !== expectedEcu)
+        throw new Error('The connected ECU changed. Reconnect and reload System before downloading a backup.');
       const cfg = await savedFile.text().then(text => JSON.parse(text)).catch(() => null);
-      const complete = cfg && [cfg.hardware, cfg.settings].every(section =>
-        section && typeof section === 'object' && !Array.isArray(section));
+      const profileId = cfg?.hardware?.profile_id;
+      const complete = typeof profileId === 'string' && profileId.trim() &&
+        profileId === cfg?.settings?.profile_id;
       if (!complete) return {blob:savedFile, profilePart:'recovery_', complete:false};
       // Live status only annotates the backup; losing it must not discard a
       // complete engine file that has already been read successfully.
-      const live = await fetchJsonWithTimeout('/api/status', 3000).catch(() => null) || {};
+      const sample = await window.OTReadJson('/api/status', {
+        withEcu:true, attempts:1, timeoutMs:3000
+      }).catch(() => null);
+      const live = ecu && sample?.ecu === ecu ? sample.value || {} : {};
       cfg._backup_meta = {
         timestamp:    new Date().toISOString(),
         fw_version:   live.fw_version || 'unknown',
@@ -2874,7 +2907,7 @@ async function backupConfig() {
         msg.style.color = complete ? 'var(--green)' : 'var(--yellow)';
         msg.style.display = '';
       }
-      if (complete) setTimeout(() => {
+      if (complete) _engineFileBackupNoticeTimer = setTimeout(() => {
         // A restore may have started or failed after the backup download.
         // Never clear that newer operation's status or error message.
         if (state?.textContent !== 'Download started') return;
@@ -2892,6 +2925,10 @@ async function backupConfig() {
         msg.style.color = 'var(--red)';
         msg.style.display = '';
       }
+    })
+    .finally(() => {
+      _engineFileBackupBusy = false;
+      updateEngineFileButtons();
     });
 }
 window.backupConfig = backupConfig;
@@ -2899,10 +2936,9 @@ window.backupConfig = backupConfig;
 async function restoreConfig(input) {
   const file = input.files[0];
   if (!file) return;
-  if (_engineFileRestoreBusy) { input.value = ''; return; }
+  if (_engineFileRestoreBusy || _engineFileBackupBusy) { input.value = ''; return; }
   window._otRestoredEngineVerified = false;
   const msg = document.getElementById('cfg-backup-msg');
-  const btn = document.getElementById('cfg-restore-btn');
   const state = document.getElementById('cfg-backup-state');
   if (typeof runtimeMode !== 'undefined' && !['STANDBY', 'FAULT'].includes(runtimeMode)) {
     alert('Engine must be in STANDBY (or FAULT) to restore an engine file.');
@@ -2911,7 +2947,8 @@ async function restoreConfig(input) {
   }
   // Own the operation before opening an asynchronous confirmation dialog.
   _engineFileRestoreBusy = true;
-  if (btn) btn.disabled = true;
+  clearTimeout(_engineFileBackupNoticeTimer);
+  updateEngineFileButtons();
   const failRestore = (message, unconfirmed = false) => {
     _engineFileRestoreBusy = false;
     if (state) {
@@ -2923,7 +2960,7 @@ async function restoreConfig(input) {
       msg.style.color = 'var(--red)';
       msg.style.display = '';
     }
-    if (btn) btn.disabled = !['STANDBY', 'FAULT'].includes(runtimeMode);
+    updateEngineFileButtons();
     input.value = '';
   };
   let confirmed = false, incoming, ecu, bootCount;
@@ -2964,7 +3001,7 @@ async function restoreConfig(input) {
   } finally {
     if (!confirmed) {
       _engineFileRestoreBusy = false;
-      if (btn) btn.disabled = !['STANDBY', 'FAULT'].includes(runtimeMode);
+      updateEngineFileButtons();
       input.value = '';
     }
   }
@@ -2972,6 +3009,7 @@ async function restoreConfig(input) {
   // Telemetry can change while the confirmation is open.
   if (!['STANDBY', 'FAULT'].includes(runtimeMode)) {
     _engineFileRestoreBusy = false;
+    updateEngineFileButtons();
     input.value = '';
     if (state) { state.textContent = 'Blocked'; state.className = 'tool-state fault'; }
     if (msg) {
@@ -2997,6 +3035,8 @@ async function restoreConfig(input) {
     const payload = compactEngineFileForRestore(JSON.stringify(incoming));
     const submitted = JSON.parse(payload);
     const send = async () => {
+      if (window.OTConfigEditor.requireEcu() !== ecu)
+        throw new Error('The connected ECU changed. Reload System before restoring.');
       const response = await fetch('/api/ecu_config?' + query.toString(), {
         method:'POST', headers:{'Content-Type':'application/json'},
         body:payload, signal:AbortSignal.timeout(15000)
@@ -3044,16 +3084,16 @@ async function restoreConfig(input) {
       while (Date.now() < deadline) {
         try {
           const status = await window.OTReadJson('/api/status', {withEcu:true, attempts:1, timeoutMs:1800});
-          if (status.ecu !== ecu) return null;
-          if (Number.isInteger(status.value.boot_count) && status.value.boot_count !== bootCount &&
-              !status.value.restart_pending) {
+          if (status.ecu === ecu && Number.isInteger(status.value.boot_count) &&
+              status.value.boot_count !== bootCount && !status.value.restart_pending) {
             if (status.value.config_storage_fault || status.value.profile_match === false) return null;
             const saved = await window.OTReadJson('/api/ecu_config', {withEcu:true, attempts:1, timeoutMs:3500});
-            if (saved.ecu !== ecu) return null;
-            const {stats, ...settings} = submitted.settings;
-            return window.OTStoredFieldsMatch(saved.value?.hardware, submitted.hardware) &&
-              window.OTStoredFieldsMatch(saved.value?.settings, settings)
-              ? new Response(null, {headers:{'X-OpenTurbine-ECU':ecu}}) : null;
+            if (saved.ecu === ecu) {
+              const {stats, ...settings} = submitted.settings;
+              return window.OTStoredFieldsMatch(saved.value?.hardware, submitted.hardware) &&
+                window.OTStoredFieldsMatch(saved.value?.settings, settings)
+                ? new Response(null, {headers:{'X-OpenTurbine-ECU':ecu}}) : null;
+            }
           }
         } catch (_) {} // Reconnect and retry reads only.
         await new Promise(resolve => setTimeout(resolve, 1100));
@@ -3760,10 +3800,6 @@ function _escHtml(s) {
 }
 
 // ── Boot: load config + hardware config, then render ────────
-async function fetchJsonWithTimeout(url, ms = 8000) {
-  return window.OTReadJson(url, {attempts:1, timeoutMs:ms});
-}
-
 function revealConfigDeepLink() {
   const id = decodeURIComponent(String(location.hash || '').replace(/^#/, ''));
   if (!id) return;
@@ -3815,9 +3851,26 @@ function canStartSystemUpdate(input) {
   return false;
 }
 
+function getSystemUpdateEcu(input) {
+  try {
+    return window.OTConfigEditor.requireEcu();
+  } catch (error) {
+    input.value = '';
+    alert(error.message);
+    return '';
+  }
+}
+
+function systemUpdateEcuChanged(expectedEcu, responseEcu) {
+  const connectedEcu = window.OTConnectedEcuId();
+  return (responseEcu && responseEcu !== expectedEcu) || (connectedEcu && connectedEcu !== expectedEcu);
+}
+
 async function startSystemOTA(input) {
   const file = input.files?.[0];
   if (!file || !canStartSystemUpdate(input)) return;
+  const expectedEcu = getSystemUpdateEcu(input);
+  if (!expectedEcu) return;
   const btn = document.getElementById('ota-btn');
   const state = document.getElementById('ota-state');
   const track = document.getElementById('ota-prog-track');
@@ -3836,7 +3889,7 @@ async function startSystemOTA(input) {
     btn.disabled = false;
     _setConfigSavePending(false);
   };
-  const unconfirmed = () => fail('Firmware update unconfirmed. Reconnect and check the installed firmware version before retrying.', true);
+  const unconfirmed = () => fail('Firmware update unconfirmed. Reconnect to the original ECU and check its firmware version before retrying.', true);
   input.value = '';
   try {
     if (file.size === 0) throw new Error('The selected firmware file is empty. Choose a complete firmware.bin and try again.');
@@ -3850,11 +3903,15 @@ async function startSystemOTA(input) {
       let response;
       let error;
       for (let attempt = 0; attempt < 5; attempt++) {
+        if (systemUpdateEcuChanged(expectedEcu)) {
+          if (final && error) return unconfirmed();
+          throw new Error('A different ECU is connected. Reconnect to the original ECU before updating.');
+        }
         const controller=new AbortController();
         const timeout=setTimeout(()=>controller.abort(),20000);
         let result;
         try {
-          response = await fetch(`/api/firmware_chunk?offset=${offset}&final=${final ? 1 : 0}`, {
+          response = await fetch(`/api/firmware_chunk?offset=${offset}&final=${final ? 1 : 0}&ecu_id=${expectedEcu}`, {
             method:'POST', body:file.slice(offset, end), cache:'no-store', signal:controller.signal
           });
           result=await response.json().catch(error=>{
@@ -3869,13 +3926,17 @@ async function startSystemOTA(input) {
           }
           continue;
         } finally {clearTimeout(timeout);}
+        if (systemUpdateEcuChanged(expectedEcu, response.headers?.get('X-OpenTurbine-ECU'))) {
+          if (final) return unconfirmed();
+          throw new Error('A different ECU is connected. Reconnect to the original ECU before updating.');
+        }
         // Only transport loss is retried at this same idempotent chunk offset.
         // Received rejections and invalid acknowledgements stop immediately.
         if (!response.ok || result?.ok === false) {
           if (final && error) return unconfirmed();
           throw new Error(result?.error || `HTTP ${response.status}`);
         }
-        if (result?.ok !== true) {
+        if (result?.ok !== true || (final && result.reboot !== true)) {
           if (final) return unconfirmed();
           throw new Error('The ECU did not confirm an upload chunk. Reconnect and try again.');
         }
@@ -3895,7 +3956,7 @@ async function startSystemOTA(input) {
     msg.textContent = 'Firmware updated. Reconnect to the ECU Wi-Fi after it restarts.';
     msg.style.color = 'var(--green)'; msg.style.display = '';
     _setConfigSavePending(false);
-    window.OTShowRebootOverlay?.({returnPath:'/system.html#manual-update-tools'});
+    window.OTShowRebootOverlay?.({returnPath:'/system.html#manual-update-tools', expectedEcu});
   } catch (error) {
     fail('Firmware update failed: ' + (error?.message || 'network error — reconnect and try again'));
   }
@@ -3919,6 +3980,8 @@ function startSystemWebAssetsUpdate(input) {
     input.value = '';
     return;
   }
+  const expectedEcu = getSystemUpdateEcu(input);
+  if (!expectedEcu) return;
   const btn = document.getElementById('assets-btn');
   const state = document.getElementById('assets-state');
   const track = document.getElementById('assets-prog-track');
@@ -3941,17 +4004,21 @@ function startSystemWebAssetsUpdate(input) {
     btn.disabled = false;
     _setConfigSavePending(false);
   };
-  const unconfirmed = () => fail('Web update unconfirmed. Reconnect and reload the interface to check whether the new pages are installed before retrying.', true);
+  const unconfirmed = () => fail('Web update unconfirmed. Reconnect to the original ECU and reload to check whether the new pages are installed.', true);
   const sendNext = (index, offset = 0, attempt = 0) => {
     const file = ordered[index];
     const end = Math.min(offset + 8192, file.size);
     const lastChunk = index + 1 === ordered.length && end === file.size;
+    if (systemUpdateEcuChanged(expectedEcu)) {
+      if (lastChunk && attempt > 0) return unconfirmed();
+      return fail('A different ECU is connected. Reconnect to the original ECU before updating.');
+    }
     const chunk = file.slice(offset, end);
     const xhr = new XMLHttpRequest();
     let retryScheduled = false;
     xhr.open('POST', '/api/web_asset_chunk?name=' + encodeURIComponent(file.name) +
       '&offset=' + offset + '&final=' + (end === file.size ? '1' : '0') +
-      (index || offset ? '&resume=1' : ''));
+      (index || offset ? '&resume=1' : '') + '&ecu_id=' + expectedEcu);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.timeout = 20000;
     xhr.upload.onprogress = event => {
@@ -3962,6 +4029,10 @@ function startSystemWebAssetsUpdate(input) {
     };
     xhr.onload = () => {
       try {
+        if (systemUpdateEcuChanged(expectedEcu, xhr.getResponseHeader('X-OpenTurbine-ECU'))) {
+          if (lastChunk) return unconfirmed();
+          return fail('A different ECU is connected. Reconnect to the original ECU before updating.');
+        }
         let result;
         try { result = JSON.parse(xhr.responseText); } catch (_) {}
         if (xhr.status < 200 || xhr.status >= 300 || result?.ok === false) {
@@ -3987,7 +4058,7 @@ function startSystemWebAssetsUpdate(input) {
         msg.textContent = 'Web pages updated; configuration and logs were retained.';
         msg.style.color = 'var(--green)'; msg.style.display = '';
         _setConfigSavePending(false);
-        window.OTShowRebootOverlay?.({returnPath:'/system.html#manual-update-tools'});
+        window.OTShowRebootOverlay?.({returnPath:'/system.html#manual-update-tools', expectedEcu});
       } catch (error) { fail('Web asset update failed: ' + error.message); }
     };
     const retryTransport = () => {

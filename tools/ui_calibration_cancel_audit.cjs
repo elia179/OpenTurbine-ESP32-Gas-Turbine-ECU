@@ -18,7 +18,7 @@ const {chromium,firefox,webkit}=require('playwright');
    const result=await p.evaluate(async()=>{
     stopGlobalTelemetry();
     setConnectionState(true);
-    const originalCommand=postCalCommand,originalTimer=window.setTimeout,originalSave=window.OTSaveConfigPatch;
+    const originalCommand=postCalCommand,originalTimer=window.setTimeout,originalSave=window.OTSaveConfigPatch,originalOverlay=window.OTShowRebootOverlay;
     let waits=[],commands=[],failStop=false,holdPositive=false,releasePositive;
     const flush=()=>new Promise(r=>originalTimer(r,0));
     window.setTimeout=(fn,ms,...args)=>{if([1000,1500,3000].includes(ms)){waits.push({fn,ms,args});return -1;}return originalTimer(fn,ms,...args);};
@@ -65,10 +65,23 @@ const {chromium,firefox,webkit}=require('playwright');
      const oilCancelled=oilWait.ms===3000&&!oilCalActive&&JSON.stringify(oilPts)===before&&document.getElementById('oil-step-2').style.display==='none';
      // Stop the manual refresh before saving, then preserve the Saved message.
      fresh();commands=[];slider.value='12';fpMinSlide();
-     window.OTSaveConfigPatch=async patch=>{commands.push({cmd:'SAVE',patch});return {response:{ok:true},data:{ok:true}};};
+     let saveRestart;
+     window.OTShowRebootOverlay=options=>{saveRestart=options;};
+     window.OTSaveConfigPatch=async (patch,ecu)=>{commands.push({cmd:'SAVE',patch,ecu});return {response:{ok:true},data:{ok:true,reboot:true}};};
      await fpMinSave();const saveIndex=commands.findIndex(p=>p.cmd==='SAVE');
      const savedAfterStop=saveIndex>0&&commands[saveIndex-1].cmd==='SET_THROTTLE_PCT'&&commands[saveIndex-1].fParam===0&&_fpMinKeepAlive===null;
+     const reconnectsToCalibration=saveRestart?.returnPath==='/calibration.html'&&
+       saveRestart?.expectedEcu==='0123456789ab'&&commands[saveIndex]?.ecu===saveRestart.expectedEcu;
      const savedText=status.textContent;
+     const originalRead=readCalibrationConfig;
+     let matchingMinimumSkippedWrite;
+     try {
+      commands=[];
+      applyData({mode:'STANDBY',stop_switch_active:false,fuel_pump_min_pct:12});
+      readCalibrationConfig=async()=>({throttle:{fuel_pump_min_pct:12}});
+      await fpMinSave();
+      matchingMinimumSkippedWrite=!commands.some(command=>command.cmd==='SAVE')&&status.textContent==='No changes to save';
+     } finally { readCalibrationConfig=originalRead; }
      fresh();commands=[];slider.value='10';fpMinSlide();
      await new Promise(r=>originalTimer(r,2100));
      const manualTelemetryLoss={positive:positive(),timerStopped:!_fpMinKeepAlive,message:status.textContent};
@@ -93,13 +106,15 @@ const {chromium,firefox,webkit}=require('playwright');
      calibrationFrameAt=-Infinity;
      sweepTick();
      const sweepTelemetryLoss={positive:positive(),sweepStopped:!_fpMinSweep,refreshStopped:!_fpMinKeepAlive,message:status.textContent};
-     return {refreshWasRunning,refreshPaused,stoppedStaysStopped,normalCount,normalStatus,phases,externalCancellation,lateSafe,failedStop,failureText,retryStopAvailable,oilCancelled,savedAfterStop,savedText,manualTelemetryLoss,restartTelemetryLoss,sweepTelemetryLoss};
-    }finally{fpMinCancelTimers();window.setTimeout=originalTimer;postCalCommand=originalCommand;window.OTSaveConfigPatch=originalSave;}
+     return {refreshWasRunning,refreshPaused,stoppedStaysStopped,normalCount,normalStatus,phases,externalCancellation,lateSafe,failedStop,failureText,retryStopAvailable,oilCancelled,savedAfterStop,reconnectsToCalibration,savedText,matchingMinimumSkippedWrite,manualTelemetryLoss,restartTelemetryLoss,sweepTelemetryLoss};
+    }finally{fpMinCancelTimers();window.setTimeout=originalTimer;postCalCommand=originalCommand;window.OTSaveConfigPatch=originalSave;window.OTShowRebootOverlay=originalOverlay;}
    });
    for(const key of ['refreshWasRunning','refreshPaused','stoppedStaysStopped','lateSafe','retryStopAvailable','oilCancelled','savedAfterStop'])assert.equal(result[key],true,key);
    assert.equal(result.normalCount,3);assert.deepEqual(result.phases,[1500,1000,1500,1000,1500,1000]);
    assert.deepEqual(result.externalCancellation,[true,true]);
    assert.match(result.normalStatus,/Three restart cycles complete/);assert.equal(result.failedStop,false);assert.match(result.failureText,/Stop not confirmed/);assert.match(result.savedText,/Saved 12.0%/);
+   assert.equal(result.reconnectsToCalibration,true);
+   assert.equal(result.matchingMinimumSkippedWrite,true);
    assert.equal(result.manualTelemetryLoss.positive,1,'stale telemetry must not renew fuel-metering output');
    assert.ok(result.manualTelemetryLoss.timerStopped);
    assert.match(result.manualTelemetryLoss.message,/fresh telemetry/i);

@@ -61,6 +61,7 @@ struct EngineData {
     volatile int      fuelFlowRaw     = 0;
     volatile float    battVoltage     = 0;      // V    battery / bus voltage (optional)
     volatile int      battVoltageRaw  = 0;
+    volatile int      battVoltageAdcMv = 0;      // calibrated ADC millivolts on a fixed PCB supply input
     volatile float    torque          = 0;      // Nm   output shaft torque (turboshaft, optional)
     volatile float    thrust          = 0;      // N    measured engine thrust (optional)
     volatile float    turboPower      = NAN;    // W    unavailable without healthy torque and associated speed

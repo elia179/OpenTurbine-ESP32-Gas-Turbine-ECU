@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),{gunzipSync}=require('node:zlib');
+const assert=require('node:assert/strict');
 const {chromium,firefox,webkit}=require('playwright');
 const {waitForEditorBaseline}=require('./save_controls_helper.cjs');
 (async()=>{
@@ -7,7 +7,7 @@ const {waitForEditorBaseline}=require('./save_controls_helper.cjs');
   const browser=await engine.launch({headless:true});try{
    const p=await browser.newPage({viewport:{width:1280,height:960}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(k,'1');});
-   if(gzip)await p.route(/\/(controllers\.html|app\.js|theme\.js|style\.css)(?:\?.*)?$/,async r=>{const file=new URL(r.request().url()).pathname.split('/').pop();await r.fulfill({status:200,contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});});
+   globalThis.OT_UI_PACKAGED_ASSETS=gzip;
    await p.request.post(base+'/__sim/reset');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});await p.request.patch(base+'/api/config',{data:{sequence:{startup:{startup_egt_guard_enabled:false,startup_egt_limit_c:900,startup_egt_dwell_c:800,startup_egt_dwell_ms:1000}}}});
    await p.goto(base+'/controllers.html');await waitForEditorBaseline(p,'controllers');await p.evaluate(()=>openProtection('egt'));
    const card=p.locator('[data-protection="egt"]');await card.waitFor({state:'visible'});

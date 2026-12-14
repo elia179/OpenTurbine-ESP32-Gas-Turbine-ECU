@@ -113,7 +113,15 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
       assert.deepEqual(retriedFile.hardware,expectedBackup.hardware);
       assert.deepEqual(retriedFile.settings,expectedBackup.settings);
       await page.unroute('**/api/ecu_config',interruptedBackup);
-      for (const damaged of [Buffer.from('{"hardware":{}}'), Buffer.from([0x7b,0x22,0xff])]) {
+      const differentStatus=route=>route.fulfill({json:{fw_version:'other-ecu'},headers:{'X-OpenTurbine-ECU':'abcdef012345'}});
+      await page.route('**/api/status',differentStatus);
+      const unannotated=page.waitForEvent('download',{timeout:5000});
+      unannotated.catch(()=>{});
+      await page.evaluate(()=>backupConfig());
+      assert.equal(JSON.parse(fs.readFileSync(await (await unannotated).path(),'utf8'))._backup_meta.fw_version,'unknown');
+      await page.unroute('**/api/status',differentStatus);
+      const mismatchedProfiles=Buffer.from(JSON.stringify({hardware:{profile_id:'Bench'},settings:{profile_id:'Other'}}));
+      for (const damaged of [Buffer.from('{"hardware":{}}'), mismatchedProfiles, Buffer.from([0x7b,0x22,0xff])]) {
         const brokenEngineFile=route=>route.fulfill({status:200,contentType:'application/json',body:damaged});
         await page.route('**/api/ecu_config',brokenEngineFile);
         const downloaded=page.waitForEvent('download',{timeout:5000});
@@ -147,6 +155,7 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
       await page.locator('#cfg-restore-file').setInputFiles(file);
       const posted=page.waitForRequest(r=>r.method()==='POST'&&engineFile.test(r.url()));
       await page.locator('#ot-dialog-confirm').click();
+      assert.equal(await page.locator('#cfg-backup-btn').isDisabled(),true);
       const payload=(await posted).postDataJSON();
       assert.ok(payload.hardware&&payload.settings);
       await page.evaluate(()=>window.applyData({mode:'STANDBY'}));

@@ -144,11 +144,12 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           <label class="slog-chk" title="Records loop frequency, worst complete cycle, average/maximum execution time, and cumulative missed deadlines."><input type="checkbox" data-bit="loop" title="Optional diagnostics. Leave off for longer normal engine recordings.">ECU loop timing (Hz / ms)</label>
         </div>
         <div id="registry-log-inputs" style="margin-top:.7rem;padding-top:.65rem;border-top:1px solid var(--border);font-size:.72rem;color:var(--dim)">Loading additional readings…</div>
-        <div style="margin-top:.65rem;font-size:.7rem;color:var(--dim)">Changes take effect on the next engine start.</div>
+        <div style="margin-top:.65rem;font-size:.7rem;color:var(--dim)">Session recordings use the new channel selection on the next engine start.</div>
         <label class="slog-chk" style="display:block;margin-top:.6rem" title="When off, Event Log does not add periodic sensor snapshots while the ECU is in standby.">
           <input type="checkbox" id="log-standby"> Log periodic snapshots while in standby
         </label>
         <button id="session-save-btn" onclick="saveSessionCfg()" style="margin-top:.55rem" title="Save logging intervals and which channels are recorded in each run's session CSV.">Save Logging Settings</button>
+        <div id="session-save-restart-note" class="cfg-desc" hidden>The ECU will restart when you save these logging changes.</div>
         <span id="session-save-msg" role="status" style="font-size:.72rem;color:var(--green);margin-left:.5rem;display:none">Saved</span>
         <span id="session-lock-msg" style="font-size:.72rem;color:var(--yellow);margin-left:.5rem;display:none"></span>
       </div>
@@ -691,18 +692,27 @@ let logClearPending = false;
 async function askClear(target) {
   if (logClearPending) return;
   const eventLog = target === 'eventlog';
-  const confirmed = await OTDialog.confirm(eventLog
-    ? 'Permanently delete all recorded events?'
-    : 'Permanently delete every saved session CSV file?', {
-    title: eventLog ? 'Clear event log?' : 'Delete all session logs?',
-    confirmLabel: eventLog ? 'Clear event log' : 'Delete all sessions',
-    danger:true
-  });
-  if (!confirmed || logClearPending) return;
   logClearPending = true;
   let accepted = false;
+  let submitted = false;
   try {
-    const response = await fetch(eventLog ? '/api/command' : '/api/session/all', {
+    const pageEcu = window.OTConnectedEcuId();
+    const readBoard = () => window.OTReadJson('/api/status', {withEcu:true, attempts:1, timeoutMs:2500});
+    const {ecu} = await readBoard();
+    if (pageEcu && pageEcu !== ecu) throw new Error('The connected ECU changed. Reopen Log before deleting anything.');
+    if (!/^[0-9a-f]{12}$/.test(ecu || '')) throw new Error('The ECU could not be identified. Reconnect and try again.');
+    const confirmed = await OTDialog.confirm(eventLog
+      ? 'Permanently delete all recorded events?'
+      : 'Permanently delete every saved session CSV file?', {
+      title: eventLog ? 'Clear event log?' : 'Delete all session logs?',
+      confirmLabel: eventLog ? 'Clear event log' : 'Delete all sessions',
+      danger:true
+    });
+    if (!confirmed) return;
+    if ((await readBoard()).ecu !== ecu) throw new Error('The connected ECU changed. Reopen Log before deleting anything.');
+    submitted = true;
+    const endpoint = eventLog ? '/api/command' : '/api/session/all';
+    const response = await fetch(endpoint + '?ecu_id=' + ecu, {
       ...(eventLog ? {method:'POST', body:JSON.stringify({cmd:'CLEAR_LOG'}),
         headers:{'Content-Type':'application/json'}} : {method:'DELETE'}),
       signal:AbortSignal.timeout(12000)
@@ -733,7 +743,7 @@ async function askClear(target) {
       alert(error instanceof TypeError || ['AbortError','TimeoutError'].includes(error.name)
         ? 'The ECU accepted the clear request, but the connection was lost. Reconnect and refresh the log history.' : error.message);
     } else {
-      alert(error.status ? error.message : 'Deletion unconfirmed. Refresh the log history before retrying.');
+      alert(!submitted || error.status ? error.message : 'Deletion unconfirmed. Refresh the log history before retrying.');
     }
     return;
   } finally {
@@ -786,6 +796,8 @@ function _renderRegistryLogInputs(channels, selectedIds) {
 }
 
 let _sessionCaptureSchema = null;
+let _sessionSaveRestarts = false;
+let _loggingIntervalsApplyLive = false;
 function updateSessionEstimate() {
   const el=document.getElementById('session-buffer-estimate');
   if(!el)return;
@@ -871,6 +883,8 @@ async function loadSessionCfg() {
   try {
     const [status] = await window.OTConfigEditor.load(['/api/session/status'], {attempts:2});
     _sessionSettingsLocked = !!status.locked;
+    _sessionSaveRestarts = status.settings_save_restarts === true;
+    _loggingIntervalsApplyLive = status.logging_intervals_apply_live === true;
     const sl = status.session_log || {};
     _sessionCaptureSchema=status.capture||null;
     if(status.channel_registry)_sessionChannelNames=Promise.resolve(status.channel_registry);
@@ -1052,7 +1066,17 @@ function hasSessionSettingsDraft() {
 }
 
 function updateSessionDraftStatus() {
-  document.getElementById('session-unsaved').hidden = !hasSessionSettingsDraft();
+  const patch = _sessionSettingsLoaded ? sessionSettingsPatch(sessionSettingsDraft()) : {};
+  const sections = Object.entries(patch);
+  const dirty = sections.length > 0;
+  const onlyIntervals = sections.every(([section, fields]) => {
+    const keys = Object.keys(fields);
+    return keys.length === 1 && ((section === 'session_log' && keys[0] === 'interval_ms') ||
+      (section === 'telemetry' && keys[0] === 'snapshot_interval_ms'));
+  });
+  document.getElementById('session-unsaved').hidden = !dirty;
+  document.getElementById('session-save-restart-note').hidden =
+    !dirty || !_sessionSaveRestarts || (_loggingIntervalsApplyLive && onlyIntervals);
 }
 
 document.getElementById('session-settings').addEventListener('input', updateSessionDraftStatus);
@@ -1120,9 +1144,13 @@ async function saveSessionCfg() {
       panel.inert = true;
       panel.setAttribute('aria-busy','true');
       _applySessionSettingsLock();
+      msg.textContent = 'Saving…';
+      msg.style.display = '';
       const {response, data} = await window.OTSaveConfigPatch(patch, expectedEcu);
       if (!response?.ok || data?.ok !== true)
         throw new Error(data?.error || ('HTTP ' + (response?.status || 0)));
+      if (data.apply_generation) msg.textContent = 'Saved — applying…';
+      const applied = await window.OTConfirmConfigApply(data, expectedEcu);
       _sessionSettingsBaseline = draft;
       updateSessionDraftStatus();
       if (data.reboot === true) {
@@ -1131,13 +1159,15 @@ async function saveSessionCfg() {
         window.OTShowRebootOverlay?.({returnPath:'/log.html?view=session', expectedEcu});
         return;
       }
-      msg.textContent = window.OTSavedMessage(data);
+      msg.textContent = applied ? 'Saved and applied' : window.OTSavedMessage(data);
     } else {
       msg.textContent = 'No changes to save';
     }
     msg.style.display = '';
     _sessionSaveMessageTimer = setTimeout(() => msg.style.display = 'none', 2000);
   } catch (e) {
+    msg.textContent = e.message;
+    msg.style.display = '';
     alert(e.message);
   } finally {
     if (_sessionSavePending) {
@@ -1555,7 +1585,7 @@ function previewSession(run) {
 
 document.addEventListener('DOMContentLoaded', () => {
   const view = new URLSearchParams(location.search).get('view');
-  showTab(view === 'session' ? 'session' : 'summary');
+  showTab(view === 'session' || view === 'events' ? view : 'summary');
 }, { once:true });
 </script>
 </body>

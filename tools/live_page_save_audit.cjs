@@ -38,6 +38,12 @@ function assertSettingsPreserved(actual, original) {
         expected.sequence[phase][key] = value;
     }
   }
+  // A complete save can expand sparse controller records with firmware defaults.
+  const ruleDefaults = {confirm_ms:0, hysteresis:0, on_value:1, op:0, target_fixed:0, threshold:0};
+  for (const [index, rule] of (expected.rules || []).entries()) {
+    for (const [key, value] of Object.entries(ruleDefaults))
+      if (Object.hasOwn(actual.rules?.[index] || {}, key) && !Object.hasOwn(rule, key)) rule[key] = value;
+  }
   // Runtime counters are merged from independent NVS storage on boot.
   // Compare them monotonically while requiring every user setting to match.
   for (const [key, value] of Object.entries(expected.stats || {})) {
@@ -150,15 +156,18 @@ async function restoreDescription(value) {
     assert.doesNotMatch(await page.locator('#save-recap-body').innerText(), /Controller assignments|N1 pullback/);
     restoreNeeded = true;
     await page.locator('#save-recap-confirm-btn').click();
-    await page.waitForFunction(()=>/Saved.*(?:rebooting|restarting)/i.test(document.querySelector('#save-msg')?.textContent || ''),null,{timeout:15000});
-    await reconnect();
+    await page.waitForFunction(()=>!_cfgSavePending && !_cfgDirty &&
+      /Saved/i.test(document.querySelector('#save-msg')?.textContent || ''),null,{timeout:20000});
+    const afterDescription = await fetchJson('/api/status');
+    assert.equal(afterDescription.boot_count,status.boot_count,'Description-only save restarted the ECU');
+    assert.equal(afterDescription.restart_pending,false,'Description-only save scheduled a restart');
     let saved = await fetchJson('/api/ecu_config');
     assert.equal(saved.hardware.profile_desc,temporaryDescription);
     assert.deepEqual({...saved.hardware,profile_desc:originalDescription},original.hardware,
       'System save changed unrelated Hardware, including oil-loop IDs or registry bindings');
     assertSettingsPreserved(saved.settings, original.settings);
-    // Exercise the combined page-save function with unchanged cosmetic settings:
-    // the first reboot must finish before the second PATCH is transmitted.
+    // Exercise the combined atomic save using the existing theme and the
+    // original description. The browser may need to recover a lost reply.
     await page.goto(base+'/system.html');
     await page.waitForSelector('#system-engine-description',{state:'attached'});
     const concurrentSave = /\/api\/hardware\?source=system/;
@@ -185,7 +194,7 @@ async function restoreDescription(value) {
       setSystemHardware('profile_desc',value);
       window.__auditSave = _saveSystemChanges({ui_theme:theme},document.getElementById('save-msg'),document.getElementById('btn-save'));
     },{value,theme:original.settings.ui_theme});
-    // Reconnect Windows while the page waits for the first reboot.
+    // Reconnect Windows if the combined save requires a reboot.
     await reconnect();
     await page.evaluate(()=>window.__auditSave);
     if (interruptSave) {
@@ -205,7 +214,7 @@ async function restoreDescription(value) {
     assert.deepEqual(saved.hardware,original.hardware,'Combined save changed unrelated Hardware');
     assertSettingsPreserved(saved.settings, original.settings);
     restoreNeeded = false;
-    console.log('PASS: System recap, unsaved navigation, page-only save, combined save across reboot, exact Settings preservation, and description restoration');
+    console.log('PASS: System recap, unsaved navigation, live description save, combined save, exact Settings preservation, and description restoration');
   } finally {
     await observer?.close();
     if (restoreNeeded) {

@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),{gunzipSync}=require('node:zlib');
+const assert=require('node:assert/strict');
 const {chromium,firefox,webkit}=require('playwright');
 const {guidedFixture}=require('./guided_build_fixture.cjs');
 (async()=>{
@@ -10,10 +10,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    const page=await browser.newPage({viewport:{width:1024,height:768}}),errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.addInitScript(()=>{for(const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1','ot_gs_dismissed'])localStorage.setItem(key,'1');});
-   if(gzip)await page.route(/\/(controllers\.html|app\.js|style\.css|theme\.js)(?:\?.*)?$/,async r=>{
-    const file=new URL(r.request().url()).pathname.split('/').pop();
-    await r.fulfill({status:200,contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});
-   });
+   globalThis.OT_UI_PACKAGED_ASSETS=gzip;
    await page.request.post(base+'/__sim/reset');
    const initial=await(await page.request.get(base+'/__sim/state')).json(),state=guidedFixture(initial,2);
    const pump=state.hardware.channel_registry.outputs.find(row=>row.purpose==='oil_pump');
@@ -23,7 +20,11 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    state.hardware.oil_loops.push({...first,id:'oil2',pump_output:'oil_pump_2',low_pressure_response:1,feedback_loss_response:3});
    await page.request.post(base+'/api/ecu_config',{data:state});
    await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false,dev_mode:false}});
-   await page.goto(base+'/controllers.html');await page.locator('#oil-loop-protection-1').waitFor({state:'attached'});
+   await page.goto(base+'/controllers.html');
+   await page.locator('html.ot-theme-ready').waitFor({state:'attached'});
+   await page.waitForFunction(()=>Array.from(document.querySelector('style[data-ot-config-workspace]').sheet.cssRules)
+    .some(rule=>rule.selectorText==='.cfg-workspace-card' && rule.style.borderRadius==='14px'));
+   await page.locator('#oil-loop-protection-1').waitFor({state:'attached'});
    await page.evaluate(()=>document.querySelectorAll('details').forEach(el=>el.open=true));
    const controller=page.locator('[data-group="oil-loop-oil_pump"]'),protection=page.locator('#oil-loop-protection-0');
    assert.equal(await controller.getByLabel('If running pressure stays low').count(),0);

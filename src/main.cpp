@@ -430,7 +430,7 @@ static void applyConfigOnEcuCore() {
     validateSequences(false);
 }
 
-static void buildSequences() {
+static bool buildSequences(bool report = true) {
     auto& hw = HardwareConfig::instance();
 
     auto isTargetedActuatorBlock = [](const char* name) {
@@ -519,7 +519,7 @@ static void buildSequences() {
         strlcpy(ed.lastEvent, "FAULT: sequence memory allocation failed",
                 sizeof(ed.lastEvent));
         Serial.println("[OT] FATAL: sequence memory allocation failed; START locked");
-        return;
+        return false;
     }
     auto findCustomDef = [&](const char* name) -> const HardwareConfig::CustomBlockDef* {
         if (!name || strncmp(name, "custom_", 7) != 0) return nullptr;
@@ -649,9 +649,12 @@ static void buildSequences() {
                  _abShutDelays[i],
                  _abShutBlocks, _abShutCount);
     }
-    OT_DEBUG_PRINTF("[OT] Sequences: startup=%d, shutdown=%d, ab_ign=%d, ab_shut=%d blocks\n",
-                  _startupCount, _shutdownCount, _abIgnCount, _abShutCount);
-    validateSequences();
+    if (report) {
+        OT_DEBUG_PRINTF("[OT] Sequences: startup=%d, shutdown=%d, ab_ign=%d, ab_shut=%d blocks\n",
+                        _startupCount, _shutdownCount, _abIgnCount, _abShutCount);
+    }
+    validateSequences(report);
+    return true;
 }
 
 // ── Sequence hardware validation ──────────────────────────────
@@ -970,58 +973,7 @@ static void validateSequences(bool report) {
     auto checkCustomBlockHardware = [&](const char* nm) {
         const auto* def = customDefFor(nm);
         if (!def) return false;
-        auto registryPurposeConfigured = [&](const char* purpose) {
-            for (uint8_t i = 0; i < hw.channelRegistry.inputCount; ++i)
-                if (!strcmp(hw.channelRegistry.inputs[i].purpose, purpose) &&
-                    ChannelRegistry::channelAddressable(hw.channelRegistry.inputs[i])) return true;
-            return false;
-        };
-        auto sensorConfigured = [&](uint8_t sensor) {
-            if (ChannelRegistry::isOutputCurrentSensor(sensor))
-                return hw.channelRegistry.outputCurrentSensorAvailable(sensor);
-            if (ChannelRegistry::isInputSensor(sensor)) {
-                const uint8_t index = ChannelRegistry::inputIndexFromSensor(sensor);
-                return index < hw.channelRegistry.inputCount &&
-                       ChannelRegistry::channelAddressable(hw.channelRegistry.inputs[index]);
-            }
-            switch (sensor) {
-                case 0:  return hw.hasOilTemp;
-                case 1:  return hw.hasTot;
-                case 2:  return hw.hasN1Rpm;
-                case 3:  return hw.hasOilPress;
-                case 4:  return hw.hasTit;
-                case 5:  return hw.hasBattVoltage;
-                case 6:  return hw.hasN2Rpm;
-                case 7:  return hw.diCh[0].pin >= 0;
-                case 8:  return hw.diCh[1].pin >= 0;
-                case 9:  return hw.diCh[2].pin >= 0;
-                case 10: return hw.diCh[3].pin >= 0;
-                case 11: return hw.hasFuelPress;
-                case 12: return hw.hasFuelFlow;
-                case 13: return hw.hasP1;
-                case 14: return hw.hasP2;
-                case 15: return hw.hasTorque;
-                case 16: return hw.hasFlame;
-                case 17: return hw.hasThrottleInput;
-                case 18: return hw.hasIdleInput;
-                case 19: return hw.hasAfterburner && hw.hasAbFlame;
-                case 20: return hw.hasGlowPlug && hw.hasGlowCurrentSensor;
-                case 21: return hw.hasIgniter && hw.hasIgniterCurrentSensor;
-                case 22: return hw.hasIgniter2 && hw.hasIgniter2CurrentSensor;
-                case 23: return hw.hasOilPump && hw.hasOilPumpCurrentSensor;
-                case 24: return hw.hasAfterburner &&
-                                (hw.abInputPin >= 0 || registryPurposeConfigured("ab_command"));
-                case 25:
-                case 26: {
-                    const char* purpose = sensor == 25 ? "start_switch" : "stop_switch";
-                    if ((sensor == 25 ? hw.startPin : hw.stopPin) >= 0) return true;
-                    return registryPurposeConfigured(purpose);
-                }
-                case 27: return hw.hasThrust;
-                default: return false;
-            }
-        };
-        if (def->type == 2 && !sensorConfigured(def->sensor))
+        if (def->type == 2 && !HardwareConfig::isSensorConfigured(def->sensor))
             addIssue(nm, "Custom while-block sensor is not configured", true);
         for (uint8_t i = 0; i < def->stepCount; i++) {
             const auto& step = def->steps[i];
@@ -3020,6 +2972,16 @@ static void enterFaultShutdown() {
     const char* fault = g_safety.lastFault();
     if (!fault || !fault[0]) fault = "UNKNOWN";
     ed.faultLatched = true;
+    FlightRecorder::logFault(fault);
+    snprintf(ed.lastEvent, sizeof(ed.lastEvent), "FAULT: %s", fault);
+    if (ed.mode == SysMode::STANDBY) {
+        // Cancel standby tests and priming without running the engine's
+        // shutdown sequence or retaining a coastdown pump request.
+        ed.dryOilStopActive = false;
+        enterStandby();  // all-off, with the fault latched
+        return;
+    }
+    if (ed.mode == SysMode::FAULT) return;
     if (ed.mode == SysMode::SHUTDOWN) {
         ed.faultShutdownActive = true;
         // Already shutting down — log the additional fault but keep the
@@ -3027,12 +2989,9 @@ static void enterFaultShutdown() {
         // interrupt spindown/cooldown (and a deterministic fault would
         // restart it forever). Block faults raised BY the shutdown sequence
         // itself go through sequenceFaulted() instead.
-        FlightRecorder::logFault(fault);
-        snprintf(ed.lastEvent, sizeof(ed.lastEvent), "FAULT: %s", fault);
         Serial.printf("[OT] FAULT during SHUTDOWN (sequence continues): %s\n", fault);
         return;
     }
-    FlightRecorder::logFault(fault);           // sensor snapshot at moment of fault
     FlightRecorder::logFaultShutdown(fault);   // shutdown event record
     if (ed.dryOilStopActive) {
         const uint32_t pumpRunMs = ed.dryOilPumpUntilMs;
@@ -3041,7 +3000,6 @@ static void enterFaultShutdown() {
         if (g_abSequencer.isRunning()) g_abSequencer.stopSequence();
         cutCombustionAndStarterNow();
         ed.faultShutdownActive = true;
-        snprintf(ed.lastEvent, sizeof(ed.lastEvent), "FAULT: %s", fault);
         _buzzerPattern = 1;
         enterStandby();
         Serial.printf("[OT] IMMEDIATE DRY-OIL STOP: %s; selected pump retained for %lu ms\n",
@@ -3057,7 +3015,6 @@ static void enterFaultShutdown() {
     // AB pump are cut immediately rather than waiting for the next
     // checkABTrigger() tick.
     if (HardwareConfig::hasAfterburner) enterABShutdown();
-    snprintf(ed.lastEvent, sizeof(ed.lastEvent), "FAULT: %s", fault);
     _buzzerPattern = 1;  // rapid fault beep
     if (_shutdownCount == 0) {
         // Same rationale as enterShutdown(): a zero-block sequence would
@@ -3083,9 +3040,9 @@ static void checkPcbPowerStageFault() {
     const bool report = notification.shouldReport(PcbPowerStage::faulted(), ed.faultLatched);
     if (!report || ed.mode == SysMode::FAULT) return;
     g_safety.setExternalFault("PCB_OUTPUT_STAGE_FAULT");
-    enterFaultShutdown();
     snprintf(ed.faultDescription, sizeof(ed.faultDescription),
              "PCB output stage: %s", PcbPowerStage::faultReason());
+    enterFaultShutdown();
 }
 
 static void enterStandby() {
@@ -4498,13 +4455,31 @@ static void checkStartSwitch(bool stopHandled) {
 
 // ── Web server task (Core 0) ──────────────────────────────────
 
-static void webTask(void*) {
+static TaskHandle_t _deferredNetworkTask = nullptr;
+
+static void webTask(void* deferNetworking) {
+    if (deferNetworking) {
+        // A stalled hardware boot still gets the repair UI after a short
+        // timeout. Normal maintenance starts only once the control loop runs.
+        const bool controllerStarted = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2000)) != 0;
+        WebServer::startNetworking();
+        if (!controllerStarted) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    }
     for (;;) {
         WebServer::tick();
         const SysMode mode = EngineData::instance().mode;
         const bool engineActive = mode != SysMode::STANDBY && mode != SysMode::FAULT;
         vTaskDelay(pdMS_TO_TICKS(engineActive ? 20 : 5));
     }
+}
+
+static bool startWebTask(bool deferNetworking) {
+    const auto result = xTaskCreatePinnedToCore(webTask, "web", 5120,
+        deferNetworking ? &_deferredNetworkTask : nullptr, 8,
+        deferNetworking ? &_deferredNetworkTask : nullptr, 0);
+    if (result != pdPASS)
+        Serial.println("[OT] ERROR: web task allocation failed; network controls and log draining unavailable");
+    return result == pdPASS;
 }
 
 // ── Arduino entry points ──────────────────────────────────────
@@ -4515,7 +4490,9 @@ void setup() {
     // native outputs immediately; a damaged/wrong-target profile locks START
     // without driving either profile or generic pins.
     PcbProfileManager::begin();
-    PlatformInit::begin(PcbProfileManager::state() == PcbProfileManager::State::Absent);
+    const bool deferNetworking = PcbPowerStage::active();
+    PlatformInit::begin(PcbProfileManager::state() == PcbProfileManager::State::Absent,
+                        !deferNetworking);
 
     // IDF diagnostics use newlib stdout rather than Arduino Serial. Force its
     // recursive lock to be allocated while boot heap is plentiful; otherwise
@@ -4599,13 +4576,14 @@ void setup() {
         Serial.println("[OT] FATAL: command queue allocation failed; controls unavailable");
     }
 
-    // Bring the AP up before runtime sensor/peripheral init.  Some field
-    // profiles can use aggressive GPIO/peripheral combinations; the repair UI
-    // must still come up deterministically so the user can fix hardware config.
-    Serial.println("[OT] Starting web server");
-    const bool webServerReady = WebServer::begin();
+    // A named PCB power stage needs a healthy control loop to resume its
+    // heartbeat quickly after restart. Reserve the web workspace and finish
+    // storage recovery now, then start Wi-Fi on the web task after driver setup.
+    // Other profiles keep the early repair AP for user-configurable peripherals.
+    const bool webServerReady = deferNetworking ? WebServer::prepare() : WebServer::begin();
     Serial.println(webServerReady ? "[OT] Web server ready"
                                   : "[OT] Web server unavailable - physical engine control remains available");
+    const bool networkDeferred = deferNetworking && webServerReady && startWebTask(true);
 
     Hardware::initSensors();
     Hardware::initActuators();
@@ -4713,9 +4691,7 @@ void setup() {
     // Keep filesystem/network maintenance on Core 0 with AsyncTCP. Its measured
     // working stack is below 4 KiB; 5 KiB retains measured margin while still
     // fitting after a maximum Classic PCB profile has been loaded.
-    if (xTaskCreatePinnedToCore(webTask, "web", 5120, nullptr, 8, nullptr, 0) != pdPASS) {
-        Serial.println("[OT] ERROR: web task allocation failed; network controls and log draining unavailable");
-    }
+    if (!networkDeferred) startWebTask(deferNetworking && webServerReady);
 
     FlightRecorder::logBoot();
 
@@ -4762,8 +4738,11 @@ void loop() {
     if (ConfigApplyGate::tryBeginCoreApply()) {
         static uint8_t configHeapRetryCount = 0;
         size_t candidateLen = 0;
-        bool livePatchCandidate = false;
-        char* candidateJson = ConfigApplyGate::takeCandidate(candidateLen, livePatchCandidate);
+        auto candidateKind = ConfigApplyGate::FullSettings;
+        char* candidateJson = ConfigApplyGate::takeCandidate(candidateLen, candidateKind);
+        const bool livePatchCandidate = candidateKind == ConfigApplyGate::DeveloperTuning;
+        const bool standbyPatch = candidateKind == ConfigApplyGate::SavedStandbySettings;
+        const bool rebuildSequence = ConfigApplyGate::takeSequenceRebuild();
         JsonDocument candidate;
         const bool hasCandidate = candidateLen > 0;
         DeserializationError candidateError = candidateJson && hasCandidate
@@ -4785,10 +4764,12 @@ void loop() {
         const bool liveApply = configMode == SysMode::RUNNING && EngineData::instance().devMode;
         const uint32_t candidateGeneration = ConfigApplyGate::pendingGeneration();
         bool candidateApplied = !hasCandidate || (candidateParsed &&
-            (livePatchCandidate
+            (standbyPatch ? (configMode == SysMode::STANDBY || configMode == SysMode::FAULT) &&
+                            Config::applyStandbySettingsPatch(candidate)
+             : livePatchCandidate
                 ? Config::applyJsonLivePatch(candidate)
                 : Config::applyJsonRuntimeOnly(candidate, liveApply)));
-        if (!livePatchCandidate && hasCandidate && !candidateParsed &&
+        if (!standbyPatch && !livePatchCandidate && hasCandidate && !candidateParsed &&
             candidateError == DeserializationError::NoMemory) {
             // A maximum Classic configuration may not fit beside both the
             // serialized transfer buffer and a second ArduinoJson tree. The
@@ -4811,23 +4792,30 @@ void loop() {
             }
         }
         if (candidateJson) free(candidateJson);
-        const bool retryForHeap = !livePatchCandidate && hasCandidate && !candidateParsed &&
+        const bool retryForHeap = !standbyPatch && !livePatchCandidate && hasCandidate && !candidateParsed &&
             candidateError == DeserializationError::NoMemory;
         if (retryForHeap) {
             if (configHeapRetryCount < 255) ++configHeapRetryCount;
         } else {
             configHeapRetryCount = 0;
         }
-        if (!livePatchCandidate && hasCandidate && !retryForHeap)
+        if (!standbyPatch && !livePatchCandidate && hasCandidate && !retryForHeap)
             Config::clearStagedJsonCandidate();
         if (retryForHeap) {
             // Keep the transaction queued. Continue normal ECU processing;
             // retrying never blocks the real-time loop.
         } else if (!candidateApplied) {
             Serial.println("[OT] ERROR: configuration candidate could not be published");
+        } else if (standbyPatch) {
+            // Recorders and bench test commands read these settings directly.
         } else if (configMode == SysMode::STANDBY || configMode == SysMode::FAULT) {
             if (livePatchCandidate) Config::requestSave();
-            applyConfigOnEcuCore();
+            if (rebuildSequence) {
+                Hardware::applyConfig();
+                candidateApplied = buildSequences(false);
+            } else {
+                applyConfigOnEcuCore();
+            }
             _configApplyDeferred = false;
         } else if (configMode == SysMode::RUNNING) {
             Hardware::applyLiveControllerTuning();
@@ -4990,6 +4978,10 @@ void loop() {
     });
     PcbPowerStage::service(EngineData::instance().watchdogReady);
     checkPcbPowerStageFault();
+    if (_deferredNetworkTask && (PcbPowerStage::ready() || PcbPowerStage::faulted())) {
+        xTaskNotifyGive(_deferredNetworkTask);
+        _deferredNetworkTask = nullptr;
+    }
     uint32_t afterActuatorsUs = micros();
 
     // Clear the retained active marker only after two complete ECU loops have

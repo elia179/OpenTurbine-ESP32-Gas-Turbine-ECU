@@ -24,6 +24,7 @@ async function readSequenceStatus() {
     const d = await r.json();
     if (typeof d?.mode !== 'string' || !d.mode) throw new Error('Missing engine mode');
     setSeqConnectionState(true, 'Connected');
+    window.OTUpdatePcbResetBanner?.(d.pcb_reset_required === true);
     updateEngineMode(d.mode);
     return true;
   } catch (_) {
@@ -102,12 +103,12 @@ function sequenceIssueDestination(issue) {
   if (issue.block === 'TimedDelay' && /^Timed light-up/i.test(issue.msg || '')) return '#step-startup-TimedDelay';
   if (issue.block === 'AB Trigger' || issue.block === 'Oil Sensor') return '/hardware.html#hardware-inputs-panel';
   if (['Afterburner','AB Pump','Starter'].includes(issue.block)) return '/hardware.html#hardware-outputs-panel';
-  // Device assignments and safety switches live in Hardware. Unknown issues
-  // still have a useful destination rather than a guessed settings field.
-  if (!BLOCKS[issue.block]) return '/hardware.html';
+  const custom = Object.hasOwn(customBlocks, issue.block);
+  if (!BLOCKS[issue.block] && !custom) return '/hardware.html';
   const tabs = ['startup','shutdown','afterburner','ab-shut'];
   const placements = tabs.filter(tab => (hwCfg[seqKey(tab)] || []).includes(issue.block));
-  if (placements.length > 1) return '#seq-validation-banner';
+  // Every placement of a custom block edits the same definition.
+  if (custom ? !placements.length : placements.length > 1) return '#seq-validation-banner';
   const tab = placements[0] || (issue.block.startsWith('AB') ? 'afterburner' : 'startup');
   return '#step-' + tab + '-' + encodeURIComponent(issue.block);
 }
@@ -119,7 +120,15 @@ function _applySeqValidation(d) {
   const banner = document.getElementById('seq-validation-banner');
   if (!banner) return;
   const routes = issues.map(sequenceIssueDestination);
-  const state = JSON.stringify([blocked, issues, routes]);
+  const customDetails = issues.map(iss => {
+    const saved = loadedHwCfg.custom_blocks?.[iss.block];
+    const condition = saved?.condition;
+    return {
+      label: saved?.label || customBlocks[iss.block]?.label,
+      source: condition?.source || condition?.sensor
+    };
+  });
+  const state = JSON.stringify([blocked, issues, routes, customDetails]);
   if (banner.dataset.state === state) return;
   banner.dataset.state = state;
   const notesOpen = banner.querySelector('details')?.open;
@@ -136,12 +145,17 @@ function _applySeqValidation(d) {
       OilSafety:'Oil Protection', Battery:'Battery / Bus Protection', Governor:'Power-Turbine Governor',
       DynamicIdle:'Automatic Idle Control'
     };
-    const friendlyBlock = BLOCKS[iss.block]?.label || issueLabels[iss.block] || iss.block || 'Sequence';
+    const {label: customLabel, source} = customDetails[index];
+    const friendlyBlock = BLOCKS[iss.block]?.label || customLabel || issueLabels[iss.block] || iss.block || 'Sequence';
     const block = esc(friendlyBlock);
     const tripSensor = {'P1 Hard Trip':'P1', 'P2 Hard Trip':'P2', 'Torque Hard Trip':'torque'}[iss.block];
     const guidance = tripSensor && /without.*sensor/i.test(iss.msg || '')
       ? ` Assign the ${tripSensor} sensor in Hardware or switch off Fault shutdown. The Dashboard can still use the limit.` : '';
-    const msg = esc((iss.msg || '') + guidance);
+    const missingConditionInput = iss.msg === 'Custom while-block sensor is not configured';
+    const message = missingConditionInput
+      ? `${source ? `Input “${source}”` : 'The condition input'} is not configured. Edit this block to select a fitted input, or restore its assignment in Hardware.`
+      : (iss.msg || '') + guidance;
+    const msg = esc(message);
     const text = `<b>${block}</b> ${msg}`;
     const href = routes[index];
     const row = href === '#seq-validation-banner' ? `<div class="${cls}">${text}</div>`

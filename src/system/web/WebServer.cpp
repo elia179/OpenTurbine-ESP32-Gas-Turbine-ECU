@@ -42,6 +42,7 @@ extern AnalogLinearSensor g_sensorFuelFlow;
 #include <esp_wifi.h>
 #include <esp_heap_caps.h>
 #include <esp_app_desc.h>
+#include <esp_system.h>
 #include <ESPmDNS.h>
 #include <DNSServer.h>
 #include <Arduino.h>
@@ -502,6 +503,16 @@ static bool _awaitConfigApply(uint32_t generation, bool& succeeded) {
         delay(1);
     }
     return ConfigApplyGate::completion(generation, succeeded);
+}
+
+static void _sendApplyAcknowledgement(AsyncWebServerRequest* req, uint32_t generation,
+                                      bool deferred = false) {
+    char reply[170];
+    snprintf(reply, sizeof(reply), deferred
+        ? "{\"ok\":true,\"saved\":false,\"persist\":\"deferred_until_safe\",\"applying\":true,\"live_now\":false,\"apply_generation\":%lu,\"apply_boot\":%lu}"
+        : "{\"ok\":true,\"saved\":true,\"applying\":true,\"apply_generation\":%lu,\"apply_boot\":%lu}",
+        (unsigned long)generation, (unsigned long)EngineData::instance().bootCount);
+    req->send(200, "application/json", reply);
 }
 
 static bool _isStandbyToolCommand(OTCommand cmd) {
@@ -1457,14 +1468,19 @@ public:
         if (_loaned && !g_webRxStorage) {
             g_webRxStorage = static_cast<WebRxBuffer*>(
                 heap_caps_malloc(sizeof(WebRxBuffer), MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL));
-            if (!g_webRxStorage) _scheduleRestart("web RX workspace recovery", 1000);
+            if (!g_webRxStorage && !_deferRecovery)
+                _scheduleRestart("web RX workspace recovery", 1000);
         }
     }
+    // The next upload can recreate the workspace after this response frees
+    // its memory. A committed, small runtime update can finish meanwhile.
+    void recoverOnNextRequest() { _deferRecovery = true; }
     bool loaned() const { return _loaned; }
     bool ownsBackgroundWorkspace() const { return _background; }
 private:
     bool _loaned = false;
     bool _background = false;
+    bool _deferRecovery = false;
 };
 #endif
 
@@ -1551,6 +1567,51 @@ public:
 private:
     bool _held = false;
 };
+
+// Replacement arrays must keep the same rows, in the same order, with
+// every field except the display label unchanged.
+static bool _onlyRowLabelsChanged(JsonVariantConst previous, JsonVariantConst proposed, const char* label) {
+    const auto before = previous.as<JsonArrayConst>();
+    const auto after = proposed.as<JsonArrayConst>();
+    if (before.isNull() || after.isNull() || before.size() != after.size()) return false;
+    size_t index = 0;
+    for (JsonObjectConst row : after) {
+        const auto oldRow = before[index++].as<JsonObjectConst>();
+        if (row == oldRow) continue;
+        if (row.isNull() || oldRow.isNull() || row.size() != oldRow.size() ||
+            !row[label].is<const char*>()) return false;
+        for (JsonPairConst field : row) {
+            if (strcmp(field.key().c_str(), label) &&
+                (oldRow[field.key()].isUnbound() || field.value() != oldRow[field.key()]))
+                return false;
+        }
+    }
+    return true;
+}
+
+static bool _isHardwareDisplayPatch(JsonObjectConst patch, JsonObjectConst current) {
+    for (JsonPairConst top : patch) {
+        const char* key = top.key().c_str();
+        if (!strcmp(key, "profile_desc") && top.value().is<const char*>()) continue;
+        if (top.value() == current[key]) continue;
+        if (!strcmp(key, "labels") && top.value().is<JsonObjectConst>()) {
+            for (JsonPairConst label : top.value().as<JsonObjectConst>())
+                if (!label.value().is<const char*>()) return false;
+            continue;
+        }
+        if (!strcmp(key, "di_channels") && _onlyRowLabelsChanged(current[key], top.value(), "label"))
+            continue;
+        if (strcmp(key, "channel_registry") || !top.value().is<JsonObjectConst>()) return false;
+        for (JsonPairConst section : top.value().as<JsonObjectConst>()) {
+            const char* list = section.key().c_str();
+            const JsonVariantConst previous = current[key][list];
+            if (section.value() == previous) continue;
+            if (strcmp(list, "inputs") && strcmp(list, "outputs")) return false;
+            if (!_onlyRowLabelsChanged(previous, section.value(), "name")) return false;
+        }
+    }
+    return true;
+}
 
 static AsyncWebServer  _server(80);
 static DNSServer       _dns;                 // captive portal DNS
@@ -1646,7 +1707,8 @@ public:
         const bool setupWrite = (method == HTTP_PATCH &&
             (path == "/api/hardware" || path == "/api/config")) ||
             (method == HTTP_POST && (path == "/api/command" ||
-             path == "/api/factory_reset" || path == "/api/ecu_config"));
+             path == "/api/factory_reset" || path == "/api/ecu_config" ||
+             path == "/api/firmware_chunk" || path == "/api/web_asset_chunk"));
         if (setupRead || setupWrite) {
             auto* response = request->getResponse();
             if (response && response->code() >= 200 && response->code() < 300)
@@ -2170,6 +2232,16 @@ static bool _freshCalibrationAdc(const EngineData& ed, uint8_t input, uint32_t n
            uint32_t(now - ed.registryInputSampleMs[input]) <= 500;
 }
 
+static bool _restartForFullSettingsSave() {
+#if defined(OT_PLATFORM_ESP32)
+    return true;
+#else
+    // Do not stream and rebuild a complete settings tree in the loop that
+    // services the physical output-enable heartbeat.
+    return PcbPowerStage::active();
+#endif
+}
+
 static size_t _buildCompactTelemetry(char* buf, size_t len, JsonDocument& doc) {
     alignas(EngineData) uint8_t snapshotStorage[sizeof(EngineData)];
     const uint32_t snapshotVersion = EngineData::readPublishedSnapshot(
@@ -2356,6 +2428,11 @@ static size_t _buildCompactTelemetry(char* buf, size_t len, JsonDocument& doc) {
     doc["oa"] = outputAvailableMask;
     doc["oo"] = outputOnMask; doc["oh"] = outputCurrentHealthyMask;
     doc["di"] = diOnMask;
+    if (ed.battVoltageAdcMv > 0) {
+        auto supplyVoltage = doc["bv"].to<JsonArray>();
+        supplyVoltage.add(ed.battVoltageAdcMv);
+        supplyVoltage.add((int)lroundf(ed.battVoltage * 100.0f));
+    }
 
     auto iv = doc["iv"].to<JsonArray>();
     auto ir = doc["ir"].to<JsonArray>();
@@ -2379,6 +2456,7 @@ static size_t _buildCompactTelemetry(char* buf, size_t len, JsonDocument& doc) {
     doc["u"] = ed.uptimeMs / 1000;
     doc["bc"] = ed.bootCount;
     doc["rr"] = ed.resetReason;
+    if (PcbPowerStage::resetRequired()) doc["pbr"] = true;
     const uint32_t eligible = FeedbackRequirements::eligibleSingleStartOverride(ed, millis());
     doc["lg"] = SessionLogger::droppedRows();
     doc["lq"] = SessionLogger::queuedRows();
@@ -2500,6 +2578,7 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
     doc["fuel_flow_type"]        = HardwareConfig::fuelFlowType;
     doc["fuel_flow_raw"]         = ed.fuelFlowRaw;
     doc["batt_voltage_raw"]      = ed.battVoltageRaw;
+    if (ed.battVoltageAdcMv > 0) doc["batt_voltage_adc_mv"] = ed.battVoltageAdcMv;
     doc["glow_current_raw"]      = g_sensorGlowCurrent.rawCounts();
     doc["igniter_current_raw"]   = g_sensorIgniterCurrent.rawCounts();
     doc["igniter2_current_raw"]  = g_sensorIgniter2Current.rawCounts();
@@ -2846,6 +2925,7 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
         doc["run_count"]             = Config::runCount;   // persisted lifetime count
         doc["start_attempt_count"]   = Config::startAttemptCount;
         doc["reset_reason"]          = ed.resetReason;
+        if (PcbPowerStage::resetRequired()) doc["pcb_reset_required"] = true;
         // Live hour meter: the persisted total only bumps on stop, so add the
         // in-progress run's elapsed time (real runs only — bench/dev don't count)
         // so the dashboard ticks up during a run instead of looking frozen.
@@ -3278,12 +3358,18 @@ void WebServer::_setupRoutes() {
             return;
         }
         auto& ed = EngineData::instance();
-        char buf[320];
+        const char* applyResult = "";
+        if (const auto* generation = req->getParam("apply_generation")) {
+            bool applied = false;
+            if (ConfigApplyGate::completion(strtoul(generation->value().c_str(), nullptr, 10), applied))
+                applyResult = applied ? "applied" : "failed";
+        }
+        char buf[416];
         snprintf(buf, sizeof(buf),
             "{\"mode\":\"%s\",\"locked\":%s,\"dev_mode\":%s,\"profile_match\":%s,\"config_apply_busy\":%s,"
             "\"free_heap\":%u,\"max_alloc_heap\":%u,"
             "\"http_time_wait\":%u,\"boot_count\":%lu,\"config_storage_fault\":%s,\"restart_pending\":%s,"
-            "\"fw_version\":\"" OT_VERSION "\",\"uptime_s\":%lu}",
+            "\"fw_version\":\"" OT_VERSION "\",\"uptime_s\":%lu,\"apply_result\":\"%s\",\"pcb_reset_required\":%s}",
             sysModeStr(ed.mode),
             Config::isLocked() ? "true" : "false",
             ed.devMode ? "true" : "false",
@@ -3293,7 +3379,8 @@ void WebServer::_setupRoutes() {
             static_cast<unsigned>(ESP.getMaxAllocHeap()),
             static_cast<unsigned>(s_httpTimeWaitPcbs), (unsigned long)ed.bootCount,
             ed.configStorageFault ? "true" : "false", _hwRebootPending ? "true" : "false",
-            (unsigned long)(ed.uptimeMs / 1000));
+            (unsigned long)(ed.uptimeMs / 1000), applyResult,
+            PcbPowerStage::resetRequired() ? "true" : "false");
         AsyncWebServerResponse* resp = req->beginResponse(200, "application/json", buf);
         _finalizeJsonResponse(resp);
         req->send(resp);
@@ -3310,6 +3397,8 @@ void WebServer::_setupRoutes() {
     _server.on("/api/session/status", HTTP_GET, [](AsyncWebServerRequest* req) {
         JsonDocument doc;
         doc["locked"] = Config::isLocked();
+        doc["settings_save_restarts"] = _restartForFullSettingsSave();
+        doc["logging_intervals_apply_live"] = true;
 
         JsonObject sl = doc["session_log"].to<JsonObject>();
         const uint32_t mask = Config::sessionLogMask;
@@ -3633,26 +3722,22 @@ void WebServer::_setupRoutes() {
             }
             char* candidateJson = nullptr;
             size_t candidateLen = 0;
+            const bool restart = _restartForFullSettingsSave();
             bool ok = Config::persistJsonCandidateReleasing(
-                incoming, candidateJson, candidateLen, g_webTxBuf, sizeof(g_webTxBuf));
+                incoming, candidateJson, candidateLen, g_webTxBuf, sizeof(g_webTxBuf), !restart);
             if (!ok) {
                 ConfigApplyGate::release();
                 req->send(500, "application/json", "{\"ok\":false,\"error\":\"settings were valid but could not be written to storage\"}");
                 return;
             }
-            bool active = !_isStandbyLike(EngineData::instance().mode);
-#if defined(OT_PLATFORM_ESP32)
-            if (!active) {
-                if (candidateJson) free(candidateJson);
-                Config::clearStagedJsonCandidate();
-                // Retain WebWriting until reboot so START cannot run with
-                // old runtime values after a newer generation was committed.
+            if (restart) {
+                free(candidateJson);
+                // Retain WebWriting until boot loads the committed settings.
+                _scheduleRestart("complete settings replacement", 2000);
                 req->send(200, "application/json",
                           "{\"ok\":true,\"saved\":true,\"reboot\":true,\"applying\":false}");
-                _scheduleRestart("Classic settings replacement", 2000);
                 return;
             }
-#endif
             // Release HTTP request/response memory before Core 1 constructs
             // the complete runtime tree. The gate keeps START and another save
             // blocked until this exact persisted generation has been applied.
@@ -3661,10 +3746,8 @@ void WebServer::_setupRoutes() {
             // Classic after a long UI session, 250 ms could overlap the apply
             // allocation with the response and reset an otherwise successful
             // browser save.
-            ConfigApplyGate::publishCandidate(candidateJson, candidateLen, 1000);
-            req->send(200, "application/json", active
-                ? "{\"ok\":true,\"saved\":true,\"applying\":true,\"live_now\":false}"
-                : "{\"ok\":true,\"saved\":true,\"applying\":true}");
+            const uint32_t generation = ConfigApplyGate::publishCandidate(candidateJson, candidateLen, 1000);
+            _sendApplyAcknowledgement(req, generation);
         });
 
     // PATCH /api/config — partial update to the settings section.
@@ -3739,8 +3822,11 @@ void WebServer::_setupRoutes() {
             }
             // Load current config into a document, merge patch on top, re-apply.
             // Recursive merge keeps sibling fields inside nested sections.
+            const bool standbyPatch = !activePatch && Config::isStandbySettingsPatch(patch.as<JsonObjectConst>());
+            const bool restart = !activePatch && !standbyPatch && _restartForFullSettingsSave();
 #if defined(OT_PLATFORM_ESP32)
             ClassicRxWorkspaceLoan rxWorkspaceLoan;
+            if (standbyPatch) rxWorkspaceLoan.recoverOnNextRequest();
 #endif
             JsonDocument current;
 #if defined(OT_PLATFORM_ESP32)
@@ -3789,6 +3875,7 @@ void WebServer::_setupRoutes() {
             }
             char* candidateJson = nullptr;
             size_t candidateLen = 0;
+            size_t standbyPatchLen = 0;
             bool ok = false;
             if (activePatch) {
                 // Live tuning must never program or read flash while the ECU
@@ -3810,6 +3897,24 @@ void WebServer::_setupRoutes() {
                     }
                 }
             } else {
+                // Reserve the small runtime candidate before committing.
+                // A failed reservation leaves the saved file untouched.
+                if (standbyPatch) {
+                    standbyPatchLen = measureJson(patch);
+                    candidateJson = static_cast<char*>(malloc(standbyPatchLen + 1));
+                    if (!candidateJson ||
+                        serializeJson(patch, candidateJson, standbyPatchLen + 1) != standbyPatchLen) {
+                        free(candidateJson);
+                        current.clear();
+                        current.shrinkToFit();
+                        patch.clear();
+                        patch.shrinkToFit();
+                        ConfigApplyGate::release();
+                        req->send(503, "application/json",
+                                  "{\"ok\":false,\"error\":\"Not enough memory to apply these settings. Close other ECU pages and retry. No changes were saved.\"}");
+                        return;
+                    }
+                }
 #if defined(OT_PLATFORM_ESP32)
                 // Serialize the validated merge straight to the existing
                 // apply-stage file. This avoids needing a second 16 KiB RAM
@@ -3825,13 +3930,19 @@ void WebServer::_setupRoutes() {
                 ok = stagedOk && Config::saveStagedJsonCandidate(candidateLen, false);
                 if (!ok) LittleFS.remove("/config_apply.tmp");
 #else
+                char* fullCandidate = nullptr;
                 ok = Config::persistJsonCandidateReleasing(
-                    current, candidateJson, candidateLen, g_webTxBuf, sizeof(g_webTxBuf));
+                    current, fullCandidate, candidateLen, g_webTxBuf, sizeof(g_webTxBuf),
+                    !standbyPatch && !restart);
+                if (standbyPatch) free(fullCandidate);
+                else candidateJson = fullCandidate;
+                if (ok && standbyPatch) Config::clearStagedJsonCandidate();
 #endif
                 patch.clear();
                 patch.shrinkToFit();
             }
             if (!ok) {
+                if (candidateJson) free(candidateJson);
                 ConfigApplyGate::release();
                 req->send(500, "application/json",
                     activePatch
@@ -3840,44 +3951,32 @@ void WebServer::_setupRoutes() {
                 return;
             }
             FlightRecorder::logConfigChange("config.patch", 0, 0);
-#if defined(OT_PLATFORM_ESP32)
-            if (!activePatch) {
-                // A complete settings tree can be persisted safely on Classic,
-                // but applying a second copy beside AsyncTCP's request/response
-                // allocations is not reliable after a realistic browsing
-                // session. Boot is already the authoritative configuration
-                // loader, so make the Classic standby-save contract explicit:
-                // acknowledge a planned reboot instead of claiming a live
-                // apply which may later roll itself back for lack of one large
-                // contiguous heap block.
-                if (candidateJson) free(candidateJson);
-                current.clear();
-                current.shrinkToFit();
+            if (restart) {
+                free(candidateJson);
                 Config::clearStagedJsonCandidate();
                 // Keep START locked until boot applies the committed values.
+                _scheduleRestart("full settings save", 2000);
                 req->send(200, "application/json",
                           "{\"ok\":true,\"saved\":true,\"reboot\":true,\"applying\":false}");
-                _scheduleRestart("Classic settings save", 2000);
                 return;
             }
-#endif
             // A marked live patch is a tiny scalar-only document and the
             // complete merge trees have already been released. Apply it soon
             // after the acknowledgement instead of keeping the browser in a
             // one-second polling window while an engine is running. Full
             // stopped-mode candidates retain the conservative settle time.
-            ConfigApplyGate::publishCandidate(candidateJson, candidateLen,
-                                               activePatch ? 100 : 1000,
-                                               activePatch);
+            const auto candidateKind = standbyPatch ? ConfigApplyGate::SavedStandbySettings :
+                activePatch ? ConfigApplyGate::DeveloperTuning : ConfigApplyGate::FullSettings;
+            const uint32_t generation = ConfigApplyGate::publishCandidate(
+                candidateJson, standbyPatch ? standbyPatchLen : candidateLen,
+                (activePatch || standbyPatch) ? 100 : 1000, candidateKind);
             // Config::toJson() builds a comparatively large temporary tree.
             // Release it before AsyncWebServer allocates the tiny success
             // response; retaining the tree until the callback returned could
             // exhaust a fragmented Classic heap after normal page browsing.
             current.clear();
             current.shrinkToFit();
-            req->send(200, "application/json", activePatch
-                ? "{\"ok\":true,\"saved\":false,\"persist\":\"deferred_until_safe\",\"applying\":true,\"live_now\":false}"
-                : "{\"ok\":true,\"saved\":true,\"applying\":true}");
+            _sendApplyAcknowledgement(req, generation, activePatch);
         });
 
     // GET /api/theme — tiny first-visit bootstrap. Avoid downloading the full
@@ -4118,6 +4217,7 @@ void WebServer::_setupRoutes() {
 
     // POST /api/start
     _server.on("/api/start", HTTP_POST, [](AsyncWebServerRequest* req) {
+        if (_rejectWrongConfigEcu(req, 0)) return;
         _handleStartRequest(req, false);
     });
 
@@ -4159,6 +4259,7 @@ void WebServer::_setupRoutes() {
             const char* cmdStr = doc["cmd"] | "";
             OTPacket pkt;
             if (!_parseCommandName(cmdStr, pkt.cmd)) { req->send(400); return; }
+            if (pkt.cmd == OTCommand::CLEAR_LOG && _rejectWrongConfigEcu(req, 0)) return;
             pkt.fParam = doc["fParam"] | 0.0f;
             pkt.iParam = doc["iParam"] | 0;
             if (pkt.cmd == OTCommand::PRESSURE_CAL_PUMP) {
@@ -4197,6 +4298,7 @@ void WebServer::_setupRoutes() {
 
     // DELETE /api/session/all — wipe every session_N.csv file from /logs
     _server.on("/api/session/all", HTTP_DELETE, [](AsyncWebServerRequest* req) {
+        if (_rejectWrongConfigEcu(req, 0)) return;
         if (_rejectMaintenanceConflict(req)) return;
         if (!_isStandbyLike(EngineData::instance().mode)) {
             req->send(423, "application/json",
@@ -4424,6 +4526,7 @@ void WebServer::_setupRoutes() {
         [](AsyncWebServerRequest* req) {},
         nullptr,
         [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
+            if (_rejectWrongConfigEcu(req, index)) return;
             UploadLock lock;
             size_t offset = 0;
             const bool validOffset = _readUploadOffset(req, offset);
@@ -4504,8 +4607,6 @@ void WebServer::_setupRoutes() {
                 return;
             }
             const bool ok = Update.end(true);
-            req->send(ok ? 200 : 400, "application/json",
-                ok ? "{\"ok\":true,\"reboot\":true}" : "{\"ok\":false,\"error\":\"Firmware verification failed\"}");
             if (ok) {
                 _otaFinalChunkOffset = offset;
                 _otaPendingRestart = true;
@@ -4513,6 +4614,8 @@ void WebServer::_setupRoutes() {
             } else {
                 _otaInProgress = false;
             }
+            req->send(ok ? 200 : 400, "application/json",
+                ok ? "{\"ok\":true,\"reboot\":true}" : "{\"ok\":false,\"error\":\"Firmware verification failed\"}");
         });
 
     // POST /api/web_asset_chunk - bounded raw chunks used by the setup tool
@@ -4522,6 +4625,7 @@ void WebServer::_setupRoutes() {
         [](AsyncWebServerRequest* req) {},
         nullptr,
         [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
+            if (_rejectWrongConfigEcu(req, index)) return;
             UploadLock lock;
             const String filename = req->arg("name");
             const int asset = _assetIndex(filename);
@@ -4790,6 +4894,7 @@ void WebServer::_setupRoutes() {
     // sequence with every unrelated interlock active and the reduced-power
     // fuel cap enforced in both STARTUP and RUNNING.
     _server.on("/api/start-limited", HTTP_POST, [](AsyncWebServerRequest* req) {
+        if (_rejectWrongConfigEcu(req, 0)) return;
         _handleStartRequest(req, true);
     });
 
@@ -5372,6 +5477,34 @@ void WebServer::_setupRoutes() {
                     "{\"error\":\"hardware PATCH contains unsupported fields; use Hardware Save for topology changes\"}");
                 return;
             }
+            const auto* pcb = PcbProfileManager::active() ? PcbProfileManager::catalog() : nullptr;
+            if (!hardwarePagePatch && pcb && pcb->hasSupplyVoltage) {
+                const JsonVariantConst legacyDivider = patch["sensors"]["batt_voltage"]["divider"];
+                const JsonObjectConst calibration = patch["channel_registry_calibration"].as<JsonObjectConst>();
+                const bool supplyCalibration = !strcmp(calibration["id"] | "", "battery_voltage") &&
+                    !calibration["analog_divider"].isUnbound();
+                if (supplyCalibration || !legacyDivider.isUnbound()) {
+                    // The pinned supply input uses the calibrated ADC millivolts.
+                    // A cached page can derive a materially different ratio from raw counts.
+                    const auto capture = calibration["_capture"].as<JsonObjectConst>();
+                    const float reference = capture["reference_v"] | 0.0f;
+                    const int capturedMv = capture["adc_mv"] | 0;
+                    const auto& ed = EngineData::instance();
+                    const int liveMv = ed.battVoltageAdcMv;
+                    const float divider = calibration["analog_divider"] | 0.0f;
+                    const float expected = capturedMv >= 10 ? roundf(reference * 100000.0f / capturedMv) / 100.0f : 0.0f;
+                    if (!supplyCalibration || !ed.battHealthy || liveMv < 10 ||
+                        capturedMv < 10 || capturedMv > 4095 ||
+                        fabsf(float(capturedMv - liveMv)) > fmaxf(5.0f, liveMv * 0.04f) ||
+                        !(expected >= 1.0f && expected <= 100.0f) ||
+                        !(fabsf(divider - expected) < 0.005f) ||
+                        (!legacyDivider.isUnbound() && !(fabsf((legacyDivider | 0.0f) - expected) < 0.005f))) {
+                        req->send(409, "application/json",
+                                  "{\"error\":\"Supply voltage capture is missing or out of date. Reload Calibration and capture the measured voltage again.\"}");
+                        return;
+                    }
+                }
+            }
             HardwarePatchApplyLease applyLease;
             if (!applyLease.claim(staged)) {
                 req->send(409, "application/json", "{\"error\":\"START transition or another configuration update is in progress\"}");
@@ -5397,11 +5530,26 @@ void WebServer::_setupRoutes() {
             // topology, so a complete registry snapshot is a transaction
             // invariant. Reject before validateJson() can use the live registry
             // as its bounded Classic validation workspace.
-            if (!hardwarePagePatch && !completeRegistrySnapshot()) {
+            const bool registrySnapshotComplete = completeRegistrySnapshot();
+            if (!hardwarePagePatch && !registrySnapshotComplete) {
                 req->send(503, "application/json",
                     "{\"error\":\"Not enough memory to build a complete hardware update; no changes were saved\"}");
                 return;
             }
+            const bool displayOnly = registrySnapshotComplete && hardwarePagePatch &&
+                _isHardwareDisplayPatch(patch.as<JsonObjectConst>(), current.as<JsonObjectConst>());
+            // The serial service reads the packet interval each tick. Unlike
+            // enable, baud or sender IDs, it does not depend on begin().
+            const auto mavlinkPatch = patch["mavlink"].as<JsonObjectConst>();
+            const bool hasDescription = patch["profile_desc"].is<const char*>();
+            const bool hasPacketInterval = mavlinkPatch.size() == 1 && mavlinkPatch["interval_ms"].is<int>();
+            const bool liveSystemPatch = systemPatch && !combined && !controllerPatch && !sequencePatch &&
+                patch.size() == size_t(hasDescription) + size_t(hasPacketInterval);
+            // Afterburner trigger changes can remap physical inputs. A combined
+            // settings transaction also still uses its existing boot-time apply.
+            const bool rebuildSequence = sequencePatch && !combined && !systemPatch &&
+                !controllerPatch && patch["ab_trigger"].isUnbound() &&
+                EngineData::instance().mode == SysMode::STANDBY && !_outputsActiveForOta();
             const bool prevSafOilT = HardwareConfig::safetyOilTempHigh;
             const bool prevSafFP = HardwareConfig::safetyFuelPressLow;
             const bool prevSafBatt = HardwareConfig::safetyBattLow;
@@ -5505,7 +5653,7 @@ void WebServer::_setupRoutes() {
                         sizeof(Config::profileId));
                 settingsChangedByHardware = true;
             }
-            if (controllerPatch || hardwarePagePatch) {
+            if (controllerPatch || (hardwarePagePatch && !displayOnly)) {
                 settingsChangedByHardware |= Config::sanitizeForHardware();
                 const float previousOilTempLimit = Config::oilTempLimit;
                 const float previousFuelPressMin = Config::fuelPressMin;
@@ -5582,7 +5730,8 @@ void WebServer::_setupRoutes() {
                                             (controllerPatch ? "hardware.controllers" :
                                              (sequencePatch ? "hardware.sequence" :
                                               (hardwarePagePatch ? "hardware.page" : "hardware.patch"))), 0, 0);
-            if (combined || systemPatch || controllerPatch || sequencePatch || hardwarePagePatch) {
+            if (combined || (systemPatch && !liveSystemPatch) || controllerPatch || (sequencePatch && !rebuildSequence) ||
+                (hardwarePagePatch && !displayOnly)) {
                 // Boot applies the saved topology. Keep START locked through
                 // the acknowledgement delay instead of exposing a startable
                 // interval immediately before a scheduled reset.
@@ -5595,8 +5744,15 @@ void WebServer::_setupRoutes() {
                                  combined && source == "calibration" ? 2000 : 8000);
                 _sendOwnedJson(req, savedReply, strlen(savedReply));
             } else {
-                ConfigApplyGate::markReadyForCore();
-                req->send(200, "application/json", "{\"ok\":true,\"applying\":true}");
+                const uint32_t generation = ConfigApplyGate::markReadyForCore(0, rebuildSequence);
+                if (displayOnly || liveSystemPatch) {
+                    bool applied = false;
+                    if (_awaitConfigApply(generation, applied) && applied) {
+                        req->send(200, "application/json", "{\"ok\":true,\"saved\":true}");
+                        return;
+                    }
+                }
+                _sendApplyAcknowledgement(req, generation);
             }
         });
 
@@ -5969,6 +6125,12 @@ void WebServer::_setupRoutes() {
 
 // ── Public API ────────────────────────────────────────────────
 bool WebServer::begin() {
+    if (!prepare()) return false;
+    startNetworking();
+    return true;
+}
+
+bool WebServer::prepare() {
 #if !defined(OT_PLATFORM_ESP32S3)
     g_webRxStorage = _allocateWebRxStorage();
 #endif
@@ -5991,6 +6153,12 @@ bool WebServer::begin() {
     // An interrupted upload never becomes the committed engine file.
     LittleFS.remove(CONFIG_UPLOAD_PATH);
     _recoverInterruptedAssetUpdate();
+    return true;
+}
+
+void WebServer::startNetworking() {
+    // The full read-only digest can run after control startup, provided it
+    // finishes before any web routes are exposed.
     _webAssetsComplete = _verifyWebAssetMarker();
     if (!_webAssetsComplete)
         Serial.println("[WebAssets] Complete-generation marker missing or hash mismatch; recovery page only");
@@ -6002,7 +6170,6 @@ bool WebServer::begin() {
     _setupRoutes();
     _server.begin();
     Serial.println("[WebServer] Started on port 80");
-    return true;
 }
 
 void WebServer::tick() {

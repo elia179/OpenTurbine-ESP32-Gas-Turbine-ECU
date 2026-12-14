@@ -571,6 +571,7 @@ public:
     // Core-owned and fully generic outputs use the same caller-facing model.
     static int8_t outputActuatorForId(const char* id);
     static int8_t inputSensorForId(const char* id);
+    static bool isSensorConfigured(uint8_t sensor);
     static const char* defaultOutputIdForPurpose(const char* purpose);
     static void applyDefaults();             // restore defaults (mirrors hardware_profile.h)
 

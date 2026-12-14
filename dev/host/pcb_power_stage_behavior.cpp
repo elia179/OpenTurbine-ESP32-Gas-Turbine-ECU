@@ -101,7 +101,8 @@ int main(int argc,char** argv){
  Mock::transactionDelayMs=5;assert(!acknowledgeFault()&&!recoverableFault&&Mock::gpio[45]==LOW);
  // A disconnected/pulled-high SPI bus is not a recoverable overcurrent.
  reset();begin(true);run(300);for(auto& driver:Mock::driver)for(auto& reg:driver)reg=0x7ff;
- run(1000);assert(faulted()&&!recoverableFault);assert(std::string(faultReason()).find("communication")!=std::string::npos);
+ run(1000);assert(faulted()&&!recoverableFault);
+ assert(strstr(faultReason(),"Driver 1 communication: register 0x02 read 0x7FF, expected 0x0A0"));
  // Brake defaults keep the low-side enabled at zero; Coast inhibits it.
  reset();begin(true);run(300);
  for(int i=0;i<6;i++)HardwareConfig::channelRegistry.outputs[i].pwmZeroMode=0;
@@ -113,14 +114,15 @@ int main(int argc,char** argv){
  HardwareConfig::channelRegistry.outputs[0].pwmZeroMode=1;write(37,0);assert(!(Mock::regs[1]&4));
  HardwareConfig::channelRegistry.outputs[0].pwmZeroMode=0;write(37,0);assert(Mock::regs[1]&4);
  write(37,NAN);assert(!(Mock::regs[1]&4)); // invalid demand cannot energize even a brake
- Mock::driver[0][0]=1;run(1000);assert(faulted()&&Mock::regs[1]==3);
+ Mock::driver[0][0]=1;run(1000);assert(faulted()&&Mock::regs[1]==3&&!resetRequired());
  assert(acknowledgeFault());run(20);assert(Mock::regs[1]==3); // no implicit rearm at clear
  write(37,0);assert(Mock::regs[1]&4);clockMs+=76;checkDeadline();assert(faulted()&&Mock::regs[1]==3);
+ assert(resetRequired()&&strstr(faultReason(),"76 ms"));
  // A profile declaring DRV8353S must read back the no-shunt config on both chips.
  reset();PcbProfileManager::catalog()->powerUsesDrv8353s=true;begin(true);run(300);
  assert(faulted()&&!ready()&&Mock::regs[1]==3);
  reset();PcbProfileManager::catalog()->powerUsesDrv8353s=true;Mock::csaPresent=true;begin(true);run(300);
- assert(ready()&&Mock::spiWrites==12&&Mock::unsafeConfig==0);
+ assert(ready()&&!resetRequired()&&Mock::spiWrites==12&&Mock::unsafeConfig==0);
  for(auto& chip:Mock::driver)assert(chip[5]==0x321&&chip[6]==0x2A3);
  write(37,1);Mock::driver[0][0]=1;run(1000);assert(faulted()&&recoverableFault&&Mock::regs[1]==3);
  assert(acknowledgeFault()&&ready());

@@ -1,5 +1,3 @@
-//go:build windows
-
 package main
 
 import (
@@ -25,6 +23,7 @@ func TestDashboardBatchRecoveryIsExplicitSafeAndBounded(t *testing.T) {
 		success               bool
 	}{
 		{"expired transfer", 400, expired, false, false, 5, 1, true},
+		{"explicit restart", 409, `{"restart":true}`, false, false, 5, 1, true},
 		{"second expiration", 400, expired, false, true, 4, 1, false},
 		{"engine no longer safe", 400, expired, true, false, 2, 1, false},
 		{"other bad request", 400, `{"error":"wrong file"}`, false, false, 2, 0, false},
@@ -43,18 +42,28 @@ func TestDashboardBatchRecoveryIsExplicitSafeAndBounded(t *testing.T) {
 			http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				calls++
 				q := req.URL.Query()
+				if q.Get("ecu_id") != "0123456789ab" {
+					t.Fatal("missing original ECU")
+				}
 				seen = append(seen, q.Get("name")+":"+q.Get("offset"))
+				firstChunk := q.Get("name") == "app.js.gz" && q.Get("offset") == "0"
+				if (q.Get("resume") == "1") == firstChunk {
+					t.Fatal("wrong resume marker")
+				}
 				payload, _ := io.ReadAll(req.Body)
 				if q.Get("name") == "app.js.gz" && q.Get("offset") == "0" && len(payload) != 8192 {
 					t.Fatal("first chunk corrupted")
 				}
 				code, body := 202, `{"ok":true}`
+				if q.Get("name") == "style.css.gz" {
+					body = `{"ok":true,"reboot":true}`
+				}
 				if calls == 2 || (tc.twice && calls == 4) {
 					code, body = tc.code, tc.body
 				}
 				return &http.Response{StatusCode: code, Status: http.StatusText(code), Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 			})
-			err := postWebAssetChunksWithRecovery("http://ecu/api/web_asset_chunk", []string{a, b}, time.Second, func() error {
+			err := postWebAssetChunksWithRecovery("http://ecu/api/web_asset_chunk", []string{a, b}, "0123456789ab", time.Second, func() error {
 				checks++
 				if tc.safeError {
 					return errors.New("engine running")

@@ -163,7 +163,7 @@ async function _saveSequenceChanges() {
     const applying = result?.data.applying === true && !rebooting;
     if (applying) {
       setSaveStatus('Saved — applying…');
-      await confirmSequenceSettingsApplied(settingsPatch, expectedEcu);
+      await confirmSequenceSettingsApplied(settingsPatch, expectedEcu, result.data);
     }
     if (result) window.OTSetup?.mark('sequence', result.response);
     clearSequenceDirty(rebooting ? 'Saved — ECU restarting…' :
@@ -171,6 +171,7 @@ async function _saveSequenceChanges() {
     if (rebooting) startRebootCountdown(expectedEcu);
     else {
       loadedCfg = cloneSequenceJson(cfg);
+      loadedHwCfg = cloneSequenceJson(hwCfg);
       startSequenceTelemetryForPlatform();
     }
   } catch (error) {
@@ -179,7 +180,9 @@ async function _saveSequenceChanges() {
   }
 }
 
-async function confirmSequenceSettingsApplied(patch, expectedEcu) {
+async function confirmSequenceSettingsApplied(patch, expectedEcu, data) {
+  if (data?.apply_generation) return window.OTConfirmConfigApply(data, expectedEcu,
+    'Sequence saved but could not be applied. START is locked. Restart the ECU to load the saved sequence.');
   const deadline = Date.now() + 8000;
   const read = async path => {
     // The ECU can drop reads while applying settings.

@@ -463,7 +463,8 @@ function installedBrowser() {
     assert.match(startBlockVisibility.link, /^\/sequence\.html(?:\?v=\d{8}[a-z])?#seq-validation-banner$/);
     assert.equal(startBlockVisibility.stopVisible, true);
     assert.equal(startBlockVisibility.reasonHiddenForStop, true);
-    const staleStartRequestSent = await page.evaluate(() => {
+    const staleStartRequestSent = await page.evaluate(async () => {
+      await showStartConfirm();
       _telemetryStale = true;
       let sent = false;
       const originalFetch = window.fetch;
@@ -479,6 +480,7 @@ function installedBrowser() {
     assert.equal(staleStartRequestSent, false);
     assert.match(await text(page, '.ot-dialog-message'), /START is no longer available.*telemetry is stale/is);
     await page.locator('#ot-dialog-confirm').click();
+    await page.evaluate(()=>cancelStart());
     results.push('start confirmation exposes live checks and disabled START explains its interlock');
 
     await page.request.post(`${base}/__sim/data`, { data: {
@@ -787,8 +789,11 @@ function installedBrowser() {
     assert.equal(await text(page, '#fault-desc-text'), longFault);
     assert.equal(await page.locator('#fault-desc-text').evaluate(el =>
       ['anywhere', 'break-word'].includes(getComputedStyle(el).overflowWrap)), true);
-    for (const route of ['/log.html', '/calibration.html', '/controllers.html', '/tools.html'])
-      assert.equal(await page.locator(`#fault-card a[href^="${route}"]`).count(), 1);
+    for (const route of ['/log.html', '/calibration.html', '/tools.html'])
+      assert.equal(await page.locator(`#fault-card a[href^="${route}"]:visible`).count(), 1);
+    assert.equal(await page.locator('#fault-limits-link').isVisible(), false);
+    await page.request.post(`${base}/__sim/data`, { data: { fault_description: 'N2_OVERSPEED' } });
+    await page.locator('#fault-limits-link[href="/controllers.html#cf-n2_rpm_limit"]').waitFor();
     results.push('fault scenario exposes the current diagnosis and direct investigation routes');
 
     await scenario(page, 'full');

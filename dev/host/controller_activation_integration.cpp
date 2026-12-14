@@ -148,6 +148,22 @@ static void testOutputCurrentSensor() {
     ed.registryOutputCurrentHealthy[index] = false;
     registry.outputCount = 0;
 }
+static void testSpiTemperatureCondition() {
+    JsonDocument doc;
+    assert(!deserializeJson(doc, R"({"inputs":[{"id":"tot_main","name":"TOT","role":"temperature","purpose":"tot","driver":1,"pin":-1,"temp_interface":1,"spi_clk":5,"spi_cs":18,"spi_miso":19}]})"));
+    assert(registry.fromJson(doc.as<JsonObjectConst>()));
+    auto& ed = EngineData::instance();
+    ed.registryInputValue[0] = 35.0f;
+    assert(!RulesEngine::sensorConditionMet(ChannelRegistry::INPUT_SENSOR_BASE, RulesEngine::GTE, 30.0f));
+    ed.registryInputHealthy[0] = true;
+    assert(RulesEngine::sensorConditionMet(ChannelRegistry::INPUT_SENSOR_BASE, RulesEngine::GTE, 30.0f));
+    assert(!RulesEngine::sensorConditionMet(ChannelRegistry::INPUT_SENSOR_BASE, RulesEngine::GTE, 40.0f));
+    ed.registryInputHealthy[0] = false;
+    ed.registryInputValue[0] = 0.0f;
+    registry.inputs[0] = {};
+    registry.inputCount = 0;
+}
+
 static int faultRequests=0;
 static void requestFault(const char*) { ++faultRequests; }
 static Config::Rule& rule(int index,uint16_t id,uint8_t actuator,uint8_t event,uint8_t stops) {
@@ -359,6 +375,7 @@ static void testSequenceWarnings() {
 int main() {
     testSequenceWarnings();
     testOutputCurrentSensor();
+    testSpiTemperatureCondition();
     assert(RulesEngine::supportedSensor(RulesEngine::MAVLINK_THROTTLE));
     assert(RulesEngine::supportedSensor(ChannelRegistry::INPUT_SENSOR_BASE));
     assert(!RulesEngine::supportedSensor(29));

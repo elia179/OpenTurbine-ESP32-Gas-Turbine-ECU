@@ -5,6 +5,7 @@
 #include <Preferences.h>
 #include <Arduino.h>
 #include <ctype.h>
+#include <initializer_list>
 #include <math.h>
 #include "RulesEngine.h"     // after Arduino.h — needs constrain()
 #include "FlightRecorder.h"
@@ -402,58 +403,6 @@ int          Config::ruleCount                = 0;
 uint8_t      Config::controllerSchema         = 0;
 
 namespace {
-bool registryInputPurposeAvailable(const char* purpose) {
-    for (uint8_t i = 0; i < HardwareConfig::channelRegistry.inputCount; ++i) {
-        const auto& input = HardwareConfig::channelRegistry.inputs[i];
-        if (!strcmp(input.purpose, purpose) && ChannelRegistry::channelAddressable(input))
-            return true;
-    }
-    return false;
-}
-
-bool ruleSensorAvailable(uint8_t s) {
-    if (ChannelRegistry::isOutputCurrentSensor(s))
-        return HardwareConfig::channelRegistry.outputCurrentSensorAvailable(s);
-    if (ChannelRegistry::isInputSensor(s)) {
-        uint8_t idx = ChannelRegistry::inputIndexFromSensor(s);
-        return idx < HardwareConfig::channelRegistry.inputCount &&
-               ChannelRegistry::channelAddressable(HardwareConfig::channelRegistry.inputs[idx]);
-    }
-    switch (s) {
-        case 0:  return HardwareConfig::hasOilTemp;
-        case 1:  return HardwareConfig::hasTot;
-        case 2:  return HardwareConfig::hasN1Rpm;
-        case 3:  return HardwareConfig::hasOilPress;
-        case 4:  return HardwareConfig::hasTit;
-        case 5:  return HardwareConfig::hasBattVoltage;
-        case 6:  return HardwareConfig::hasN2Rpm;
-        case 7:  return HardwareConfig::diCh[0].pin >= 0;
-        case 8:  return HardwareConfig::diCh[1].pin >= 0;
-        case 9:  return HardwareConfig::diCh[2].pin >= 0;
-        case 10: return HardwareConfig::diCh[3].pin >= 0;
-        case 11: return HardwareConfig::hasFuelPress;
-        case 12: return HardwareConfig::hasFuelFlow;
-        case 13: return HardwareConfig::hasP1;
-        case 14: return HardwareConfig::hasP2;
-        case 15: return HardwareConfig::hasTorque;
-        case 16: return HardwareConfig::hasFlame;
-        case 17: return HardwareConfig::hasThrottleInput;
-        case 18: return HardwareConfig::hasIdleInput;
-        case 19: return HardwareConfig::hasAfterburner && HardwareConfig::hasAbFlame;
-        case 20: return HardwareConfig::hasGlowPlug && HardwareConfig::hasGlowCurrentSensor;
-        case 21: return HardwareConfig::hasIgniter && HardwareConfig::hasIgniterCurrentSensor;
-        case 22: return HardwareConfig::hasIgniter2 && HardwareConfig::hasIgniter2CurrentSensor;
-        case 23: return HardwareConfig::hasOilPump && HardwareConfig::hasOilPumpCurrentSensor;
-        case 24: return HardwareConfig::hasAfterburner &&
-                        (HardwareConfig::abInputPin >= 0 || registryInputPurposeAvailable("ab_command"));
-        case 25: return HardwareConfig::startPin >= 0 || registryInputPurposeAvailable("start_switch");
-        case 26: return HardwareConfig::stopPin >= 0 || registryInputPurposeAvailable("stop_switch");
-        case 27: return HardwareConfig::hasThrust;
-        case 28: return HardwareConfig::hasMAVLink && HardwareConfig::mavlinkRxPin>=0;
-        default: return false;
-    }
-}
-
 bool ruleActuatorAvailable(uint8_t a) {
     if (ChannelRegistry::isOutputActuator(a)) {
         uint8_t idx = ChannelRegistry::outputIndexFromActuator(a);
@@ -586,6 +535,27 @@ bool validMsFields(JsonVariantConst obj, const char* const* keys, int count, lon
     return true;
 }
 
+// Share the lookup loop for fields with the same bounds to keep the OTA image small.
+__attribute__((noinline)) bool validNumberFields(JsonVariantConst object, float minValue, float maxValue,
+                                                 std::initializer_list<const char*> keys) {
+    for (const char* key : keys)
+        if (!validNumber(object[key], minValue, maxValue)) return false;
+    return true;
+}
+
+__attribute__((noinline)) bool validIntFields(JsonVariantConst object, long minValue, long maxValue,
+                                              std::initializer_list<const char*> keys) {
+    for (const char* key : keys)
+        if (!validInt(object[key], minValue, maxValue)) return false;
+    return true;
+}
+
+__attribute__((noinline)) bool validBoolFields(JsonVariantConst object, std::initializer_list<const char*> keys) {
+    for (const char* key : keys)
+        if (!validBool(object[key])) return false;
+    return true;
+}
+
 bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependencies = true) {
     const char* id = doc["profile_id"] | "";
     if (!id[0] || strlen(id) >= sizeof(Config::profileId)) return false;
@@ -599,27 +569,26 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
     // recommended caps (rpm_limit 500000, tot_limit 1400) are accepted and
     // flagged via Config::loadWarning instead of rejected (warn, don't block).
     if (!validNumber(eng["rpm_limit"], 1000.0f, 1000000000.0f) ||
-        !validNumber(eng["n2_rpm_limit"], 0.0f, 1000000000.0f) ||
-        !validNumber(eng["min_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(eng["tot_limit"], 0.0f, 100000.0f) ||
-        !validNumber(eng["tot_cooldown_target"], 0.0f, 100000.0f) ||
-        !validNumber(eng["tot_safe_margin"], 0.0f, 100000.0f)) return false;
+        !validNumberFields(eng, 0.0f, 1000000000.0f, {
+            "n2_rpm_limit", "min_rpm"
+        }) ||
+        !validNumberFields(eng, 0.0f, 100000.0f, {
+            "tot_limit", "tot_cooldown_target", "tot_safe_margin"
+        })) return false;
     if (present(eng["rpm_limit"]) && present(eng["min_rpm"]) && eng["min_rpm"].as<float>() >= eng["rpm_limit"].as<float>()) return false;
     // tot_cooldown_target >= tot_limit is accepted (warn only) so the
     // controller/system editor's "Save anyway" flow works instead of hard-failing.
 
     JsonVariantConst oil = doc["oil"];
-    if (!validNumber(oil["startup_pressure"], 0.0f, 20.0f) ||
-        !validNumber(oil["startup_pct"], 0.0f, 100.0f) ||
-        !validNumber(oil["startup_min_bar"], 0.0f, 20.0f) ||
-        !validNumber(oil["running_min"], 0.0f, 20.0f) ||
-        !validNumber(oil["map_min"], 0.0f, 20.0f) ||
-        !validNumber(oil["map_max"], 0.0f, 20.0f) ||
+    if (!validNumberFields(oil, 0.0f, 20.0f, {
+            "startup_pressure", "startup_min_bar", "running_min", "map_min", "map_max",
+            "adjust_scale"
+        }) ||
+        !validNumberFields(oil, 0.0f, 100.0f, {
+            "startup_pct", "min_pct", "failsafe_pct"
+        }) ||
         !validBool(oil["use_throttle_map"]) ||
-        !validNumber(oil["adjust_scale"], 0.0f, 20.0f) ||
-        !validNumber(oil["min_pct"], 0.0f, 100.0f) ||
-        !validInt(oil["failsafe_delay_ms"], 0, 60000) ||
-        !validNumber(oil["failsafe_pct"], 0.0f, 100.0f)) return false;
+        !validInt(oil["failsafe_delay_ms"], 0, 60000)) return false;
     if (present(oil["map_min"]) && present(oil["map_max"]) && oil["map_max"].as<float>() < oil["map_min"].as<float>()) return false;
 
     JsonVariantConst su = doc["sequence"]["startup"];
@@ -649,53 +618,45 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
         !validFinalRange("final_check_egt_c", "final_check_egt_max_c", -273.15f, 100000) ||
         !validFinalRange("final_check_oil_min_bar", "final_check_oil_max_bar", -1000, 1000) ||
         !validFinalRange("final_check_battery_min_v", "final_check_battery_max_v", 0, 1000)) return false;
-    if (!validNumber(su["pre_ign_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(su["rpm_target"], 0.0f, 1000000000.0f) ||
-        !validNumber(su["starter_demand"], 0.0f, 100.0f) ||
-        !validNumber(su["temp_confirm_target"], 0.0f, 100000.0f) ||
-        !validNumber(su["wait_tot_target"], 0.0f, 100000.0f) ||
-        !validNumber(su["throttle_set_pct"], 0.0f, 100.0f) ||
-        !validNumber(su["oil_pump_on_pct"], 0.0f, 100.0f) ||
+    if (!validNumberFields(su, 0.0f, 1000000000.0f, {
+            "pre_ign_rpm", "rpm_target"
+        }) ||
+        !validNumberFields(su, 0.0f, 100.0f, {
+            "starter_demand", "throttle_set_pct", "oil_pump_on_pct", "fp2_start_pct", "fp2_end_pct",
+            "fp2_demand_pct"
+        }) ||
+        !validNumberFields(su, 0.0f, 100000.0f, {
+            "temp_confirm_target", "wait_tot_target", "pre_start_egt_limit_c", "startup_egt_dwell_c",
+            "startup_egt_limit_c"
+        }) ||
         !validNumber(su["modified_idle_multiplier"], 0.0f, 10.0f) ||
-        !validNumber(su["pre_start_egt_limit_c"], 0.0f, 100000.0f) ||
-        !validBool(su["startup_egt_guard_enabled"]) ||
-        !validBool(su["startup_egt_immediate_enabled"]) ||
-        !validBool(su["startup_egt_dwell_enabled"]) ||
-        !validNumber(su["startup_egt_dwell_c"], 0.0f, 100000.0f) ||
-        !validInt(su["startup_egt_dwell_ms"], 1, 600000) ||
-        !validNumber(su["startup_egt_limit_c"], 0.0f, 100000.0f) ||
-        !validNumber(su["fp2_start_pct"], 0.0f, 100.0f) ||
-        !validNumber(su["fp2_end_pct"], 0.0f, 100.0f) ||
-        !validNumber(su["fp2_demand_pct"], 0.0f, 100.0f)) return false;
-    if (!validBool(su["flame_turn_off_igniter"]) ||
-        !validBool(su["final_check_n1_enabled"]) ||
-        !validBool(su["final_check_n2_enabled"]) ||
-        !validBool(su["final_check_p1_enabled"]) ||
-        !validBool(su["final_check_p2_enabled"]) ||
-        !validBool(su["final_check_oil_enabled"]) ||
-        !validBool(su["final_check_egt_enabled"]) ||
-        !validBool(su["final_check_battery_enabled"]) ||
-        !validBool(su["final_check_oil_use_shared_min"]) ||
-        !validBool(su["final_check_flame_enabled"]) ||
-        !validBool(su["safety_turn_off_starter"]) ||
-        !validBool(su["safety_turn_off_starter_en"]) ||
-        !validBool(su["safety_turn_off_igniter"]) ||
-        !validBool(su["spool_cut_starter_on_exit"]) ||
-        !validBool(su["spool_cut_starter_en_on_exit"]) ||
-        !validBool(su["oil_prime_use_scavenge"])) return false;
+        !validBoolFields(su, {
+            "startup_egt_guard_enabled", "startup_egt_immediate_enabled", "startup_egt_dwell_enabled"
+        }) ||
+        !validInt(su["startup_egt_dwell_ms"], 1, 600000)) return false;
+    if (!validBoolFields(su, {
+            "flame_turn_off_igniter", "final_check_n1_enabled", "final_check_n2_enabled",
+            "final_check_p1_enabled", "final_check_p2_enabled", "final_check_oil_enabled",
+            "final_check_egt_enabled", "final_check_battery_enabled",
+            "final_check_oil_use_shared_min", "final_check_flame_enabled", "safety_turn_off_starter",
+            "safety_turn_off_starter_en", "safety_turn_off_igniter", "spool_cut_starter_on_exit",
+            "spool_cut_starter_en_on_exit", "oil_prime_use_scavenge"
+        })) return false;
 
     const char* shutdownMs[] = { "rpm_drop_timeout_ms", "cooldown_timeout_ms", "final_stop_timeout_ms", "oil_scavenge_ms" };
     if (!validMsFields(sd, shutdownMs, sizeof(shutdownMs) / sizeof(shutdownMs[0])) ||
         !validInt(sd["final_stop_speed_source"], 0, 3) ||
-        !validNumber(sd["rpm_drop_threshold"], 0.0f, 1000000000.0f) ||
-        !validNumber(sd["rpm_zero_threshold"], 0.0f, 1000000000.0f) ||
-        !validNumber(sd["cooldown_starter_pct"], 0.0f, 100.0f) ||
-        !validNumber(sd["cooldown_oil_pct"], 0.0f, 100.0f) ||
+        !validNumberFields(sd, 0.0f, 1000000000.0f, {
+            "rpm_drop_threshold", "rpm_zero_threshold"
+        }) ||
+        !validNumberFields(sd, 0.0f, 100.0f, {
+            "cooldown_starter_pct", "cooldown_oil_pct"
+        }) ||
         !validNumber(sd["cooldown_oil_pressure_bar"], 0.0f, 20.0f) ||
-        !validBool(sd["cooldown_use_scavenge"]) ||
-        !validBool(sd["cooldown_use_starter"]) ||
-        !validBool(sd["cooldown_use_oil"]) ||
-        !validBool(sd["cooldown_keep_oil_on_exit"])) return false;
+        !validBoolFields(sd, {
+            "cooldown_use_scavenge", "cooldown_use_starter", "cooldown_use_oil",
+            "cooldown_keep_oil_on_exit"
+        })) return false;
     auto sequenceContains = [](char sequence[][24], int count, const char* name) {
         for (int i = 0; i < count; ++i) if (!strcmp(sequence[i], name)) return true;
         return false;
@@ -722,32 +683,32 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
     }
 
     JsonVariantConst th = doc["throttle"];
-    if (!validNumber(th["ramp_up_ms"], 0.0f, 3600000.0f) ||
-        !validNumber(th["ramp_down_ms"], 0.0f, 3600000.0f) ||
-        !validNumber(th["fuel_pump_min_pct"], 0.0f, 100.0f) ||
-        !validNumber(th["idle_max_pct"], 0.0f, 100.0f) ||
+    if (!validNumberFields(th, 0.0f, 3600000.0f, {
+            "ramp_up_ms", "ramp_down_ms"
+        }) ||
+        !validNumberFields(th, 0.0f, 100.0f, {
+            "fuel_pump_min_pct", "idle_max_pct", "pullback_min_pct"
+        }) ||
         !validNumber(th["expo"], 0.0f, 1.0f) ||
-        !validBool(th["pullback_n1"]) ||
-        !validBool(th["pullback_n2"]) ||
-        !validBool(th["pullback_egt"]) ||
-        !validBool(th["pullback_p1"]) ||
-        !validBool(th["pullback_p2"]) ||
-        !validBool(th["pullback_torque"]) ||
-        !validNumber(th["pullback_n1_soft_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(th["pullback_n1_hard_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(th["pullback_n2_soft_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(th["pullback_n2_hard_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(th["pullback_egt_soft_c"], 0.0f, 100000.0f) ||
-        !validNumber(th["pullback_egt_hard_c"], 0.0f, 100000.0f) ||
-        !validNumber(th["pullback_p1_soft_bar"], 0.0f, 1000.0f) ||
-        !validNumber(th["pullback_p1_hard_bar"], 0.0f, 1000.0f) ||
-        !validNumber(th["pullback_p2_soft_bar"], 0.0f, 1000.0f) ||
-        !validNumber(th["pullback_p2_hard_bar"], 0.0f, 1000.0f) ||
-        !validNumber(th["pullback_torque_soft_nm"], 0.0f, 1000000.0f) ||
-        !validNumber(th["pullback_torque_hard_nm"], 0.0f, 1000000.0f) ||
-        !validNumber(th["pullback_min_pct"], 0.0f, 100.0f) ||
+        !validBoolFields(th, {
+            "pullback_n1", "pullback_n2", "pullback_egt", "pullback_p1", "pullback_p2",
+            "pullback_torque"
+        }) ||
+        !validNumberFields(th, 0.0f, 1000000000.0f, {
+            "pullback_n1_soft_rpm", "pullback_n1_hard_rpm", "pullback_n2_soft_rpm",
+            "pullback_n2_hard_rpm", "pullback_approach_zone_rpm"
+        }) ||
+        !validNumberFields(th, 0.0f, 100000.0f, {
+            "pullback_egt_soft_c", "pullback_egt_hard_c"
+        }) ||
+        !validNumberFields(th, 0.0f, 1000.0f, {
+            "pullback_p1_soft_bar", "pullback_p1_hard_bar", "pullback_p2_soft_bar",
+            "pullback_p2_hard_bar"
+        }) ||
+        !validNumberFields(th, 0.0f, 1000000.0f, {
+            "pullback_torque_soft_nm", "pullback_torque_hard_nm"
+        }) ||
         !validNumber(th["pullback_near_limit_rampup_ms"], 0.0f, 20000.0f) ||
-        !validNumber(th["pullback_approach_zone_rpm"], 0.0f, 1000000000.0f) ||
         !validNumber(th["rpm_accel_filter"], 0.02f, 1.0f)) return false;
     const char* limiterModes[] = {"pullback_n1_mode","pullback_n2_mode","pullback_egt_mode",
                                   "pullback_p1_mode","pullback_p2_mode","pullback_torque_mode"};
@@ -777,30 +738,19 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
 
     JsonVariantConst tools = doc["tools"];
     if (present(tools) && (!tools.is<JsonObjectConst>() ||
-        !validInt(tools["fuel_prime_ms"], 100, 60000) ||
-        !validInt(tools["oil_prime_ms"], 100, 60000) ||
-        !validInt(tools["ign_test_ms"], 100, 60000) ||
-        !validInt(tools["ign2_test_ms"], 100, 60000) ||
-        !validInt(tools["glow_test_ms"], 100, 60000) ||
-        !validInt(tools["start_test_ms"], 100, 60000) ||
-        !validNumber(tools["start_test_pct"], 0.0f, 100.0f) ||
-        !validInt(tools["fuel_sol_test_ms"], 50, 60000) ||
-        !validInt(tools["idle_test_ms"], 100, 60000) ||
-        !validInt(tools["oil_scav_test_ms"], 100, 60000) ||
-        !validInt(tools["cool_fan_test_ms"], 100, 60000) ||
-        !validInt(tools["airstarter_test_ms"], 50, 60000) ||
-        !validInt(tools["bleed_valve_test_ms"], 50, 60000) ||
-        !validInt(tools["fuel_pump2_test_ms"], 100, 60000) ||
-        !validNumber(tools["fuel_pump2_test_pct"], 0.0f, 100.0f) ||
-        !validInt(tools["ab_sol_test_ms"], 50, 60000) ||
-        !validInt(tools["ab_pump_test_ms"], 100, 60000) ||
-        !validNumber(tools["ab_pump_test_pct"], 0.0f, 100.0f) ||
-        !validInt(tools["starter_en_test_ms"], 50, 60000) ||
-        !validInt(tools["prop_pitch_test_ms"], 100, 60000) ||
-        !validInt(tools["registry_output_test_ms"], 100, 60000) ||
-        !validInt(tools["status_led_test_ms"], 100, 60000) ||
-        !validInt(tools["fault_led_test_ms"], 100, 60000) ||
-        !validNumber(tools["prop_pitch_test_pct"], 0.0f, 100.0f))) return false;
+        !validIntFields(tools, 100, 60000, {
+            "fuel_prime_ms", "oil_prime_ms", "ign_test_ms", "ign2_test_ms", "glow_test_ms",
+            "start_test_ms", "idle_test_ms", "oil_scav_test_ms", "cool_fan_test_ms",
+            "fuel_pump2_test_ms", "ab_pump_test_ms", "prop_pitch_test_ms", "registry_output_test_ms",
+            "status_led_test_ms", "fault_led_test_ms"
+        }) ||
+        !validNumberFields(tools, 0.0f, 100.0f, {
+            "start_test_pct", "fuel_pump2_test_pct", "ab_pump_test_pct", "prop_pitch_test_pct"
+        }) ||
+        !validIntFields(tools, 50, 60000, {
+            "fuel_sol_test_ms", "airstarter_test_ms", "bleed_valve_test_ms", "ab_sol_test_ms",
+            "starter_en_test_ms"
+        }))) return false;
 
     JsonVariantConst so = doc["standby_oil"];
     if (present(so) && (!so.is<JsonObjectConst>() ||
@@ -816,31 +766,29 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
         JsonVariantConst modes = sf[key];
         if (!modes.isNull() && (!validInt(modes, 2, 6) || (modes.as<int>() & 1))) return false;
     }
-    if (!validBool(sf["p1_trip_enabled"]) || !validBool(sf["p2_trip_enabled"]) ||
-        !validBool(sf["torque_trip_enabled"]) || !validBool(sf["underspeed_enabled"]) ||
+    if (!validBool(sf["p1_trip_enabled"]) || !validBoolFields(sf, {
+            "p2_trip_enabled", "torque_trip_enabled"
+        }) || !validBool(sf["underspeed_enabled"]) ||
         !validInt(sf["check_interval_ms"], 10, 250) ||
         !validNumber(sf["flameout_shutdown_ms"], 100.0f, 60000.0f) ||
         !validInt(sf["egt_source"], 0, 2) ||
         !validInt(sf["flameout_source"], 0, 3) ||
         !validNumber(sf["flameout_n1_min_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(sf["flameout_egt_below_c"], 0.0f, 100000.0f) ||
-        !validNumber(sf["flameout_egt_fall_rate_c_s"], 0.0f, 1000.0f) ||
-        !validNumber(sf["tit_limit_c"], 0.0f, 100000.0f) ||
-        !validNumber(sf["oil_temp_limit_c"], 0.0f, 100000.0f) ||
+        !validNumberFields(sf, 0.0f, 100000.0f, {
+            "flameout_egt_below_c", "tit_limit_c", "oil_temp_limit_c"
+        }) ||
+        !validNumberFields(sf, 0.0f, 1000.0f, {
+            "flameout_egt_fall_rate_c_s", "p1_trip_bar", "p2_trip_bar"
+        }) ||
         !validNumber(sf["fuel_press_min_bar"], 0.0f, 100.0f) ||
         !validNumber(sf["batt_volt_min_v"], 0.0f, 80.0f) ||
-        !validNumber(sf["p1_trip_bar"], 0.0f, 1000.0f) ||
-        !validNumber(sf["p2_trip_bar"], 0.0f, 1000.0f) ||
         !validNumber(sf["torque_trip_nm"], 0.0f, 1000000.0f) ||
-        !validInt(sf["p1_trip_confirm_ms"], 0, 60000) ||
-        !validInt(sf["p2_trip_confirm_ms"], 0, 60000) ||
-        !validInt(sf["torque_trip_confirm_ms"], 0, 60000) ||
-        !validNumber(sf["surge_detect_rpm_variance"], 0.0f, 1000000000000.0f) ||
-        !validInt(sf["low_oil_confirm_ms"], 0, 60000) ||
-        !validInt(sf["oil_zero_confirm_ms"], 0, 60000) ||
-        !validInt(sf["oil_temp_confirm_ms"], 0, 60000) ||
-        !validInt(sf["fuel_press_confirm_ms"], 0, 60000) ||
-        !validInt(sf["batt_low_confirm_ms"], 0, 60000)) return false;
+        !validIntFields(sf, 0, 60000, {
+            "p1_trip_confirm_ms", "p2_trip_confirm_ms", "torque_trip_confirm_ms",
+            "low_oil_confirm_ms", "oil_zero_confirm_ms", "oil_temp_confirm_ms",
+            "fuel_press_confirm_ms", "batt_low_confirm_ms"
+        }) ||
+        !validNumber(sf["surge_detect_rpm_variance"], 0.0f, 1000000000000.0f)) return false;
 
     if (!validEnabledLimit(sf["p1_trip_enabled"],sf["p1_trip_bar"],Config::p1TripEnabled,Config::p1TripLimit) ||
         !validEnabledLimit(sf["p2_trip_enabled"],sf["p2_trip_bar"],Config::p2TripEnabled,Config::p2TripLimit) ||
@@ -860,107 +808,106 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
         !validBool(rl["enabled"]) ||
         !validOptionalStableId(rl["output_id"], sizeof(Config::relightOutputId)) ||
         !validInt(rl["ignition_target"], 0, 2) ||
-        !validInt(rl["trigger_source"], 0, 3) ||
+        !validIntFields(rl, 0, 3, {
+            "trigger_source", "confirm_source"
+        }) ||
         !validInt(rl["trigger_confirm_ms"], 0, 60000) ||
-        !validNumber(rl["trigger_egt_below_c"], 0.0f, 100000.0f) ||
+        !validNumberFields(rl, 0.0f, 100000.0f, {
+            "trigger_egt_below_c", "tot_rise_c"
+        }) ||
         !validNumber(rl["trigger_egt_fall_rate_c_s"], 0.0f, 1000.0f) ||
-        !validInt(rl["confirm_source"], 0, 3) ||
-        !validNumber(rl["min_rpm"], 1.0f, 1000000000.0f) ||
-        !validNumber(rl["confirm_rpm"], 1.0f, 1000000000.0f) ||
-        !validNumber(rl["tot_rise_c"], 0.0f, 100000.0f) ||
+        !validNumberFields(rl, 1.0f, 1000000000.0f, {
+            "min_rpm", "confirm_rpm"
+        }) ||
         !validInt(rl["relight_timeout_ms"], 0, 30000))) return false;
 
     JsonVariantConst cal = doc["calibration"];
-    if (!validInt(cal["throttle_min_raw"], 0, 4095) ||
-        !validInt(cal["throttle_max_raw"], 0, 4095) ||
-        !validInt(cal["idle_min_raw"], 0, 4095) ||
-        !validInt(cal["idle_max_raw"], 0, 4095) ||
+    if (!validIntFields(cal, 0, 4095, {
+            "throttle_min_raw", "throttle_max_raw", "idle_min_raw", "idle_max_raw"
+        }) ||
         !validRawPair(cal, "p1_raw_min", "p1_raw_max") ||
         !validRawPair(cal, "p2_raw_min", "p2_raw_max") ||
         !validRawPair(cal, "fuel_press_raw_min", "fuel_press_raw_max") ||
         !validRawPair(cal, "fuel_flow_raw_min", "fuel_flow_raw_max") ||
-        !validNumber(cal["p1_val_max"], 0.001f, 1000.0f) ||
-        !validNumber(cal["p2_val_max"], 0.001f, 1000.0f) ||
-        !validNumber(cal["fuel_press_val_max"], 0.001f, 1000.0f) ||
-        !validNumber(cal["fuel_flow_val_max"], 0.001f, 1000.0f)) return false;
+        !validNumberFields(cal, 0.001f, 1000.0f, {
+            "p1_val_max", "p2_val_max", "fuel_press_val_max", "fuel_flow_val_max"
+        })) return false;
     if (present(cal["throttle_min_raw"]) && present(cal["throttle_max_raw"]) && cal["throttle_min_raw"].as<int>() == cal["throttle_max_raw"].as<int>()) return false;
     if (present(cal["idle_min_raw"]) && present(cal["idle_max_raw"]) && cal["idle_min_raw"].as<int>() == cal["idle_max_raw"].as<int>()) return false;
     JsonVariantConst poly = cal["oil_poly"];
     if (present(poly) && (!poly.is<JsonObjectConst>() ||
-        !validNumber(poly["a"], -1000000.0f, 1000000.0f) ||
-        !validNumber(poly["b"], -1000000.0f, 1000000.0f) ||
-        !validNumber(poly["c"], -1000000.0f, 1000000.0f) ||
-        !validNumber(poly["d"], -1000000.0f, 1000000.0f) ||
-        !validNumber(poly["x_min"], 0.0f, 4095.0f) ||
-        !validNumber(poly["x_max"], 0.0f, 4095.0f))) return false;
+        !validNumberFields(poly, -1000000.0f, 1000000.0f, {
+            "a", "b", "c", "d"
+        }) ||
+        !validNumberFields(poly, 0.0f, 4095.0f, {
+            "x_min", "x_max"
+        }))) return false;
 
     JsonVariantConst di = doc["dynamic_idle"];
     if (!validInt(di["fuel_mode"], 0, 4) ||
         !validNumber(di["fixed_fuel_pct"], 0.0f, 100.0f) ||
         !validOptionalStableId(di["input_id"], sizeof(Config::fuelIdleInputId)) ||
-        !validNumber(di["input_low"], -1000000000.0f, 1000000000.0f) ||
-        !validNumber(di["input_high"], -1000000000.0f, 1000000000.0f)) return false;
+        !validNumberFields(di, -1000000000.0f, 1000000000.0f, {
+            "input_low", "input_high"
+        })) return false;
     if ((di["fuel_mode"] | 0) == 3 && (di["input_id"] | "")[0]) {
         if ((di["input_low"] | 0.0f) == (di["input_high"] | 1.0f)) return false;
         if (validateHardwareDependencies &&
             !validRuleId(di["input_id"], sizeof(Config::fuelIdleInputId),
-                         ConfigInternal::ruleSourceHandle, ruleSensorAvailable)) return false;
+                         ConfigInternal::ruleSourceHandle, HardwareConfig::isSensorConfigured)) return false;
     }
     if (present(di) && (!di.is<JsonObjectConst>() ||
-        !validNumber(di["target_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(di["ramp_up_ms"], 0.0f, 3600000.0f) ||
-        !validNumber(di["ramp_down_ms"], 0.0f, 3600000.0f) ||
-        !validNumber(di["deadband_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(di["rpm_limit"], 0.0f, 1000000000.0f) ||
+        !validNumberFields(di, 0.0f, 1000000000.0f, {
+            "target_rpm", "deadband_rpm", "rpm_limit", "decel_enter_rpm", "settle_band_rpm",
+            "learn_accel_max"
+        }) ||
+        !validNumberFields(di, 0.0f, 3600000.0f, {
+            "ramp_up_ms", "ramp_down_ms"
+        }) ||
         !validNumber(di["max_multiplier"], 1.0f, 3.0f) ||
         !validBool(di["use_n2"]) ||
         !validInt(di["source"], 0, 3) ||
-        !validNumber(di["target_pressure_bar"], 0.0f, 1000.0f) ||
-        !validNumber(di["pressure_deadband_bar"], 0.0f, 1000.0f) ||
-        !validNumber(di["pressure_limit_bar"], 0.0f, 1000.0f) ||
+        !validNumberFields(di, 0.0f, 1000.0f, {
+            "target_pressure_bar", "pressure_deadband_bar", "pressure_limit_bar",
+            "pressure_decel_enter_bar", "pressure_settle_band_bar", "pressure_learn_rate_max_bar_s"
+        }) ||
         !validNumber(di["i_gain"], 0.0f, 2.0f) ||
         !validNumber(di["i_max"], 0.0f, 0.5f) ||
         !validInt(di["idle_mode"], 0, 1) ||
-        !validNumber(di["decel_enter_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(di["decel_drop_pct"], 0.0f, 50.0f) ||
+        !validNumberFields(di, 0.0f, 50.0f, {
+            "decel_drop_pct", "trim_up_pct_s", "trim_down_pct_s"
+        }) ||
         !validNumber(di["lookahead_ms"], 0.0f, 5000.0f) ||
-        !validNumber(di["settle_band_rpm"], 0.0f, 1000000000.0f) ||
         !validNumber(di["full_response_rpm"], 1.0f, 1000000000.0f) ||
-        !validNumber(di["trim_up_pct_s"], 0.0f, 50.0f) ||
-        !validNumber(di["trim_down_pct_s"], 0.0f, 50.0f) ||
         !validNumber(di["learn_rate"], 0.0f, 1.0f) ||
-        !validNumber(di["learn_accel_max"], 0.0f, 1000000000.0f) ||
-        !validNumber(di["pressure_decel_enter_bar"], 0.0f, 1000.0f) ||
-        !validNumber(di["pressure_settle_band_bar"], 0.0f, 1000.0f) ||
-        !validNumber(di["pressure_full_response_bar"], 0.0001f, 1000.0f) ||
-        !validNumber(di["pressure_learn_rate_max_bar_s"], 0.0f, 1000.0f))) return false;
+        !validNumber(di["pressure_full_response_bar"], 0.0001f, 1000.0f))) return false;
 
     JsonVariantConst ab = doc["afterburner"];
     if (present(ab)) {
         if (!ab.is<JsonObjectConst>() ||
-            !validNumber(ab["min_n1"], 0.0f, 1000000000.0f) ||
-            !validNumber(ab["max_n1"], 0.0f, 1000000000.0f) ||
-            !validNumber(ab["max_tot_for_light"], 0.0f, 100000.0f) ||
-            !validNumber(ab["throttle_threshold"], 0.0f, 1.0f) ||
-            !validBool(ab["use_torch"]) ||
-            !validBool(ab["use_igniter"]) ||
-            !validNumber(ab["torch_spike_pct"], 0.0f, 100.0f) ||
-            !validInt(ab["torch_duration_ms"], 0, 3600000) ||
-            !validNumber(ab["torch_tot_limit"], 0.0f, 100000.0f) ||
-            !validInt(ab["torch_guard_mode"], 0, 2) ||
-            !validInt(ab["flame_mode"], 0, 3) ||
-            !validNumber(ab["tot_rise_deg_c"], 0.0f, 100000.0f) ||
-            !validInt(ab["tot_rise_window_ms"], 0, 3600000) ||
-            !validInt(ab["assume_ignited_ms"], 0, 3600000) ||
-            !validInt(ab["flame_timeout_ms"], 0, 3600000) ||
-            !validInt(ab["flame_loss_delay_ms"], 0, 60000) ||
-            !validNumber(ab["lightup_pump_pct"], 0.0f, 100.0f) ||
-            !validNumber(ab["pump_min_pct"], 0.0f, 100.0f) ||
-            !validNumber(ab["pump_max_pct"], 0.0f, 100.0f) ||
-            !validInt(ab["pump_control_mode"], 0, 2) ||
-            !validNumber(ab["main_fuel_offset_pct"], -20.0f, 50.0f) ||
-            !validInt(ab["stabilize_ms"], 0, 3600000) ||
-            !validNumber(ab["stabilize_max_tot"], 0.0f, 100000.0f)) return false;
+            !validNumberFields(ab, 0.0f, 1000000000.0f, {
+            "min_n1", "max_n1"
+        }) ||
+        !validNumberFields(ab, 0.0f, 100000.0f, {
+            "max_tot_for_light", "torch_tot_limit", "tot_rise_deg_c", "stabilize_max_tot"
+        }) ||
+        !validNumber(ab["throttle_threshold"], 0.0f, 1.0f) ||
+        !validBoolFields(ab, {
+            "use_torch", "use_igniter"
+        }) ||
+        !validNumberFields(ab, 0.0f, 100.0f, {
+            "torch_spike_pct", "lightup_pump_pct", "pump_min_pct", "pump_max_pct"
+        }) ||
+        !validIntFields(ab, 0, 3600000, {
+            "torch_duration_ms", "tot_rise_window_ms", "assume_ignited_ms", "flame_timeout_ms",
+            "stabilize_ms"
+        }) ||
+        !validIntFields(ab, 0, 2, {
+            "torch_guard_mode", "pump_control_mode"
+        }) ||
+        !validInt(ab["flame_mode"], 0, 3) ||
+        !validInt(ab["flame_loss_delay_ms"], 0, 60000) ||
+        !validNumber(ab["main_fuel_offset_pct"], -20.0f, 50.0f)) return false;
         if (present(ab["pump_min_pct"]) && present(ab["pump_max_pct"]) && ab["pump_max_pct"].as<float>() < ab["pump_min_pct"].as<float>()) return false;
     }
 
@@ -988,10 +935,12 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
 
     JsonVariantConst gov = doc["governor"];
     if (present(gov) && (!gov.is<JsonObjectConst>() ||
-        !validNumber(gov["target_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(gov["band_rpm"], 0.0f, 1000000000.0f) ||
-        !validNumber(gov["kp"], 0.0f, 0.01f) ||
-        !validNumber(gov["pitch_kp"], 0.0f, 0.01f) ||
+        !validNumberFields(gov, 0.0f, 1000000000.0f, {
+            "target_rpm", "band_rpm"
+        }) ||
+        !validNumberFields(gov, 0.0f, 0.01f, {
+            "kp", "pitch_kp"
+        }) ||
         !validNumber(gov["pitch_ramp_sec"], 0.0f, 3600000.0f))) return false;
 
     JsonVariantConst rc = doc["rc_input"];
@@ -1023,14 +972,16 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
         !validBool(sav["pulsed_assist_enabled"]) ||
         !validNumber(sav["pulsed_assist_pwm_pct"], 0.0f, 100.0f) ||
         !validNumber(sav["pulsed_assist_until_rpm"], 0.0f, 1000000.0f) ||
-        !validInt(sav["pulsed_assist_on_ms"], 1, 60000) ||
-        !validInt(sav["pulsed_assist_off_ms"], 1, 60000) ||
+        !validIntFields(sav, 1, 60000, {
+            "pulsed_assist_on_ms", "pulsed_assist_off_ms"
+        }) ||
         !validNumber(sav["startup_ramp_pct_per_s"], 0.0f, 1000.0f))) return false;
 
     JsonVariantConst oilxv = doc["oil_advanced"];
     if (present(oilxv) && (!oilxv.is<JsonObjectConst>() ||
-        !validNumber(oilxv["zero_bar"], 0.0f, 100.0f) ||
-        !validNumber(oilxv["deadband_bar"], 0.0f, 100.0f) ||
+        !validNumberFields(oilxv, 0.0f, 100.0f, {
+            "zero_bar", "deadband_bar"
+        }) ||
         !validNumber(oilxv["pump_underflow_delay_ms"], 100.0f, 60000.0f) ||
         !validBool(oilxv["shutdown_on_underflow"]))) return false;
     if (validateHardwareDependencies && (oilxv["shutdown_on_underflow"] | false)) {
@@ -1060,8 +1011,9 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
     JsonVariantConst clv = doc["cluster"];
     if (present(clv) && (!clv.is<JsonObjectConst>() ||
         !validBool(clv["enabled"]) ||
-        !validNumber(clv["n1_warn_rpm"], 0.0f, 1000000.0f) ||
-        !validNumber(clv["n2_warn_rpm"], 0.0f, 1000000.0f) ||
+        !validNumberFields(clv, 0.0f, 1000000.0f, {
+            "n1_warn_rpm", "n2_warn_rpm"
+        }) ||
         !validNumber(clv["tot_warn_c"], 0.0f, 100000.0f) ||
         !validNumber(clv["oil_warn_bar"], 0.0f, 1000.0f))) return false;
 
@@ -1080,9 +1032,10 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
             const int kind = rule["kind"] | -1;
             if(!validOptionalStableId(rule["name"], sizeof(Config::Rule::name)))return false;
             if (!validInt(rule["controller_id"], 1, 65535) ||
-                !validInt(rule["activate_event"], 0, 4) ||
-                !validInt(rule["activate_events"], 1, 31) ||
-                !validInt(rule["deactivate_events"], 1, 31)) return false;
+        !validInt(rule["activate_event"], 0, 4) ||
+        !validIntFields(rule, 1, 31, {
+            "activate_events", "deactivate_events"
+        })) return false;
             const bool scheduled = !rule["activate_events"].isNull() || !rule["activate_event"].isNull();
             const uint8_t starts = rule["activate_events"] | uint8_t(scheduled ? 1u << (rule["activate_event"] | 0) : 0);
             if (scheduled && (rule["deactivate_events"].isNull() || rule["controller_id"].isNull() ||
@@ -1094,42 +1047,40 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
                     if ((other["controller_id"] | uint16_t(0)) == id) ++matches;
                 if (matches != 1) return false;
             }
-            if (!validBool(rule["enabled"]) ||
-                !validBool(rule["use_idle_as_mapping_minimum"]) ||
-                !validBool(rule["use_idle_rpm_as_target_minimum"]) ||
-                !validInt(rule["kind"], 0, 3) ||
-                !validInt(rule["op"], 0, 1) ||
-                !validNumber(rule["threshold"], -1000000.0f, 1000000.0f) ||
-                !validNumber(rule["on_value"], 0.0f, 1.0f) ||
-                !validNumber(rule["off_value"], 0.0f, 1.0f) ||
-                !validNumber(rule["hysteresis"], 0.0f, 1000000.0f) ||
-                !validInt(rule["confirm_ms"], 0, 60000) ||
-                !validNumber(rule["input_min"], -1000000.0f, 1000000.0f) ||
-                !validNumber(rule["input_max"], -1000000.0f, 1000000.0f) ||
-                !validNumber(rule["output_min"], 0.0f, 1.0f) ||
-                !validNumber(rule["output_max"], 0.0f, 1.0f) ||
+            if (!validBoolFields(rule, {
+            "enabled", "use_idle_as_mapping_minimum", "use_idle_rpm_as_target_minimum"
+        }) ||
+        !validInt(rule["kind"], 0, 3) ||
+        !validInt(rule["op"], 0, 1) ||
+        !validNumberFields(rule, -1000000.0f, 1000000.0f, {
+            "threshold", "input_min", "input_max"
+        }) ||
+        !validNumberFields(rule, 0.0f, 1.0f, {
+            "on_value", "off_value", "output_min", "output_max"
+        }) ||
+        !validNumber(rule["hysteresis"], 0.0f, 1000000.0f) ||
+        !validInt(rule["confirm_ms"], 0, 60000) ||
                 !validInt(rule["mode_mask"], !scheduled ? 1 : 0, 15) ||
                 !(validateHardwareDependencies
                     ? validRuleId(rule["target"], sizeof(Config::Rule::targetId), ConfigInternal::ruleTargetHandle, ruleActuatorAvailable)
                     : validRequiredStableId(rule["target"], sizeof(Config::Rule::targetId)))) return false;
             if (kind != 3 &&
                 !(validateHardwareDependencies
-                    ? validRuleId(rule["source"], sizeof(Config::Rule::sourceId), ConfigInternal::ruleSourceHandle, ruleSensorAvailable)
+                    ? validRuleId(rule["source"], sizeof(Config::Rule::sourceId), ConfigInternal::ruleSourceHandle, HardwareConfig::isSensorConfigured)
                     : validRequiredStableId(rule["source"], sizeof(Config::Rule::sourceId)))) return false;
             if (kind == 2) {
                 const int targetSourceType = rule["target_source_type"] | -1;
                 if (!validInt(rule["target_source_type"], 0, 2) ||
-                    !validNumber(rule["target_fixed"], -1000000.0f, 1000000.0f) ||
-                    !validNumber(rule["target_low"], -1000000.0f, 1000000.0f) ||
-                    !validNumber(rule["target_high"], -1000000.0f, 1000000.0f) ||
-                    !validNumber(rule["target_input_min"], -1000000.0f, 1000000.0f) ||
-                    !validNumber(rule["target_input_max"], -1000000.0f, 1000000.0f) ||
-                    !validNumber(rule["response_gain"], 0.0f, 1000.0f) ||
-                    !validNumber(rule["integral_gain"], 0.0f, 1000.0f) ||
-                    !validNumber(rule["deadband"], 0.0f, 1000000.0f)) return false;
+        !validNumberFields(rule, -1000000.0f, 1000000.0f, {
+            "target_fixed", "target_low", "target_high", "target_input_min", "target_input_max"
+        }) ||
+        !validNumberFields(rule, 0.0f, 1000.0f, {
+            "response_gain", "integral_gain"
+        }) ||
+        !validNumber(rule["deadband"], 0.0f, 1000000.0f)) return false;
                 if (targetSourceType != 0 &&
                     !(validateHardwareDependencies
-                        ? validRuleId(rule["target_source"], sizeof(Config::Rule::targetSourceId), ConfigInternal::ruleSourceHandle, ruleSensorAvailable)
+                        ? validRuleId(rule["target_source"], sizeof(Config::Rule::targetSourceId), ConfigInternal::ruleSourceHandle, HardwareConfig::isSensorConfigured)
                         : validRequiredStableId(rule["target_source"], sizeof(Config::Rule::targetSourceId)))) return false;
                 if (targetSourceType == 2 &&
                     rule["target_input_max"].as<float>() == rule["target_input_min"].as<float>()) return false;
@@ -1485,8 +1436,8 @@ bool Config::sanitizeForHardware() {
     int claimedTargetCount = 0;
     for (int i = 0; i < ruleCount; i++) {
         Rule r = rules[i];
-        if ((r.kind != 3 && !ruleSensorAvailable(r.sensor)) || !ruleActuatorAvailable(r.actuator)) { changed = true; continue; }
-        if (r.kind == 2 && r.targetSourceType != 0 && !ruleSensorAvailable(r.targetSensor)) { changed = true; continue; }
+        if ((r.kind != 3 && !HardwareConfig::isSensorConfigured(r.sensor)) || !ruleActuatorAvailable(r.actuator)) { changed = true; continue; }
+        if (r.kind == 2 && r.targetSourceType != 0 && !HardwareConfig::isSensorConfigured(r.targetSensor)) { changed = true; continue; }
         if ((r.kind == 1 || r.kind == 2) && !ruleActuatorSupportsVariable(r.actuator)) { changed = true; continue; }
         // Afterburner fuel remains owned by its ignition/running state
         // machine. Other fitted outputs may use a custom normal owner when
@@ -1854,11 +1805,11 @@ bool Config::copyStoredSettings(Print& destination) {
 }
 
 bool Config::_saveSettingsJson(const char* settingsJson, size_t settingsLen,
-                               bool writeRuntimeHardware) {
+                               bool writeRuntimeHardware, bool stageForRuntime) {
     static constexpr const char* TMP_PATH = "/ecu_config.tmp";
 #if defined(OT_PLATFORM_ESP32) || defined(OT_PLATFORM_ESP32S3)
     static constexpr const char* APPLY_PATH = "/config_apply.tmp";
-    const bool hasStagedSettings = settingsLen > 0;
+    const bool hasStagedSettings = settingsLen > 0 && (!settingsJson || stageForRuntime);
 #endif
     if (!acquireStorageWrite()) {
         Serial.println("[Config] Timed out waiting to write ecu_config.json");
@@ -1878,7 +1829,7 @@ bool Config::_saveSettingsJson(const char* settingsJson, size_t settingsLen,
     // normally zero-copy, but a fully configured Classic ESP32 may not have a
     // large enough contiguous block until that transfer buffer is released.
     // This file is transaction scratch only; boot never consumes it.
-    if (settingsJson) {
+    if (settingsJson && stageForRuntime) {
         File apply = LittleFS.open(APPLY_PATH, "w");
         const bool applyOk = apply && settingsLen > 0 &&
             apply.write(reinterpret_cast<const uint8_t*>(settingsJson), settingsLen) == settingsLen;
@@ -2067,7 +2018,7 @@ bool Config::validateRuntimeHardwareDependencies() {
     if (fuelIdleMode == 3) {
         if (fuelIdleInputId[0]) {
             const int8_t sensor = ConfigInternal::ruleSourceHandle(fuelIdleInputId);
-            if (sensor < 0 || !ruleSensorAvailable((uint8_t)sensor)) return false;
+            if (sensor < 0 || !HardwareConfig::isSensorConfigured((uint8_t)sensor)) return false;
         } else if (!HardwareConfig::hasIdleInput) return false;
     }
     auto sequenceContains = [](char sequence[][24], int count, const char* name) {

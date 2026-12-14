@@ -117,6 +117,27 @@
     ? 'Saved · ECU applying changes…'
     : data.verified ? 'Saved to ECU storage' : 'Saved';
 
+  window.OTConfirmConfigApply = async function (data, expectedEcu, failureMessage) {
+    const generation = data?.apply_generation;
+    if (!Number.isInteger(generation) || generation <= 0) return false;
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      const status = await window.OTReadJson('/api/status?apply_generation=' + generation,
+        {withEcu:true, attempts:1, timeoutMs:1500}).catch(() => null);
+      if (status?.ecu && status.ecu !== expectedEcu)
+        throw new Error('The connected ECU changed before apply was confirmed. Reconnect to the original ECU and reload.');
+      if (status?.ecu === expectedEcu) {
+        if (Number.isInteger(data.apply_boot) && status.value?.boot_count !== data.apply_boot)
+          throw new Error('The ECU restarted before apply was confirmed. Reload and verify the saved values.');
+        if (status.value?.apply_result === 'applied') return true;
+        if (status.value?.apply_result === 'failed')
+          throw new Error(failureMessage || 'The ECU could not apply the changes. Reload and verify the saved values before retrying.');
+      }
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    throw new Error('The ECU acknowledged the save, but apply could not be confirmed. Reload and verify the saved values before retrying.');
+  };
+
   // A page changing Hardware and Settings sends both diffs in one request.
   window.OTSaveHardwarePatch = function (patch, source = '', settings = null, expectedEcu = '', expectedBoot) {
     const payload = settings && Object.keys(settings).length ? {...patch, _settings_patch:settings} : patch;

@@ -1018,9 +1018,8 @@ function renderSystemSetup() {
   }
   const frBtn = document.getElementById('btn-factory-reset');
   if (frBtn) frBtn.disabled = !['STANDBY', 'FAULT'].includes(runtimeMode);
-  const cfgRestoreBtn = document.getElementById('cfg-restore-btn');
-  if (cfgRestoreBtn) {
-    cfgRestoreBtn.disabled = _engineFileRestoreBusy || !['STANDBY', 'FAULT'].includes(runtimeMode);
+  updateEngineFileButtons();
+  if (document.getElementById('cfg-restore-btn')) {
     if (window._otRestoredEngineVerified) {
       const state = document.getElementById('cfg-backup-state');
       const message = document.getElementById('cfg-backup-msg');

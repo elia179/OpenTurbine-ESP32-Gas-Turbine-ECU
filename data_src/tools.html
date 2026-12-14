@@ -303,12 +303,15 @@ async function saveTestSettings(){
   status.textContent = 'Saving…';
   try{
     let saved;
+    let applied = false;
     let ecu;
     if (Object.keys(toolsPatch).length) {
       ecu = window.OTConfigEditor.requireEcu();
       if (!await window.OTWaitForPageTelemetryIdle()) throw new Error('Live status is busy. Try saving again.');
       const {response, data} = await window.OTSaveConfigPatch({tools:toolsPatch}, ecu);
       if (!response.ok || data?.ok !== true) throw new Error(data?.error || data?.reason || 'HTTP ' + response.status);
+      if (data.apply_generation) status.textContent = 'Saved — applying…';
+      applied = await window.OTConfirmConfigApply(data, ecu);
       saved = data;
       cfgData.tools = {...cfgData.tools, ...toolsPatch};
       TOOLS.forEach(t => {
@@ -338,7 +341,7 @@ async function saveTestSettings(){
         returnPath:'/tools.html', expectedEcu:ecu, message:'Tool settings saved. The ECU is restarting.'
       });
     } else {
-      const message = [saved && window.OTSavedMessage(saved), preferenceMessage].filter(Boolean).join('. ');
+      const message = [saved && (applied ? 'Saved and applied' : window.OTSavedMessage(saved)), preferenceMessage].filter(Boolean).join('. ');
       window.OTShowSaveNotice(document.getElementById('tools-save-feedback'), message || 'No changes to save');
     }
   } catch (error) {

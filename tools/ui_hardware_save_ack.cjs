@@ -16,8 +16,8 @@ const {chromium}=require('playwright');
    friendlyHardwareSaveError({error:'Hardware patch rejected',detail:'Custom device setting out of range'})
   ]),['Another configuration update is in progress','Hardware patch rejected. Custom device setting out of range']);
   const result=await p.evaluate(async()=>{
-   const actualFetch=window.fetch,actualAlert=window.alert;const messages=[];let reboots=0,writes=0;
-   window.alert=message=>messages.push(message);showRebootOverlay=()=>reboots++;
+   const actualFetch=window.fetch,actualAlert=window.alert,actualReboot=window.OTShowRebootOverlay;const messages=[];const reboots=[];let writes=0;
+   window.alert=message=>messages.push(message);window.OTShowRebootOverlay=options=>reboots.push(options.expectedEcu);
    const result=[];
    try{
     for(const body of ['{}','null','not JSON','{"ok":false,"error":"rejected"}','{"ok":true,"reboot":true}']){
@@ -47,8 +47,25 @@ const {chromium}=require('playwright');
     cfg.profile_desc='draft from the original ECU';dirty();await _doSave();
     if(!_hwDirty||!document.getElementById('save-msg').textContent.includes('Reload this page'))throw Error('Hardware did not keep the blocked draft');
     return {result,reboots,writes,messages};
-   }finally{window.fetch=actualFetch;window.alert=actualAlert;}
-  });assert.equal(result.reboots,1);assert.equal(result.writes,7);assert(result.result.slice(0,4).every(r=>r.dirty));assert.equal(result.result[4].dirty,false);assert(result.result.slice(0,3).every(r=>r.status.includes('unconfirmed')));
-  console.log('PASS '+(packed?'compressed':'source')+' hardware preserves drafts and verifies an interrupted save on the same ECU');await p.close();
+   }finally{window.fetch=actualFetch;window.alert=actualAlert;window.OTShowRebootOverlay=actualReboot;}
+  });assert.deepEqual(result.reboots,['0123456789ab']);assert.equal(result.writes,7);assert(result.result.slice(0,4).every(r=>r.dirty));assert.equal(result.result[4].dirty,false);assert(result.result.slice(0,3).every(r=>r.status.includes('unconfirmed')));
+  await p.clock.install();
+  await p.evaluate(()=>{
+   const real=window.fetch;
+   window.__reconnectEcu='abcdef012345';
+   window.__reconnected=0;
+   window.fetch=(url,options)=>url==='/api/status'
+    ? Promise.resolve(new Response(JSON.stringify({restart_pending:false}),{
+       headers:{'X-OpenTurbine-ECU':window.__reconnectEcu}}))
+    : real(url,options);
+   OTShowRebootOverlay({expectedEcu:'0123456789ab',seconds:3,onReconnect:()=>window.__reconnected++});
+  });
+  await p.clock.runFor(3200);
+  assert.match(await p.locator('#reboot-timer').textContent(),/different ECU/);
+  assert.equal(await p.evaluate(()=>window.__reconnected),0);
+  await p.evaluate(()=>{window.__reconnectEcu='0123456789ab';});
+  await p.clock.runFor(1600);
+  assert.equal(await p.evaluate(()=>window.__reconnected),1);
+  console.log('PASS '+(packed?'compressed':'source')+' hardware retains drafts, verifies lost replies, and waits for the original ECU');await p.close();
  }}finally{await browser.close();}process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});

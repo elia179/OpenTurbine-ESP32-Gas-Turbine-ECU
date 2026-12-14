@@ -71,6 +71,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <span style="font-size:.75rem;color:var(--dim)">Saved minimum: <span id="fp-min-saved">—</span>%</span>
       </div>
       <div id="fp-min-status" style="font-size:.75rem;color:var(--yellow);min-height:1rem"></div>
+      <div id="fp-min-restart-note" class="cfg-desc" hidden>Saving a different minimum will restart the ECU.</div>
     </div>
   </div>
 
@@ -496,10 +497,10 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       </div>
       <div style="display:flex;align-items:center;gap:.5rem;margin:.5rem 0;flex-wrap:wrap">
         <div style="font-size:.72rem;color:var(--dim)">Measured voltage (V):</div>
-        <input type="number" id="bv-known-v" min="0" max="60" step="0.1" placeholder="12.0" style="width:6rem">
+        <input type="number" id="bv-known-v" min="0" max="60" step="0.01" placeholder="12.00" style="width:6rem">
       </div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
-        <button onclick="captureBattVolt()">Capture &amp; Compute</button>
+        <button onclick="captureBattVolt()" id="btn-bv-capture">Capture &amp; Compute</button>
         <button onclick="saveBattVoltDivider()" id="btn-bv-save" disabled>Save</button>
       </div>
       <div id="bv-status" style="font-size:.75rem;color:var(--dim)"></div>
@@ -878,6 +879,7 @@ document.addEventListener('DOMContentLoaded', () => {
   c.hardware = hw;
   const fuelMetering = fuelMeteringCalibrationOutput(hw);
   setRowVisible('fuelpump-min-cal-row', !!fuelMetering);
+  document.getElementById('fp-min-restart-note').hidden = hw.platform !== 'esp32';
   syncCalibrationPressureUnits();
   refreshCalibrationTemperatureLabels();
   oilCalibrationModeChanged();
@@ -1325,7 +1327,8 @@ window.applyData = function(d) {
   }
   if (hasBattVolt && d.batt_voltage !== undefined) {
     setText('cal-battvolt',     Number(d.batt_voltage).toFixed(2) + ' V');
-    setText('cal-battvolt-raw', adcMvText(d.batt_voltage_raw, 'battery_voltage'));
+    const millivolts = batteryAdcMv(d, d.batt_voltage_raw);
+    setText('cal-battvolt-raw', Number.isFinite(millivolts) ? Math.round(millivolts) + ' mV' : '—');
     bar('bar-battvolt', d.batt_voltage, 0, 16, true);
   }
   if (hasTorque && d.torque !== undefined) {
@@ -2113,8 +2116,10 @@ function renderOutputCurrentCalibrations(hw) {
       const patch = {channel_registry_calibration:{id:output.id, direction:'output',
         current_zero_v:+zeroV.toFixed(4), current_mv_a:+sensitivity.toFixed(4)}};
       const {response, data} = await window.OTSaveHardwarePatch(patch, 'calibration', null, ecu, reference.boot);
+      if (data.apply_generation) status.textContent = 'Saved — applying…';
+      const applied = await window.OTConfirmConfigApply(data, ecu);
       window.OTSetup?.mark('calibration', response);
-      status.textContent = `${window.OTSavedMessage(data)} · ${zeroV.toFixed(3)} V at zero · ${sensitivity.toFixed(2)} mV/A`;
+      status.textContent = `${applied ? 'Saved and applied' : window.OTSavedMessage(data)} · ${zeroV.toFixed(3)} V at zero · ${sensitivity.toFixed(2)} mV/A`;
       if (data.reboot) window.OTShowRebootOverlay?.({returnPath:'/calibration.html#' + row.id, expectedEcu:ecu});
     });
     insertAfter.after(row);
@@ -2622,11 +2627,25 @@ async function fpMinSave() {
   const status=document.getElementById('fp-min-status'), button=document.getElementById('btn-fp-min-save');
   _fpMinSavePending=true;button.disabled=true;
   try{
+    const ecu = requireCalibrationEcu();
+    const boot = calibrationFrameBoot;
     if(!await fpMinStop(true))return;
-    const {response:r,data:b}=await window.OTSaveConfigPatch({throttle:{fuel_pump_min_pct:pct}});
+    const patch = {throttle:{fuel_pump_min_pct:pct}};
+    if (live.fuel_pump_min_pct === pct) {
+      const current = await readCalibrationConfig('/api/config', ecu);
+      if (!OTConfigPatchChanged(current, patch)) {
+        status.textContent = 'No changes to save';
+        return;
+      }
+    }
+    status.textContent = 'Saving…';
+    const {response:r,data:b}=await window.OTSaveConfigPatch(patch, ecu, boot);
     if(!r.ok||b.ok!==true)throw new Error(b.error||b.reason||('HTTP '+r.status));
+    if (b.apply_generation) status.textContent = 'Saved — applying…';
+    const applied = await window.OTConfirmConfigApply(b, ecu);
+    if (b.reboot) showCalibrationSaveResult(b, ecu, 'Fuel-pump minimum saved', false);
     document.getElementById('fp-min-saved').textContent=pct.toFixed(1);
-    status.textContent='Saved '+pct.toFixed(1)+'% as the fuel-pump minimum spin.';
+    status.textContent = (applied ? 'Saved and applied ' : 'Saved ') + pct.toFixed(1) + '% as the fuel-pump minimum.';
   }catch(e){status.textContent='Save error: '+e.message;}
   finally{
     _fpMinSavePending=false;button.disabled=false;
@@ -3155,6 +3174,24 @@ function reportCalibrationSaveError(error) {
   }
 }
 
+async function confirmCalibrationApply(data, expectedEcu) {
+  if (data.apply_generation)
+    window.OTShowSaveNotice(document.getElementById('calibration-save-feedback'), 'Saved — applying…');
+  return window.OTConfirmConfigApply(data, expectedEcu);
+}
+
+function showCalibrationSaveResult(data, expectedEcu, message, applied) {
+  if (data.reboot) {
+    window.OTShowRebootOverlay?.({returnPath:'/calibration.html' + location.hash,
+      expectedEcu, detail:message, message:'Calibration saved — ECU restarting…'});
+    return;
+  }
+  const result = data.unchanged ? 'No changes to save' : message ||
+    (applied ? 'Saved and applied' : window.OTSavedMessage(data));
+  window.OTShowSaveNotice(document.getElementById('calibration-save-feedback'),
+    [result, data.warn].filter(Boolean).join(' · '));
+}
+
 // ── Hardware patch ───────────────────────────────────────────
 function patchHardware(patch, onOk, canSave, expectedBoot) {
   const save = async () => {
@@ -3163,21 +3200,18 @@ function patchHardware(patch, onOk, canSave, expectedBoot) {
     if (canSave && !await canSave()) return null;
     requireCalibrationEcu();
     if(!OTConfigPatchChanged(current,patch))return {response:{ok:true},data:{ok:true,unchanged:true}};
-    return window.OTSaveHardwarePatch(patch, '', null, expectedEcu, expectedBoot);
+    const result = await window.OTSaveHardwarePatch(patch, '', null, expectedEcu, expectedBoot);
+    return {...result, expectedEcu};
   };
   const request = window.OTWithTelemetryPaused ? window.OTWithTelemetryPaused(save) : save();
   return request
-  .then(result => {
+  .then(async result => {
     if (!result) return;
-    const {response, data:d} = result;
+    const {response, data:d, expectedEcu} = result;
+    const applied = await confirmCalibrationApply(d, expectedEcu);
     if (!d.unchanged) window.OTSetup?.mark('calibration', response);
     onOk();
-    if (d.reboot) window.OTShowRebootOverlay?.({returnPath:'/calibration.html'});
-    else if (d.applying || d.unchanged) {
-      window.OTShowSaveNotice(document.getElementById('calibration-save-feedback'),
-        d.unchanged ? 'No changes to save' : window.OTSavedMessage(d));
-    }
-    if (d.warn) alert(d.warn);
+    showCalibrationSaveResult(d, expectedEcu, '', applied);
   })
   .catch(reportCalibrationSaveError);
 }
@@ -3190,12 +3224,11 @@ async function saveCalibrationPatch(hardwarePatch, onHardwareOk, configPatch, ms
   try {
     const expectedEcu = requireCalibrationEcu();
     const {response, data} = await window.OTSaveHardwarePatch(hardwarePatch, 'calibration', configPatch, expectedEcu, expectedBoot);
+    const applied = await confirmCalibrationApply(data, expectedEcu);
     if (!data.unchanged) window.OTSetup?.mark('calibration', response);
     onHardwareOk?.();
     onConfigOk?.();
-    alert([msg, data.warn, data.reboot ? 'The ECU is restarting.' :
-      data.applying ? 'The ECU is applying the changes.' : ''].filter(Boolean).join('\n'));
-    if (data.reboot) window.OTShowRebootOverlay?.({returnPath:'/calibration.html'});
+    showCalibrationSaveResult(data, expectedEcu, msg, applied);
   } catch (error) {
     reportCalibrationSaveError(error);
   }
@@ -3578,41 +3611,88 @@ function saveOilTempKnown(){
 }
 
 // ── Battery voltage calibration ───────────────────────────────
-let _bvComputedDivider = null;
+let _bvCapture = null;
 let _bvSaving = false;
-function captureBattVolt() {
+function usesPcbSupplyVoltage() {
+  return cfg.hardware?._pcb_profile?.fixed_functions?.supply_voltage?.available === true;
+}
+
+function batteryAdcMv(data, raw) {
+  if (Number.isFinite(data.batt_voltage_adc_mv)) return data.batt_voltage_adc_mv;
+  if (usesPcbSupplyVoltage()) return NaN;
+  return validAdcRaw(raw) ? adcMv(raw, 'battery_voltage') : NaN;
+}
+
+async function captureBattVolt() {
   if (_bvSaving) return;
+  const capture = document.getElementById('btn-bv-capture');
+  if (capture.disabled) return;
   const save = document.getElementById('btn-bv-save');
   const status = document.getElementById('bv-status');
-  _bvComputedDivider = null;
+  _bvCapture = null;
   save.disabled = true;
   status.textContent = '';
-  const known = parseFloat(document.getElementById('bv-known-v').value);
-  if (isNaN(known) || known <= 0) { alert('Enter the measured voltage first.'); return; }
-  const raw = liveAdcRaw('batt_voltage_raw');
-  if (!Number.isFinite(raw) || raw <= 0) { alert('No battery ADC-pin voltage yet — check wiring.'); return; }
-  const vAdc = adcMv(raw, 'battery_voltage') / 1000;
-  if (vAdc < 0.01) { alert('ADC-pin voltage is too low to compute the divider reliably.'); return; }
-  // Battery voltage = configured ADC pin voltage × divider
-  _bvComputedDivider = known / vAdc;
-  _bvComputedDivider = Math.round(_bvComputedDivider * 100) / 100;
-  if (_bvComputedDivider < 1 || _bvComputedDivider > 100) {
-    alert('Computed divider is outside the supported 1-100 range. Check the measured voltage and wiring.');
-    _bvComputedDivider = null;
-    return;
+  const known = document.getElementById('bv-known-v').valueAsNumber;
+  if (!Number.isFinite(known) || known <= 0) { alert('Enter the measured voltage first.'); return; }
+  capture.disabled = true;
+  try {
+    const expectedEcu = requireCalibrationEcu();
+    const {ecu, frame} = await (window.OTWithTelemetryPaused
+      ? window.OTWithTelemetryPaused(readCalibrationSnapshot) : readCalibrationSnapshot());
+    if (ecu !== expectedEcu || requireCalibrationEcu() !== expectedEcu)
+      throw new Error('The connected ECU changed. Reload Calibration before capturing again.');
+    if (usesPcbSupplyVoltage() && (!frame.batt_healthy || !Number.isFinite(frame.batt_voltage_adc_mv)))
+      throw new Error('No calibrated ADC reading from the PCB. Check the supply and try again.');
+    const channel = registryInputForPurpose('battery_voltage');
+    const raw = Number(channel?.driver) === 9
+      ? calibrationI2cRaw(frame.registry_inputs?.find(row => String(row.id) === String(channel.id)))
+      : frame.batt_voltage_raw;
+    const millivolts = batteryAdcMv(frame, raw);
+    if (!Number.isFinite(millivolts) || millivolts <= 0)
+      throw new Error('No battery ADC-pin voltage yet. Check wiring.');
+    if (millivolts < 10)
+      throw new Error('ADC-pin voltage is too low to compute the divider reliably.');
+    const divider = Math.round(known * 100000 / millivolts) / 100;
+    if (divider < 1 || divider > 100)
+      throw new Error('Computed divider is outside the supported 1–100 range. Check the measured voltage and wiring.');
+    _bvCapture = { divider, boot:frame.boot_count, known, millivolts };
+    status.textContent = 'ADC pin: ' + Math.round(millivolts) + ' mV  Measured: ' + known + ' V  → Divider: ' + divider;
+    save.disabled = false;
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    capture.disabled = false;
   }
-  status.textContent =
-    'ADC pin: ' + adcMvText(raw, 'battery_voltage') + '  Measured: ' + known + ' V  → Divider: ' + _bvComputedDivider;
-  save.disabled = false;
 }
 function saveBattVoltDivider() {
-  if (_bvSaving || _bvComputedDivider === null) return;
-  const divider = _bvComputedDivider;
+  if (_bvSaving || !_bvCapture) return;
+  const {divider, boot, known, millivolts} = _bvCapture;
   const save = document.getElementById('btn-bv-save');
+  const status = document.getElementById('bv-status');
+  if (document.getElementById('bv-known-v').valueAsNumber !== known) {
+    status.textContent = 'Measured voltage changed. Capture again before saving.';
+    _bvCapture = null;
+    save.disabled = true;
+    return;
+  }
+  if (Number.isInteger(calibrationFrameBoot) && boot !== calibrationFrameBoot) {
+    status.textContent = 'The ECU restarted. Capture the measured voltage again.';
+    _bvCapture = null;
+    save.disabled = true;
+    return;
+  }
   _bvSaving = true;
   save.disabled = true;
   const patch = { sensors: { batt_voltage: { divider } } };
-  const registryPatch = registryCalibrationPatch('battery_voltage', { analog_divider: divider });
+  const registryPatch = registryCalibrationPatch('battery_voltage', {
+    analog_divider: divider, calibration_points: []
+  });
+  if (registryPatch && usesPcbSupplyVoltage()) {
+    registryPatch.channel_registry_calibration._capture = {
+      ecu_id: calibrationHardwareEcu, boot_count: boot,
+      reference_v: known, adc_mv: millivolts
+    };
+  }
   if (registryPatch) Object.assign(patch, registryPatch);
   patchHardware(patch, () => {
     if (!cfg.hardware) cfg.hardware = {};
@@ -3620,13 +3700,15 @@ function saveBattVoltDivider() {
     if (!cfg.hardware.sensors.batt_voltage) cfg.hardware.sensors.batt_voltage = {};
     cfg.hardware.sensors.batt_voltage.divider = divider;
     const registry = registryInputForPurpose('battery_voltage');
-    if (registry) registry.analog_divider = divider;
-    document.getElementById('bv-status').textContent =
-      'Saved divider = ' + divider;
-    _bvComputedDivider = null;
-  }).finally(() => {
+    if (registry) {
+      registry.analog_divider = divider;
+      registry.calibration_points = [];
+    }
+    status.textContent = 'Saved divider = ' + divider;
+    _bvCapture = null;
+  }, undefined, boot).finally(() => {
     _bvSaving = false;
-    save.disabled = _bvComputedDivider === null;
+    save.disabled = !_bvCapture;
   });
 }
 
@@ -3953,12 +4035,10 @@ async function patchConfig(patch, msg, onOk, expectedBoot) {
       error.status = r.status;
       throw error;
     }
-    const apiWarn = d.unchanged ? 'No changes to save; calibration already matches.' : d.warn || '';
+    const applied = await confirmCalibrationApply(d, expectedEcu);
     if (!d.unchanged) window.OTSetup?.mark('calibration', r);
     if (onOk) onOk();
-    alert([d.unchanged ? '' : msg, apiWarn, d.reboot ? 'The ECU is restarting.' :
-      d.applying ? 'The ECU is applying the changes.' : ''].filter(Boolean).join('\n'));
-    if (d.reboot) window.OTShowRebootOverlay?.({returnPath:'/calibration.html'});
+    showCalibrationSaveResult(d, expectedEcu, msg, applied);
   } catch(e) {
     reportCalibrationSaveError(e);
   }

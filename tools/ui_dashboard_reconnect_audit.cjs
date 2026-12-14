@@ -55,7 +55,7 @@ const {chromium} = require('playwright');
         const originalFetch = window.fetch;
         const requests = [];
         window.fetch = (url, options) => {
-          if (['/api/start','/api/start-limited','/api/stop','/api/hardware'].includes(url)) {
+          if (['/api/start','/api/start-limited','/api/stop','/api/hardware'].includes(new URL(url,location.href).pathname)) {
             requests.push([url,options?.method]);
             return Promise.resolve(new Response('{"ok":true}'));
           }
@@ -97,7 +97,7 @@ const {chromium} = require('playwright');
       assert.equal(controls.countShown,true);
       assert.deepEqual(controls.feedback,['0 RPM · OK','Unavailable','FAULT','Unavailable']);
       assert.deepEqual(controls.reconfirm,{updated:true,notice:true,requests:1});
-      assert.deepEqual(controls.requests,[['/api/stop','POST'],['/api/start-limited','POST']]);
+      assert.deepEqual(controls.requests,[['/api/stop','POST'],['/api/start-limited?ecu_id=0123456789ab','POST']]);
       await page.setViewportSize({width:667,height:320});
       await page.evaluate(() => showStartConfirm());
       const confirm = page.locator('#btn-confirm-start');
@@ -149,6 +149,53 @@ const {chromium} = require('playwright');
         try { return {reply:await sendCmd('/api/stop'), attempts, message}; }
         finally { window.fetch = realFetch; window.alert = realAlert; }
       });
+      const pendingStart = await page.evaluate(async () => {
+        const originalFetch = window.fetch;
+        const originalAlert = window.alert;
+        const telemetry = requestTelemetryNow;
+        let release, attempts = 0, message = '';
+        requestTelemetryNow = () => Promise.resolve(false);
+        window.alert = text => { message = text; };
+        window.fetch = (url, options) => {
+          if (new URL(url,location.href).pathname !== '/api/start') return originalFetch(url, options);
+          attempts++;
+          if (!options.signal) throw Error('START request must have a deadline');
+          return new Promise(resolve => { release = resolve; });
+        };
+        try {
+          const pending = _doStart();
+          applyData({mode:'STANDBY',stop_switch_active:false});
+          const button = document.getElementById('btn-start');
+          const locked = button.disabled && button.textContent === 'Starting...';
+          await _doStart();
+          applyData({mode:'STANDBY',stop_switch_active:true});
+          release(new Response('{"ok":true}', {status:409}));
+          await pending;
+          const remainsLocked = button.disabled;
+          return {locked, remainsLocked, attempts, message};
+        } finally {
+          window.fetch = originalFetch;
+          window.alert = originalAlert;
+          requestTelemetryNow = telemetry;
+        }
+      });
+      assert.deepEqual(pendingStart,{locked:true,remainsLocked:true,attempts:1,message:'HTTP 409'});
+      const changedECU = await page.evaluate(async () => {
+        const previous = _dashboardSnapshotEcu;
+        const alertBefore = window.alert;
+        let message = '';
+        window.alert = text => { message = text; };
+        try {
+          displayedStartEcu = previous;
+          _dashboardSnapshotEcu = 'abcdef012345';
+          await confirmStart();
+          return message;
+        } finally {
+          _dashboardSnapshotEcu = previous;
+          window.alert = alertBefore;
+        }
+      });
+      assert.match(changedECU,/connected ECU changed/);
       assert.equal(unconfirmed.attempts,1);
       assert.equal(unconfirmed.reply.ok,false);
       assert.match(unconfirmed.message,/STOP unconfirmed.*physical STOP/);

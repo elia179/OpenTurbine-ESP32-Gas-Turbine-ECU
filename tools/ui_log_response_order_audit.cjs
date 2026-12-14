@@ -149,6 +149,20 @@ const {chromium,firefox,webkit}=require('playwright');
     try{await askClear('eventlog');return message;}finally{OTDialog.confirm=confirm;window.alert=alert;}
    });
    assert.match(clearMessage,/accepted the clear request.*history is currently locked.*Session Data/);
+   const switched = await p.evaluate(async()=>{
+    const read=window.OTReadJson, fetchBefore=window.fetch, confirm=OTDialog.confirm, alertBefore=window.alert;
+    const ecu = window.OTConnectedEcuId() || '0123456789ab';
+    const result={writes:0,message:''};
+    let identity = ecu;
+    window.OTReadJson=async()=>({ecu:identity,value:{mode:'STANDBY'}});
+    OTDialog.confirm=async()=>{identity='abcdef012345';return true;};
+    window.fetch=async()=>{result.writes++;throw Error('unexpected delete');};
+    window.alert=message=>{result.message=message;};
+    try {await askClear('sessions');return result;}
+    finally {window.OTReadJson=read;window.fetch=fetchBefore;OTDialog.confirm=confirm;window.alert=alertBefore;}
+   });
+   assert.equal(switched.writes,0);
+   assert.match(switched.message,/ECU changed.*before deleting/);
    assert.equal(lockedReads,1);
    assert.deepEqual(errors,[]);await p.close();
    console.log(`${name} ${gzip?'gzip':'source'}: session response ordering, busy download retries and permanent-error handling passed`);

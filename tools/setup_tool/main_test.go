@@ -6,10 +6,8 @@ import (
 	"archive/zip"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"hash/crc32"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,8 +15,6 @@ import (
 	"testing"
 	"time"
 )
-
-type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func TestCompareUpdatedEngineSetup(t *testing.T) {
 	backup := []byte(`{"hardware":{"profile_id":"Bench","startup_seq":["Wait"]},"settings":{"profile_id":"Bench","calibration":{"limit":2},"stats":{"boots":1}}}`)
@@ -35,69 +31,6 @@ func TestCompareUpdatedEngineSetup(t *testing.T) {
 			summary, err := compareUpdatedEngineSetup(backup, []byte(test.saved))
 			if (err != nil) != test.wantError || !strings.Contains(summary, test.summary) {
 				t.Fatalf("compareUpdatedEngineSetup() = %q, %v", summary, err)
-			}
-		})
-	}
-}
-
-func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
-func TestPostRawChunkRetriesAmbiguousTransportFailure(t *testing.T) {
-	attempts := 0
-	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		attempts++
-		if attempts == 1 {
-			return nil, errors.New("response lost")
-		}
-		return &http.Response{
-			StatusCode: http.StatusAccepted,
-			Status:     "202 Accepted",
-			Body:       io.NopCloser(strings.NewReader(`{"ok":true,"replayed":true}`)),
-			Header:     make(http.Header),
-		}, nil
-	})}
-	if err := postRawChunkWithRetry(client, "http://ecu/api/firmware_chunk", []byte("chunk")); err != nil {
-		t.Fatal(err)
-	}
-	if attempts != 2 {
-		t.Fatalf("attempts=%d, want 2", attempts)
-	}
-}
-
-func TestPostRawChunkDoesNotRetryBoardRejection(t *testing.T) {
-	attempts := 0
-	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		attempts++
-		return &http.Response{
-			StatusCode: http.StatusLocked,
-			Status:     "423 Locked",
-			Body:       io.NopCloser(strings.NewReader(`{"error":"maintenance blocked"}`)),
-			Header:     make(http.Header),
-		}, nil
-	})}
-	if err := postRawChunkWithRetry(client, "http://ecu/api/firmware_chunk", []byte("chunk")); err == nil {
-		t.Fatal("expected authoritative board rejection")
-	}
-	if attempts != 1 {
-		t.Fatalf("attempts=%d, want 1", attempts)
-	}
-}
-
-func TestPostRawChunkRequiresExplicitAcknowledgement(t *testing.T) {
-	for _, body := range []string{"", "<html>reconnect</html>", "{}", "null", `{"ok":false,"error":"write failed"}`, `{"ok":"true"}`, `{"ok":true} trailing`} {
-		t.Run(body, func(t *testing.T) {
-			attempts := 0
-			client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				attempts++
-				return &http.Response{StatusCode: http.StatusAccepted, Status: "202 Accepted", Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
-			})}
-			if err := postRawChunkWithRetry(client, "http://ecu/api/firmware_chunk", []byte("chunk")); err == nil {
-				t.Fatal("unconfirmed write treated as success")
-			}
-			if attempts != 1 {
-				t.Fatalf("must not automatically repeat unconfirmed writes: attempts=%d", attempts)
 			}
 		})
 	}

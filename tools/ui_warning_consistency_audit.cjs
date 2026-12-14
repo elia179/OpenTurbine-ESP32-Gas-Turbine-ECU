@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),{gunzipSync}=require('node:zlib');
+const assert=require('node:assert/strict'),fs=require('node:fs');
 const {chromium,firefox,webkit}=require('playwright'),{guidedFixture}=require('./guided_build_fixture.cjs');
 (async()=>{
  globalThis.OT_UI_SIM_PORT=14977;await import('./ui_mock_server.mjs');const base='http://127.0.0.1:'+OT_UI_SIM_PORT;
@@ -8,9 +8,7 @@ const {chromium,firefox,webkit}=require('playwright'),{guidedFixture}=require('.
   const browser=await engine.launch();try{
    const p=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.addInitScript(()=>{for(const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1','ot_gs_dismissed'])localStorage.setItem(key,'1');});
-   if(packed)await p.route(/\/(index\.html|controllers\.html|hardware\.html|sequence\.html|app\.js|theme\.js|ui_dialog\.js|style\.css)(?:\?.*)?$/,r=>{
-    const name=new URL(r.request().url()).pathname.slice(1);return r.fulfill({status:200,contentType:name.endsWith('html')?'text/html':name.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+name+'.gz'))});
-   });
+   globalThis.OT_UI_PACKAGED_ASSETS=packed;
    await p.request.post(base+'/api/ecu_config',{data:fixture});await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false,dev_mode:false,fault_latched:false,fault_description:''}});
    await p.goto(base+'/controllers.html');await p.locator('#protection-egt').waitFor({state:'attached'});
    const count=await p.evaluate(async()=>{
@@ -57,6 +55,9 @@ const {chromium,firefox,webkit}=require('playwright'),{guidedFixture}=require('.
    ].map(([code,expected])=>({code,expected,url:faultSettingsDestination({fault_description:code,egt_source:1}).url})));
    for(const route of routes)assert.equal(new URL(route.url,base).hash,route.expected,route.code);
    assert.equal(await p.evaluate(()=>faultSettingsDestination({fault_description:'OVERTEMP',egt_source:0,has_tot:false,has_tit:true}).url),'/controllers.html#cf-sf_tit');
+   assert.equal(await p.evaluate(()=>faultSettingsDestination({fault_description:'PCB output stage: Gate driver setup/readback failed'}).url),'/hardware.html#hardware-buses-editor');
+   assert.equal(await p.evaluate(()=>faultSettingsDestination({fault_description:'STOP input device remained unavailable.'}).url),'/hardware.html#hardware-inputs-panel');
+   assert.equal(await p.evaluate(()=>faultSettingsDestination({fault_description:'Startup sequence fault at Final Startup Checks.'}).url),'/sequence.html');
    // Exercise real Dashboard links for fields, a nested sequence card and PCB diagnostics.
    for(const [code,hash,visible] of [['OVERSPEED','#cf-rpm_limit','#cf-rpm_limit'],['STARTUP_OVERTEMP','#cf-sf_st','#cf-sf_st'],['BATT_LOW','#cf-sf_bv','#cf-sf_bv'],['STARTUP_ABORT: OilPrime','#step-startup-OilPrime','.block-card[data-block="OilPrime"] .block-params.open'],['PCB_OUTPUT_STAGE_FAULT','#hardware-buses-editor','#hardware-buses-editor']]){
     await p.request.post(base+'/__sim/data',{data:{mode:'FAULT',fault_description:code,fault_latched:true,limited_start_allowed:false}});
@@ -64,6 +65,13 @@ const {chromium,firefox,webkit}=require('playwright'),{guidedFixture}=require('.
     await p.locator('#fault-limits-link').click();await p.waitForURL(url=>url.hash===hash);
     await p.locator(visible).waitFor({state:'visible'});
    }
+   await p.request.post(base+'/__sim/data',{data:{mode:'FAULT',fault_description:'Unclassified startup warning.',fault_latched:true,limited_start_allowed:false}});
+   await p.goto(base+'/index.html');
+   await p.getByText('Unclassified startup warning.',{exact:true}).waitFor();
+   assert.equal(await p.locator('#fault-limits-link').isVisible(),false);
+   await p.locator('#fault-event-link').click();
+   await p.waitForURL(url=>url.pathname==='/log.html'&&url.searchParams.get('view')==='events');
+   await p.locator('#pane-events').waitFor({state:'visible'});
 
    if(engine===chromium&&!packed){
     await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',fault_description:'',fault_latched:false}});

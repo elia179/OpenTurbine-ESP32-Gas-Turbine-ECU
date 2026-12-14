@@ -20,13 +20,27 @@ await p.evaluate(()=>{OTDialog.confirm=async()=>false;});await p.locator('#btn-s
 await p.evaluate(()=>{OTDialog.confirm=async()=>true;});await p.locator('#btn-start').click();await p.waitForFunction(()=>document.querySelector('#start-confirm-overlay').style.display==='flex');
 assert.deepEqual(commands,['CLEAR_FAULT']);assert.equal(await p.locator('#btn-confirm-start').textContent(),'Start Reduced Power');assert.match(await p.locator('#start-confirm-checks').innerText(),/unrelated interlock/);assert.match(await p.locator('#fault-title').textContent(),/Reduced-power start available/);assert(await p.locator('#fault-card').evaluate(e=>e.classList.contains('reduced-start-available')));
 // No engine start has happened merely by clearing the fault or opening review.
-const started=[];await p.route('**/api/start-limited',async r=>{started.push('limited');await r.fulfill({status:200,contentType:'application/json',body:'{"ok":true}'});});await p.route('**/api/start',async r=>{started.push('normal');await r.fulfill({status:200,contentType:'application/json',body:'{"ok":true}'});});
+const started=[];await p.route(url=>url.pathname==='/api/start-limited',async r=>{started.push('limited');await r.fulfill({status:200,contentType:'application/json',body:'{"ok":true}'});});await p.route(url=>url.pathname==='/api/start',async r=>{started.push('normal');await r.fulfill({status:200,contentType:'application/json',body:'{"ok":true}'});});
 assert.deepEqual(started,[]);await p.locator('#btn-confirm-start').click();await p.waitForTimeout(200);assert.deepEqual(started,['limited']);
 // A fault that cannot be acknowledged stays blocked; a remaining fault is
 // never treated as STANDBY just because a command was queued successfully.
 await p.request.post(base+'/__sim/data',{data:{...initial,fault_clear_allowed:false}});await p.evaluate(async()=>applyData(await(await fetch('/api/data')).json()));assert(await p.locator('#btn-start').isDisabled());
 await p.request.post(base+'/__sim/data',{data:initial});await p.evaluate(async()=>{applyData(await(await fetch('/api/data')).json());OTDialog.confirm=async()=>true;});acknowledge=false;
 await p.evaluate(()=>{window._testAlerts=[];OTDialog.alert=async message=>{window._testAlerts.push(message);};});await p.locator('#btn-start').click();await p.waitForFunction(()=>window._testAlerts.some(a=>/not returned to STANDBY/.test(a)));assert.deepEqual(started,['limited']);
+const malformedClear=await p.evaluate(async()=>{
+ const originalFetch=window.fetch, originalAlert=window.alert;
+ let message='';
+ window.alert=text=>{message=text;};
+ window.fetch=async (url,options)=>{
+  if(url!=='/api/command')return originalFetch(url,options);
+  if(!options.signal)throw Error('Fault clear request must have a deadline');
+  return new Response('null',{status:200});
+ };
+ try{return {accepted:await clearFault(),message};}
+ finally{window.fetch=originalFetch;window.alert=originalAlert;}
+});
+assert.equal(malformedClear.accepted,false);
+assert.match(malformedClear.message,/did not confirm the command/);
 const modern=await p.evaluate(()=>({oil:faultDescriptionText({fault_description:'OIL_SWITCH: Oil 2'}),input:faultDescriptionText({fault_description:'INPUT_FAULT: Safety switch'}),lost:faultDescriptionText({fault_description:'INPUT_UNAVAILABLE: Remote oil switch'})}));assert.match(modern.oil,/Oil 2.*oil-pressure switch/);assert.match(modern.input,/Safety switch.*Hardware/);assert.match(modern.lost,/became unavailable/);
 // Non-switch faults retain the existing calibration/limit/tool actions.
 await p.evaluate(()=>applyData({mode:'FAULT',fault_description:'OVERSPEED',fault_latched:true,fault_clear_allowed:false}));assert(!(await p.locator('#fault-hardware-link').isVisible()));assert(await p.locator('#fault-calibration-link').isVisible());assert(await p.locator('#fault-tools-link').isVisible());

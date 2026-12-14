@@ -847,12 +847,12 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await page.waitForSelector('#save-recap-modal', { state: 'visible' });
     assert.match(await text(page, '#save-recap-body'), /Stop switch.*Pull-up resistor.*Enabled.*Disabled/is);
     assert.match(await text(page, '#save-recap-body'), /Stop switch.*Pull-down resistor.*Disabled.*Enabled/is);
-    assert.match(await text(page, '#save-recap-subtitle'), /ECU will restart/i);
-    assert.match(await text(page, '#save-recap-confirm-btn'), /Save.*Reboot/i);
+    assert.match(await text(page, '#save-recap-subtitle'), /ECU may restart/i);
+    assert.match(await text(page, '#save-recap-confirm-btn'), /^Save$/i);
     await page.locator('#save-recap-modal button', { hasText: 'Cancel' }).click();
     await page.reload();
     await page.waitForSelector('#builtin-inputs .hw-item-card[data-workflow-key="stop"]');
-    results.push('Start/Stop bias edits highlight the exact switch and require a reboot recap');
+    results.push('Start/Stop bias edits highlight the exact switch and show a restart advisory before saving');
 
     await patchHardware(page, {actuators:{fault_led:{enabled:false,pin:-1,active_h:true}}});
     await page.reload();
@@ -880,8 +880,8 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     assert.match(await text(page, '#save-recap-body'), /Status LED/i);
     assert.match(await text(page, '#save-recap-body'), /Enabled/i);
     assert.match(await text(page, '#save-recap-body'), /Disabled/i);
-    assert.match(await text(page, '#save-recap-subtitle'), /ECU will restart/i);
-    assert.match(await text(page, '#save-recap-confirm-btn'), /Save.*Reboot/i);
+    assert.match(await text(page, '#save-recap-subtitle'), /ECU may restart/i);
+    assert.match(await text(page, '#save-recap-confirm-btn'), /^Save$/i);
     await page.locator('#save-recap-modal button', { hasText: 'Cancel' }).click();
     results.push('hardware cards keep actions aligned, mark removal as destructive, and recap indicator removal before reboot');
 
@@ -991,7 +991,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     assert.match(await text(page, '#save-recap-body'), /Afterburner trigger.*Trigger source.*Physical switch.*Analog or RC command input/is);
     assert.match(await text(page, '#save-recap-body'), /Afterburner trigger.*Trigger threshold.*V/is);
     await page.locator('#save-recap-modal button', { hasText: 'Cancel' }).click();
-    results.push('AB command-input setup exposes its threshold, highlights edits, and includes them in the reboot recap');
+    results.push('AB command-input setup exposes its threshold, highlights edits, and includes them in the save recap');
 
     await reset(page);
     await patchData(page, { mode:'STANDBY', config_locked:false });
@@ -1010,7 +1010,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
       await page.locator('#ot-dialog-confirm').click();
     await page.waitForSelector('#save-recap-modal', { state: 'visible' });
     assert.match(await text(page, '#save-recap-subtitle'), /updated on the device/i);
-    assert.doesNotMatch(await text(page, '#save-recap-subtitle'), /ECU will restart/i);
+    assert.doesNotMatch(await text(page, '#save-recap-subtitle'), /ECU may restart/i);
     await page.locator('#save-recap-confirm-btn').click();
     await page.waitForFunction(() => document.querySelector('#save-msg').textContent.includes('Saved'));
     assert.match(await text(page, '#save-msg'), /Saved/i);
@@ -1274,7 +1274,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     const sessionDialog = page.getByRole('dialog', {name:'Delete all session logs?'});
     // The simulator's session list is static even after the API deletes its fixture CSV.
     await page.route('**/api/session/list', route => route.fulfill({json:[]}));
-    const sessionDelete = page.waitForResponse(response => response.url().endsWith('/api/session/all') && response.request().method() === 'DELETE');
+    const sessionDelete = page.waitForResponse(response => new URL(response.url()).pathname === '/api/session/all' && response.request().method() === 'DELETE');
     await sessionDialog.getByRole('button', {name:'Delete all sessions', exact:true}).click();
     assert.equal((await sessionDelete).ok(), true);
     await page.locator('#session-list-wrap').getByText('No session files found', {exact:true}).waitFor();

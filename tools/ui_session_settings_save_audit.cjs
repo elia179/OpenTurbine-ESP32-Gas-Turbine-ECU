@@ -50,8 +50,12 @@ const {chromium, firefox, webkit} = require('playwright');
           return route.continue();
         });
         let statusUnavailable = true;
-        await page.route('**/api/session/status', route => statusUnavailable
-          ? route.fulfill({status:500,json:{error:'test status read failure'}}) : route.continue());
+        await page.route('**/api/session/status', async route => {
+          if (statusUnavailable) return route.fulfill({status:500,json:{error:'test status read failure'}});
+          const response = await route.fetch();
+          return route.fulfill({response,json:{...await response.json(),settings_save_restarts:true,
+            logging_intervals_apply_live:packaged}});
+        });
         await page.route('**/api/log',route=>route.fulfill({status:423,json:{error:'Log viewing requires STANDBY with standby logging disabled'}}));
         await page.goto(base + '/log.html');
         await page.locator('#runs-container').filter({hasText:/STANDBY or FAULT.*Log periodic snapshots while in standby.*Session Data/}).waitFor();
@@ -66,8 +70,14 @@ const {chromium, firefox, webkit} = require('playwright');
         await page.waitForFunction(() => _sessionSettingsLoaded && !_sessionTabLoad);
         const interval = page.locator('#session-log-interval');
         const save = page.locator('#session-save-btn');
+        assert.equal(await page.locator('#session-save-restart-note').isVisible(),false);
         await interval.fill('1250');
         await page.locator('#session-unsaved').waitFor();
+        assert.equal(await page.locator('#session-save-restart-note').isVisible(),!packaged);
+        await page.locator('#log-standby').click();
+        assert.equal(await page.locator('#session-save-restart-note').isVisible(),true);
+        await page.locator('#log-standby').click();
+        assert.equal(await page.locator('#session-save-restart-note').isVisible(),!packaged);
         await page.locator('nav a[href^="/tools.html"]').click();
         await page.getByText('Logging settings have unsaved changes. Leave and discard them?').waitFor();
         await page.locator('#ot-dialog-cancel').click();

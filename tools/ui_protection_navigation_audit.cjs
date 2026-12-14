@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),{gunzipSync}=require('node:zlib');
+const assert=require('node:assert/strict');
 const {chromium,firefox,webkit}=require('playwright');
 (async()=>{
  globalThis.OT_UI_SIM_PORT=18100+Math.floor(Math.random()*100);await import('./ui_mock_server.mjs');
@@ -7,7 +7,7 @@ const {chromium,firefox,webkit}=require('playwright');
   const browser=await engine.launch();try{
    const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(k,'1');});
-   if(gzip)await p.route(/\/(controllers\.html|app\.js|theme\.js|style\.css)(?:\?.*)?$/,async r=>{const file=new URL(r.request().url()).pathname.split('/').pop();await r.fulfill({status:200,contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});});
+   globalThis.OT_UI_PACKAGED_ASSETS=gzip;
    await p.request.post(base+'/__sim/reset');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});await p.goto(base+'/controllers.html');await p.waitForFunction(()=>document.querySelector('#cf-sf_p1t'));
    await p.evaluate(()=>openProtection('egt'));
    for(const width of [1280,800,390]){

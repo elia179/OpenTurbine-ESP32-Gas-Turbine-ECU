@@ -315,12 +315,14 @@ function enumNames(source, marker) {
     // N1 absence may disable relight structurally; a missing exact ignition ID
     // remains enabled and is surfaced by startup validation instead of guessed.
     assert.match(configSource, /!HardwareConfig::hasN1Rpm && relightEnabled[\s\S]{0,80}relightEnabled = false/);
-    assert.match(configSource, /case 6:\s+return HardwareConfig::hasN2Rpm/);
-    assert.match(configSource, /case 19:\s+return HardwareConfig::hasAfterburner && HardwareConfig::hasAbFlame/);
-    assert.match(configSource, /case 20:\s+return HardwareConfig::hasGlowPlug && HardwareConfig::hasGlowCurrentSensor/);
-    assert.match(configSource, /case 21:\s+return HardwareConfig::hasIgniter && HardwareConfig::hasIgniterCurrentSensor/);
-    assert.match(configSource, /case 22:\s+return HardwareConfig::hasIgniter2 && HardwareConfig::hasIgniter2CurrentSensor/);
-    assert.match(configSource, /case 23:\s+return HardwareConfig::hasOilPump && HardwareConfig::hasOilPumpCurrentSensor/);
+    const hardwareSource = fs.readFileSync(path.join('src', 'system', 'HardwareConfig.cpp'), 'utf8');
+    assert.match(configSource, /HardwareConfig::isSensorConfigured\(r\.sensor\)/);
+    assert.match(hardwareSource, /case 6:\s+return HardwareConfig::hasN2Rpm/);
+    assert.match(hardwareSource, /case 19:\s+return HardwareConfig::hasAfterburner && HardwareConfig::hasAbFlame/);
+    assert.match(hardwareSource, /case 20:\s+return HardwareConfig::hasGlowPlug && HardwareConfig::hasGlowCurrentSensor/);
+    assert.match(hardwareSource, /case 21:\s+return HardwareConfig::hasIgniter && HardwareConfig::hasIgniterCurrentSensor/);
+    assert.match(hardwareSource, /case 22:\s+return HardwareConfig::hasIgniter2 && HardwareConfig::hasIgniter2CurrentSensor/);
+    assert.match(hardwareSource, /case 23:\s+return HardwareConfig::hasOilPump && HardwareConfig::hasOilPumpCurrentSensor/);
     const rulesEngine = fs.readFileSync(path.join('src', 'system', 'RulesEngine.h'), 'utf8');
     assert.match(rulesEngine, /case N2_RPM:\s+return HardwareConfig::hasN2Rpm && ed\.n2Healthy/);
     assert.match(rulesEngine, /case AB_FLAME:\s+return HardwareConfig::hasAfterburner && HardwareConfig::hasAbFlame/);

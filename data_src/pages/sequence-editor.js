@@ -929,7 +929,7 @@ const SEQUENCE_CORE_OUTPUT_IDS = new Set([
 ]);
 const SEQUENCE_CORE_OUTPUT_PURPOSES = new Set([
   'main_fuel','fuel_shutoff','starter','starter_enable','oil_pump','scavenge_pump',
-  'cooling_fan','fuel_pump','igniter','ab_igniter','ab_valve','glow_plug','ab_pump',
+  'cooling_fan','bleed_valve','fuel_pump','igniter','ab_igniter','ab_valve','glow_plug','ab_pump',
   'prop_pitch','air_starter'
 ]);
 function registryOutputCoreBound(channel) {
@@ -987,6 +987,8 @@ function getEnabledSensors() {
   if (registryInputPurpose('flame')) list.push({key:'flame', source:sourceFor('flame'), label:'Flame Detected', unit:'', def:1, bool:true});
   if (registryInputPurpose('throttle')) list.push({key:'throttle_in', source:sourceFor('throttle'), label:'Throttle Input', unit:'%', def:0, step:1});
   if (registryInputPurpose('idle')) list.push({key:'idle_in', source:sourceFor('idle'), label:'Idle Input', unit:'%', def:0, step:1});
+  if (hw.mavlink?.enabled && Number(hw.mavlink.rx_pin ?? -1) >= 0)
+    list.push({key:'mavlink_throttle', source:'mavlink_throttle', virtual:true, label:'MAVLink throttle demand', unit:'%', def:0, step:1});
   const pressure1 = registryInputPurpose('p1_pressure');
   const pressure2 = registryInputPurpose('p2_pressure');
   if (pressure1) list.push({key:'p1', source:pressure1.id, label:registryLabel(pressure1, 'Pressure 1'), unit:'bar', def:0, step:0.1});
@@ -1016,7 +1018,7 @@ function getEnabledSensors() {
                                   list.push({key:'stop_switch', source:sourceFor('stop_switch'), label:'Stop Switch', unit:'', def:1, bool:true});
   (hw.channel_registry?.inputs || []).forEach((c, i) => {
     if (!registryChannelInstalled(c)) return;
-    if (list.some(sensor => sensor.source === c.id)) return;
+    if (list.some(sensor => !sensor.virtual && sensor.source === c.id)) return;
     const role = String(c.role || '');
     const binary = window.OTRegistryInputIsBinary(c);
     const unit = binary ? '' : role === 'speed' ? 'rpm' : role === 'pressure' ? 'bar' : role === 'temperature' ? 'deg C' : role === 'voltage' ? 'V' : role === 'flow' ? 'L/min' : role === 'current' ? 'A' : role === 'torque' ? 'Nm' : role === 'thrust' ? 'N' : role === 'operator' ? '%' : role === 'generic' ? '0-1' : '';
@@ -1025,7 +1027,7 @@ function getEnabledSensors() {
     list.push({key, source:c.id, label:registryLabel(c, `Input ${i+1}`), unit, def:binary ? 1 : 0, step, bool:binary});
   });
   return list.map(meta => ({...meta,
-    label: meta.source ? registryLabel(
+    label: meta.source && !meta.virtual ? registryLabel(
       (hw.channel_registry?.inputs || []).find(c => c.id === meta.source), meta.label) : meta.label
   }));
 }
@@ -1034,33 +1036,36 @@ function getEnabledActuators() {
   const a    = hwCfg.actuators || {};
   const hasAB = sequenceHasAfterburner();
   const list = [];
+  const coreOutput = purpose => (hwCfg.channel_registry?.outputs || []).find(channel =>
+    registryChannelInstalled(channel) && !String(channel.mirror_of || '') &&
+    String(channel.purpose || '') === purpose && registryOutputCoreBound(channel));
   const isOnOff = act => !act || act.type === 2;
   const effectiveAct = (fallbackActuator, purpose) => {
-    const registry = registryOutputPurpose(purpose);
+    const registry = coreOutput(purpose);
     return registry ? { ...fallbackActuator, enabled:true, type: [4,11].includes(Number(registry.driver)) ? 2 : (Number(registry.driver) === 5 ? 1 : 0) } : null;
   };
   const outputName = (purpose, fallback) => {
-    const row = registryOutputPurpose(purpose);
+    const row = coreOutput(purpose);
     return row ? registryLabel(row, fallback) : fallback;
   };
   const throttleAct = effectiveAct(a.throttle, 'main_fuel');
   const starterAct = effectiveAct(a.starter, 'starter');
   const oilPumpAct = effectiveAct(a.oil_pump, 'oil_pump');
   const propPitchAct = effectiveAct(a.prop_pitch, 'prop_pitch');
-  const targetFor = purpose => registryOutputPurpose(purpose)?.id || '';
+  const targetFor = purpose => coreOutput(purpose)?.id || '';
   // Always-present outputs (if hardware enabled)
   if (throttleAct) list.push({key:'throttle', target:targetFor('main_fuel'), label:outputName('main_fuel', 'Main Fuel Metering'), mode:isOnOff(throttleAct) ? 'relay':'pct'});
   if (starterAct) list.push({key:'starter', target:targetFor('starter'), label:outputName('starter', 'Starter'), mode:isOnOff(starterAct) ? 'relay':'pct'});
-  if (registryOutputPurpose('starter_enable')) list.push({key:'starter_en', target:targetFor('starter_enable'), label:outputName('starter_enable', 'Starter Enable'), mode:'relay'});
+  if (coreOutput('starter_enable')) list.push({key:'starter_en', target:targetFor('starter_enable'), label:outputName('starter_enable', 'Starter Enable'), mode:'relay'});
   if (oilPumpAct) list.push({key:'oil_pump', target:targetFor('oil_pump'), label:outputName('oil_pump', 'Oil Pump'), mode:isOnOff(oilPumpAct) ? 'relay':'pct'});
-  if (registryOutputPurpose('fuel_shutoff')) list.push({key:'fuel_sol', target:targetFor('fuel_shutoff'), label:outputName('fuel_shutoff', 'Main Fuel Shutoff'), mode:'relay'});
-  if (registryOutputPurpose('igniter')) list.push({key:'igniter', target:targetFor('igniter'), label:outputName('igniter', 'Igniter'), mode:'relay', ignition:true});
-  if (registryOutputPurpose('ab_igniter')) list.push({key:'igniter2', target:targetFor('ab_igniter'), label:outputName('ab_igniter', hasAB ? 'Afterburner Igniter' : 'Secondary Igniter'), mode:'relay', ignition:true});
-  if (registryOutputPurpose('air_starter')) list.push({key:'airstarter_sol', target:targetFor('air_starter'), label:outputName('air_starter', 'Air Starter Valve'), mode:'relay'});
-  if (registryOutputPurpose('cooling_fan')) list.push({key:'cool_fan', target:targetFor('cooling_fan'), label:outputName('cooling_fan', 'Cooling Fan'), mode:'relay'});
-  if (registryOutputPurpose('scavenge_pump')) list.push({key:'oil_scavenge_pump', target:targetFor('scavenge_pump'), label:outputName('scavenge_pump', 'Oil Scavenge Pump'), mode:'relay'});
-  if (registryOutputPurpose('bleed_valve') || registryOutputPurpose('valve')?.id === 'bleed_valve') list.push({key:'bleed_valve', target:targetFor('bleed_valve') || targetFor('valve'), label:registryLabel(registryOutputPurpose('bleed_valve') || registryOutputPurpose('valve'), 'Bleed Valve'), mode:'relay'});
-  if (registryOutputPurpose('glow_plug')) {
+  if (coreOutput('fuel_shutoff')) list.push({key:'fuel_sol', target:targetFor('fuel_shutoff'), label:outputName('fuel_shutoff', 'Main Fuel Shutoff'), mode:'relay'});
+  if (coreOutput('igniter')) list.push({key:'igniter', target:targetFor('igniter'), label:outputName('igniter', 'Igniter'), mode:'relay', ignition:true});
+  if (coreOutput('ab_igniter')) list.push({key:'igniter2', target:targetFor('ab_igniter'), label:outputName('ab_igniter', hasAB ? 'Afterburner Igniter' : 'Secondary Igniter'), mode:'relay', ignition:true});
+  if (coreOutput('air_starter')) list.push({key:'airstarter_sol', target:targetFor('air_starter'), label:outputName('air_starter', 'Air Starter Valve'), mode:'relay'});
+  if (coreOutput('cooling_fan')) list.push({key:'cool_fan', target:targetFor('cooling_fan'), label:outputName('cooling_fan', 'Cooling Fan'), mode:'relay'});
+  if (coreOutput('scavenge_pump')) list.push({key:'oil_scavenge_pump', target:targetFor('scavenge_pump'), label:outputName('scavenge_pump', 'Oil Scavenge Pump'), mode:'relay'});
+  if (coreOutput('bleed_valve')) list.push({key:'bleed_valve', target:targetFor('bleed_valve'), label:outputName('bleed_valve', 'Bleed Valve'), mode:'relay'});
+  if (coreOutput('glow_plug')) {
     const glow = {key:'glow_plug', target:targetFor('glow_plug'), label:outputName('glow_plug', 'Glow Plug'), mode:'relay', ignition:true};
     list.push(glow);
     if (Number(a.glow_plug?.type) === 2 && Number(a.glow_plug?.fuel_pin ?? -1) >= 0) {
@@ -1075,19 +1080,19 @@ function getEnabledActuators() {
   if (fuelPump2Act) list.push({key:'fuel_pump2', target:targetFor('fuel_pump'), label:outputName('fuel_pump', 'Secondary / Auxiliary Fuel Pump'), mode:isOnOff(fuelPump2Act) ? 'relay':'pct'});
   if (propPitchAct) list.push({key:'prop_pitch', target:targetFor('prop_pitch'), label:outputName('prop_pitch', 'Propeller Pitch'), mode:isOnOff(propPitchAct) ? 'relay':'pct'});
   // AB outputs
-  if (hasAB && registryOutputPurpose('ab_valve')) list.push({key:'ab_sol', target:targetFor('ab_valve'), label:outputName('ab_valve', 'Afterburner Fuel Valve'), mode:'relay'});
+  if (hasAB && coreOutput('ab_valve')) list.push({key:'ab_sol', target:targetFor('ab_valve'), label:outputName('ab_valve', 'Afterburner Fuel Valve'), mode:'relay'});
   const abPumpAct = effectiveAct(a.ab_pump, 'ab_pump');
   if (hasAB && abPumpAct) list.push({key:'ab_pump', target:targetFor('ab_pump'), label:outputName('ab_pump', 'Afterburner Fuel Metering'), mode:isOnOff(abPumpAct) ? 'relay':'pct'});
   (hwCfg.channel_registry?.outputs || []).forEach((c, i) => {
     if (!registryChannelInstalled(c) || String(c.mirror_of || '') || registryOutputCoreBound(c)) return;
     const relay = [4,11].includes(Number(c.driver));
     const ignition = ['igniter','ab_igniter','glow_plug'].includes(String(c.purpose || ''));
-    list.push({key:c.id, target:c.id, label:registryLabel(c, `Output ${i+1}`), mode:relay || ignition ? 'relay':'pct', ignition});
+    const key = list.some(output => output.key === c.id) ? '#'+c.id : c.id;
+    list.push({key, target:c.id, label:registryLabel(c, `Output ${i+1}`), mode:relay || ignition ? 'relay':'pct', ignition, actuator:64+i});
   });
-  const outputs = hwCfg.channel_registry?.outputs || [];
   return list.map(meta => ({
     ...meta,
-    actuator: ACT_ENUM[meta.component ? 'glow_plug' : meta.key] ?? (64 + outputs.findIndex(c => String(c?.id || '') === String(meta.target || ''))),
+    actuator: meta.actuator ?? ACT_ENUM[meta.component ? 'glow_plug' : meta.key],
   }));
 }
 
@@ -1167,7 +1172,9 @@ async function deleteCustomBlock() {
 // ------ Condition sensor select ---------------------------------------------------------------------------------------------------------------------------------------------
 function conditionSensor(sensors, id, exact) {
   if (!id) return;
-  return sensors.find(s => s.source === id) || (!exact && sensors.find(s =>
+  if (id === 'mavlink_throttle' && exact === false)
+    return sensors.find(s => s.virtual && s.source === id);
+  return sensors.find(s => !s.virtual && s.source === id) || (!exact && sensors.find(s =>
     s.key === id || (s.legacy && [s.legacy, s.legacy + '_main'].includes(id))));
 }
 
@@ -1437,7 +1444,8 @@ function confirmCustomBlock() {
       relative_to_entry: document.getElementById('cblk-relative').checked,
     };
     if (selectedSensor?.source) rawDef.condition.source = selectedSensor.source;
-    if (hwCfg.channel_registry?.inputs?.some(input => input.id === selectedSensor.source)) rawDef.condition.exact_input = true;
+    if (selectedSensor.virtual) rawDef.condition.exact_input = false;
+    else if (hwCfg.channel_registry?.inputs?.some(input => input.id === selectedSensor.source)) rawDef.condition.exact_input = true;
     rawDef.timeout_ms      = durationMs;
     rawDef.timeout_action  = document.getElementById('cblk-timeout-action').value;
   } else if (type === 'wait') {

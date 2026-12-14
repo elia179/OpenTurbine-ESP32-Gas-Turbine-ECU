@@ -11,7 +11,7 @@
 :root{--bg:#101012;--surface:#17171a;--surface-2:#1d1d20;--surface-3:#262629;--border:#313135;--border-light:#42424a;--text:#f5f5f7;--text-2:#cecdd4;--dim:#a0a0a8;--green:#33cf7a;--red:#ff4d5f;--yellow:#ffcf4d;--blue:#5ab8ca;--accent:#ee7620;--font-ui:system-ui,-apple-system,'Segoe UI',sans-serif;--font-mono:'SF Mono','Menlo','Consolas',monospace}
 *,*::before,*::after{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:var(--font-ui);font-size:14px;line-height:1.5}nav{overflow-x:auto;max-width:100%;height:48px;display:flex;align-items:center;padding:0 1.25rem;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}nav a{height:48px;line-height:48px;padding:0 .9rem;color:var(--dim);text-decoration:none;text-transform:uppercase;letter-spacing:.06em;font-size:.75rem;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}nav a.active{color:var(--text);border-bottom-color:var(--accent)}.conn-dot{flex-shrink:0;width:7px;height:7px;border-radius:50%;display:inline-block;margin-left:auto}.conn-dot.connected{background:var(--green);box-shadow:0 0 6px var(--green)}.conn-dot.disconnected{background:var(--red)}.conn-label{font-size:.63rem;color:var(--dim);margin-left:.4rem;text-transform:uppercase;letter-spacing:.05em}main{padding:1.5rem;max-width:920px;margin:0 auto}button{font-family:var(--font-ui);font-size:.78rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;min-height:44px;padding:.42rem 1.1rem;border-radius:6px;border:1px solid var(--border-light);background:var(--surface-3);color:var(--text-2);cursor:pointer}button:hover{color:var(--text);background:var(--surface-2)}button:disabled{opacity:.3;cursor:default}button.primary{background:var(--accent);border-color:var(--accent);color:#2b1405}.view-toggle{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--surface-2)}.view-toggle button{border:0;border-radius:0;background:transparent}.view-toggle button.active{background:var(--accent);color:#2b1405}select,input{font-family:var(--font-mono);font-size:.82rem;padding:.32rem .55rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)}input[type=checkbox]{width:auto;accent-color:var(--accent)}.cfg-section{background:var(--surface-2);border:1px solid var(--border);border-radius:9px;padding:1rem 1.2rem;margin-bottom:.85rem}.cfg-title{font-size:.68rem;font-weight:800;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin-bottom:.7rem}.cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.75rem}.cfg-field{display:flex;flex-direction:column;gap:.22rem;min-width:0}.cfg-label{font-size:.65rem;color:var(--dim);text-transform:uppercase;letter-spacing:.07em;font-weight:700}.cfg-desc{font-size:.72rem;color:var(--dim);line-height:1.45}.cfg-field input,.cfg-field select{width:100%;max-width:100%}.cfg-field input:focus,.cfg-field select:focus{outline:none;border-color:var(--accent)}.cfg-field input:disabled,.cfg-field select:disabled{opacity:.45}.error-banner{border-radius:9px;padding:.7rem 1rem;margin-bottom:.85rem;font-size:.82rem;background:color-mix(in srgb,var(--red) 8%,transparent);border:1px solid color-mix(in srgb,var(--red) 40%,transparent);color:var(--red)}.save-bar{position:sticky;bottom:0;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:1rem;display:flex;align-items:center;gap:.75rem;margin-top:1rem}.save-bar a{color:var(--dim)}.save-msg{font-size:.78rem;color:var(--dim)}.live-val{font-size:.72rem;color:var(--accent);margin-left:.5rem}.field-changed{border-color:var(--yellow)!important;box-shadow:0 0 0 1px var(--yellow)}.save-recap-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:999}.save-recap-card{width:min(720px,92vw);max-height:82vh;background:var(--surface);border:1px solid var(--border-light);border-radius:9px;overflow:hidden}.save-recap-header,.save-recap-footer{display:flex;align-items:center;gap:.7rem;padding:.85rem 1rem;border-bottom:1px solid var(--border)}.save-recap-footer{border-top:1px solid var(--border);border-bottom:0;justify-content:flex-end}.save-recap-body{padding:1rem;overflow:auto;max-height:55vh}.save-recap-subtitle{padding:.75rem 1rem;color:var(--dim);font-size:.78rem;border-bottom:1px solid var(--border)}@media(max-width:700px){main{padding:1rem}.cfg-grid{grid-template-columns:minmax(0,1fr)}.save-bar{position:static;flex-wrap:wrap}nav{overflow-x:auto}.conn-dot{margin-left:.75rem}}
 </style>
-<style>
+<style data-ot-config-workspace>
 /* Configuration workspace */
 main{max-width:1380px;padding:1.1rem 1.5rem 5.5rem}
 .cfg-workspace{position:sticky;top:48px;z-index:80;margin:-1.1rem 0 .8rem;padding:.9rem 0 .65rem;background:linear-gradient(180deg,var(--bg) 82%,transparent)}
@@ -3376,11 +3376,15 @@ async function saveConfig() {
   const inactiveChanges = changes.filter(change => change.inactive);
   const renamedWifi = _systemHardwareChangedPaths.has('profile_id')
     ? String(hwCfg.profile_id || 'OpenTurbine').trim() || 'OpenTurbine' : '';
+  const liveSystemEdit = changes.every(change =>
+    ['__system_hardware_profile_desc','__system_hardware_mavlink.interval_ms'].includes(change.key));
   subtitle.textContent = changes.length + ' field' + (changes.length > 1 ? 's' : '') +
     ' will be updated on the device.' +
     (renamedWifi ? ` The ECU will restart as Wi-Fi network “${renamedWifi}”. Connect to it after the restart.` :
+      liveSystemEdit ? '' :
       _controllerHardwareDirty || _systemHardwareDirty ? ' The ECU will restart.' :
-      runtimeMode === 'RUNNING' ? '' : ' Classic ESP32 restarts after saving settings.') +
+      runtimeMode !== 'RUNNING' && (hwCfg?.platform === 'esp32' ||
+        hwCfg?._pcb_profile?.fixed_functions?.power_stage) ? ' The ECU will restart.' : '') +
     (inactiveChanges.length
       ? ` ${inactiveChanges.length} amber-marked value${inactiveChanges.length === 1 ? ' is' : 's are'} being saved for future hardware and will remain inactive for now.`
       : '');
@@ -3428,14 +3432,15 @@ async function _saveControllerChanges(payload, saveMsg, confirmButton) {
       throw Error('Sequence changed since the review. Reload Controllers and review the changes again.');
     Object.assign(hardwarePatch,cleanup.patch);
   }
-  const {response, data} = await window.OTSaveHardwarePatch(hardwarePatch, 'controllers', payload, window.OTConfigEditor.requireEcu());
+  const expectedEcu = window.OTConfigEditor.requireEcu();
+  const {response, data} = await window.OTSaveHardwarePatch(hardwarePatch, 'controllers', payload, expectedEcu);
   const rebooting = data.reboot === true;
   window.OTSetup?.mark('config', response);
   _clearDirty();
   window.OTShowSaveNotice(saveMsg, rebooting ? 'Saved — ECU restarting…' : window.OTSavedMessage(data));
   saveMsg.style.color = 'var(--green)';
   if (confirmButton) confirmButton.disabled = rebooting;
-  if (rebooting) window.OTShowRebootOverlay?.({returnPath:'/controllers.html'});
+  if (rebooting) window.OTShowRebootOverlay?.({returnPath:'/controllers.html', expectedEcu});
   else if (typeof startTelemetryBoot === 'function') startTelemetryBoot();
 }
 
@@ -3514,12 +3519,16 @@ async function _performConfigSave() {
   const sendSave = async () => {
     if (typeof window.OTSaveConfigPatch !== 'function')
       throw new Error('Shared save support did not load; reload this page and retry');
-    const { response, data } = await window.OTSaveConfigPatch(payload, window.OTConfigEditor.requireEcu());
-    if (response?.ok && data?.ok === true) return {response, data};
+    const expectedEcu = window.OTConfigEditor.requireEcu();
+    const { response, data } = await window.OTSaveConfigPatch(payload, expectedEcu);
+    if (response?.ok && data?.ok === true) return {response, data, expectedEcu};
     throw new Error(data?.error || data?.reason || ('HTTP ' + (response?.status || 0)));
   };
-  const finishSave = () => sendSave().then(async ({response, data:d}) => {
+  const finishSave = () => sendSave().then(async ({response, data:d, expectedEcu}) => {
     if (d.ok) {
+      if (d.apply_generation) saveMsg.textContent = d.persist === 'deferred_until_safe'
+        ? 'Applying live changes…' : 'Saved — applying…';
+      const applied = await window.OTConfirmConfigApply(d, expectedEcu);
       if (CONFIG_SURFACE === 'controllers' && d.persist !== 'deferred_until_safe') {
         window.OTSetup?.mark('config', response);
       }
@@ -3540,13 +3549,13 @@ async function _performConfigSave() {
         saveMsg.textContent = '✓ Saved — ECU rebooting…';
         saveMsg.style.color = 'var(--green)';
         if (cb) cb.disabled = true;
-        window.OTShowRebootOverlay?.({returnPath:CONFIG_SURFACE === 'system' ? '/system.html' : '/controllers.html'});
+        window.OTShowRebootOverlay?.({returnPath:CONFIG_SURFACE === 'system' ? '/system.html' : '/controllers.html', expectedEcu});
         return;
       }
       window.OTShowSaveNotice(saveMsg, d.warn ? 'Saved — ' + d.warn :
         (d.persist === 'deferred_until_safe'
-          ? 'Live update queued · flash save deferred until STOP'
-          : d.live_now ? 'Applied live' : window.OTSavedMessage(d)));
+          ? (applied ? 'Applied live · saves when stopped' : 'Live update queued · flash save deferred until STOP')
+          : d.live_now ? 'Applied live' : applied ? 'Saved and applied' : window.OTSavedMessage(d)));
       saveMsg.style.color = d.warn ? 'var(--yellow)' : 'var(--green)';
       if (cb) cb.disabled = false;
     } else {
@@ -3555,7 +3564,7 @@ async function _performConfigSave() {
       if (cb) cb.disabled = false;
     }
   }).catch(e => {
-    saveMsg.textContent = '✗ ' + e;
+    saveMsg.textContent = e.message;
     saveMsg.style.color = '#f55';
     if (cb) cb.disabled = false;
   }).finally(() => {
@@ -3589,6 +3598,8 @@ async function _performConfigSave() {
 
 // Source: data_src/pages/config-runtime.js
 let _engineFileRestoreBusy = false;
+let _engineFileBackupBusy = false;
+let _engineFileBackupNoticeTimer;
 let _factoryResetPending = false;
 window.addEventListener('ot-setup-change', () => {
   if (!window.OTConnectedEcuId()) return;
@@ -3748,8 +3759,7 @@ window.applyData = function(d) {
   updateLoopDiagnostics(d);
   const frBtn = document.getElementById('btn-factory-reset');
   if (frBtn) frBtn.disabled = _factoryResetPending || !['STANDBY', 'FAULT'].includes(runtimeMode);
-  const cfgRestoreBtn = document.getElementById('cfg-restore-btn');
-  if (cfgRestoreBtn) cfgRestoreBtn.disabled = _engineFileRestoreBusy || !['STANDBY', 'FAULT'].includes(runtimeMode);
+  if (CONFIG_SURFACE === 'system') updateEngineFileButtons();
 
   // Dev Mode button label
 };
@@ -4469,10 +4479,6 @@ function _escHtml(s) {
 }
 
 // ── Boot: load config + hardware config, then render ────────
-async function fetchJsonWithTimeout(url, ms = 8000) {
-  return window.OTReadJson(url, {attempts:1, timeoutMs:ms});
-}
-
 function revealConfigDeepLink() {
   const id = decodeURIComponent(String(location.hash || '').replace(/^#/, ''));
   if (!id) return;

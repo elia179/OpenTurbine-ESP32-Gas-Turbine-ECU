@@ -642,7 +642,8 @@ const char* customSensorKey(uint8_t sensor) {
         "n2_rpm", "di0", "di1", "di2", "di3", "fuel_press", "fuel_flow",
         "p1", "p2", "torque", "flame", "throttle_in", "idle_in",
         "ab_flame", "glow_current", "igniter_current", "igniter2_current",
-        "oil_pump_current", "ab_input", "start_switch", "stop_switch", "thrust"
+        "oil_pump_current", "ab_input", "start_switch", "stop_switch", "thrust",
+        "mavlink_throttle"
     };
     return sensor < (sizeof(keys) / sizeof(keys[0])) ? keys[sensor] : "";
 }
@@ -833,22 +834,8 @@ const char* sequenceTargetId(uint8_t act) {
 
 int8_t sequenceTargetHandle(const char* id) {
     if (!id || !id[0]) return -1;
-    for (uint8_t i = 0; i <= 17; ++i) {
-        if (strcmp(id, sequenceTargetId(i)) == 0 || strcmp(id, customActuatorKey(i)) == 0)
-            return (int8_t)i;
-    }
-    if (strcmp(id, "main_fuel_output") == 0) return 4;
-    if (!strcmp(id,"cooling_fan")) return 0;
-    if (strcmp(id, "main_starter") == 0) return 5;
-    if (strcmp(id, "main_fuel_shutoff") == 0) return 8;
-    if (strcmp(id, "ab_igniter") == 0) return 10;
-    if (strcmp(id, "igniter2_main") == 0) return 10;
-    if (strcmp(id, "fuel_pump") == 0) return 2;
-    if (strcmp(id, "scavenge_pump") == 0) return 3;
-    if (strcmp(id, "starter_enable") == 0) return 6;
-    if (strcmp(id, "fuel_shutoff") == 0) return 8;
-    if (strcmp(id, "ab_solenoid") == 0) return 11;
-    if (strcmp(id, "air_starter") == 0) return 15;
+    // A fitted device ID can also be a legacy adapter name. The device
+    // lookup must win when an explicit binding has moved that adapter.
     for (uint8_t i = 0; i < HardwareConfig::channelRegistry.outputCount; ++i) {
         const auto& out = HardwareConfig::channelRegistry.outputs[i];
         if (strcmp(out.id, id) != 0) continue;
@@ -873,6 +860,22 @@ int8_t sequenceTargetHandle(const char* id) {
         if (!strcmp(out.purpose, "prop_pitch")) return 17;
         return -1;
     }
+    for (uint8_t i = 0; i <= 17; ++i) {
+        if (strcmp(id, sequenceTargetId(i)) == 0 || strcmp(id, customActuatorKey(i)) == 0)
+            return (int8_t)i;
+    }
+    if (strcmp(id, "main_fuel_output") == 0) return 4;
+    if (!strcmp(id,"cooling_fan")) return 0;
+    if (strcmp(id, "main_starter") == 0) return 5;
+    if (strcmp(id, "main_fuel_shutoff") == 0) return 8;
+    if (strcmp(id, "ab_igniter") == 0) return 10;
+    if (strcmp(id, "igniter2_main") == 0) return 10;
+    if (strcmp(id, "fuel_pump") == 0) return 2;
+    if (strcmp(id, "scavenge_pump") == 0) return 3;
+    if (strcmp(id, "starter_enable") == 0) return 6;
+    if (strcmp(id, "fuel_shutoff") == 0) return 8;
+    if (strcmp(id, "ab_solenoid") == 0) return 11;
+    if (strcmp(id, "air_starter") == 0) return 15;
     return -1;
 }
 
@@ -896,7 +899,7 @@ bool customActuatorIsAnalog(uint8_t act) {
 }
 
 bool customSensorUsesPercent(uint8_t sensor) {
-    if (sensor == 17 || sensor == 18 || sensor == 24) return true;
+    if (sensor == 17 || sensor == 18 || sensor == 24 || sensor == 28) return true;
     if (!ChannelRegistry::isInputSensor(sensor)) return false;
     const auto& registry = HardwareConfig::channelRegistry;
     const uint8_t index = ChannelRegistry::inputIndexFromSensor(sensor);
@@ -1037,7 +1040,7 @@ void writeCustomBlocks(JsonObject doc) {
             JsonObject cond = item["condition"].to<JsonObject>();
             cond["sensor"] = def.exactInput ? def.sensorId : customSensorKey(def.sensor);
             cond["source"] = def.sensorId[0] ? def.sensorId : sequenceSourceId(def.sensor);
-            if (def.exactInput) cond["exact_input"] = true;
+            if (def.exactInput || def.sensor == 28) cond["exact_input"] = def.exactInput;
             cond["op"] = customOpString(def.op);
             cond["value"] = customThresholdToDisplay(def.sensor, def.threshold);
             cond["stable_ms"] = def.stableMs;
@@ -1079,7 +1082,10 @@ void readCustomBlocks(const JsonDocument& doc) {
         if (def.type == 2 && item["condition"].is<JsonObjectConst>()) {
             JsonObjectConst cond = item["condition"];
             const char* source = cond["source"] | "";
-            const auto* input = source[0] ? HardwareConfig::channelRegistry.find(source, ChannelRegistry::Input) : nullptr;
+            const bool virtualMavlink = strcmp(source, "mavlink_throttle") == 0 &&
+                                        cond["exact_input"].is<bool>() && !cond["exact_input"].as<bool>();
+            const auto* input = source[0] && !virtualMavlink
+                ? HardwareConfig::channelRegistry.find(source, ChannelRegistry::Input) : nullptr;
             def.exactInput = input || (cond["exact_input"] | false);
             int sensor = input ? ChannelRegistry::INPUT_SENSOR_BASE + (input - HardwareConfig::channelRegistry.inputs)
                       : def.exactInput ? -1
@@ -1156,54 +1162,6 @@ bool seqActionActuatorAvailable(uint8_t act) {
     }
 }
 
-bool ruleSensorAvailable(uint8_t sensor) {
-    if (ChannelRegistry::isOutputCurrentSensor(sensor))
-        return HardwareConfig::channelRegistry.outputCurrentSensorAvailable(sensor);
-    if (ChannelRegistry::isInputSensor(sensor)) {
-        uint8_t idx = ChannelRegistry::inputIndexFromSensor(sensor);
-        return idx < HardwareConfig::channelRegistry.inputCount &&
-               ChannelRegistry::channelAddressable(HardwareConfig::channelRegistry.inputs[idx]);
-    }
-    switch (sensor) {
-        case 0:  return HardwareConfig::hasOilTemp;
-        case 1:  return HardwareConfig::hasTot;
-        case 2:  return HardwareConfig::hasN1Rpm;
-        case 3:  return HardwareConfig::hasOilPress;
-        case 4:  return HardwareConfig::hasTit;
-        case 5:  return HardwareConfig::hasBattVoltage;
-        case 6:  return HardwareConfig::hasN2Rpm;
-        case 7:  return HardwareConfig::diCh[0].pin >= 0;
-        case 8:  return HardwareConfig::diCh[1].pin >= 0;
-        case 9:  return HardwareConfig::diCh[2].pin >= 0;
-        case 10: return HardwareConfig::diCh[3].pin >= 0;
-        case 11: return HardwareConfig::hasFuelPress;
-        case 12: return HardwareConfig::hasFuelFlow;
-        case 13: return HardwareConfig::hasP1;
-        case 14: return HardwareConfig::hasP2;
-        case 15: return HardwareConfig::hasTorque;
-        case 16: return HardwareConfig::hasFlame;
-        case 17: return HardwareConfig::hasThrottleInput;
-        case 18: return HardwareConfig::hasIdleInput;
-        case 19: return HardwareConfig::hasAfterburner && HardwareConfig::hasAbFlame;
-        case 20: return HardwareConfig::hasGlowPlug && HardwareConfig::hasGlowCurrentSensor;
-        case 21: return HardwareConfig::hasIgniter && HardwareConfig::hasIgniterCurrentSensor;
-        case 22: return HardwareConfig::hasIgniter2 && HardwareConfig::hasIgniter2CurrentSensor;
-        case 23: return HardwareConfig::hasOilPump && HardwareConfig::hasOilPumpCurrentSensor;
-        case 24: return HardwareConfig::hasAfterburner &&
-                        (HardwareConfig::abInputPin >= 0 ||
-                         registryHasAddressablePurpose(&HardwareConfig::channelRegistry,
-                             ChannelRegistry::Input, "ab_command"));
-        case 25: return HardwareConfig::startPin >= 0 ||
-                        registryHasAddressablePurpose(&HardwareConfig::channelRegistry,
-                            ChannelRegistry::Input, "start_switch");
-        case 26: return HardwareConfig::stopPin >= 0 ||
-                        registryHasAddressablePurpose(&HardwareConfig::channelRegistry,
-                            ChannelRegistry::Input, "stop_switch");
-        case 27: return HardwareConfig::hasThrust;
-        default: return false;
-    }
-}
-
 int customBlockIndexByKey(const char* key) {
     if (!key || !key[0]) return -1;
     for (int i = 0; i < HardwareConfig::customBlockCount; i++) {
@@ -1218,7 +1176,7 @@ bool customBlockAvailable(const char* key) {
     if (idx < 0) return false;
     const auto& def = HardwareConfig::customBlocks[idx];
     if (def.type > 2) return false;
-    if (def.type == 2 && !ruleSensorAvailable(def.sensor)) return false;
+    if (def.type == 2 && !HardwareConfig::isSensorConfigured(def.sensor)) return false;
     if (def.type == 0 && def.stepCount == 0) return false;
     for (uint8_t i = 0; i < def.stepCount; i++) {
         const auto& step = def.steps[i];
@@ -3109,6 +3067,55 @@ bool HardwareConfig::saveUnified(bool preserveStoredSettings) {
         return false;
     }
     return true;
+}
+
+bool HardwareConfig::isSensorConfigured(uint8_t sensor) {
+    if (ChannelRegistry::isOutputCurrentSensor(sensor))
+        return HardwareConfig::channelRegistry.outputCurrentSensorAvailable(sensor);
+    if (ChannelRegistry::isInputSensor(sensor)) {
+        uint8_t idx = ChannelRegistry::inputIndexFromSensor(sensor);
+        return idx < HardwareConfig::channelRegistry.inputCount &&
+               ChannelRegistry::channelAddressable(HardwareConfig::channelRegistry.inputs[idx]);
+    }
+    switch (sensor) {
+        case 0:  return HardwareConfig::hasOilTemp;
+        case 1:  return HardwareConfig::hasTot;
+        case 2:  return HardwareConfig::hasN1Rpm;
+        case 3:  return HardwareConfig::hasOilPress;
+        case 4:  return HardwareConfig::hasTit;
+        case 5:  return HardwareConfig::hasBattVoltage;
+        case 6:  return HardwareConfig::hasN2Rpm;
+        case 7:  return HardwareConfig::diCh[0].pin >= 0;
+        case 8:  return HardwareConfig::diCh[1].pin >= 0;
+        case 9:  return HardwareConfig::diCh[2].pin >= 0;
+        case 10: return HardwareConfig::diCh[3].pin >= 0;
+        case 11: return HardwareConfig::hasFuelPress;
+        case 12: return HardwareConfig::hasFuelFlow;
+        case 13: return HardwareConfig::hasP1;
+        case 14: return HardwareConfig::hasP2;
+        case 15: return HardwareConfig::hasTorque;
+        case 16: return HardwareConfig::hasFlame;
+        case 17: return HardwareConfig::hasThrottleInput;
+        case 18: return HardwareConfig::hasIdleInput;
+        case 19: return HardwareConfig::hasAfterburner && HardwareConfig::hasAbFlame;
+        case 20: return HardwareConfig::hasGlowPlug && HardwareConfig::hasGlowCurrentSensor;
+        case 21: return HardwareConfig::hasIgniter && HardwareConfig::hasIgniterCurrentSensor;
+        case 22: return HardwareConfig::hasIgniter2 && HardwareConfig::hasIgniter2CurrentSensor;
+        case 23: return HardwareConfig::hasOilPump && HardwareConfig::hasOilPumpCurrentSensor;
+        case 24: return HardwareConfig::hasAfterburner &&
+                        (HardwareConfig::abInputPin >= 0 ||
+                         registryHasAddressablePurpose(&HardwareConfig::channelRegistry,
+                             ChannelRegistry::Input, "ab_command"));
+        case 25: return HardwareConfig::startPin >= 0 ||
+                        registryHasAddressablePurpose(&HardwareConfig::channelRegistry,
+                            ChannelRegistry::Input, "start_switch");
+        case 26: return HardwareConfig::stopPin >= 0 ||
+                        registryHasAddressablePurpose(&HardwareConfig::channelRegistry,
+                            ChannelRegistry::Input, "stop_switch");
+        case 27: return HardwareConfig::hasThrust;
+        case 28: return HardwareConfig::hasMAVLink && HardwareConfig::mavlinkRxPin >= 0;
+        default: return false;
+    }
 }
 
 int8_t HardwareConfig::inputSensorForId(const char* id) {

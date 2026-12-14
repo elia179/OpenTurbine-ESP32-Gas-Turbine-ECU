@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -43,12 +44,12 @@ func TestOTAUsesN8R2IdentityAndNeverDowngradesMissingImage(t *testing.T) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"target":"esp32s3n8r2","chip":"ESP32-S3"}`)), Header: make(http.Header)}, nil
 	})
 	pkg := &Package{Manifest: Manifest{Targets: map[string]ManifestTarget{"esp32s3dev": {}, "esp32s3n8r2": {}}}}
-	target, err := chooseTargetForOTA(pkg)
+	target, err := chooseTargetForOTA(pkg, "")
 	if err != nil || target != "esp32s3n8r2" {
 		t.Fatalf("lost memory variant: %s %v", target, err)
 	}
 	delete(pkg.Manifest.Targets, "esp32s3n8r2")
-	if _, err := chooseTargetForOTA(pkg); err == nil {
+	if _, err := chooseTargetForOTA(pkg, ""); err == nil {
 		t.Fatal("accepted generic S3 image for known N8R2")
 	}
 	if calls != 2 {
@@ -67,8 +68,24 @@ func TestHardwareIdentityFallbackKeepsN8R2(t *testing.T) {
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 	})
 	pkg := &Package{Manifest: Manifest{Targets: map[string]ManifestTarget{"esp32s3dev": {}, "esp32s3n8r2": {}}}}
-	target, err := chooseTargetForOTA(pkg)
+	target, err := chooseTargetForOTA(pkg, "")
 	if err != nil || target != "esp32s3n8r2" {
 		t.Fatalf("hardware fallback lost memory variant: %s %v", target, err)
+	}
+}
+
+func TestOTATargetSelectionRejectsDifferentECUWithoutFallback(t *testing.T) {
+	old := http.DefaultTransport
+	defer func() { http.DefaultTransport = old }()
+	calls := 0
+	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		header := make(http.Header)
+		header.Set(updateECUHeader, "0123456789ac")
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"target":"esp32s3n8r2","chip":"ESP32-S3"}`)), Header: header}, nil
+	})
+	pkg := &Package{Manifest: Manifest{Targets: map[string]ManifestTarget{"esp32s3n8r2": {}}}}
+	if _, err := chooseTargetForOTA(pkg, "0123456789ab"); !errors.Is(err, errUpdateECU) || calls != 1 {
+		t.Fatalf("expected identity rejection without fallback, got %v after %d requests", err, calls)
 	}
 }

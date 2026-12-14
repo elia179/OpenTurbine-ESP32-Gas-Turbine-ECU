@@ -208,16 +208,56 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     await page.waitForFunction(()=>liveAdcRaw('batt_voltage_raw')===2048);
     await page.locator('#bv-known-v').fill('10');
     await page.locator('[onclick="captureBattVolt()"]').click();
-    assert.equal(await page.locator('#btn-bv-save').isEnabled(),true);
+    await page.locator('#btn-bv-save').waitFor();
+    await page.waitForFunction(()=>!document.getElementById('btn-bv-save').disabled);
+    const capturedBoot=await page.evaluate(()=>_bvCapture.boot);
+    assert.ok(Number.isInteger(capturedBoot));
+    const previousBattery=(await state()).hardware.channel_registry.inputs.find(c=>c.id==='tla_battery').analog_divider;
+    await page.request.post(base+'/__sim/data',{data:{boot_count:capturedBoot+1}});
+    await page.waitForFunction(boot=>calibrationFrameBoot===boot,capturedBoot+1);
+    await page.locator('#btn-bv-save').click();
+    assert.match(await page.locator('#bv-status').textContent(),/restarted.*Capture/);
+    assert.equal((await state()).hardware.channel_registry.inputs.find(c=>c.id==='tla_battery').analog_divider,previousBattery);
+    await page.request.post(base+'/__sim/data',{data:{boot_count:capturedBoot}});
+    await page.waitForFunction(boot=>calibrationFrameBoot===boot,capturedBoot);
     await page.locator('#bv-known-v').fill('');
     await page.locator('[onclick="captureBattVolt()"]').click();
     assert.equal(await page.locator('#btn-bv-save').isDisabled(),true);
     await page.locator('#ot-dialog-confirm').click();
     await page.locator('#bv-known-v').fill('10');
     await page.locator('[onclick="captureBattVolt()"]').click();
+    const batteryPatch=page.waitForRequest(request=>request.method()==='PATCH' &&
+      new URL(request.url()).pathname==='/api/hardware' &&
+      request.postDataJSON()?.channel_registry_calibration?.id==='tla_battery');
     await page.locator('#btn-bv-save').click();
+    assert.equal(new URL((await batteryPatch).url()).searchParams.get('boot_count'),String(capturedBoot));
     await page.waitForFunction(()=>cfg.hardware.channel_registry.inputs.find(c=>c.id==='tla_battery').analog_divider===4);
     channel=(await state()).hardware.channel_registry.inputs.find(c=>c.id==='tla_battery');assert.equal(channel.analog_divider,4);
+    const pcbBatteryCapture = await page.evaluate(async () => {
+      const previousProfile = cfg.hardware._pcb_profile;
+      const previousRead = readCalibrationSnapshot;
+      cfg.hardware._pcb_profile = {fixed_functions:{supply_voltage:{available:true}}};
+      document.getElementById('bv-known-v').value = '12.1';
+      try {
+        const ecu = requireCalibrationEcu();
+        const frame = {boot_count:7,batt_voltage_raw:350,batt_healthy:true};
+        readCalibrationSnapshot = async () => ({ecu,frame});
+        await captureBattVolt();
+        const missing = {disabled:document.getElementById('btn-bv-save').disabled,
+          status:document.getElementById('bv-status').textContent};
+        frame.batt_voltage_adc_mv = 310;
+        await captureBattVolt();
+        return {missing, capture:_bvCapture};
+      } finally {
+        cfg.hardware._pcb_profile = previousProfile;
+        readCalibrationSnapshot = previousRead;
+        _bvCapture = null;
+        document.getElementById('btn-bv-save').disabled = true;
+      }
+    });
+    assert.equal(pcbBatteryCapture.missing.disabled,true);
+    assert.match(pcbBatteryCapture.missing.status,/No calibrated ADC reading/);
+    assert.deepEqual(pcbBatteryCapture.capture,{divider:39.03,boot:7,known:12.1,millivolts:310});
     await page.waitForFunction(()=>liveAdcRaw('torque_raw')===819);
     await page.locator('[onclick="captureTorqueZero()"]').click();await page.locator('#torque-fullscale').fill('100');
     await page.locator('#torque-fullscale-v').fill('4.5');

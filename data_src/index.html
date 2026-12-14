@@ -109,7 +109,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div class="fault-title" id="fault-title">⚠ Startup locked — exact reason</div>
     <div class="fault-desc" id="fault-desc-text"></div>
     <div class="fault-actions" aria-label="Fault investigation">
-      <a href="/log.html">Event evidence</a>
+      <a id="fault-event-link" href="/log.html?view=events">Open event log</a>
       <a id="fault-hardware-link" href="/hardware.html" hidden>Review switch input</a>
       <a id="fault-calibration-link" href="/calibration.html">Check calibration</a>
       <a id="fault-limits-link" href="/controllers.html">Review limits</a>
@@ -650,6 +650,7 @@ function updateFirstRunForMode(mode) {
   if (window.OTTheme) OTTheme.maybeFirstRun();
 }
 async function showStartConfirm() {
+  if (_dashboardStartPending) return;
   if (!hasBetaNoticeAck()) {
     showBetaNotice();
     return;
@@ -669,6 +670,7 @@ async function showStartConfirm() {
     } catch(error){alert('Could not verify the cleared fault. Check the live dashboard before starting.');return;}
     if(_telemetryStale || _lastData?.mode!=='STANDBY'){alert('The ECU has not returned to STANDBY. Review the remaining fault.');return;}
   }
+  displayedStartEcu = _dashboardSnapshotEcu;
   renderStartChecks();
   document.getElementById('start-confirm-overlay').style.display = 'flex';
 }
@@ -679,6 +681,7 @@ function startConfirmationOptions(data) {
 }
 
 let displayedStartOptions;
+let displayedStartEcu;
 function renderStartChecks(changed = false) {
   const d = _lastData || {};
   const options = displayedStartOptions = startConfirmationOptions(d);
@@ -729,6 +732,12 @@ function renderStartChecks(changed = false) {
     (changed ? '<strong>Start conditions changed. Review and confirm again.</strong>' : 'Live state is checked again when you confirm.') + '</div>';
 }
 function confirmStart() {
+  if (_dashboardStartPending) return;
+  if (displayedStartEcu !== _dashboardSnapshotEcu) {
+    cancelStart();
+    alert('The connected ECU changed. Review the dashboard and open START again.');
+    return;
+  }
   const {limited, bench, sensor} = startConfirmationOptions(_lastData);
   const dashboardStart = document.getElementById('btn-start');
   const mode = (_lastData && _lastData.mode) || 'unknown';
@@ -743,43 +752,28 @@ function confirmStart() {
     renderStartChecks(true);
     return;
   }
+  const ecu = displayedStartEcu;
   cancelStart();
-  return _doStart(limited);
+  return _doStart(limited, ecu);
 }
-async function _doStart(limited = false) {
-  // Spinner/feedback state: disable button and change text
+async function _doStart(limited = false, ecu = _dashboardSnapshotEcu) {
+  if (_dashboardStartPending) return;
+  _dashboardStartPending = limited ? 'Starting reduced power...' : 'Starting...';
   const btn = document.getElementById('btn-start');
   if (btn) {
-    btn._originalText = btn.textContent;
-    btn.textContent = limited ? 'Starting reduced power...' : 'Starting...';
+    btn.textContent = _dashboardStartPending;
     btn.disabled = true;
   }
-  const result = await sendCmd(limited ? '/api/start-limited' : '/api/start');
-  if (!result || !result.ok) {
-    if (btn) {
-      btn.textContent = btn._originalText || 'START';
-      btn.disabled = false;
-    }
-    return;
-  }
-  if (btn) {
-    // Fallback: re-enable after 3 seconds if telemetry hasn't already confirmed the state.
-    // Guard against the engine having already entered STARTUP \u2014 in that case the button
-    // must stay disabled until the sequence completes or fails.
-    btn._startTimeout = setTimeout(function() {
-      if (btn.disabled && (btn.textContent === 'Starting...' || btn.textContent === 'Starting reduced power...')) {
-        const mode = (_lastData && _lastData.mode) || '';
-        const active = mode === 'RUNNING' || mode === 'STARTUP' || mode === 'SHUTDOWN';
-        if (!active) {
-          btn.textContent = btn._originalText || 'START';
-          btn.disabled = false;
-        }
-      }
-    }, 3000);
+  try {
+    await sendCmd(limited ? '/api/start-limited' : '/api/start', ecu);
+  } finally {
+    _dashboardStartPending = '';
+    requestTelemetryNow();
   }
 }
 function cancelStart() {
   displayedStartOptions = undefined;
+  displayedStartEcu = undefined;
   document.getElementById('start-confirm-overlay').style.display = 'none';
 }
 async function confirmAbFire() {

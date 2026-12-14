@@ -17,7 +17,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -2403,15 +2402,15 @@ func (j *Job) runExistingUpdate() {
 		return
 	}
 
-	if err := checkSafeStatus(); err != nil {
+	if err := checkSafeStatus(""); err != nil {
 		j.fail(err)
 		return
 	}
 
 	j.set(4, total, 36, "Saving complete engine file", "Before updating, the tool is saving and validating the board's hardware, settings, sequences, and calibration.\n\nThe update will not start unless this restorable file is complete.", "The engine file contains the board Wi‑Fi password. Keep it private.", false)
-	bpath, err := backupConfig()
+	bpath, ecu, err := backupConfig()
 	if err != nil {
-		j.fail(errors.New("Engine file backup failed. The update was not started. Reconnect to the board Wi‑Fi and try again."))
+		j.fail(fmt.Errorf("Engine file backup failed. The update was not started. Reconnect to the board Wi-Fi and try again. %w", err))
 		return
 	}
 	j.backupPath = bpath
@@ -2422,13 +2421,21 @@ func (j *Job) runExistingUpdate() {
 		return
 	}
 
-	target, err := chooseTargetForOTA(pkg)
+	target, err := chooseTargetForOTA(pkg, ecu)
+	if errors.Is(err, errUpdateECU) {
+		j.fail(err)
+		return
+	}
 	if err != nil {
 		j.fail(errors.New("The tool could not identify this board safely, so no firmware was uploaded. Do not guess the target. Your complete engine-file backup was saved before this check. Keep that backup before attempting recovery. A clean USB reinstall can recover a supported board, but it erases the board and the engine file must then be restored."))
 		return
 	}
 	if target != "" {
 		j.addLog("Using update target: " + friendlyTarget(target))
+	}
+	if err := checkSafeStatus(ecu); err != nil {
+		j.fail(err)
+		return
 	}
 	version := packageVersion(pkg)
 	j.addLog("Using package " + version + " for " + friendlyTarget(target))
@@ -2439,14 +2446,17 @@ func (j *Job) runExistingUpdate() {
 	}
 
 	j.set(5, total, 50, "Updating OpenTurbine "+version, "Target: "+friendlyTarget(target)+".\n\nDo not unplug power. The board will restart after this step.", "Package target: "+target+". The tool will check the connection automatically after restart and ask only if it cannot reconnect.", false)
-	if err := postFirmwareChunks(ecuBaseURL+"/api/firmware_chunk", firmware, 10*time.Minute, func(done, totalBytes int64) {
+	if err := postFirmwareChunks(ecuBaseURL+"/api/firmware_chunk", firmware, ecu, 10*time.Minute, func(done, totalBytes int64) {
 		if totalBytes > 0 {
 			p := 50 + int((done*15)/totalBytes)
 			j.ui().update(uiUpdate{screen: screenRunning, title: "Updating board software", subtitle: subtitleForMode(j.mode), body: fmt.Sprintf("Sending board software to the OpenTurbine board... %d%%", int((done*100)/totalBytes)), detail: "Do not unplug power. Keep this computer connected to the board Wi-Fi.", step: 5, totalSteps: total, progress: p, mode: j.mode})
 		}
 	}); err != nil {
-		j.fail(fmt.Errorf("Board software update failed. Make sure the engine is in STANDBY and no actuator test is running. Details: %w", err))
-		return
+		if !errors.Is(err, errUpdateUnconfirmed) {
+			j.fail(fmt.Errorf("Board software update failed: %w", err))
+			return
+		}
+		j.addLog("The final firmware reply was unconfirmed. Checking what is installed before sending dashboard files.")
 	}
 
 	for {
@@ -2455,7 +2465,7 @@ func (j *Job) runExistingUpdate() {
 			j.set(6, total, 68, "Reconnecting after restart", message,
 				fmt.Sprintf("Elapsed: %s. Checking the installed firmware automatically. Keep connected to the board Wi-Fi.", time.Since(started).Round(time.Second)), false)
 		}
-		err := waitForUpdatedECUWithProgress(75*time.Second, version, target, pkg.Manifest.Targets[target].BuildID, report)
+		err := waitForUpdatedECUWithProgress(75*time.Second, version, target, pkg.Manifest.Targets[target].BuildID, ecu, report)
 		if err == nil {
 			break
 		}
@@ -2474,14 +2484,17 @@ func (j *Job) runExistingUpdate() {
 		return
 	}
 	j.set(8, total, 82, "Updating dashboard", "Do not unplug power. The tool is updating the OpenTurbine dashboard files.", "Keep this computer connected to the board Wi‑Fi until this step finishes.", false)
-	if err := postWebAssetChunksWithRecovery(ecuBaseURL+"/api/web_asset_chunk", assets, 10*time.Minute, checkSafeStatus, j.addLog, func(done, totalBytes int64) {
+	if err := postWebAssetChunksWithRecovery(ecuBaseURL+"/api/web_asset_chunk", assets, ecu, 10*time.Minute, func() error { return checkSafeStatus(ecu) }, j.addLog, func(done, totalBytes int64) {
 		if totalBytes > 0 {
 			p := 82 + int((done*10)/totalBytes)
 			j.ui().update(uiUpdate{screen: screenRunning, title: "Updating dashboard", subtitle: subtitleForMode(j.mode), body: fmt.Sprintf("Sending dashboard files to the OpenTurbine board... %d%%", int((done*100)/totalBytes)), detail: "Keep this computer connected to the board Wi-Fi until this finishes.", step: 8, totalSteps: total, progress: p, mode: j.mode})
 		}
 	}); err != nil {
-		j.fail(fmt.Errorf("Dashboard update failed. Check that this computer is still connected to the board Wi‑Fi, then try again. Details: %w", err))
-		return
+		if !errors.Is(err, errUpdateUnconfirmed) {
+			j.fail(fmt.Errorf("Dashboard update failed: %w", err))
+			return
+		}
+		j.addLog("The final dashboard reply was unconfirmed. Checking the installed files.")
 	}
 
 	var setupSummary string
@@ -2492,15 +2505,15 @@ func (j *Job) runExistingUpdate() {
 				fmt.Sprintf("Elapsed: %s. Verification only — no files are being uploaded. Keep connected to the board Wi-Fi.", time.Since(started).Round(time.Second)), false)
 		}
 		report("Waiting for OpenTurbine to respond after restart…")
-		err := waitForUpdatedECUWithProgress(75*time.Second, version, target, pkg.Manifest.Targets[target].BuildID, report)
+		err := waitForUpdatedECUWithProgress(75*time.Second, version, target, pkg.Manifest.Targets[target].BuildID, ecu, report)
 		if err == nil {
-			err = verifyUpdatedECUWithProgress(version, target, pkg.Manifest.Targets[target].BuildID, assets, report)
+			err = verifyUpdatedECUWithProgress(version, target, pkg.Manifest.Targets[target].BuildID, assets, ecu, report)
 		}
 		if err == nil {
 			report("Checking the saved engine setup against the backup…")
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			var saved []byte
-			saved, err = readVerificationURL(ctx, ecuBaseURL+"/api/ecu_config", nil)
+			saved, err = readVerificationURL(ctx, ecuBaseURL+"/api/ecu_config", ecu, nil)
 			cancel()
 			if err == nil {
 				setupSummary, err = compareUpdatedEngineSetup(backup, saved)
@@ -2560,11 +2573,11 @@ type firmwareIdentity struct {
 }
 
 func verifyUpdatedECU(expectedVersion, expectedTarget, expectedBuildID string, assetPaths []string) error {
-	return verifyUpdatedECUWithProgress(expectedVersion, expectedTarget, expectedBuildID, assetPaths, nil)
+	return verifyUpdatedECUWithProgress(expectedVersion, expectedTarget, expectedBuildID, assetPaths, "", nil)
 }
 
 // Retry reads only. Identity and byte mismatches never become successful retries.
-func readVerificationURL(parent context.Context, url string, report func(string)) ([]byte, error) {
+func readVerificationURL(parent context.Context, url, expectedECU string, report func(string)) ([]byte, error) {
 	var last error
 	for attempt := 1; attempt <= 3; attempt++ {
 		ctx, cancel := context.WithTimeout(parent, 8*time.Second)
@@ -2572,6 +2585,11 @@ func readVerificationURL(parent context.Context, url string, report func(string)
 		resp, err := http.DefaultClient.Do(req)
 		var body []byte
 		if err == nil {
+			if err := checkUpdateECU(resp, expectedECU, resp.StatusCode >= 200 && resp.StatusCode < 300); err != nil {
+				resp.Body.Close()
+				cancel()
+				return nil, err
+			}
 			body, err = io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024+1))
 			resp.Body.Close()
 			if err == nil && (resp.StatusCode < 200 || resp.StatusCode >= 300) {
@@ -2603,13 +2621,13 @@ func readVerificationURL(parent context.Context, url string, report func(string)
 	return nil, last
 }
 
-func verifyUpdatedECUWithProgress(expectedVersion, expectedTarget, expectedBuildID string, assetPaths []string, report func(string)) error {
+func verifyUpdatedECUWithProgress(expectedVersion, expectedTarget, expectedBuildID string, assetPaths []string, expectedECU string, report func(string)) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	if report != nil {
 		report("Checking firmware version, target and build identity…")
 	}
-	body, err := readVerificationURL(ctx, ecuBaseURL+"/api/device_info", report)
+	body, err := readVerificationURL(ctx, ecuBaseURL+"/api/device_info", expectedECU, report)
 	if err != nil {
 		return fmt.Errorf("could not read firmware identity: %w", err)
 	}
@@ -2631,7 +2649,7 @@ func verifyUpdatedECUWithProgress(expectedVersion, expectedTarget, expectedBuild
 			report(fmt.Sprintf("Checking dashboard file %d of %d: %s", index+1, len(assetPaths), name))
 		}
 		urlPath := "/" + strings.TrimSuffix(name, ".gz")
-		remote, err := readVerificationURL(ctx, ecuBaseURL+urlPath+"?verify="+fmt.Sprint(time.Now().UnixNano()), report)
+		remote, err := readVerificationURL(ctx, ecuBaseURL+urlPath+"?verify="+fmt.Sprint(time.Now().UnixNano()), "", report)
 		if err != nil {
 			return fmt.Errorf("could not read dashboard file %s: %w", name, err)
 		}
@@ -4373,8 +4391,11 @@ func verifySHA256(path, expected string) error {
 	return nil
 }
 
-func chooseTargetForOTA(pkg *Package) (string, error) {
-	target, err := detectTargetFromDeviceInfo()
+func chooseTargetForOTA(pkg *Package, expectedECU string) (string, error) {
+	target, err := detectTargetFromDeviceInfo(expectedECU)
+	if errors.Is(err, errUpdateECU) {
+		return "", err
+	}
 	if err == nil && target != "" {
 		if _, ok := pkg.Manifest.Targets[target]; ok {
 			return target, nil
@@ -4384,7 +4405,10 @@ func chooseTargetForOTA(pkg *Package) (string, error) {
 	// Older OpenTurbine builds predate /api/device_info but expose the build
 	// platform in /api/hardware. Use that read-only identity before suggesting
 	// an erasing USB reinstall.
-	target, err = detectTargetFromHardware()
+	target, err = detectTargetFromHardware(expectedECU)
+	if errors.Is(err, errUpdateECU) {
+		return "", err
+	}
 	if err == nil && target != "" {
 		if _, ok := pkg.Manifest.Targets[target]; ok {
 			return target, nil
@@ -4420,7 +4444,7 @@ func targetFromIdentity(target, chip string) (string, error) {
 	return "", fmt.Errorf("unknown target")
 }
 
-func detectTargetFromDeviceInfo() (string, error) {
+func detectTargetFromDeviceInfo(expectedECU string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", ecuBaseURL+"/api/device_info", nil)
@@ -4432,6 +4456,9 @@ func detectTargetFromDeviceInfo() (string, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", fmt.Errorf("device_info returned %s", resp.Status)
 	}
+	if err := checkUpdateECU(resp, expectedECU, true); err != nil {
+		return "", err
+	}
 	var v struct {
 		Target string `json:"target"`
 		Chip   string `json:"chip"`
@@ -4442,7 +4469,7 @@ func detectTargetFromDeviceInfo() (string, error) {
 	return targetFromIdentity(v.Target, v.Chip)
 }
 
-func detectTargetFromHardware() (string, error) {
+func detectTargetFromHardware(expectedECU string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", ecuBaseURL+"/api/hardware", nil)
@@ -4453,6 +4480,9 @@ func detectTargetFromHardware() (string, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", fmt.Errorf("hardware identity returned %s", resp.Status)
+	}
+	if err := checkUpdateECU(resp, expectedECU, true); err != nil {
+		return "", err
 	}
 	var v struct {
 		Platform       string `json:"platform"`
@@ -4576,17 +4606,17 @@ func waitForECU(timeout time.Duration) error {
 }
 
 func waitForECUWithProgress(timeout time.Duration, report func(string)) error {
-	return waitForECUIdentityWithProgress(timeout, report, nil)
+	return waitForECUIdentityWithProgress(timeout, "", report, nil)
 }
 
-func waitForUpdatedECUWithProgress(timeout time.Duration, version, target, buildID string, report func(string)) error {
+func waitForUpdatedECUWithProgress(timeout time.Duration, version, target, buildID, expectedECU string, report func(string)) error {
 	// A same-image update already has the expected version/build before reboot.
 	// Maintenance readiness stays false until the completed upload restarts.
 	expected := firmwareIdentity{Project: "OpenTurbine", Version: version, Target: target, BuildID: buildID, OTAAllowed: true}
-	return waitForECUIdentityWithProgress(timeout, report, &expected)
+	return waitForECUIdentityWithProgress(timeout, expectedECU, report, &expected)
 }
 
-func waitForECUIdentityWithProgress(timeout time.Duration, report func(string), expected *firmwareIdentity) error {
+func waitForECUIdentityWithProgress(timeout time.Duration, expectedECU string, report func(string), expected *firmwareIdentity) error {
 	deadline := time.Now().Add(timeout)
 	parent, stop := context.WithDeadline(context.Background(), deadline)
 	defer stop()
@@ -4604,6 +4634,9 @@ func waitForECUIdentityWithProgress(timeout time.Duration, report func(string), 
 			resp.Body.Close()
 			cancel()
 			if resp.StatusCode >= 200 && resp.StatusCode < 300 && err == nil && identity.Project == "OpenTurbine" {
+				if err := checkUpdateECU(resp, expectedECU, true); err != nil {
+					return err
+				}
 				if expected == nil || identity == *expected {
 					return nil
 				}
@@ -4631,11 +4664,17 @@ func waitForECUIdentityWithProgress(timeout time.Duration, report func(string), 
 	return fmt.Errorf("board did not respond")
 }
 
-func checkSafeStatus() error {
-	mode, statusErr := fetchECUMode("/api/status")
+func checkSafeStatus(expectedECU string) error {
+	mode, statusErr := fetchECUMode("/api/status", expectedECU)
+	if errors.Is(statusErr, errUpdateECU) {
+		return statusErr
+	}
 	if statusErr != nil || mode == "" {
 		// Compatibility path for releases older than /api/status.
-		mode, statusErr = fetchECUMode("/api/data")
+		mode, statusErr = fetchECUMode("/api/data", expectedECU)
+	}
+	if errors.Is(statusErr, errUpdateECU) {
+		return statusErr
 	}
 	if statusErr != nil || mode == "" {
 		return fmt.Errorf("The tool could not verify that the engine is stopped, so the update was not started. Open the Dashboard, confirm the ECU is in STANDBY or FAULT, then try again. Details: %v", statusErr)
@@ -4646,7 +4685,7 @@ func checkSafeStatus() error {
 	return nil
 }
 
-func fetchECUMode(path string) (string, error) {
+func fetchECUMode(path, expectedECU string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", ecuBaseURL+path, nil)
@@ -4657,6 +4696,9 @@ func fetchECUMode(path string) (string, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", fmt.Errorf("%s returned %s", path, resp.Status)
+	}
+	if err := checkUpdateECU(resp, expectedECU, true); err != nil {
+		return "", err
 	}
 	var payload struct {
 		Mode string `json:"mode"`
@@ -4671,38 +4713,43 @@ func fetchECUMode(path string) (string, error) {
 	return mode, nil
 }
 
-func backupConfig() (string, error) {
+func backupConfig() (string, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", ecuBaseURL+"/api/ecu_config", nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("backup returned %s", resp.Status)
+		return "", "", fmt.Errorf("backup returned %s", resp.Status)
+	}
+
+	ecu := resp.Header.Get(updateECUHeader)
+	if !validUpdateECU(ecu) {
+		return "", "", errors.New("The board did not identify itself. Open the board dashboard before trying again.")
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024+1))
 	if err != nil {
-		return "", fmt.Errorf("could not read engine file backup: %w", err)
+		return "", "", fmt.Errorf("could not read engine file backup: %w", err)
 	}
 	if len(data) > 2*1024*1024 {
-		return "", fmt.Errorf("engine file backup is unexpectedly large")
+		return "", "", fmt.Errorf("engine file backup is unexpectedly large")
 	}
 	var engineFile struct {
 		Hardware json.RawMessage `json:"hardware"`
 		Settings json.RawMessage `json:"settings"`
 	}
 	if err := json.Unmarshal(data, &engineFile); err != nil {
-		return "", fmt.Errorf("board returned an invalid engine file: %w", err)
+		return "", "", fmt.Errorf("board returned an invalid engine file: %w", err)
 	}
 	validSection := func(raw json.RawMessage) bool {
 		trimmed := strings.TrimSpace(string(raw))
 		return len(trimmed) >= 2 && strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}")
 	}
 	if !validSection(engineFile.Hardware) || !validSection(engineFile.Settings) {
-		return "", fmt.Errorf("board backup is incomplete: hardware or settings section is missing")
+		return "", "", fmt.Errorf("board backup is incomplete: hardware or settings section is missing")
 	}
 	var hardwareIdentity, settingsIdentity struct {
 		ProfileID string `json:"profile_id"`
@@ -4710,177 +4757,28 @@ func backupConfig() (string, error) {
 	if json.Unmarshal(engineFile.Hardware, &hardwareIdentity) != nil ||
 		json.Unmarshal(engineFile.Settings, &settingsIdentity) != nil ||
 		hardwareIdentity.ProfileID == "" || hardwareIdentity.ProfileID != settingsIdentity.ProfileID {
-		return "", fmt.Errorf("board backup has missing or mismatched engine profile IDs")
+		return "", "", fmt.Errorf("board backup has missing or mismatched engine profile IDs")
 	}
 	dir, err := newBackupDirectory(backupDir(), time.Now())
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	p := filepath.Join(dir, "ecu_config.json")
 	f, err := os.Create(p)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	_, copyErr := f.Write(data)
 	closeErr := f.Close()
 	if copyErr != nil {
-		return "", copyErr
+		return "", "", copyErr
 	}
 	if closeErr != nil {
-		return "", closeErr
+		return "", "", closeErr
 	}
 	note := "This complete engine file contains the OpenTurbine board Wi-Fi password. Keep it private.\r\n"
 	_ = os.WriteFile(filepath.Join(dir, "README.txt"), []byte(note), 0644)
-	return p, nil
-}
-
-func postFirmwareChunks(endpoint, path string, timeout time.Duration, progress func(done, total int64)) error {
-	payload, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	client := &http.Client{Timeout: timeout}
-	const chunkSize = 8 * 1024
-	for offset := 0; offset < len(payload); offset += chunkSize {
-		end := offset + chunkSize
-		if end > len(payload) {
-			end = len(payload)
-		}
-		final := "0"
-		if end == len(payload) {
-			final = "1"
-		}
-		u := endpoint + "?offset=" + strconv.Itoa(offset) + "&final=" + final
-		if err := postRawChunkWithRetry(client, u, payload[offset:end]); err != nil {
-			return err
-		}
-		if progress != nil {
-			progress(int64(end), int64(len(payload)))
-		}
-	}
-	return nil
-}
-
-func postWebAssetChunks(endpoint string, paths []string, timeout time.Duration, progress func(done, total int64)) error {
-	const chunkSize = 8 * 1024
-	var total int64
-	for _, path := range paths {
-		st, err := os.Stat(path)
-		if err != nil {
-			return err
-		}
-		total += st.Size()
-	}
-	client := &http.Client{Timeout: timeout}
-	var completed int64
-	for _, path := range paths {
-		payload, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		for offset := 0; offset < len(payload); offset += chunkSize {
-			end := offset + chunkSize
-			if end > len(payload) {
-				end = len(payload)
-			}
-			final := "0"
-			if end == len(payload) {
-				final = "1"
-			}
-			u := endpoint + "?name=" + url.QueryEscape(filepath.Base(path)) + "&offset=" + strconv.Itoa(offset) + "&final=" + final
-			if err := postRawChunkWithRetry(client, u, payload[offset:end]); err != nil {
-				return err
-			}
-			completed += int64(end - offset)
-			if progress != nil {
-				progress(completed, total)
-			}
-		}
-	}
-	return nil
-}
-
-// A long Wi-Fi gap can expire the ECU's staged dashboard transfer. Only
-// its explicit request to start a complete set permits one bounded restart;
-// safety rejections and other HTTP failures must remain authoritative.
-type chunkHTTPError struct {
-	code         int
-	status, body string
-}
-
-func (e *chunkHTTPError) Error() string {
-	return fmt.Sprintf("board returned %s: %s", e.status, e.body)
-}
-func postWebAssetChunksWithRecovery(endpoint string, paths []string, timeout time.Duration, safe func() error, report func(string), progress func(done, total int64)) error {
-	for attempt := 0; attempt < 2; attempt++ {
-		err := postWebAssetChunks(endpoint, paths, timeout, progress)
-		if err == nil {
-			return nil
-		}
-		var rejection *chunkHTTPError
-		var body struct {
-			Error string `json:"error"`
-		}
-		expired := errors.As(err, &rejection) && rejection.code == http.StatusBadRequest &&
-			json.Unmarshal([]byte(rejection.body), &body) == nil && body.Error == "Web asset chunk rejected; upload the complete set again"
-		if attempt != 0 || !expired {
-			return err
-		}
-		if safe == nil {
-			return err
-		}
-		if safeErr := safe(); safeErr != nil {
-			return fmt.Errorf("dashboard retry stopped by safety check: %w", safeErr)
-		}
-		if report != nil {
-			report("Dashboard transfer was interrupted. Sending the complete dashboard set again; firmware will not be uploaded again.")
-		}
-	}
-	return errors.New("dashboard transfer did not complete")
-}
-
-// The ECU's bounded upload endpoints are offset-idempotent. Retry only
-// transport failures: a 4xx response is an authoritative safety/configuration
-// rejection, while a missing response may mean the board already committed the
-// range and should receive the exact same offset again.
-func postRawChunkWithRetry(client *http.Client, endpoint string, payload []byte) error {
-	var lastErr error
-	for attempt := 0; attempt < 5; attempt++ {
-		req, err := http.NewRequest("POST", endpoint, bytes.NewReader(payload))
-		if err != nil {
-			return err
-		}
-		req.ContentLength = int64(len(payload))
-		req.Header.Set("Content-Type", "application/octet-stream")
-		resp, err := client.Do(req)
-		if err != nil {
-			lastErr = err
-		} else {
-			respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, 8192))
-			resp.Body.Close()
-			if readErr != nil {
-				lastErr = readErr
-			} else if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-				return &chunkHTTPError{code: resp.StatusCode, status: resp.Status, body: strings.TrimSpace(string(respBody))}
-			} else {
-				var acknowledgement struct {
-					OK    bool   `json:"ok"`
-					Error string `json:"error"`
-				}
-				if json.Unmarshal(respBody, &acknowledgement) != nil || !acknowledgement.OK {
-					if acknowledgement.Error != "" {
-						return fmt.Errorf("board did not confirm upload chunk: %s", acknowledgement.Error)
-					}
-					return errors.New("upload chunk outcome is unconfirmed: board returned no valid success acknowledgement; reconnect and verify the board before retrying")
-				}
-				return nil
-			}
-		}
-		if attempt < 4 {
-			time.Sleep(800 * time.Millisecond)
-		}
-	}
-	return fmt.Errorf("board upload connection failed after retries: %w", lastErr)
+	return p, ecu, nil
 }
 
 func fileExists(p string) bool { st, err := os.Stat(p); return err == nil && !st.IsDir() }

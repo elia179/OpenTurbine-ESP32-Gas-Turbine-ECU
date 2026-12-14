@@ -1171,9 +1171,16 @@ namespace Hardware {
                     value = AdcThreshold::logicalValue(state, c.activeHigh);
                 } else {
                     const auto* pcb=PcbProfileManager::active()?PcbProfileManager::catalog():nullptr;
-                    if(pcb && pcb->hasSupplyVoltage && c.pin==pcb->supplyVoltageGpio && !strcmp(c.purpose,"battery_voltage") && c.calibrationPointCount<2)
-                        value=analogReadMilliVolts(c.pin)*0.001f*c.analogDivider;
-                    else value = registryAnalogPhysicalInput((float)raw, c);
+                    if (pcb && pcb->hasSupplyVoltage && c.pin == pcb->supplyVoltageGpio &&
+                        !strcmp(c.id, "battery_voltage")) {
+                        const int adcMv = analogReadMilliVolts(c.pin);
+                        ed.battVoltageAdcMv = adcMv;
+                        value = c.calibrationPointCount < 2
+                            ? adcMv * 0.001f * c.analogDivider
+                            : registryAnalogPhysicalInput((float)raw, c);
+                    } else {
+                        value = registryAnalogPhysicalInput((float)raw, c);
+                    }
                 }
                 const bool finite = isfinite(value);
                 const bool healthy = finite &&

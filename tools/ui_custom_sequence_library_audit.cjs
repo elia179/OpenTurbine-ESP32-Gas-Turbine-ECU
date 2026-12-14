@@ -84,6 +84,34 @@ const {chromium, firefox, webkit} = require('playwright');
         await page.locator('#cblk-type').selectOption('wait');
         await page.locator('#cblk-confirm-btn').click();
         await page.evaluate(() => {
+          hwCfg.mavlink = {enabled:true, rx_pin:16};
+          hwCfg.channel_registry.inputs.push({id:'mavlink_throttle',name:'Local signal',
+            purpose:'generic',role:'generic',driver:1,pin:33});
+          editCustomBlock('custom_unused','startup');
+        });
+        await page.locator('#cblk-type').selectOption('while');
+        await page.locator('#cblk-cond-sensor').selectOption({label:'MAVLink throttle demand'});
+        assert.equal(await page.locator('#cblk-cond-unit').textContent(),'(%)');
+        await page.locator('#cblk-cond-val').fill('40');
+        await page.locator('#cblk-confirm-btn').click();
+        const mavlinkCondition = await page.evaluate(() => hwCfg.custom_blocks.custom_unused.condition);
+        assert.deepEqual([mavlinkCondition.source, mavlinkCondition.exact_input, mavlinkCondition.value],
+          ['mavlink_throttle',false,40]);
+        await page.evaluate(() => editCustomBlock('custom_unused','startup'));
+        assert.equal(await page.locator('#cblk-cond-val').inputValue(),'40');
+        await page.evaluate(() => {
+          hwCfg.mavlink.enabled = false;
+          editCustomBlock('custom_unused','startup');
+        });
+        assert.equal(await page.locator('#cblk-cond-sensor option:checked').textContent(),'Missing input: mavlink_throttle');
+        await page.locator('#cblk-cond-sensor').selectOption({label:'Local signal'});
+        await page.locator('#cblk-cond-val').fill('0.4');
+        await page.locator('#cblk-confirm-btn').click();
+        assert.equal(await page.evaluate(() => hwCfg.custom_blocks.custom_unused.condition.exact_input),true);
+        await page.evaluate(() => editCustomBlock('custom_unused','startup'));
+        await page.locator('#cblk-type').selectOption('wait');
+        await page.locator('#cblk-confirm-btn').click();
+        await page.evaluate(() => {
           const saved=hwCfg;
           const pressure=(id,purpose,pin)=>({id,purpose,pin,driver:1,role:'pressure',name:id});
           const alias=pressure('p1','general_pressure',33);
@@ -99,6 +127,20 @@ const {chromium, firefox, webkit} = require('playwright');
             if(!field.selectedOptions[0]?.textContent.includes('Missing input'))throw Error('Missing input fell back to another channel');
           } finally {hwCfg=saved;}
         });
+        const outputChoices = await page.evaluate(() => {
+          const saved = hwCfg;
+          const pump = (id,name,pin) => ({id,name,purpose:'oil_pump',role:'oil',driver:6,pin});
+          try {
+            hwCfg = {...saved, channel_registry:{inputs:[], outputs:[
+              pump('oil_pump','Auxiliary oil pump',25), pump('supply_pump','Primary oil pump',26)
+            ], bindings:[{key:'primary_oil_pump',channel:'supply_pump'}]}};
+            return getEnabledActuators().map(({label,target,actuator}) => ({label,target,actuator}));
+          } finally { hwCfg = saved; }
+        });
+        assert.deepEqual(outputChoices, [
+          {label:'Primary oil pump',target:'supply_pump',actuator:7},
+          {label:'Auxiliary oil pump',target:'oil_pump',actuator:64}
+        ]);
         const picker = page.locator('[onclick="openBlockPicker(\'startup\')"]');
         await picker.click();
         await page.getByRole('button',{name:'Edit Spare wait',exact:true}).click();

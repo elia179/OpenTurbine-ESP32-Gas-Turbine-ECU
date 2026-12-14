@@ -16,6 +16,7 @@ const names = ['calibration.html.gz','controllers.html.gz','hardware.html.gz','i
 const assetDir = process.env.OT_WEB_ASSET_DIR || path.join(root, 'data');
 const files = names.map(name => path.join(assetDir, name));
 const interruptChunk = process.argv.includes('--interrupt-chunk');
+const expectEcuGuard = process.argv.includes('--expect-ecu-guard');
 
 async function disconnectDuringBody(url, body) {
   await new Promise((resolve, reject) => {
@@ -43,7 +44,7 @@ async function snapshot() {
     const cfgResponse = await api.get('/api/ecu_config', {timeout:30000});
     const liveResponse = await api.get('/api/data', {timeout:30000});
     assert.ok(infoResponse.ok() && cfgResponse.ok() && liveResponse.ok());
-    return {info:await infoResponse.json(), cfg:await cfgResponse.json(), live:await liveResponse.json()};
+    return {ecu:infoResponse.headers()['x-openturbine-ecu'], info:await infoResponse.json(), cfg:await cfgResponse.json(), live:await liveResponse.json()};
   } finally {await api.dispose();}
 }
 
@@ -60,6 +61,7 @@ async function snapshot() {
   const browser = await chromium.launch({headless:true, ...(executablePath ? {executablePath} : {})});
   let chunks = 0;
   const acknowledgedOffsets = new Set();
+  const unexpectedIdentity = [];
   let disconnected = false;
   let restartRequests = 0;
   const interruptions = [];
@@ -69,6 +71,8 @@ async function snapshot() {
       const url = new URL(response.url());
       if (url.pathname !== '/api/web_asset_chunk') return;
       if (response.ok()) {
+        if (expectEcuGuard && (url.searchParams.get('ecu_id') !== before.ecu ||
+            response.headers()['x-openturbine-ecu'] !== before.ecu)) unexpectedIdentity.push(url.search);
         chunks++;
         const name = url.searchParams.get('name');
         const offset = url.searchParams.get('offset');
@@ -88,6 +92,9 @@ async function snapshot() {
     await page.goto(`${base}/system.html`, {waitUntil:'domcontentloaded', timeout:30000});
     await page.locator('#assets-files').waitFor({state:'attached'});
     await page.waitForFunction(() => typeof window.startSystemWebAssetsUpdate === 'function');
+    await page.waitForFunction(() => {
+      try { return Boolean(window.OTConfigEditor.requireEcu()); } catch (_) { return false; }
+    });
     await page.waitForFunction(() => ['STANDBY','FAULT'].includes(runtimeMode), null, {timeout:30000});
     if (interruptChunk) {
       await page.route(url => url.pathname === '/api/web_asset_chunk', async route => {
@@ -110,6 +117,10 @@ async function snapshot() {
       throw new Error(`Web asset upload stopped after ${chunks} chunks: ${uploadMessage}\n${interruptions.join('\n')}\n${recovery}`);
     }
   } finally {await browser.close();}
+  if (expectEcuGuard) {
+    assert.match(before.ecu || '', /^[0-9a-f]{12}$/);
+    assert.deepEqual(unexpectedIdentity, [], 'each successful chunk must be scoped to the bench ECU');
+  }
   const expectedChunks = files.reduce((sum, file) => sum + Math.ceil(fs.statSync(file).size / 8192), 0);
   assert.equal(acknowledgedOffsets.size, expectedChunks,
     'every distinct asset chunk must be acknowledged even when the browser restarts the transfer');

@@ -42,8 +42,11 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.equal(posts,1);assert.equal(await p.locator('#reboot-overlay.show').count(),0);assert.ok(await p.locator('#cfg-restore-btn').isEnabled());
    await p.unroute(engineFile,lostResponse);
    await p.goto(base+'/system.html');await p.waitForFunction(()=>runtimeMode==='STANDBY');
-   let boot=4;
-   await p.route('**/api/status',r=>r.fulfill({json:{boot_count:boot,profile_match:true},headers:{'X-OpenTurbine-ECU':'0123456789ab'}}));
+   let boot=4, wrongBoardReads=0;
+   await p.route('**/api/status',r=>{
+    const ecu = boot===5 && wrongBoardReads++===0 ? 'abcdef012345' : '0123456789ab';
+    return r.fulfill({json:{boot_count:boot,profile_match:true},headers:{'X-OpenTurbine-ECU':ecu}});
+   });
    await p.route(engineFile,async r=>{
     if(r.request().method()!=='POST')return r.continue();
     posts++;
@@ -61,6 +64,7 @@ const {chromium,firefox,webkit}=require('playwright');
    await p.locator('#ot-dialog-confirm').click();
    await p.waitForFunction(()=>document.getElementById('cfg-backup-state')?.textContent==='Verified');
    assert.equal(posts,2);
+   assert.ok(wrongBoardReads>=2,'restore must wait for the original ECU without resending');
    await p.unroute(engineFile);
    const requests=[];
    let retryable=false;

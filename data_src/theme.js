@@ -199,6 +199,22 @@
     element.setAttribute('data-save-notice', '');
     element._saveNoticeTimer = setTimeout(function () { element.removeAttribute('data-save-notice'); }, 4500);
   };
+  var pcbResetInstruction = 'The PCB outputs are locked. Check board power and connections, then press RESET (SW1) on the board or power-cycle it.';
+  window.OTUpdatePcbResetBanner = function (required) {
+    var banner = document.getElementById('pcb-reset-banner');
+    if (!required) {
+      if (banner) banner.remove();
+      return;
+    }
+    var main = document.querySelector('main');
+    if (banner || !main) return;
+    banner = document.createElement('div');
+    banner.id = 'pcb-reset-banner';
+    banner.className = 'warn-banner';
+    banner.setAttribute('role', 'alert');
+    banner.textContent = pcbResetInstruction;
+    main.prepend(banner);
+  };
   window.OTShowRebootOverlay = function (options) {
     options = options || {};
     var nextWifiName = String(options.nextWifiName || '');
@@ -231,6 +247,7 @@
     if (options.detail) note.prepend(document.createTextNode(options.detail + ' '));
     if (window._otRebootOverlayTimer) clearTimeout(window._otRebootOverlayTimer);
     var checkAt = Date.now() + seconds * 1000;
+    var waitingForBoardReset = false;
     function countdown() {
       var remaining = Math.ceil((checkAt - Date.now()) / 1000);
       if (remaining > 0) {
@@ -241,7 +258,8 @@
       window._otRebootOverlayTimer = null;
       async function poll() {
         if (!overlay.contains(timer)) return;
-        timer.textContent = nextWifiName ? 'Waiting for Wi-Fi “' + nextWifiName + '”…' : 'Waiting for the ECU…';
+        if (!waitingForBoardReset)
+          timer.textContent = nextWifiName ? 'Waiting for Wi-Fi “' + nextWifiName + '”…' : 'Waiting for the ECU…';
         try {
           var response = await fetch('/api/status', {cache:'no-store', signal:AbortSignal.timeout(2500)});
           var connectedEcu = response.headers.get('X-OpenTurbine-ECU');
@@ -252,7 +270,19 @@
             await identity.text();
           }
           if (!overlay.contains(timer)) return;
+          if (status && expectedEcu && connectedEcu && connectedEcu !== expectedEcu) {
+            timer.textContent = 'A different ECU is connected. Reconnect to the ECU that accepted the update.';
+          }
           if (status && (!expectedEcu || connectedEcu === expectedEcu) && !status.restart_pending) {
+            if (status.pcb_reset_required === true) {
+              waitingForBoardReset = true;
+              overlay.querySelector('.reboot-title').textContent = 'Board reset required';
+              overlay.querySelector('.spinner')?.setAttribute('hidden', '');
+              note.textContent = pcbResetInstruction;
+              timer.textContent = 'Waiting for the board to reconnect after reset…';
+              window._otRebootOverlayTimer = setTimeout(poll, 1500);
+              return;
+            }
             if (options.onReconnect) {
               overlay.classList.remove('show');
               options.onReconnect();
@@ -378,6 +408,15 @@
     }
     function installCss(text) {
       if (!text) return;
+      var workspaceStart = text.indexOf('/* OT_CONFIG_WORKSPACE\n');
+      if (workspaceStart !== -1) {
+        var workspace = document.querySelector('style[data-ot-config-workspace]');
+        if (workspace && !workspace.textContent.trim()) {
+          var cssStart = text.indexOf('\n', workspaceStart) + 1;
+          workspace.textContent = text.slice(cssStart, text.indexOf('*/', cssStart));
+        }
+        text = text.slice(0, workspaceStart);
+      }
       var style = document.createElement('style');
       style.setAttribute('data-ot-shared-css', 'true');
       style.textContent = text;

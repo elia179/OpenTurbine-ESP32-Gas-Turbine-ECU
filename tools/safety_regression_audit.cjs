@@ -146,7 +146,7 @@ expect('settings candidates release the merged JSON tree before opening LittleFS
   configSerialize.indexOf('serializeJson(doc, scratch, scratchLen)') <
     configSerialize.indexOf('doc.clear();') &&
   configSerialize.indexOf('doc.clear();') <
-    configSerialize.indexOf('_saveSettingsJson(persistedCandidate, required)'));
+    configSerialize.indexOf('_saveSettingsJson(persistedCandidate, required, false, stageForRuntime)'));
 expect('full engine restore atomically writes the uploaded runtime hardware instead of recopying the old file',
   web.includes('Config::save(true)') &&
   configCpp.includes('if (!writeRuntimeHardware && hadSourceConfig && ok)') &&
@@ -172,8 +172,7 @@ expect('legacy oil loop binds explicit oil-pressure purpose',
 expect('battery mapping is explicit',
   !hwConfig.includes('"battery_voltage", "voltage"'));
 expect('all operational N2 paths follow the fitted sensor rather than the retired master flag',
-  main.includes('case 6:  return hw.hasN2Rpm;') &&
-  configCpp.includes('case 6:  return HardwareConfig::hasN2Rpm;') &&
+  hwConfig.includes('case 6:  return HardwareConfig::hasN2Rpm;') &&
   rulesEngine.includes('case N2_RPM:          return HardwareConfig::hasN2Rpm && ed.n2Healthy;') &&
   web.includes('doc["has_n2"]                = HardwareConfig::hasN2Rpm;') &&
   !flightRecorder.includes('hasTwoShaft &&'));
@@ -520,8 +519,7 @@ expect('EGT flameout requires low-and-falling or independently rapid cooling',
   safety.includes('egt <= flameoutEgtBelowC && ed.totRiseRate < 0.0f') &&
   safety.includes('ed.totRiseRate <= -flameoutEgtFallRateCPerSec'));
 expect('automatic relight has explicit nonzero firing and recovery speeds',
-  configCpp.includes('validNumber(rl["min_rpm"], 1.0f') &&
-  configCpp.includes('validNumber(rl["confirm_rpm"], 1.0f') &&
+  /validNumberFields\(rl, 1\.0f, 1000000000\.0f, \{\s*"min_rpm", "confirm_rpm"\s*\}/.test(configCpp) &&
   main.includes('const float minimumRelightRpm = Config::effectiveRelightMinRpm()') &&
   main.includes('ed.n1Rpm >= minimumRelightRpm') &&
   main.includes('if (airflowValid && relightConfirmed(ed, relightLimitMs))') &&
@@ -647,10 +645,12 @@ expect('registry-backed AB command remains available to control rules without a 
   sequenceRules.includes("registryInputPurpose('ab_command')"));
 expect('canonical AB and command-switch rule sources are shown once rather than as custom duplicates',
   ['ab_command','start_switch','stop_switch'].every(purpose => sequenceRules.includes(`sourceFor('${purpose}')`)) &&
-  sequenceRules.includes('list.some(sensor => sensor.source === c.id)'));
+  sequenceRules.includes('list.some(sensor => !sensor.virtual && sensor.source === c.id)'));
 expect('all AB rule, condition, settings, and telemetry paths recognize the registry command',
-  configCpp.includes('registryInputPurposeAvailable("ab_command")') &&
-  main.includes('registryPurposeConfigured("ab_command")') &&
+  configCpp.includes('HardwareConfig::isSensorConfigured(r.sensor)') &&
+  configCpp.includes('HardwareConfig::isSensorConfigured(r.targetSensor)') &&
+  main.includes('HardwareConfig::isSensorConfigured(def->sensor)') &&
+  hwConfig.includes('!HardwareConfig::isSensorConfigured(def.sensor)') &&
   hwConfig.includes('registryHasAddressablePurpose(registry, ChannelRegistry::Input, "start_switch")') &&
   hwConfig.includes('registryHasAddressablePurpose(registry, ChannelRegistry::Input, "stop_switch")') &&
   sequenceRules.includes("registryInputPurpose('ab_command')") &&
@@ -845,6 +845,17 @@ expect('Classic rejects unrelated HTTP work while an atomic config apply owns it
   web.includes('request->method() == HTTP_GET &&') &&
   web.includes('(_configReadBusy() || _maintenanceUploadInProgress() ||') &&
   web.includes('AsyncBasicResponse builds several throwing STL header nodes'));
+expect('normal and reduced-power START check the requested ECU before dispatch',
+  ['start', 'start-limited'].every((route, index) => {
+    const handler = web.slice(web.indexOf('_server.on("/api/' + route + '",'));
+    return /^.*\n\s*if \(_rejectWrongConfigEcu\(req, 0\)\) return;\n\s*_handleStartRequest\(req, (?:false|true)\);/.test(handler) &&
+      handler.slice(0,200).includes('_handleStartRequest(req, ' + Boolean(index) + ');');
+  }));
+const sessionDeletion = web.slice(web.indexOf('_server.on("/api/session/all"'));
+expect('log deletion checks the original ECU before clearing either type of log',
+  web.includes('pkt.cmd == OTCommand::CLEAR_LOG && _rejectWrongConfigEcu(req, 0)') &&
+  sessionDeletion.indexOf('_rejectWrongConfigEcu(req, 0)') >= 0 &&
+  sessionDeletion.indexOf('_rejectWrongConfigEcu(req, 0)') < sessionDeletion.indexOf('_removeAllSessionFiles()'));
 const firmwareUpload = web.slice(web.indexOf('_server.on("/api/firmware_chunk"'),
                                  web.indexOf('_server.on("/api/web_asset_chunk"'));
 expect('OTA releases live browser telemetry before streaming flash data',
@@ -874,23 +885,24 @@ expect('browser firmware upload does not retry authoritative ECU rejections',
 expect('browser firmware upload bounds response bodies and requires boolean success',
   firmwareUploader.includes('setTimeout(()=>controller.abort(),20000)') &&
   firmwareUploader.includes('result=await response.json()') &&
-  firmwareUploader.includes('if (result?.ok !== true)'));
+  firmwareUploader.includes('if (result?.ok !== true || (final && result.reboot !== true))'));
+const setupUpload = fs.readFileSync(path.join(root, 'tools/setup_tool/upload_transport.go'), 'utf8');
 expect('Setup Tool bounded uploads retry only ambiguous transport failures',
-  setupMain.includes('func postRawChunkWithRetry') &&
-  setupMain.includes('postRawChunkWithRetry(client, u, payload[offset:end])') &&
-  setupMain.includes('authoritative safety/configuration'));
+  setupUpload.includes('func postRawChunkWithRetry') &&
+  setupUpload.includes('postRawChunkWithRetry(client, u, payload[offset:end], ecu,') &&
+  setupUpload.includes('authoritative safety/configuration'));
 expect('maintenance transactions release disposable compact telemetry state',
   web.includes('static void _releaseLiveTelemetryWorkspace()') &&
   web.includes('s_restTelemetryDoc.clear();') &&
   web.includes('s_restTelemetryDoc.shrinkToFit();'));
 expect('config PATCH releases its large temporary JSON tree before allocating the response',
-  /ConfigApplyGate::publishCandidate\([\s\S]{0,700}current\.clear\(\);[\s\S]{0,200}current\.shrinkToFit\(\);[\s\S]{0,200}req->send\(200, "application\/json", active/.test(web));
+  /ConfigApplyGate::publishCandidate\([\s\S]{0,700}current\.clear\(\);[\s\S]{0,200}current\.shrinkToFit\(\);[\s\S]{0,200}_sendApplyAcknowledgement\(req, generation, activePatch\)/.test(web));
 expect('Developer live tuning avoids flash and defers persistence until outputs are safe',
   web.includes('Live tuning must never program or read flash while the ECU') &&
-  /publishCandidate\(candidateJson, candidateLen,\s*activePatch \? 100 : 1000,\s*activePatch\)/.test(web) &&
+  web.includes('activePatch ? ConfigApplyGate::DeveloperTuning : ConfigApplyGate::FullSettings') &&
   web.includes('persist\\\":\\\"deferred_until_safe') &&
   main.includes('Config::applyJsonLivePatch(candidate)') &&
-  main.includes('if (!livePatchCandidate && hasCandidate && !retryForHeap)') &&
+  main.includes('if (!standbyPatch && !livePatchCandidate && hasCandidate && !retryForHeap)') &&
   main.includes('if (livePatchCandidate) Config::requestSave();') &&
   configCpp.includes('bool Config::applyJsonLivePatch(const JsonDocument& patch)'));
 expect('settings saves retire disposable live telemetry before constructing full validation trees',
@@ -1145,11 +1157,16 @@ expect('TX and Classic RX are reserved before Wi-Fi; S3 RX is allocated only for
   web.includes('released = g_webRxStorage;') &&
   web.includes('if (released) heap_caps_free(released);') &&
   (web.match(/heap_caps_malloc\(sizeof\(WebTxBuffer\)/g) || []).length === 1 &&
-  main.includes('const bool webServerReady = WebServer::begin()') &&
+  main.includes('deferNetworking ? WebServer::prepare() : WebServer::begin()') &&
   main.includes('Web server unavailable - physical engine control remains available') &&
   !main.includes('if (!webServerReady)') &&
   !web.includes('static char   g_webRxBuf[16384]') &&
   !web.includes('static char   g_webTxBuf[16384]'));
+expect('PCB networking waits for driver initialization and keeps a repair UI timeout',
+  main.includes('ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2000))') &&
+  main.includes('if (_deferredNetworkTask && (PcbPowerStage::ready() || PcbPowerStage::faulted()))') &&
+  main.indexOf('PcbPowerStage::service(EngineData::instance().watchdogReady)') <
+    main.indexOf('xTaskNotifyGive(_deferredNetworkTask)'));
 expect('maximum legal hardware JSON is streamed independently of fixed web scratch buffers',
   web.includes('new (std::nothrow) StreamedJsonResponse()') &&
   web.includes('_sendWorkspaceSnapshot(req, doc);') &&
@@ -1200,16 +1217,16 @@ expect('hardware persistence rejects valid-looking ArduinoJson overflow prefixes
   !hwConfig.includes('bool HardwareConfig::save()'));
 expect('rules and custom conditions accept thrust plus addressable generic I2C channels',
   configCpp.includes('return HardwareConfig::inputSensorForId(id)') && hwConfig.includes('return 27;') &&
-  configCpp.includes('case 27: return HardwareConfig::hasThrust') &&
+  hwConfig.includes('case 27: return HardwareConfig::hasThrust') &&
   configCpp.includes('!RulesEngine::supportedSensor(rules[i].sensor)') &&
   rulesEngine.includes('sensor <= MAVLINK_THROTTLE || ChannelRegistry::isInputSensor(sensor)') &&
-  configCpp.includes('ChannelRegistry::channelAddressable(HardwareConfig::channelRegistry.inputs[idx])') &&
+  hwConfig.includes('ChannelRegistry::channelAddressable(HardwareConfig::channelRegistry.inputs[idx])') &&
   configCpp.includes('return ChannelRegistry::channelAddressable(out) &&') &&
   hwConfig.includes('case 27: return "thrust_main"') &&
   hwConfig.includes('for (uint8_t i = 0; i <= 27; ++i)') &&
   hwConfig.includes('"stop_switch", "thrust"') &&
-  main.includes('case 27: return hw.hasThrust') &&
-  main.includes('ChannelRegistry::channelAddressable(hw.channelRegistry.inputs[index])'));
+  configCpp.includes('HardwareConfig::isSensorConfigured(r.sensor)') &&
+  main.includes('HardwareConfig::isSensorConfigured(def->sensor)'));
 expect('afterburner flame availability accepts local and shared-I2C detector adapters',
   hwConfig.includes('c.driver == ChannelRegistry::I2cDigital || c.driver == ChannelRegistry::I2cAnalog') &&
   hwConfig.includes('ChannelRegistry::channelAddressable(c)') &&
@@ -1363,7 +1380,7 @@ expect('all configuration editors protect unsaved changes during navigation',
   hardwareHtml.includes("window.addEventListener('beforeunload', event => {"));
 expect('generic shared-I2C channels are first-class custom-block and simple-control channels',
   sequenceHtml.includes('if (!registryChannelInstalled(c)) return;') &&
-  sequenceHtml.includes('if (list.some(sensor => sensor.source === c.id)) return;') &&
+  sequenceHtml.includes('if (list.some(sensor => !sensor.virtual && sensor.source === c.id)) return;') &&
   sequenceHtml.includes("if (!registryChannelInstalled(c) || String(c.mirror_of || '') || registryOutputCoreBound(c)) return;") &&
   configHtml.includes('function simpleControlInputs()') &&
   configHtml.includes('function simpleControlOutputs()'));
@@ -1376,6 +1393,9 @@ expect('Sequence retains exact named input references while keeping semantic out
 expect('every main-engine shutdown entry handles an empty shutdown sequence',
   (main.match(/if \(_shutdownCount == 0\)/g) || []).length >= 3 &&
   main.includes('Startup abort: shutdown sequence empty - immediate all-off to STANDBY'));
+expect('a standby fault cancels temporary outputs without starting shutdown actions',
+  /ed\.faultLatched = true;[\s\S]*?if \(ed\.mode == SysMode::STANDBY\) \{[^}]*ed\.dryOilStopActive = false;\s*enterStandby\(\);[^}]*return;\s*\}\s*if \(ed\.mode == SysMode::FAULT\) return;/.test(
+    main.slice(main.indexOf('static void enterFaultShutdown() {'), main.indexOf('static void checkPcbPowerStageFault() {'))));
 expect('STOP-input and startup-sequence faults publish stable fault identities',
   main.includes('g_safety.setExternalFault("STOP_INPUT_LOST")') &&
   main.includes('g_safety.setExternalFault("STARTUP_SEQUENCE_FAULT")') &&
@@ -1425,7 +1445,7 @@ expect('advanced controller selectors and tuning use the normal save-time range 
   configCpp.includes('validNumber(th["rpm_accel_filter"], 0.02f, 1.0f)') &&
   configCpp.includes('validInt(di["idle_mode"], 0, 1)') &&
   configCpp.includes('validNumber(di["learn_rate"], 0.0f, 1.0f)') &&
-  configCpp.includes('validInt(ab["torch_guard_mode"], 0, 2)'));
+  /validIntFields\(ab, 0, 2, \{[^}]*"torch_guard_mode"[^}]*\}/.test(configCpp));
 expect('both sensor-based AB evidence modes require usable feedback before fuel',
   main.includes('const bool flameSensorMode = Config::abFlameMode == 0 || Config::abFlameMode == 3') &&
   main.includes('const bool flameInputReady = !flameSensorMode || ed.abFlameHealthy') &&

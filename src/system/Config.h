@@ -579,7 +579,8 @@ public:
     // On success, ownership of outJson transfers to ConfigApplyGate/the ECU core.
     static bool persistJsonCandidateReleasing(JsonDocument& doc, char*& outJson,
                                               size_t& outLen, char* scratch = nullptr,
-                                              size_t scratchLen = 0);
+                                              size_t scratchLen = 0,
+                                              bool stageForRuntime = true);
     // Caller holds the storage-write lock. Preserve Settings without a JSON tree.
     static bool copyStoredSettings(Print& destination);
     static bool applyJsonRuntimeOnly(const JsonDocument& doc, bool allowActiveLive = false,
@@ -587,6 +588,8 @@ public:
     // Apply only the narrow Developer-Mode controller tuning surface. The web
     // gate validates this patch against the complete configuration first.
     static bool applyJsonLivePatch(const JsonDocument& patch);
+    static bool isStandbySettingsPatch(JsonObjectConst patch);
+    static bool applyStandbySettingsPatch(const JsonDocument& patch);
     // Classic ESP32 can become too fragmented to hold the serialized transfer
     // buffer and a second complete JSON tree at once. Settings persistence also
     // stages the exact validated candidate so Core 1 can retry from a stream
@@ -605,7 +608,8 @@ private:
     static void _toDoc(JsonDocument& doc);
     static void _writeDoc(JsonObject doc);
     static bool _saveSettingsJson(const char* settingsJson, size_t settingsLen,
-                                  bool writeRuntimeHardware = false);
+                                  bool writeRuntimeHardware = false,
+                                  bool stageForRuntime = true);
     static volatile bool _savePending;
     static volatile bool _runtimeStatsSavePending;
     static volatile uint8_t _runtimeStatsError; // 0=ok, 1=NVS open, 2=write

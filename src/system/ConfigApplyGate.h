@@ -12,13 +12,15 @@
 class ConfigApplyGate {
 public:
     enum State : uint8_t { Idle, WebWriting, ReadyForCore, CoreApplying, StartTransition, BackgroundStorage };
+    enum CandidateKind : uint8_t { FullSettings, DeveloperTuning, SavedStandbySettings };
 
     static bool tryBeginWebWrite() {
         uint8_t expected = Idle;
         return _state.compare_exchange_strong(expected, WebWriting, std::memory_order_acq_rel);
     }
 
-    static uint32_t markReadyForCore(uint32_t settleMs = 0) {
+    static uint32_t markReadyForCore(uint32_t settleMs = 0, bool rebuildSequences = false) {
+        _pendingSequenceRebuild.store(rebuildSequences, std::memory_order_relaxed);
         const uint32_t generation =
             _nextGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
         _pendingGeneration.store(generation, std::memory_order_release);
@@ -30,10 +32,10 @@ public:
     // Called only by the web writer while it owns WebWriting. Ownership of
     // the heap buffer transfers to the ECU core.
     static uint32_t publishCandidate(char* data, size_t length, uint32_t settleMs = 0,
-                                     bool livePatch = false) {
+                                     CandidateKind kind = FullSettings) {
         _pendingData = data;
         _pendingLength = length;
-        _pendingLivePatch.store(livePatch, std::memory_order_relaxed);
+        _pendingKind.store(kind, std::memory_order_relaxed);
         const uint32_t generation =
             _nextGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
         _pendingGeneration.store(generation, std::memory_order_release);
@@ -43,13 +45,13 @@ public:
     }
 
     // Called only after the ECU core has changed ReadyForCore to CoreApplying.
-    static char* takeCandidate(size_t& length, bool& livePatch) {
+    static char* takeCandidate(size_t& length, CandidateKind& kind) {
         char* data = _pendingData;
         length = _pendingLength;
-        livePatch = _pendingLivePatch.load(std::memory_order_relaxed);
+        kind = _pendingKind.load(std::memory_order_relaxed);
         _pendingData = nullptr;
         _pendingLength = 0;
-        _pendingLivePatch.store(false, std::memory_order_relaxed);
+        _pendingKind.store(FullSettings, std::memory_order_relaxed);
         return data;
     }
 
@@ -65,6 +67,10 @@ public:
 
     static uint32_t pendingGeneration() {
         return _pendingGeneration.load(std::memory_order_acquire);
+    }
+
+    static bool takeSequenceRebuild() {
+        return _pendingSequenceRebuild.exchange(false, std::memory_order_relaxed);
     }
 
     // Completes a published settings transaction. The result is recorded
@@ -131,7 +137,8 @@ private:
     static inline std::atomic<uint32_t> _readyAfterMs{0};
     static inline std::atomic<uint32_t> _completedGeneration{0};
     static inline std::atomic<bool> _completedSucceeded{false};
-    static inline std::atomic<bool> _pendingLivePatch{false};
+    static inline std::atomic<CandidateKind> _pendingKind{FullSettings};
+    static inline std::atomic<bool> _pendingSequenceRebuild{false};
     static inline char* _pendingData = nullptr;
     static inline size_t _pendingLength = 0;
 };

@@ -14,6 +14,8 @@ void checkDeadline();
 void service(bool controlHealthy);
 bool ready();
 bool faulted();
+bool startupCommunicationFault();
+bool resetRequired();
 bool acknowledgeFault();
 const char* stateName();
 const char* driverState(uint8_t chip);
@@ -23,6 +25,8 @@ inline bool active(){return false;}inline bool ownsPin(int){return false;}inline
 inline bool parkControlExpander(){return true;}
 inline void write(int,float){}inline void begin(bool){}inline void checkDeadline(){}inline void service(bool){}inline bool ready(){return true;}inline bool faulted(){return false;}inline bool acknowledgeFault(){return true;}
 inline const char* driverState(uint8_t){return "Not fitted";}
+inline bool startupCommunicationFault(){return false;}
+inline bool resetRequired(){return false;}
 inline const char* stateName(){return "not fitted";}inline const char* faultReason(){return "";}
 #endif
 }

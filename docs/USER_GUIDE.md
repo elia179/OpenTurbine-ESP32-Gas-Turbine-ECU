@@ -369,9 +369,11 @@ Open **Hardware** and describe the actual installation. Do not enable a sensor o
 - Open an output card by clicking it or selecting **Edit**. Review its **Safe demand** in **Advanced output settings**. This command applies at power-on. Controllers with activation events also use it on input loss and when they release the output. Where offered, **Use safe demand during fault shutdown** or **Hold output off during fault shutdown** overrides the shutdown sequence for that output. Verify actual electrical behavior at startup and on fault.
 - Configure sensor chips and inputs exactly as wired.
 - Enable safety functions only after their required sensors are fitted and calibrated.
-- Save Hardware and allow the ECU to reboot.
+- Save Hardware and wait for confirmation. A display-name edit can apply in Standby without restarting the board. Changing pin assignments or device types normally restarts it. Wait for the ECU to reconnect, then verify every saved device and pin.
 
-After reboot, return to Hardware and verify that every saved device and pin is still correct.
+Sequence saves that only change blocks can also apply in Standby. Wait for the saved sequence to become active before starting an engine. Individual logging intervals and Tools test defaults can save in Standby without restarting. The save view reports when a restart is required.
+
+On OpenTurbine PCB V2, a software restart can trip the external driver latch. If the reconnect screen asks for a physical reset, use **RESET (SW1)** or power-cycle the board and verify the two driver statuses in Hardware.
 
 ### 2. Controllers and System
 
@@ -538,6 +540,8 @@ Use dry runs with fuel physically disconnected before a fueled test.
 The editor also supports entry conditions, per-step enter/exit side actions, afterburner sequences, and bounded custom blocks. A custom condition can require continuous stability or measure its threshold relative to the reading at block entry. The three compressor-pressure buttons create guided versions of those checks; place them deliberately around ignition and light-off. Red structural errors block START. Yellow warnings identify a setup that needs review. **Setup notes** collects informational messages below them. You can save Shutdown and Afterburner edits before building Startup. START stays blocked while Startup is empty. Never use Bench Mode to make an invalid real-engine sequence appear acceptable.
 
 For a separate startup pressure gate, select **+ Custom block → WHILE – wait for condition**, then choose the fitted oil-pressure input, comparison, threshold, hold time, and timeout action. Create a separate block for each checkpoint that needs its own settings. Use the block's **Edit** button to change those settings. The automatic oil-pressure shutdown may monitor Running only while these gates verify pressure during Startup.
+
+Custom conditions can also use fitted temperature channels, including SPI thermocouples. If MAVLink receive is configured, select **MAVLink throttle demand** and enter its threshold as a percentage. If a custom condition blocks START, use **Review configuration** on its warning to find the block and the input it references.
 
 When the selected input is a switch, choose **ON** or **OFF** for the logical state. The wiring polarity is configured on **Hardware**. Use **Threshold is change from block entry** if the condition should compare the change in state instead of the current state.
 

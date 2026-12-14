@@ -53,6 +53,24 @@ static ChannelRegistry::Channel torqueShaftSpeed() {
 }
 
 int main() {
+    JsonDocument spiConfig;
+    assert(!deserializeJson(spiConfig, R"({"inputs":[{"id":"tot_main","name":"TOT","role":"temperature","purpose":"tot","driver":1,"pin":-1,"temp_interface":1,"spi_clk":5,"spi_cs":18,"spi_miso":19}]})"));
+    ChannelRegistry spiRegistry;
+    assert(spiRegistry.fromJson(spiConfig.as<JsonObjectConst>()));
+    auto& tot = spiRegistry.inputs[0];
+    assert(ChannelRegistry::channelAddressable(tot));
+    tot.spiCs = -1;
+    assert(!ChannelRegistry::channelAddressable(tot));
+    tot.spiCs = 18;
+    tot.temperatureInterface = 2;
+    assert(ChannelRegistry::channelAddressable(tot));
+    tot.temperatureInterface = 3;
+    assert(!ChannelRegistry::channelAddressable(tot));
+    tot.spiMosi = 23;
+    assert(ChannelRegistry::channelAddressable(tot));
+    tot.installed = false;
+    assert(!ChannelRegistry::channelAddressable(tot));
+
     ChannelRegistry reg;
     reg.inputCount = 1;
     reg.inputs[0] = phaseTorque();

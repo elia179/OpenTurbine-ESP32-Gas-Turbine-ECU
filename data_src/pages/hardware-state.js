@@ -7,7 +7,7 @@ let _hwSavePending = false;
 let _hwLoading = true;
 let settingsCfg = {};
 let pcbProfile = {state:'absent', ports:[]};
-let engineMode = 'STANDBY';
+let engineMode = 'UNKNOWN';
 let _loadedProfileId = 'OpenTurbine';
 let _loadedHardwareCfg = {};
 let _loadedSettingsCfg = {};
@@ -169,17 +169,19 @@ function prepareHardwareTelemetryNavigation() {
   stopStatusPoll();
 }
 function applyHardwareTelemetry(d) {
-  engineMode = d.mode || 'STANDBY';
+  const compact = d.cv === 2;
+  const modes = ['STANDBY','STARTUP','RUNNING','SHUTDOWN','FAULT'];
+  engineMode = (compact ? modes[d.m] : d.mode) || 'UNKNOWN';
+  window.OTUpdatePcbResetBanner?.((compact ? d.pbr : d.pcb_reset_required) === true);
   updateSaveButton();
-  if (d.di_channels) {
-    d.di_channels.forEach((ch, i) => {
-      const dot = document.getElementById('di-live-' + i);
-      if (dot) {
-        dot.className = 'dot ' + (ch.state ? 'green' : '');
-        dot.title = ch.state ? 'ACTIVE' : 'inactive';
-      }
-    });
-  }
+  const channels = compact ? cfg?.di_channels : d.di_channels;
+  channels?.forEach((ch, i) => {
+    const dot = document.getElementById('di-live-' + i);
+    if (!dot) return;
+    const active = compact ? (d.di >>> i) & 1 : ch.state;
+    dot.className = 'dot ' + (active ? 'green' : '');
+    dot.title = active ? 'ACTIVE' : 'inactive';
+  });
 }
 window.addEventListener('pagehide', stopHardwareTelemetry);
 window.addEventListener('ot:navigation-prepare', prepareHardwareTelemetryNavigation);
@@ -201,9 +203,12 @@ async function refreshHardwareStatus() {
   const timeout = setTimeout(() => controller.abort(), 1800);
   try {
     const r = await fetch('/api/telemetry', { cache:'no-store', signal:controller.signal });
-    setConn(r.ok, r.ok ? 'Connected' : 'Disconnected');
-    if (r.ok) applyHardwareTelemetry(await r.json());
+    if (!r.ok) throw new Error('Engine status unavailable');
+    applyHardwareTelemetry(await r.json());
+    setConn(true, 'Connected');
   } catch (_) {
+    engineMode = 'UNKNOWN';
+    updateSaveButton();
     setConn(false, 'Disconnected');
   } finally {
     clearTimeout(timeout);

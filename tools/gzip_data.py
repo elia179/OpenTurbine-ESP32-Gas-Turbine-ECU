@@ -66,6 +66,32 @@ def minify_css(data):
 
 build_web_sources()
 
+
+def read_web_source(name):
+    with open(os.path.join(SRC, name), "rb") as source:
+        return source.read().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
+# Asset URLs are cached as immutable, so the token must change whenever the
+# packaged web sources change, including between bench builds of one firmware version.
+version_digest = hashlib.sha256()
+for asset in WEB_ASSETS:
+    name = asset.removesuffix(".gz")
+    version_digest.update(name.encode("ascii") + b"\0" + read_web_source(name) + b"\0")
+web_version = version_digest.hexdigest()[:16].encode("ascii")
+bootstrap_version = re.compile(rb"(/theme\.js\?v=|data-ot-version',')[a-zA-Z0-9]+")
+
+# Keep the layout inline for source previews. The installed pages share it
+# through the existing style.css request, with its original cascade position.
+config_workspace = re.compile(rb"(<style data-ot-config-workspace>)(.*?)(</style>)", re.DOTALL)
+workspace_sources = [config_workspace.search(read_web_source(name))
+                     for name in ("controllers.html", "system.html")]
+if not all(workspace_sources) or workspace_sources[0][2] != workspace_sources[1][2]:
+    raise RuntimeError("Controllers and System must share the same workspace stylesheet")
+workspace_css = minify_css(re.sub(rb"/\*.*?\*/", b"", workspace_sources[0][2], flags=re.DOTALL)).strip()
+if b"*/" in workspace_css:
+    raise RuntimeError("Workspace stylesheet contains a CSS comment terminator")
+
 for fname in os.listdir(SRC):
     if os.path.splitext(fname)[1] not in EXTS:
         continue
@@ -77,15 +103,14 @@ for fname in os.listdir(SRC):
     src_path = os.path.join(SRC, fname)
     dst_path = os.path.join(DST, fname + ".gz")
     tmp_path = dst_path + ".tmp"
-    with open(src_path, "rb") as f_in:
-        data = f_in.read()
     # Normalize line endings to LF so the gzip output is byte-identical
     # regardless of the checkout OS (Windows autocrlf yields CRLF working
     # trees). Text assets only (.html/.js/.css), so this cannot corrupt bytes.
-    data = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    data = read_web_source(fname)
     # Source-only HTML comments are useful to maintainers but cost scarce
     # Classic LittleFS space. They are not part of the browser contract.
     if os.path.splitext(fname)[1] == ".html":
+        data = bootstrap_version.sub(lambda match: match[1] + web_version, data)
         data = re.sub(rb"<!--(?!\[if\b).*?-->", b"", data, flags=re.DOTALL | re.IGNORECASE)
         # Page modules are assembled into inline scripts to keep ECU page loads
         # deterministic. Minify the installed copy just like shared scripts;
@@ -93,6 +118,7 @@ for fname in os.listdir(SRC):
         data = re.sub(rb"(<style\b[^>]*>)(.*?)(</style>)",
                       lambda block: block[1] + minify_css(block[2]).strip() + block[3],
                       data, flags=re.DOTALL | re.IGNORECASE)
+        data = config_workspace.sub(rb"\1\3", data)
         data = trim_html_indent(minify_inline_scripts(data))
     elif os.path.splitext(fname)[1] == ".js":
         # Standalone source comments remain in data_src for maintainers, but
@@ -110,6 +136,8 @@ for fname in os.listdir(SRC):
         # the browser. Removing them keeps the approved UI within the Classic
         # ESP32 LittleFS working-space reserve.
         data = minify_css(re.sub(rb"/\*.*?\*/", b"", data, flags=re.DOTALL))
+        if fname == "style.css":
+            data += b"\n/* OT_CONFIG_WORKSPACE\n" + workspace_css + b"\n*/\n"
     # Zopfli produces ordinary gzip streams with a deterministic header and
     # leaves more LittleFS space for configuration transactions and logs.
     with open(tmp_path, "wb") as raw_out:

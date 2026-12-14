@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),{gunzipSync}=require('node:zlib');
+const assert=require('node:assert/strict');
 const {chromium,firefox,webkit}=require('playwright');
 (async()=>{
  globalThis.OT_UI_SIM_PORT=18300+Math.floor(Math.random()*100);await import('./ui_mock_server.mjs');const base=`http://127.0.0.1:${OT_UI_SIM_PORT}`;
@@ -6,7 +6,7 @@ const {chromium,firefox,webkit}=require('playwright');
   const b=await engine.launch();try{
    const p=await b.newPage({viewport:{width:1280,height:960}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(k,'1');});
-   if(gzip)await p.route(/\/(controllers\.html|app\.js|theme\.js|style\.css)(?:\?.*)?$/,async r=>{const f=new URL(r.request().url()).pathname.split('/').pop();await r.fulfill({status:200,contentType:f.endsWith('.html')?'text/html':f.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+f+'.gz'))});});
+   globalThis.OT_UI_PACKAGED_ASSETS=gzip;
    await p.request.post(base+'/__sim/reset');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});
    await p.request.patch(base+'/api/config',{data:{safety:{p1_trip_bar:4.1,p2_trip_bar:5,torque_trip_nm:100},sequence:{startup:{startup_egt_guard_enabled:false,startup_egt_limit_c:900,startup_egt_dwell_c:800,startup_egt_dwell_ms:1000}}}});
    await p.goto(base+'/controllers.html');await p.waitForFunction(()=>document.querySelector('#cf-sf_p1en'));

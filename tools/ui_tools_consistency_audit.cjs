@@ -6,6 +6,8 @@ const {chromium,firefox,webkit}=require('playwright');
  const base=`http://127.0.0.1:${globalThis.OT_UI_SIM_PORT}`;
  const config=fs.readFileSync('src/system/Config.cpp','utf8');
  const limits=Object.fromEntries([...config.matchAll(/validInt\(tools\["([^"]+)"\], (\d+), (\d+)\)/g)].map(m=>[m[1],[Number(m[2])/1000,Number(m[3])/1000]]));
+ for(const [,min,max,keys] of config.matchAll(/validIntFields\(tools, (\d+), (\d+), \{([^}]+)\}/g))
+  for(const [,key] of keys.matchAll(/"([^"]+)"/g)) limits[key]=[Number(min)/1000,Number(max)/1000];
  for(const [name,type] of Object.entries({chromium,firefox,webkit})){
   const browser=await type.launch({headless:true});
   try{for(const gzip of [false,true]){
