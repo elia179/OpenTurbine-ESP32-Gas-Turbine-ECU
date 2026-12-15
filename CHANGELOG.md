@@ -10,7 +10,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
-## [2.7.12] — 2026-12-15
+## [2.7.13] — 2026-12-15
 
 - Set servo PWM output endpoints from Calibration and teach ESCs with editable two- or three-point pulse sequences.
 - Add hover help for the ESC output, pulse range, and teaching steps.

@@ -698,7 +698,7 @@ static const char* _commandPreflightRejectReason(const OTPacket& pkt) {
     if (servoPulse && pkt.fParam == 0) return nullptr;
     if (servoPulse && (ed.mode != SysMode::STANDBY ||
         (ed.servoCalibrationOutput != pkt.iParam && _outputsActiveForOta())))
-        return "ESC calibration requires idle outputs in STANDBY";
+        return "ESC calibration needs idle outputs in STANDBY.";
     const bool energizing = _mayEnergizeOutput(pkt);
     if (pkt.cmd == OTCommand::PRESSURE_CAL_PUMP && energizing && ed.mode != SysMode::STANDBY)
         return "Pump-assisted pressure calibration requires STANDBY";
@@ -4293,7 +4293,7 @@ void WebServer::_setupRoutes() {
                 const char* pumpId = doc[servoPulse ? "output_id" : "pump_id"] | "";
                 if (servoPulse && (!doc["fParam"].is<uint16_t>() ||
                     (pkt.fParam != 0 && (pkt.fParam < 500 || pkt.fParam > 2500)))) {
-                    _sendCommandReject(req, 400, "Enter a whole pulse width from 500 to 2500 us");
+                    _sendCommandReject(req, 400, "Use a whole pulse width (500-2500 us).");
                     return;
                 }
                 const auto& registry = HardwareConfig::channelRegistry;
@@ -4307,7 +4307,7 @@ void WebServer::_setupRoutes() {
             }
             if (servoPulse && (pkt.iParam < 0 || !ChannelRegistry::isServoCalibrationOutput(
                 HardwareConfig::channelRegistry.outputs[pkt.iParam]))) {
-                _sendCommandReject(req, 409, "Select a fitted servo PWM output");
+                _sendCommandReject(req, 409, "Select a fitted servo output.");
                 return;
             }
             if (pkt.cmd != OTCommand::AB_STOP && _rejectMaintenanceConflict(req, true)) return;
@@ -4326,7 +4326,7 @@ void WebServer::_setupRoutes() {
                     req->send(200, "application/json", "{\"ok\":true}");
                 } else {
                     CommandQueue::cancelPendingResult(pkt.requestId);
-                    _sendCommandReject(req, 409, "Pulse was not confirmed. Wait for the output test to end before retrying.");
+                    _sendCommandReject(req, 409, "Pulse unconfirmed. Wait for the test to end.");
                 }
                 return;
             }
@@ -5617,15 +5617,15 @@ void WebServer::_setupRoutes() {
                 JsonObjectConst cal = patch["channel_registry_calibration"].as<JsonObjectConst>();
                 const char* id = cal["id"] | "";
                 bool applied = false;
-                const bool servo = !strcmp(cal["direction"] | "", "servo");
-                const bool output = servo || !strcmp(cal["direction"] | "", "output");
+                const bool output = servoCalibration || !strcmp(cal["direction"] | "", "output");
                 const bool hx711 = !cal["hx711_zero"].isUnbound() || !cal["hx711_scale"].isUnbound();
                 JsonArray channels = current["channel_registry"][output ? "outputs" : "inputs"].as<JsonArray>();
                 for (JsonObject ch : channels) {
                     if (strcmp(ch["id"] | "", id) != 0) continue;
-                    if (servo && (!(ch["installed"] | true) || (ch["driver"] | -1) != ChannelRegistry::Servo ||
+                    if (output && !(ch["installed"] | true)) break;
+                    if (servoCalibration && ((ch["driver"] | -1) != ChannelRegistry::Servo ||
                         (ch["pin"] | -1) < 0 || (ch["mirror_of"] | "")[0])) break;
-                    if (output && !servo && (!(ch["installed"] | true) || !(ch["has_current"] | false) || (ch["current_pin"] | -1) < 0)) break;
+                    if (output && !servoCalibration && (!(ch["has_current"] | false) || (ch["current_pin"] | -1) < 0)) break;
                     if (hx711 && (!(ch["installed"] | true) || (ch["torque_interface"] | 0) != 1)) break;
                     for (JsonPairConst field : cal) {
                         if (strcmp(field.key().c_str(), "id") != 0 &&
