@@ -230,6 +230,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     assert.equal(await page.locator('.calibration-workspace').locator('#calibration-jump, #unit-temp-btn, #unit-press-btn').count(), 3);
     await page.locator('#calibration-jump').selectOption('oil-press-cal-row');
     assert.equal(await page.locator('#oil-press-cal-row').evaluate(row => row.classList.contains('deep-link-target')), true);
+    await page.locator('#esc-calibration summary').click();
     assert.deepEqual(await page.locator('input:visible,select:visible').evaluateAll(fields =>
       fields.filter(field => !(field.title || field.closest('label')?.title))
         .map(field => field.id || field.getAttribute('aria-label') || field.type)), [],

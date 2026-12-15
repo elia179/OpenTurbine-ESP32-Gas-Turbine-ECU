@@ -2041,13 +2041,13 @@ function renderEscCalibration(hw) {
   card.id = 'esc-calibration';
   card.innerHTML = `<div class="sensor-name">ESC calibration</div><div class="esc-body">
     <div class="esc-grid">
-      <label>Output<select data-esc="output"></select></label>
-      <label>Stop / neutral (µs)<input data-esc="stop" type="number" min="500" max="2500"></label>
-      <label>Full forward (µs)<input data-esc="forward" type="number" min="500" max="2500"></label>
+      <label>Output<select data-esc="output" title="Servo PWM output to calibrate."></select></label>
+      <label>Stop / neutral (µs)<input data-esc="stop" type="number" min="500" max="2500" title="Pulse at 0% demand."></label>
+      <label>Full forward (µs)<input data-esc="forward" type="number" min="500" max="2500" title="Pulse at 100% demand."></label>
       <button type="button" data-esc="save">Save range</button>
     </div>
     <details><summary>Teach ESC endpoints</summary>
-      <label>Pulse order<select data-esc="preset"><option value="hl">High → Low</option>
+      <label>Pulse order<select data-esc="preset" title="Use the order in your ESC manual."><option value="hl">High → Low</option>
       <option value="hlm">High → Low → Mid</option><option value="mhl">Mid → High → Low</option></select></label>
       <div data-esc="rows"></div><button type="button" data-esc="add">+ Step</button>
       <p class="esc-note">The motor may start during calibration. Make sure it can run safely before sending a pulse.</p>
@@ -2076,7 +2076,7 @@ function renderEscCalibration(hw) {
   function render() {
     rows.replaceChildren(...steps.map((step,i)=>{
       const row=document.createElement('div'); row.className='esc-step';
-      row.innerHTML=`<label>${labels[step.kind]} (µs)<input type="number" min="500" max="2500"></label>
+      row.innerHTML=`<label>${labels[step.kind]} (µs)<input type="number" min="500" max="2500" title="Pulse for this step."></label>
         <button type="button" aria-label="Move step ${i+1} up">↑</button><button type="button" aria-label="Remove step ${i+1}">×</button>`;
       const input=row.querySelector('input');
       const [up,remove]=row.querySelectorAll('button');
