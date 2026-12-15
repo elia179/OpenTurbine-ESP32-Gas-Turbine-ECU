@@ -884,6 +884,7 @@ document.addEventListener('DOMContentLoaded', () => {
   refreshCalibrationTemperatureLabels();
   oilCalibrationModeChanged();
   renderNamedSensorCalibration();
+  renderEscCalibration(hw);
   renderOutputCurrentCalibrations(hw);
   configureAdcVoltageControls();
   renderAdcSwitchCalibration();
@@ -2029,6 +2030,121 @@ function addNamedAnalogCapture(row, input, kind, analogUnit) {
     }
   };
   row.appendChild(form);
+}
+
+function renderEscCalibration(hw) {
+  const outputs = (hw.channel_registry?.outputs || []).filter(c =>
+    Number(c.driver) === 6 && registryChannelInstalled(c) && !c.mirror_of);
+  if (!outputs.length) return;
+  const card = document.createElement('div');
+  card.className = 'sensor-row';
+  card.id = 'esc-calibration';
+  card.innerHTML = `<div class="sensor-name">ESC calibration</div><div class="esc-body">
+    <div class="esc-grid">
+      <label>Output<select data-esc="output"></select></label>
+      <label>Stop / neutral (µs)<input data-esc="stop" type="number" min="500" max="2500"></label>
+      <label>Full forward (µs)<input data-esc="forward" type="number" min="500" max="2500"></label>
+      <button type="button" data-esc="save">Save range</button>
+    </div>
+    <details><summary>Teach ESC endpoints</summary>
+      <label>Pulse order<select data-esc="preset"><option value="hl">High → Low</option>
+      <option value="hlm">High → Low → Mid</option><option value="mhl">Mid → High → Low</option></select></label>
+      <div data-esc="rows"></div><button type="button" data-esc="add">+ Step</button>
+      <p class="esc-note">The motor may start during calibration. Make sure it can run safely before sending a pulse.</p>
+      <div class="wiz-buttons"><button type="button" class="primary" data-esc="next">Start teaching</button>
+      <button type="button" data-esc="cancel" disabled>End test</button></div>
+    </details><p data-esc="status" role="status"></p></div>`;
+  const field = name => card.querySelector(`[data-esc="${name}"]`);
+  const output = field('output'), preset = field('preset'), rows = field('rows');
+  const stop = field('stop'), forward = field('forward'), next = field('next'), cancel = field('cancel');
+  const status = field('status'), save = field('save');
+  const labels = {h:'High',l:'Low',m:'Mid',x:'Pulse'};
+  const pulseValid = value => Number.isInteger(value) && value >= 500 && value <= 2500;
+  let selected, steps, session, index = -1, busy = false, timer;
+  outputs.forEach(c => output.add(new Option(c.name || c.id, c.id)));
+  function sync() {
+    const running = !!session;
+    for (const control of [output, preset, stop, forward, field('add'), save, ...rows.querySelectorAll('input,button')])
+      control.disabled = running || busy;
+    const first = rows.querySelector('button');
+    if (first) first.disabled = true;
+    next.disabled = busy || !steps.length || steps.some(step=>!pulseValid(step.us));
+    cancel.disabled = busy || !running;
+    next.textContent = !running ? 'Start teaching' : index < steps.length
+      ? `Send ${steps[index].us} µs` : 'Finish teaching';
+  }
+  function render() {
+    rows.replaceChildren(...steps.map((step,i)=>{
+      const row=document.createElement('div'); row.className='esc-step';
+      row.innerHTML=`<label>${labels[step.kind]} (µs)<input type="number" min="500" max="2500"></label>
+        <button type="button" aria-label="Move step ${i+1} up">↑</button><button type="button" aria-label="Remove step ${i+1}">×</button>`;
+      const input=row.querySelector('input');
+      const [up,remove]=row.querySelectorAll('button');
+      input.value=step.us;
+      input.oninput=()=>{step.us=input.valueAsNumber;sync();};
+      up.onclick=()=>{if(i>0){[steps[i-1],steps[i]]=[steps[i],steps[i-1]];render();}};
+      remove.onclick=()=>{steps.splice(i,1);render();};
+      return row;
+    }));
+    sync();
+  }
+  function loadSteps() {
+    const centered = preset.value.length === 3, savedStop = stop.valueAsNumber;
+    const values = {h:forward.valueAsNumber,l:centered?(selected.invert?2000:1000):savedStop,m:Math.abs(savedStop-1500)<=200?savedStop:1500};
+    steps = [...preset.value].map(kind=>({kind,us:values[kind]}));
+    render();
+  }
+  output.onchange=()=>{
+    selected=outputs.find(row=>row.id===output.value);
+    stop.value=selected.invert?selected.max:selected.min;
+    forward.value=selected.invert?selected.min:selected.max;
+    preset.value=Math.abs(stop.valueAsNumber-1500)<=200?'hlm':'hl';
+    loadSteps();
+  };
+  preset.onchange=loadSteps;
+  field('add').onclick=()=>{steps.push({kind:'x',us:1500});render();};
+  const send = (identity,pulse)=>postCalCommand({...identity,cmd:'SERVO_CAL_PULSE',fParam:pulse});
+  async function end() {
+    await send(session,0);
+    clearTimeout(timer);
+    session=null;
+    status.textContent='Test ended.';
+  }
+  async function action(work) {
+    if(busy)return;
+    busy=true;sync();
+    try{await work();}catch(e){status.textContent=e.message;}finally{busy=false;sync();}
+  }
+  cancel.onclick=()=>action(end);
+  next.onclick=()=>action(async()=>{
+    if (!session) {
+      if (!calStandbyGuard('ESC calibration')) return;
+      session={output_id:selected.id,ecu_id:requireCalibrationEcu(),boot_count:calibrationFrameBoot};
+      index=0;
+      status.textContent='';
+      return;
+    }
+    if (index===steps.length) return end();
+    const step=steps[index];
+    requireCalibrationEcu();
+    clearTimeout(timer);
+    await send(session,step.us);
+    index++;
+    status.textContent=`${step.us} µs · 12 s max`;
+    timer=setTimeout(()=>{session=null;status.textContent='Pulse timed out.';sync();},12000);
+  });
+  save.onclick=()=>action(async()=>{
+    const zero=stop.valueAsNumber, full=forward.valueAsNumber;
+    if(!pulseValid(zero)||!pulseValid(full)||zero===full)throw new Error('Use different pulses from 500 to 2500 µs.');
+    if(!calStandbyGuard('ESC calibration'))return;
+    const ecu=requireCalibrationEcu(), boot=calibrationFrameBoot;
+    const {data}=await window.OTSaveHardwarePatch({channel_registry_calibration:{direction:'servo',id:selected.id,
+      min:Math.min(zero,full),max:Math.max(zero,full),invert:zero>full,_capture:{ecu_id:ecu,boot_count:boot}}},'',null,ecu,boot);
+    if(data.reboot) window.OTShowRebootOverlay?.({returnPath:'/calibration.html#esc-calibration',expectedEcu:ecu});
+    else status.textContent='Saved.';
+  });
+  output.onchange();
+  document.getElementById('fuelpump-min-cal-row').after(card);
 }
 
 function renderOutputCurrentCalibrations(hw) {

@@ -42,18 +42,22 @@ def minify_inline_scripts(data):
 
 
 def trim_html_indent(data):
-    # Each line keeps its newline as a word separator. Preserve literal
-    # sections so code, styles, and displayed whitespace are unaffected.
+    # Keep one newline as a word separator. Preserve sections where
+    # whitespace is literal, including scripts, styles, and text inputs.
     protected = re.compile(rb"<(script|style|pre|textarea)\b[^>]*>.*?</\1\s*>",
                            re.DOTALL | re.IGNORECASE)
     indent = re.compile(rb"(?<=\n)[ \t]+")
+    blank_lines = re.compile(rb"\n{2,}")
+
+    def trim(text):
+        return blank_lines.sub(b"\n", indent.sub(b"", text))
     parts = []
     start = 0
     for block in protected.finditer(data):
-        parts.append(indent.sub(b"", data[start:block.start()]))
+        parts.append(trim(data[start:block.start()]))
         parts.append(block.group())
         start = block.end()
-    parts.append(indent.sub(b"", data[start:]))
+    parts.append(trim(data[start:]))
     return b"".join(parts)
 
 
@@ -62,6 +66,12 @@ def minify_css(data):
     tokens = re.compile(rb'''("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|url\((?:\\.|[^)\\])*\)|\\.)|[ \t\n\f]*(?:;[ \t\n\f]*)?(})[ \t\n\f]*|[ \t\n\f]*([{;,])[ \t\n\f]*|(:)[ \t]+(?=[^ \t\n\f;{}])''',
                         re.DOTALL | re.IGNORECASE)
     return tokens.sub(lambda token: next(part for part in token.groups() if part), data)
+
+
+def minify_inline_style(data):
+    # Strip whole-line developer comments while retaining inline CSS tokens.
+    data = re.sub(rb"(?m)^[ \t]*/\*[^\r\n]*?\*/[ \t]*(?=\r?$)", b"", data)
+    return minify_css(data).strip()
 
 
 build_web_sources()
@@ -116,7 +126,7 @@ for fname in os.listdir(SRC):
         # deterministic. Minify the installed copy just like shared scripts;
         # editable sources remain readable under data_src/pages/.
         data = re.sub(rb"(<style\b[^>]*>)(.*?)(</style>)",
-                      lambda block: block[1] + minify_css(block[2]).strip() + block[3],
+                      lambda block: block[1] + minify_inline_style(block[2]) + block[3],
                       data, flags=re.DOTALL | re.IGNORECASE)
         data = config_workspace.sub(rb"\1\3", data)
         data = trim_html_indent(minify_inline_scripts(data))

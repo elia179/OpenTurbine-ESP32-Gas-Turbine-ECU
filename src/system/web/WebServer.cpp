@@ -581,6 +581,7 @@ static bool _startsTimedActuatorTest(const OTPacket& pkt) {
 
 static bool _mayEnergizeOutput(const OTPacket& pkt) {
     switch (pkt.cmd) {
+        case OTCommand::SERVO_CAL_PULSE:
         case OTCommand::SET_OIL_CAL_PCT:
         case OTCommand::PRESSURE_CAL_PUMP: return pkt.fParam > 0.0f;
         case OTCommand::SET_THROTTLE_PCT:
@@ -693,6 +694,11 @@ static const char* _commandPreflightRejectReason(const OTPacket& pkt) {
     if (_hwRebootPending && pkt.cmd != OTCommand::AB_STOP) {
         return "ECU is rebooting to apply a saved configuration. Reconnect and retry.";
     }
+    const bool servoPulse = pkt.cmd == OTCommand::SERVO_CAL_PULSE;
+    if (servoPulse && pkt.fParam == 0) return nullptr;
+    if (servoPulse && (ed.mode != SysMode::STANDBY ||
+        (ed.servoCalibrationOutput != pkt.iParam && _outputsActiveForOta())))
+        return "ESC calibration requires idle outputs in STANDBY";
     const bool energizing = _mayEnergizeOutput(pkt);
     if (pkt.cmd == OTCommand::PRESSURE_CAL_PUMP && energizing && ed.mode != SysMode::STANDBY)
         return "Pump-assisted pressure calibration requires STANDBY";
@@ -779,6 +785,7 @@ static bool _parseCommandName(const char* text, OTCommand& command) {
         {"SET_OIL_PCT", OTCommand::SET_OIL_PCT},
         {"SET_OIL_CAL_PCT", OTCommand::SET_OIL_CAL_PCT},
         {"PRESSURE_CAL_PUMP", OTCommand::PRESSURE_CAL_PUMP},
+        {"SERVO_CAL_PULSE", OTCommand::SERVO_CAL_PULSE},
         {"SET_THROTTLE_PCT", OTCommand::SET_THROTTLE_PCT},
         {"SET_OIL_DEMAND", OTCommand::SET_OIL_DEMAND},
         {"EXTRA_COOLDOWN", OTCommand::EXTRA_COOLDOWN},
@@ -3695,6 +3702,11 @@ void WebServer::_setupRoutes() {
                 return;
             }
             auto& patchEdAfterGate = EngineData::instance();
+            if (patchEdAfterGate.servoCalibrationOutput != 255) {
+                ConfigApplyGate::release();
+                _sendCommandReject(req, 409, "End ESC calibration before saving.");
+                return;
+            }
             const bool liveWindowAfterGate =
                 patchEdAfterGate.mode == SysMode::RUNNING && patchEdAfterGate.devMode;
             if (Config::isLocked() && !liveWindowAfterGate) {
@@ -3777,6 +3789,11 @@ void WebServer::_setupRoutes() {
                 return;
             }
             auto& patchEdAfterGate = EngineData::instance();
+            if (patchEdAfterGate.servoCalibrationOutput != 255) {
+                ConfigApplyGate::release();
+                _sendCommandReject(req, 409, "End ESC calibration before saving.");
+                return;
+            }
             const bool liveWindowAfterGate =
                 patchEdAfterGate.mode == SysMode::RUNNING && patchEdAfterGate.devMode;
             if (Config::isLocked() && !liveWindowAfterGate) {
@@ -4262,7 +4279,8 @@ void WebServer::_setupRoutes() {
             if (pkt.cmd == OTCommand::CLEAR_LOG && _rejectWrongConfigEcu(req, 0)) return;
             pkt.fParam = doc["fParam"] | 0.0f;
             pkt.iParam = doc["iParam"] | 0;
-            if (pkt.cmd == OTCommand::PRESSURE_CAL_PUMP) {
+            const bool servoPulse = pkt.cmd == OTCommand::SERVO_CAL_PULSE;
+            if (servoPulse || pkt.cmd == OTCommand::PRESSURE_CAL_PUMP) {
                 if (strcmp(doc["ecu_id"] | "", s_setupEcuId) != 0) {
                     _sendCommandReject(req, 409, "The connected ECU changed. Reload Calibration.");
                     return;
@@ -4272,7 +4290,12 @@ void WebServer::_setupRoutes() {
                     _sendCommandReject(req, 409, "The ECU restarted. Reload Calibration.");
                     return;
                 }
-                const char* pumpId = doc["pump_id"] | "";
+                const char* pumpId = doc[servoPulse ? "output_id" : "pump_id"] | "";
+                if (servoPulse && (!doc["fParam"].is<uint16_t>() ||
+                    (pkt.fParam != 0 && (pkt.fParam < 500 || pkt.fParam > 2500)))) {
+                    _sendCommandReject(req, 400, "Enter a whole pulse width from 500 to 2500 us");
+                    return;
+                }
                 const auto& registry = HardwareConfig::channelRegistry;
                 pkt.iParam = -1;
                 for (uint8_t i = 0; i < registry.outputCount; ++i) {
@@ -4282,9 +4305,29 @@ void WebServer::_setupRoutes() {
                     }
                 }
             }
+            if (servoPulse && (pkt.iParam < 0 || !ChannelRegistry::isServoCalibrationOutput(
+                HardwareConfig::channelRegistry.outputs[pkt.iParam]))) {
+                _sendCommandReject(req, 409, "Select a fitted servo PWM output");
+                return;
+            }
             if (pkt.cmd != OTCommand::AB_STOP && _rejectMaintenanceConflict(req, true)) return;
             if (const char* reject = _commandPreflightRejectReason(pkt)) {
                 _sendCommandReject(req, 409, reject);
+                return;
+            }
+            if (servoPulse) {
+                pkt.remote = true;
+                pkt.requestId = CommandQueue::nextRequestId();
+                pkt.expiresAtMs = millis() + 500;
+                CommandQueue::beginResult(pkt.requestId);
+                bool accepted = false;
+                if (CommandQueue::push(pkt) &&
+                    CommandQueue::waitResult(pkt.requestId, 500, accepted, nullptr, 0) && accepted) {
+                    req->send(200, "application/json", "{\"ok\":true}");
+                } else {
+                    CommandQueue::cancelPendingResult(pkt.requestId);
+                    _sendCommandReject(req, 409, "Pulse was not confirmed. Wait for the output test to end before retrying.");
+                }
                 return;
             }
             bool queued = pkt.cmd == OTCommand::AB_STOP
@@ -5411,7 +5454,8 @@ void WebServer::_setupRoutes() {
                 } else if (strcmp(topKey, "channel_registry_calibration") == 0 && top.value().is<JsonObject>()) {
                     // Calibration updates never replace a registry or change its wiring.
                     const auto calibration = top.value().as<JsonObjectConst>();
-                    const bool output = strcmp(calibration["direction"] | "", "output") == 0;
+                    const bool servo = strcmp(calibration["direction"] | "", "servo") == 0;
+                    const bool output = servo || strcmp(calibration["direction"] | "", "output") == 0;
                     bool hasId = false;
                     for (JsonPair field : top.value().as<JsonObject>()) {
                         const char* key = field.key().c_str();
@@ -5427,6 +5471,12 @@ void WebServer::_setupRoutes() {
                             }
                         }
                         else if (strcmp(key, "direction") == 0) patchAllowed = output;
+                        else if (servo) {
+                            const int pulse = field.value().as<int>();
+                            patchAllowed = ((!strcmp(key, "min") || !strcmp(key, "max")) &&
+                                            field.value().is<int>() && pulse >= 500 && pulse <= 2500) ||
+                                           (!strcmp(key, "invert") && field.value().is<bool>());
+                        }
                         else if (output) {
                             const float value = field.value().as<float>();
                             patchAllowed = field.value().is<float>() &&
@@ -5514,6 +5564,10 @@ void WebServer::_setupRoutes() {
                 req->send(409, "application/json", "{\"error\":\"ECU is restarting or left STANDBY before configuration update\"}");
                 return;
             }
+            if (EngineData::instance().servoCalibrationOutput != 255) {
+                _sendCommandReject(req, 409, "End ESC calibration before saving.");
+                return;
+            }
             // Merge directly in the ArduinoJson tree. A legal hardware section
             // may exceed the small general-purpose web scratch buffers.
             JsonDocument current;
@@ -5558,16 +5612,20 @@ void WebServer::_setupRoutes() {
             char previousHardwareProfile[sizeof(HardwareConfig::profileId)];
             strlcpy(previousHardwareProfile, HardwareConfig::profileId,
                     sizeof(previousHardwareProfile));
+            const bool servoCalibration = !strcmp(patch["channel_registry_calibration"]["direction"] | "", "servo");
             if (patch["channel_registry_calibration"].is<JsonObject>()) {
                 JsonObjectConst cal = patch["channel_registry_calibration"].as<JsonObjectConst>();
                 const char* id = cal["id"] | "";
                 bool applied = false;
-                const bool output = strcmp(cal["direction"] | "", "output") == 0;
+                const bool servo = !strcmp(cal["direction"] | "", "servo");
+                const bool output = servo || !strcmp(cal["direction"] | "", "output");
                 const bool hx711 = !cal["hx711_zero"].isUnbound() || !cal["hx711_scale"].isUnbound();
                 JsonArray channels = current["channel_registry"][output ? "outputs" : "inputs"].as<JsonArray>();
                 for (JsonObject ch : channels) {
                     if (strcmp(ch["id"] | "", id) != 0) continue;
-                    if (output && (!(ch["installed"] | true) || !(ch["has_current"] | false) || (ch["current_pin"] | -1) < 0)) break;
+                    if (servo && (!(ch["installed"] | true) || (ch["driver"] | -1) != ChannelRegistry::Servo ||
+                        (ch["pin"] | -1) < 0 || (ch["mirror_of"] | "")[0])) break;
+                    if (output && !servo && (!(ch["installed"] | true) || !(ch["has_current"] | false) || (ch["current_pin"] | -1) < 0)) break;
                     if (hx711 && (!(ch["installed"] | true) || (ch["torque_interface"] | 0) != 1)) break;
                     for (JsonPairConst field : cal) {
                         if (strcmp(field.key().c_str(), "id") != 0 &&
@@ -5730,14 +5788,14 @@ void WebServer::_setupRoutes() {
                                             (controllerPatch ? "hardware.controllers" :
                                              (sequencePatch ? "hardware.sequence" :
                                               (hardwarePagePatch ? "hardware.page" : "hardware.patch"))), 0, 0);
-            if (combined || (systemPatch && !liveSystemPatch) || controllerPatch || (sequencePatch && !rebuildSequence) ||
+            if (servoCalibration || combined || (systemPatch && !liveSystemPatch) || controllerPatch || (sequencePatch && !rebuildSequence) ||
                 (hardwarePagePatch && !displayOnly)) {
                 // Boot applies the saved topology. Keep START locked through
                 // the acknowledgement delay instead of exposing a startable
                 // interval immediately before a scheduled reset.
                 static constexpr const char* savedReply =
                     "{\"ok\":true,\"saved\":true,\"reboot\":true}";
-                _scheduleRestart(combined ? "combined configuration save" :
+                _scheduleRestart(servoCalibration ? "ESC endpoints save" : combined ? "combined configuration save" :
                                  (systemPatch ? "system settings save" :
                                  (controllerPatch ? "controller hardware save" :
                                   (sequencePatch ? "sequence save" : "hardware page save"))),

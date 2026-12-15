@@ -1719,6 +1719,8 @@ static unsigned long _propPitchTestUntilMs  = 0;
 static unsigned long _registryOutputTestUntilMs = 0;
 static uint8_t       _registryOutputTestIndex = 255;
 
+static unsigned long _servoCalibrationUntilMs = 0;
+
 static bool anyToolTimerActive() {
     // Also block actuator tests while extra cooldown is running — it controls the
     // starter, oil pump, and potentially other outputs that tests would conflict with.
@@ -1731,7 +1733,7 @@ static bool anyToolTimerActive() {
            _coolFanTestUntilMs    || _airstarterTestUntilMs  ||
            _bleedValveTestUntilMs || _glowTestUntilMs        ||
            _propPitchTestUntilMs  ||
-           _registryOutputTestUntilMs ||
+           _registryOutputTestUntilMs || EngineData::instance().servoCalibrationOutput != 255 ||
            _fuelPump2TestUntilMs  || _abSolTestUntilMs       ||
            _abPumpTestUntilMs     || _starterEnTestUntilMs;
 }
@@ -3474,7 +3476,7 @@ static void handleCommand(const OTPacket& pkt) {
     const bool energizing = pkt.cmd == OTCommand::EXTRA_COOLDOWN
         ? pkt.iParam > 0 : pkt.cmd == OTCommand::SET_THROTTLE_PCT
         ? (pkt.fParam != 0.0f ? pkt.fParam : float(pkt.iParam)) > 0.0f
-        : (pkt.cmd == OTCommand::SET_OIL_CAL_PCT || pkt.cmd == OTCommand::PRESSURE_CAL_PUMP)
+        : (pkt.cmd == OTCommand::SET_OIL_CAL_PCT || pkt.cmd == OTCommand::PRESSURE_CAL_PUMP || pkt.cmd == OTCommand::SERVO_CAL_PULSE)
             ? pkt.fParam > 0.0f : mayEnergizeOutput(pkt.cmd);
     if (energizing &&
         (!Config::profileMatch || ed.configLocked || ed.configStorageFault)) {
@@ -3527,7 +3529,33 @@ static void handleCommand(const OTPacket& pkt) {
         return;
     }
 
+    if (ed.servoCalibrationOutput != 255 && energizing && pkt.cmd != OTCommand::SERVO_CAL_PULSE) return;
+
     switch (pkt.cmd) {
+        case OTCommand::SERVO_CAL_PULSE: {
+            const int index = pkt.iParam;
+            if (index < 0 || index >= HardwareConfig::channelRegistry.outputCount) break;
+            if (pkt.fParam == 0) {
+                if (ed.servoCalibrationOutput == index) {
+                    ServoCalibrationPulse::stop();
+                    ed.servoCalibrationOutput = 255;
+                }
+                remoteExecuted = true;
+                break;
+            }
+            const bool continuing = ed.servoCalibrationOutput == index;
+            if (ed.mode != SysMode::STANDBY || !ed.hardwareReady || ed.faultLatched ||
+                ed.extraCooldownActive || ed.dryOilStopActive || ed.recoveryLockout || ed.standbyOilFeedActive ||
+                (!continuing && (anyToolTimerActive() || OutputActivity::anyPhysicalDemand(false))) ||
+                !(pkt.fParam >= 500 && pkt.fParam <= 2500)) break;
+            const auto& c = HardwareConfig::channelRegistry.outputs[index];
+            if (Hardware::sendServoCalibrationPulse(c, (uint16_t)pkt.fParam)) {
+                ed.servoCalibrationOutput = index;
+                _servoCalibrationUntilMs = deadlineAfter(millis(), 12000);
+                remoteExecuted = true;
+            }
+            break;
+        }
         case OTCommand::START:
         case OTCommand::START_LIMITED: {
             const bool limited = pkt.cmd == OTCommand::START_LIMITED;
@@ -4866,6 +4894,14 @@ void loop() {
     // command. Otherwise a command arriving on the expiry loop is reported as
     // accepted by HTTP but handleCommand still sees the stale owner and drops
     // it before checkToolTimers() clears that owner later in the same loop.
+    auto& calibrationData = EngineData::instance();
+    if (calibrationData.servoCalibrationOutput != 255 &&
+        (calibrationData.mode != SysMode::STANDBY || calibrationData.faultLatched || calibrationData.stopSwitchActive ||
+         (calibrationData.stopSwitchConfigured && !calibrationData.stopSwitchHealthy) ||
+         calibrationData.standbyOilFeedActive || deadlineExpired(millis(), _servoCalibrationUntilMs))) {
+        ServoCalibrationPulse::stop();
+        calibrationData.servoCalibrationOutput = 255;
+    }
     checkToolTimers();
     // Receive and expire remote input before commands and controller evaluation.
     if (HardwareConfig::hasMAVLink) g_mavlink.tick();

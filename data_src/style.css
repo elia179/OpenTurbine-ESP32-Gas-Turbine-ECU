@@ -1175,6 +1175,20 @@ body[data-page="tools"] main { max-width: 1180px; }
 .wizard-title { font-size: 0.67rem; color: var(--dim); text-transform: uppercase; letter-spacing: 0.09em; margin-bottom: 0.5rem; font-family: var(--font-ui); }
 .wizard-steps { font-size: 0.79rem; color: var(--text-2); margin-bottom: 0.6rem; line-height: 1.65; }
 .wiz-buttons  { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.esc-body { display: grid; gap: .85rem; }
+.esc-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(9rem,1fr)); gap: .65rem; align-items: end; }
+.esc-body label { font-size: .82rem; color: var(--dim); }
+.esc-body :is(input,select) { margin-top: .25rem; }
+.esc-body details { border-top: 1px solid var(--border); padding-top: .75rem; }
+.esc-body summary { cursor: pointer; font-weight: 600; }
+.esc-body details > label { display: block; margin: .7rem 0; max-width: 24rem; }
+.esc-step { display: grid; grid-template-columns: minmax(0,1fr) 2.5rem 2.5rem; gap: .45rem; align-items: end; margin-bottom: .45rem; max-width: 24rem; }
+.esc-step button { padding: .3rem; min-height: 2rem; }
+.esc-body p { margin: 0; }
+.esc-body .esc-note { margin: .7rem 0; color: var(--dim); font-size: .82rem; }
+.esc-body p:empty { display: none; }
+@media (max-width: 520px) { .esc-grid > :first-child { grid-column: 1 / -1; } }
+
 .step-dot {
   display: inline-flex;
   align-items: center;

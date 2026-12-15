@@ -1402,6 +1402,7 @@ namespace Hardware {
                 g_registryOutputLastWriteMs[outputIndex] = millis();
             }
         } else if (c.driver == ChannelRegistry::Servo) {
+            if (ServoCalibrationPulse::pin == c.pin) return;
             const float driveDemand = c.inverted ? 1.0f - demand : demand;
             float minUs = (c.minValue >= 500.0f && c.minValue <= 2500.0f) ? c.minValue : 1000.0f;
             float maxUs = (c.maxValue >= 500.0f && c.maxValue <= 2500.0f && c.maxValue > minUs)
@@ -1423,6 +1424,27 @@ namespace Hardware {
                 g_registryOutputLastWriteMs[outputIndex] = millis();
             }
         }
+    }
+
+    inline bool sendServoCalibrationPulse(const ChannelRegistry::Channel& c, uint16_t us) {
+        if (!ChannelRegistry::isServoCalibrationOutput(c) || PcbPowerStage::ownsPin(c.pin) ||
+            (PcbPowerStage::active() && !PcbPowerStage::ready()) || ledcReadFreq(c.pin) != 50)
+            return false;
+        uint16_t limit = registryOutputManaged(c) ? 16383 : 0;
+        if (!limit) {
+            for (const auto* servo : {&g_actThrottleServo, &g_actStarterServo, &g_actOilPumpServo,
+                    &g_actOilScavServo, &g_actCoolFanServo, &g_actAbPumpServo, &g_actFuelPump2Servo,
+                    &g_actBleedValveServo, &g_actPropPitchServo, &g_actWetGlowFuelServo}) {
+                limit = servo->dutyLimitForPin(c.pin);
+                if (limit) break;
+            }
+        }
+        if (!limit) return false;
+        const uint16_t previous = ledcRead(c.pin);
+        if (!ledcWrite(c.pin, (uint32_t(us) * limit + 10000U) / 20000U)) return false;
+        if (ServoCalibrationPulse::pin < 0) ServoCalibrationPulse::previousDuty = previous;
+        ServoCalibrationPulse::pin = c.pin;
+        return true;
     }
 
     inline void writeRegistryOutput(const ChannelRegistry::Channel& c, float demand,
@@ -3371,6 +3393,8 @@ namespace Hardware {
 
     // ── Emergency all-off ─────────────────────────────────────
     inline void allOff() {
+        ServoCalibrationPulse::stop();
+        EngineData::instance().servoCalibrationOutput = 255;
         auto& hw = HardwareConfig::instance();
         EngineData::instance().glowTestSelection = WetGlowControl::Combined;
         g_glowRampActive = false;

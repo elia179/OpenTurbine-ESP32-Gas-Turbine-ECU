@@ -338,6 +338,9 @@ public:
         return isSwitchCondition(c) || !strcmp(c.purpose, "flame") ||
                !strcmp(c.purpose, "ab_flame");
     }
+    static bool isServoCalibrationOutput(const Channel& c) {
+        return c.installed && c.driver == Servo && c.pin >= 0 && !c.mirrorOf[0];
+    }
     static bool channelAddressable(const Channel& c) {
         if (!c.installed) return false;
         if (c.driver == I2cDigital || c.driver == I2cRelay)

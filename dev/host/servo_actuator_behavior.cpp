@@ -2,6 +2,13 @@
 
 #include <cassert>
 
+#if defined(OT_PLATFORM_ESP32S3)
+namespace PcbPowerStage {
+    bool active() { return false; }
+    bool ready() { return true; }
+}
+#endif
+
 int main() {
     fakeMillisClock() = 0;
     fakeLedcWriteCount() = 0;
@@ -47,6 +54,17 @@ int main() {
     starter.set(0.0f);
     assert(fakeLedcWriteCount() == 5);
     assert(fakeLedcLastDuty() == safeDuty);
+
+    // A selected calibration output owns only its own physical PWM channel.
+    ServoCalibrationPulse::previousDuty = safeDuty;
+    ServoCalibrationPulse::pin = 23;
+    ledcWrite(23, safeDuty + 100);
+    starter.set(0.9f);
+    starter.off();
+    assert(fakeLedcLastDuty() == safeDuty + 100);
+    ServoCalibrationPulse::stop();
+    assert(fakeLedcLastDuty() == safeDuty);
+    assert(ServoCalibrationPulse::pin == -1);
 
     // Inverted outputs retain the same immediate logical-off behavior.
     ServoActuator inverted(22, 1000, 2000, "INVERTED_TEST");

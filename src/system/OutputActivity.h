@@ -44,6 +44,7 @@ namespace OutputActivity {
                 demand <= constrain(Config::standbyOilFeedPct / 100.0f + 0.005f, 0.0f, 1.0f)) continue;
             return c.name[0] ? c.name : (c.id[0] ? c.id : c.purpose);
         }
+        if (ed.servoCalibrationOutput != 255) return "ESC calibration";
         if (ed.extraCooldownActive) return "extra cooldown";
         if (ed.standbyOilFeedActive && !allowStandbyOilFeed) return "protective standby lubrication";
         return nullptr;

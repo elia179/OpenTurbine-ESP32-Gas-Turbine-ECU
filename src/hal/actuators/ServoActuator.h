@@ -1,7 +1,7 @@
 #pragma once
 #include "../../system/Diagnostics.h"
 #include "IActuator.h"
-#include "PcbPowerStage.h"
+#include "ServoCalibrationPulse.h"
 #include <Arduino.h>
 
 // Servo / ESC actuator: maps 0.0-1.0 to configured microsecond pulses.
@@ -80,6 +80,7 @@ public:
 
     const char* name() override { return _name; }
     bool isReady() const override { return _ready; }
+    uint16_t dutyLimitForPin(int pin) const { return _ready && _pin == pin ? _maxDuty : 0; }
 
 private:
     static constexpr uint32_t PWM_FREQ_HZ  = 50;
@@ -111,6 +112,7 @@ private:
     void writePulseNow(int us) {
         if (!_ready) return;
         if(PcbPowerStage::active() && !PcbPowerStage::ready()){ledcWrite(_pin,0);_lastUs=-1;return;}
+        if (ServoCalibrationPulse::pin == _pin) return;
         us = constrain(us, _minUs, _maxUs);
         if (us == _lastUs) return;
         uint32_t duty = ((uint64_t)us * PWM_FREQ_HZ * _maxDuty) / 1000000ULL;

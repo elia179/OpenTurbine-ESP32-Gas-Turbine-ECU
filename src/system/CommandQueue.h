@@ -51,6 +51,7 @@ enum class OTCommand : uint8_t {
     REGISTRY_OUTPUT_TEST, // iParam = registry output index, fParam = normalized demand
     RESET_PEAKS,          // clear session peak values (maxN1, maxN2, maxTot, maxP1, maxP2)
     SET_OIL_CAL_PCT,      // fParam = temporary calibration demand in percent, 0 releases it
+    SERVO_CAL_PULSE,      // iParam = output index, fParam = pulse in us, 0 releases
     PRESSURE_CAL_PUMP,    // iParam = registry pump index, fParam = normalized demand
 };
 

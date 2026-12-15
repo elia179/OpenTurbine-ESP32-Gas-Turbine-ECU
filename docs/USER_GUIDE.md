@@ -482,6 +482,15 @@ The **2.7.1 N8R2 build** supports exactly 2 MB of Quad PSRAM and can use up to 1
 
 ### 3. Calibration
 
+#### ESC calibration for servo PWM outputs
+
+In **Calibration → ESC calibration**, select an output and set its **Stop / neutral** and **Full forward** pulse widths. Select **Save range** before teaching an ESC with a different neutral pulse. The pulse range also appears on the output’s Hardware card.
+
+For an ESC that learns endpoints, open **Teach ESC endpoints**. Select **High → Low**, **High → Low → Mid**, or **Mid → High → Low** according to its manual. Edit pulse widths, reorder steps, or add and remove them before starting. Start teaching previews the first pulse. Each **Send** button applies the indicated pulse for up to 12 seconds. Confirm the ESC’s cue before advancing. **End test** restores the pre-test pulse. Keep the driven mechanism and fuel disconnected during this bench test.
+
+Save stop/neutral and full forward as operating endpoints. The teach-only brake/reverse pulse is excluded from normal 0–100% engine commands. The pump’s minimum reliable output is a separate calibration.
+
+
 #### When a reading is outside the calibrated range
 
 Calibration shows the saved ADC signal range for supported sensor cards. A healthy signal outside that range is marked **estimated**. The Dashboard also marks the estimate when it can identify the source. For example, oil pressure calibrated up to 3.6 bar can display 5.0 bar if the signal is valid. The 5.0 bar reading is an estimate until checked against a reference. Add a measured point to extend the verified range.
