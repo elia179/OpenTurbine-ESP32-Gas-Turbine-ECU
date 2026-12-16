@@ -746,6 +746,14 @@ function setLabel(key, val) {
   if (channels.length === 1) channels[0].name = val;
   dirty();
 }
+async function setDiChannel(idx, key, val) {
+  if (key === 'pin' && !await acceptPinChange(val)) { refreshAllPins(); return; }
+  if (!cfg.di_channels) cfg.di_channels = [{},{},{},{}];
+  while (cfg.di_channels.length < 4) cfg.di_channels.push({});
+  cfg.di_channels[idx][key] = val;
+  if (key === 'pin') refreshAllPins();
+  dirty();
+}
 function isSpiSensor(sensor) {
   const item = cfg.sensors?.[sensor];
   if (!item?.enabled) return false;

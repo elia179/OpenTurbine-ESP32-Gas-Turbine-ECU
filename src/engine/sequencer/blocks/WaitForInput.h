@@ -1,5 +1,5 @@
 #pragma once
-#include "WaitTimeout.h"
+#include "../IBlock.h"
 #include "../../EngineData.h"
 #include "../../../system/HardwareConfig.h"
 #include <Arduino.h>
@@ -55,8 +55,7 @@ public:
         const unsigned long finiteTimeout = timeoutMs ? timeoutMs : 30000UL;
         if ((millis() - _entryMs) >= finiteTimeout) {
             Serial.printf("[WaitForInput] ch%d timeout after %lums\n", channelIdx, finiteTimeout);
-            return startupWaitTimeout(name(), expectedState ? "Input did not become active" :
-                                      "Input did not become inactive", finiteTimeout, true);
+            return BlockResult::Abort;
         }
         return BlockResult::Running;
     }

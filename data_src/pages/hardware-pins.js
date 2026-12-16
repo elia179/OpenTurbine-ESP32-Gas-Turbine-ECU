@@ -119,12 +119,11 @@ function hardwareHasAfterburner() {
 }
 function collectPinUsage() {
   const usage = new Map();
-  let panel = 'inputs';
   const add = (v, label, group = '') => {
     if (v === undefined || v === null || v < 0) return;
     const pin = +v;
     if (!usage.has(pin)) usage.set(pin, []);
-    usage.get(pin).push({label, group, panel});
+    usage.get(pin).push({label, group});
   };
   const c = cfg.controls || {};
   const profileActive = pcbProfileActive();
@@ -145,17 +144,14 @@ function collectPinUsage() {
         [cfg.spi.sck_pin]:'spi-clk', [cfg.spi.miso_pin]:'spi-miso',
         [cfg.spi.mosi_pin]:'spi-mosi'
       } : {};
-      panel = 'profile';
       add(pin, `${profileName} fixed GPIO`, groups[pin] || 'pcb-reserved');
     });
   }
-  panel = 'inputs';
   // START/STOP registry channels mirror the legacy controls fields. Count
   // either representation, not both, or a valid PCB assignment is reported
   // as conflicting with itself.
   if (!registryHasPurpose('input', 'stop_switch')) add(c.stop_pin, 'Stop input');
   if (!registryHasPurpose('input', 'start_switch')) add(c.start_pin, 'Start input');
-  panel = 'buses';
   const i2c = cfg.i2c || {};
   if (i2c.enabled !== false && !(profileActive && pcbProfile?.bus_ownership?.i2c)) {
     add(i2c.sda_pin, 'Shared I2C SDA', 'i2c-sda');
@@ -168,7 +164,6 @@ function collectPinUsage() {
     add(spi.miso_pin, 'Shared SPI MISO', 'spi-miso');
     add(spi.mosi_pin, 'Shared SPI MOSI', 'spi-mosi');
   }
-  panel = 'comms';
   const statusLed = cfg.actuators?.status_led;
   if (!profileActive && statusLed?.enabled !== false &&
       !(profileActive && pcbProfile?.fixed_functions?.status_led?.available))
@@ -181,7 +176,6 @@ function collectPinUsage() {
   if (cfg.buzzer?.enabled &&
       !(profileActive && pcbProfile?.fixed_functions?.buzzer?.available))
     add(cfg.buzzer.pin, 'Buzzer');
-  panel = 'inputs';
   const abt = cfg.ab_trigger || {};
   if (hardwareHasAfterburner()) {
     if (abt.source === 2) add(abt.switch_pin, 'AB switch');
@@ -225,7 +219,6 @@ function collectPinUsage() {
       add(ch.pin, registryDisplayName('input', ch, ch.id || 'Registry input'));
     }
   });
-  panel = 'outputs';
   (r.outputs || []).forEach(ch => {
     if (!ch || ch.installed === false) return;
     const label = registryDisplayName('output', ch, ch.id || 'Registry output');
@@ -468,6 +461,18 @@ const DI_ROLES = [
   { val:'ab_fire',        lbl:'AB Fire — trigger afterburner ignition (rising edge)' },
   { val:'limp_mode',      lbl:'Reduced-Power Mode — apply the shared main-fuel cap while the switch is active' },
 ];
+const DI_MODES = [
+  { bit:1,  lbl:'STANDBY' },
+  { bit:2,  lbl:'STARTUP' },
+  { bit:4,  lbl:'RUNNING' },
+  { bit:8,  lbl:'SHUTDOWN' },
+  // Stored configs can carry bit 0x10 (FAULT); hiding it let invisible mode
+  // masks affect runtime behaviour without being visible or editable.
+  { bit:16, lbl:'FAULT' },
+];
+// Roles whose runtime handler checks the active_modes mask.
+const DI_MODE_ROLES = ['fault', 'estop', 'ab_arm', 'ab_fire', 'limp_mode'];
+
 // Local copy of the shared app.js escapeHtmlText(): this page intentionally
 // does not load app.js (it runs its own telemetry), so it cannot share it.
 function escapeHtmlText(value) {
@@ -475,4 +480,131 @@ function escapeHtmlText(value) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+// Wet-glow start-fuel subfields are mode-specific, like the other actuator
+// cards: relay mode shows polarity; PWM shows freq/bits + duty range;
+// servo/ESC shows pulse endpoints; demand applies to PWM and servo.
+function updateWetGlowModeUI() {
+  const mode = Number(cfg?.actuators?.glow_plug?.fuel_type ?? 0);
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+  show('wg-relay-field',     mode === 0);
+  show('wg-demand-field',    mode !== 0);
+  show('wg-servo-field',     mode === 2);
+  show('wg-pwm-freq-field',  mode === 1);
+  show('wg-pwm-range-field', mode === 1);
+  const pwmAdvanced = document.getElementById('wg-pwm-freq-field')?.closest('details.source-pwm-advanced');
+  if (pwmAdvanced) {
+    pwmAdvanced.style.display = mode === 1 ? '' : 'none';
+    if (mode !== 1) pwmAdvanced.open = false;
+  }
+}
+function updateGlowOutputModeUI() {
+  const mode = Number(cfg?.actuators?.glow_plug?.output_type ?? 0);
+  setOptionalGroupVisible('grp-glow-pwm', mode === 0);
+  setOptionalGroupVisible('grp-glow-relay', mode === 1);
+}
+
+function renderDiChannels(channels) {
+  const wrap = document.getElementById('di-channels-wrap');
+  if (!wrap) return;
+  let html = '';
+  for (let i = 0; i < 4; i++) {
+    const ch = channels[i] || {};
+    const role = ch.role || 'none';
+    const modes = ch.active_modes !== undefined ? ch.active_modes : 0xFF;
+    const roleOpts = DI_ROLES.map(r =>
+      `<option value="${r.val}"${role===r.val?' selected':''}>${r.lbl}</option>`).join('');
+    const modeChks = DI_MODES.map(m =>
+      `<label style="font-size:.72rem;display:flex;align-items:center;gap:.3rem;cursor:pointer">
+        <input type="checkbox" ${(modes & m.bit) ? 'checked' : ''}
+          onchange="setDiModeBit(${i},${m.bit},this.checked)"> ${m.lbl}
+      </label>`).join('');
+    html += `
+    <div class="hw-item-card" id="di-card-${i}">
+      <div style="font-size:.8rem;font-weight:700;margin-bottom:.5rem;display:flex;align-items:center;gap:.6rem">
+        DI-${i+1}
+        <span id="di-live-${i}" class="dot" title="Current state"></span>
+        ${ch.label ? `<span style="font-size:.7rem;color:var(--accent)">${escapeHtmlText(ch.label)}</span>` : ''}
+      </div>
+      <div class="hw-grid">
+        <div class="hw-field">
+          <span class="hw-label">GPIO pin</span>
+          <span class="hw-desc">Digital input pin. Leave at —None— to disable this channel.</span>
+          <select id="f-di${i}-pin" onchange="setDiChannel(${i},'pin',+this.value)"></select>
+        </div>
+        <div class="hw-field">
+          <span class="hw-label">Active polarity</span>
+          <span class="hw-desc">${pinHasNoInternalPull(ch.pin) ? 'This GPIO has no internal pull-up or pull-down. Use an external resistor or a driven signal.' : 'Active LOW uses the internal pull-up. Active HIGH requires an external pulldown resistor or a driven signal.'}</span>
+          <select onchange="setDiChannel(${i},'active_h',this.value==='1')">
+            <option value="0" ${!ch.active_h?'selected':''}>Active LOW (GND = active)</option>
+            <option value="1" ${ch.active_h?'selected':''}>Active HIGH (3.3 V = active)</option>
+          </select>
+        </div>
+        <div class="hw-field">
+          <span class="hw-label">Built-in contact debounce</span>
+          <span class="hw-desc">20 ms on all switch inputs. Additional fault confirmation belongs to its safety/controller settings.</span>
+        </div>
+        <div class="hw-field">
+          <span class="hw-label">Display label</span>
+          <span class="hw-desc">Name shown in dashboard (e.g. "Fuel Shutoff Valve", "Oil Pressure Switch").</span>
+          <input type="text" maxlength="31" placeholder="DI-${i+1}" value="${escapeHtmlText(ch.label || '')}"
+            oninput="setDiChannel(${i},'label',this.value); rerenderDiLabel(${i},this.value)">
+        </div>
+        <div class="hw-field">
+          <span class="hw-label">Role</span>
+          <span class="hw-desc">What happens when this input becomes active.</span>
+          <select id="f-di${i}-role" onchange="setDiChannel(${i},'role',this.value); updateDiRoleUI(${i},this.value)">
+            ${roleOpts}
+          </select>
+        </div>
+        <div id="di${i}-fault-fields" style="display:${role==='fault'?'contents':'none'}">
+          <div class="hw-field">
+            <span class="hw-label">Fault code</span>
+            <span class="hw-desc">Short code logged in the event recorder (e.g. LOW_OIL_PRESSURE, FUEL_SHUTOFF).</span>
+            <input type="text" maxlength="23" placeholder="e.g. LOW_OIL_PRESS" value="${escapeHtmlText(ch.fault_code || '')}"
+              oninput="setDiChannel(${i},'fault_code',this.value)">
+          </div>
+          <div class="hw-field">
+            <span class="hw-label">Fault message</span>
+            <span class="hw-desc">Human-readable description shown in the fault log.</span>
+            <input type="text" maxlength="63" placeholder="e.g. Oil pressure switch opened" value="${escapeHtmlText(ch.fault_msg || '')}"
+              oninput="setDiChannel(${i},'fault_msg',this.value)">
+          </div>
+        </div>
+        <div id="di${i}-modes-field" style="display:${DI_MODE_ROLES.includes(role)?'contents':'none'}">
+          <div class="hw-field">
+            <span class="hw-label">Active in modes</span>
+            <span class="hw-desc">Role acts only in the checked modes. Note: Fault/E-Stop always ignore STANDBY, SHUTDOWN and FAULT (so noise can't block starts), and act on the input LEVEL in STARTUP/RUNNING — a held-active input trips immediately.</span>
+            <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-top:.3rem">${modeChks}</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+  wrap.innerHTML = html;
+  refreshAllPins();
+}
+
+function rerenderDiLabel(idx, val) {
+  const span = document.querySelector(`#di-card-${idx} span[style*="accent"]`);
+  if (span) span.textContent = val;
+}
+
+function updateDiRoleUI(idx, role) {
+  const ff = document.getElementById('di' + idx + '-fault-fields');
+  if (ff) ff.style.display = (role === 'fault') ? 'contents' : 'none';
+  // Mode mask is used by every mode-gated role, not just fault — hiding it
+  // let stored masks affect runtime invisibly.
+  const mf = document.getElementById('di' + idx + '-modes-field');
+  if (mf) mf.style.display = DI_MODE_ROLES.includes(role) ? 'contents' : 'none';
+}
+
+function setDiModeBit(idx, bit, checked) {
+  if (!cfg.di_channels) cfg.di_channels = [{},{},{},{}];
+  while (cfg.di_channels.length < 4) cfg.di_channels.push({});
+  const cur = cfg.di_channels[idx].active_modes !== undefined
+              ? cfg.di_channels[idx].active_modes : 0xFF;
+  cfg.di_channels[idx].active_modes = checked ? (cur | bit) : (cur & ~bit);
+  dirty();
 }

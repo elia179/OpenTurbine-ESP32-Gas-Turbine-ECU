@@ -313,7 +313,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <div class="cblk-field" id="cblk-timeout-action-wrap" style="display:none">
           <label>On timeout</label>
           <select id="cblk-timeout-action">
-            <option value="abort">Abort sequence</option>
+            <option value="abort">Abort (safe - no fuel)</option>
             <option value="fault">Fault shutdown</option>
             <option value="continue">Continue anyway</option>
           </select>
@@ -333,7 +333,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 
 <div class="save-bar seq-save-bar" id="sequence-save-bar">
   <div class="save-status" id="save-status" role="status">Loading configuration…</div>
-  <small id="seq-save-restart-note" hidden>Block-only edits can apply in STANDBY. Other saves may restart the ECU.</small>
+  <small id="seq-save-restart-note" hidden>Changing cards or actions restarts the ECU. Classic ESP32 also restarts after settings-only saves.</small>
   <button id="seq-discard-btn" onclick="discardSequenceChanges()" disabled>Discard</button>
   <button class="save-btn" id="save-btn" onclick="saveAll()" disabled>Save</button>
 </div>

@@ -595,7 +595,7 @@ expect('standby control-rule masks survive validation and both load paths',
 expect('full restore publishes its reboot guard before releasing maintenance ownership',
   (() => {
     const route = web.slice(web.indexOf('POST /api/ecu_config'), web.indexOf('// 404'));
-    const reply = route.lastIndexOf(String.raw`sendJsonReply(req, 200, "{\"ok\":true,\"reboot\":true}")`);
+    const reply = route.lastIndexOf('req->send(200, "application/json"');
     const guard = route.lastIndexOf('_scheduleRestart("engine config restore")');
     const release = route.lastIndexOf('_finishConfigUpload()');
     return reply >= 0 && reply < guard && guard < release;

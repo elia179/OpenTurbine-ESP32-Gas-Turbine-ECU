@@ -50,18 +50,6 @@ const {chromium, firefox, webkit} = require('playwright');
             condition:{sensor:'remote_interlock',source:'remote_interlock',exact_input:true,op:'>',value:0.5}};
           editCustomBlock('custom_previous','startup');
         });
-        const outcomes = await page.evaluate(() => {
-          const key = 'custom_timeout_test';
-          try {
-            return ['abort','fault','continue'].map(timeout_action => {
-              customBlocks[key] = buildRuntimeBlockDef(key,{...hwCfg.custom_blocks.custom_previous,timeout_action});
-              return buildParamsHtml(key,0,'startup');
-            });
-          } finally { delete customBlocks[key]; }
-        });
-        assert.match(outcomes[0],/shutdown sequence runs.*Standby/);
-        assert.match(outcomes[1],/fault shutdown begins.*latched/);
-        assert.match(outcomes[2],/startup continues even if/);
         assert.equal(await page.locator('#cblk-cond-op').inputValue(),'>');
         assert.equal(await page.locator('#cblk-cond-val').inputValue(),'0.5');
         assert.equal(await page.locator('#cblk-cond-state').isVisible(),false);

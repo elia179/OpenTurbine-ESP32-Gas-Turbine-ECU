@@ -496,14 +496,14 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         3. Review the calculated divider ratio and click <b>Save</b>.
       </div>
       <div style="display:flex;align-items:center;gap:.5rem;margin:.5rem 0;flex-wrap:wrap">
-        <label for="bv-known-v" style="font-size:.72rem;color:var(--dim)">Measured voltage (V)</label>
-        <input type="number" id="bv-known-v" min="0" max="60" step="0.001" inputmode="decimal" placeholder="12.000" style="width:6rem">
+        <div style="font-size:.72rem;color:var(--dim)">Measured voltage (V):</div>
+        <input type="number" id="bv-known-v" min="0" max="60" step="0.01" placeholder="12.00" style="width:6rem">
       </div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
         <button onclick="captureBattVolt()" id="btn-bv-capture">Capture &amp; Compute</button>
         <button onclick="saveBattVoltDivider()" id="btn-bv-save" disabled>Save</button>
       </div>
-      <div id="bv-status" role="status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="bv-status" style="font-size:.75rem;color:var(--dim)"></div>
     </div>
   </div>
 
@@ -2051,7 +2051,7 @@ function renderEscCalibration(hw) {
       <option value="hlm">High → Low → Mid</option><option value="mhl">Mid → High → Low</option></select></label>
       <div data-esc="rows"></div><button type="button" data-esc="add">+ Step</button>
       <p class="esc-note">The motor may start during calibration. Make sure it can run safely before sending a pulse.</p>
-      <div class="wiz-buttons"><button type="button" class="primary" data-esc="next" style="text-transform:none">Start teaching</button>
+      <div class="wiz-buttons"><button type="button" class="primary" data-esc="next">Start teaching</button>
       <button type="button" data-esc="cancel" disabled>End test</button></div>
     </details><p data-esc="status" role="status"></p></div>`;
   const field = name => card.querySelector(`[data-esc="${name}"]`);
@@ -2071,7 +2071,7 @@ function renderEscCalibration(hw) {
     next.disabled = busy || !steps.length || steps.some(step=>!pulseValid(step.us));
     cancel.disabled = busy || !running;
     next.textContent = !running ? 'Start teaching' : index < steps.length
-      ? `Next · Send ${steps[index].us} µs` : 'Finish teaching';
+      ? `Send ${steps[index].us} µs` : 'Finish teaching';
   }
   function render() {
     rows.replaceChildren(...steps.map((step,i)=>{
@@ -2121,19 +2121,17 @@ function renderEscCalibration(hw) {
       if (!calStandbyGuard('ESC calibration')) return;
       session={output_id:selected.id,ecu_id:requireCalibrationEcu(),boot_count:calibrationFrameBoot};
       index=0;
-      status.textContent='Press Next to send the first pulse. Steps advance only when you press Next.';
+      status.textContent='';
       return;
     }
     if (index===steps.length) return end();
-    const step=steps[index], current=session;
+    const step=steps[index];
     requireCalibrationEcu();
-    await send(current,step.us);
     clearTimeout(timer);
-    session=current;
+    await send(session,step.us);
     index++;
-    const guide=index<steps.length ? 'Press Next after the ESC signals it’s ready.' : 'Press Finish teaching after the ESC confirms.';
-    status.textContent=`Step ${index} of ${steps.length} · ${step.us} µs. ${guide} The pulse stops automatically after 60 seconds.`;
-    timer=setTimeout(()=>{session=null;status.textContent='60-second limit reached. Start teaching again to retry.';sync();},60000);
+    status.textContent=`${step.us} µs · 12 s max`;
+    timer=setTimeout(()=>{session=null;status.textContent='Pulse timed out.';sync();},12000);
   });
   save.onclick=()=>action(async()=>{
     const zero=stop.valueAsNumber, full=forward.valueAsNumber;
@@ -3731,13 +3729,6 @@ function saveOilTempKnown(){
 // ── Battery voltage calibration ───────────────────────────────
 let _bvCapture = null;
 let _bvSaving = false;
-const batteryReference = document.getElementById('bv-known-v');
-batteryReference.oninput = () => {
-  if (!_bvCapture && !document.getElementById('bv-status').textContent) return;
-  _bvCapture = null;
-  document.getElementById('btn-bv-save').disabled = true;
-  document.getElementById('bv-status').textContent = 'Measured voltage changed. Capture again before saving.';
-};
 function usesPcbSupplyVoltage() {
   return cfg.hardware?._pcb_profile?.fixed_functions?.supply_voltage?.available === true;
 }
@@ -3757,7 +3748,7 @@ async function captureBattVolt() {
   _bvCapture = null;
   save.disabled = true;
   status.textContent = '';
-  const known = batteryReference.valueAsNumber;
+  const known = document.getElementById('bv-known-v').valueAsNumber;
   if (!Number.isFinite(known) || known <= 0) { alert('Enter the measured voltage first.'); return; }
   capture.disabled = true;
   try {
@@ -3780,7 +3771,6 @@ async function captureBattVolt() {
     const divider = Math.round(known * 100000 / millivolts) / 100;
     if (divider < 1 || divider > 100)
       throw new Error('Computed divider is outside the supported 1–100 range. Check the measured voltage and wiring.');
-    if (batteryReference.valueAsNumber !== known) throw new Error('Measured voltage changed. Capture again before saving.');
     _bvCapture = { divider, boot:frame.boot_count, known, millivolts };
     status.textContent = 'ADC pin: ' + Math.round(millivolts) + ' mV  Measured: ' + known + ' V  → Divider: ' + divider;
     save.disabled = false;
@@ -3795,7 +3785,7 @@ function saveBattVoltDivider() {
   const {divider, boot, known, millivolts} = _bvCapture;
   const save = document.getElementById('btn-bv-save');
   const status = document.getElementById('bv-status');
-  if (batteryReference.valueAsNumber !== known) {
+  if (document.getElementById('bv-known-v').valueAsNumber !== known) {
     status.textContent = 'Measured voltage changed. Capture again before saving.';
     _bvCapture = null;
     save.disabled = true;
@@ -3808,8 +3798,6 @@ function saveBattVoltDivider() {
     return;
   }
   _bvSaving = true;
-  batteryReference.readOnly = true;
-  document.getElementById('btn-bv-capture').disabled = true;
   save.disabled = true;
   const patch = { sensors: { batt_voltage: { divider } } };
   const registryPatch = registryCalibrationPatch('battery_voltage', {
@@ -3836,8 +3824,6 @@ function saveBattVoltDivider() {
     _bvCapture = null;
   }, undefined, boot).finally(() => {
     _bvSaving = false;
-    batteryReference.readOnly = false;
-    document.getElementById('btn-bv-capture').disabled = false;
     save.disabled = !_bvCapture;
   });
 }
@@ -3868,7 +3854,7 @@ function renderLoadCellWizard(kind, channel) {
   box.innerHTML = `<div class="wizard">
     <div class="wizard-title">${kind.startsWith('bridge-') ? '' : escapeHtmlText(channel.name || (torque?'Torque':'Thrust')) + ' · '}${torque?'Torque':'Thrust'} ${mode==='analog'?'Sensor (Analog)':'Load Cell ('+(mode==='hx'?'HX711':'NAU7802')+')'}</div>
     <div class="wizard-steps">1. Remove all load, wait for a steady reading, and capture zero.<br>2. Apply a trusted known load, wait for a steady reading, enter it below, and save. Known loads are converted to newtons.${torque?' Enter the perpendicular lever arm; torque is force × lever arm.':''}</div>
-    <div class="load-fields">
+    <div style="display:flex;gap:.5rem;align-items:end;flex-wrap:wrap;margin:.6rem 0">
       <label>Known load <input id="${kind}-lc-known" title="Enter the trusted calibration load currently applied to the sensor." type="number" min="0.000001" step="0.001" style="width:8rem"></label>
       <label>Unit <select id="${kind}-lc-unit" title="Choose the unit used for the known calibration load; it is converted to newtons internally."><option value="N">N</option><option value="kg">kg mass</option><option value="g">grams</option><option value="kgf">kgf</option><option value="lbf">lbf</option></select></label>
       ${torque?`<label>Lever arm (m) <input id="${kind}-lc-arm" type="number" min="0.000001" max="100" step="0.001" value="${mode==='hx'?'':Number(channel.lever_arm_m??1)}" title="Enter the perpendicular distance from the shaft centre to the calibration force." style="width:7rem"></label>`:''}

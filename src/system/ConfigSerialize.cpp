@@ -209,10 +209,6 @@ const ConfigField<uint32_t> TOOL_U32_FIELDS[] = {
     CONFIG_FIELD(toolFaultLedTestMs,"fault_led_test_ms"),
 };
 const ConfigField<float> TOOL_FLOAT_FIELDS[] = {
-    CONFIG_FIELD(extraStarterPct, "extra_starter_pct"),
-    CONFIG_FIELD(extraOilPct, "extra_oil_pct"),
-    CONFIG_FIELD(extraScavengePct, "extra_scavenge_pct"),
-    CONFIG_FIELD(extraFanPct, "extra_fan_pct"),
     CONFIG_FIELD(toolStartTestPct, "start_test_pct"),
     CONFIG_FIELD(toolFuelPump2TestPct, "fuel_pump2_test_pct"),
     CONFIG_FIELD(toolAbPumpTestPct, "ab_pump_test_pct"),
@@ -684,7 +680,6 @@ void Config::_applyDefaults() {
     relightConfirmRpm = 35000.0f; relightTotRiseC = 30.0f; relightTimeoutMs = 2000;
     toolFuelPrimeMs = 3000; toolOilPrimeMs = 5000; toolIgnTestMs = 2000; toolIgn2TestMs = 2000;
     toolGlowTestMs = 10000;
-    extraStarterPct = 40; extraOilPct = 30; extraScavengePct = extraFanPct = 0;
     toolStartTestMs = 2000; toolStartTestPct = 30.0f; toolFuelSolTestMs = 1000;
     toolIdleTestMs = 3000; toolOilScavTestMs = 2000; toolCoolFanTestMs = 3000;
     toolAirstarterTestMs = 1000; toolBleedValveTestMs = 1000;
@@ -884,11 +879,6 @@ void Config::_fromDoc(JsonVariantConst doc, bool resolveRuleHandles) {
     readConfigFields(rl, RELIGHT_BOOL_FIELDS);
     strlcpy(relightOutputId, rl["output_id"] | "", sizeof(relightOutputId));
 
-    // Older files used the shutdown block for manual cooldown too.
-    extraStarterPct = cooldownUseStarter ? cooldownStarterPct : 0;
-    extraOilPct = cooldownUseOilPump ? cooldownOilPct : 0;
-    extraScavengePct = cooldownUseScavengePump ? 100 : 0;
-    extraFanPct = 0;
     auto tl = doc["tools"];
     readConfigFields(tl, TOOL_U32_FIELDS);
     readConfigFields(tl, TOOL_FLOAT_FIELDS);
@@ -1188,10 +1178,6 @@ void Config::_fromDoc(JsonVariantConst doc, bool resolveRuleHandles) {
     clampToolMs(toolIgn2TestMs, 2000u, 100u);
     clampToolMs(toolGlowTestMs, 10000u, 100u);
     clampToolMs(toolStartTestMs, 2000u, 100u);
-    extraStarterPct = constrain(extraStarterPct, 0.0f, 100.0f);
-    extraOilPct = constrain(extraOilPct, 0.0f, 100.0f);
-    extraScavengePct = constrain(extraScavengePct, 0.0f, 100.0f);
-    extraFanPct = constrain(extraFanPct, 0.0f, 100.0f);
     toolStartTestPct = constrain(toolStartTestPct, 0.0f, 100.0f);
     clampToolMs(toolFuelSolTestMs, 1000u, 50u);
     clampToolMs(toolIdleTestMs, 3000u, 100u);

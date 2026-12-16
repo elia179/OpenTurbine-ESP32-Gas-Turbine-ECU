@@ -519,7 +519,6 @@ public:
         bool active = true;
         uint32_t timeoutMs = 30000;
         bool configured = false; // absent in an older engine file: use legacy shared settings
-        uint8_t timeoutAction = 0; // 0 abort, 1 fault, 2 continue (general input only)
     };
     static char  startupSeq[MAX_SEQ_BLOCKS][24];
     static int   startupSeqLen;

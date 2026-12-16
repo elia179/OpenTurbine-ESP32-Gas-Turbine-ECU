@@ -130,21 +130,30 @@ function escHtml(value){
 }
 function escAttr(value){return escHtml(value);}
 
-function coolingOutputs(){
-  const sd=cfgData?.sequence?.shutdown||{};
-  return [
-    ['starter','Starter','extra_starter_pct',sd.cooldown_use_starter===false?0:sd.cooldown_starter_pct??40,40],
-    ['oil_pump','Oil pump','extra_oil_pct',sd.cooldown_use_oil===false?0:sd.cooldown_oil_pct??30,30],
-    ['oil_scavenge_pump','Scavenge pump','extra_scavenge_pct',sd.cooldown_use_scavenge?100:0,100],
-    ['cool_fan','Cooling fan','extra_fan_pct',0,100]
-  ].filter(([id])=>hwCfg?.actuators?.[id]?.enabled).map(([id,name,key,d,initial])=>({
-    name,key,initial,pct:cfgData?.tools?.[key]??d,relay:Number(hwCfg.actuators[id].type)===2
-  }));
+function extraCooldownDescription() {
+  const sd = cfgData?.sequence?.shutdown || {};
+  const parts = [];
+  if (hwCfg?.actuators?.starter?.enabled && sd.cooldown_use_starter !== false) {
+    parts.push(hwCfg.actuators.starter.type === 2 ? 'starter relay on' : `starter at ${sd.cooldown_starter_pct ?? 40}%`);
+  }
+  if (hwCfg?.actuators?.oil_pump?.enabled && sd.cooldown_use_oil !== false) {
+    parts.push(hwCfg.actuators.oil_pump.type === 2 ? 'oil pump relay on' : `oil pump at fixed ${sd.cooldown_oil_pct ?? 30}%`);
+  }
+  if (hwCfg?.actuators?.oil_scavenge_pump?.enabled && sd.cooldown_use_scavenge === true) {
+    parts.push('scavenge pump');
+  }
+  if (!parts.length) return 'Extra Cooldown requires at least one fitted output enabled in the cooldown settings.';
+  return 'Timed manual cooldown using the stored output settings: ' + parts.join(' + ') + '. The slider sets the duration.';
 }
-function extraCooldownDescription(){
-  return coolingOutputs().filter(o=>o.pct>0).map(o=>o.name+' '+(o.relay?'ON':o.pct+'%')).join(' · ');
+
+function extraCooldownAvailable() {
+  const sd = cfgData?.sequence?.shutdown || {};
+  return !!(
+    (hwCfg?.actuators?.starter?.enabled && sd.cooldown_use_starter !== false) ||
+    (hwCfg?.actuators?.oil_pump?.enabled && sd.cooldown_use_oil !== false) ||
+    (hwCfg?.actuators?.oil_scavenge_pump?.enabled && sd.cooldown_use_scavenge === true)
+  );
 }
-function extraCooldownAvailable(){return coolingOutputs().some(o=>o.pct>0);}
 
 const TEST_OUTPUT_KEYS={START_TEST:'start_test_pct',FUEL_PUMP2_TEST:'fuel_pump2_test_pct',AB_PUMP_TEST:'ab_pump_test_pct',PROP_PITCH_TEST:'prop_pitch_test_pct'};
 const CORE_REGISTRY_OUTPUT_IDS=new Set(["main_fuel_output", "main_fuel", "main_starter", "starter", "starter_main", "starter_enable", "oil_pump_main", "oil_pump", "cooling_fan_main", "cooling_fan", "oil_scavenge_main", "scavenge_pump", "bleed_valve_main", "bleed_valve", "igniter", "ab_igniter", "igniter2_main", "main_fuel_shutoff", "fuel_shutoff", "ab_solenoid", "air_starter", "fuel_pump", "ab_pump", "prop_pitch", "glow_plug"]);
@@ -230,9 +239,6 @@ function openTestSettings(){
   try{alwaysConfirm=localStorage.getItem(TOOL_CONFIRMATION_SKIP_KEY)!=='1';}catch(_){}
   const section=(title,desc,content)=>`<section class="test-settings-section"><div class="test-settings-section-head"><b>${title}</b><span>${desc}</span></div>${content}</section>`;
   let html=section('Test safety','Confirmation behavior for every manual actuator test.',`<div class="test-confirm-row"><label for="tool-always-confirm"><b>Confirm before starting a test</b><span>Ask for confirmation before connected hardware can be energized. This preference is stored in this browser.</span></label><input id="tool-always-confirm" type="checkbox" ${alwaysConfirm?'checked':''}></div>`);
-  const cooling=coolingOutputs();
-  if(cooling.length)html+=section('Extra Cooldown','Manual timer only. Automatic shutdown is unchanged.',cooling.map(({name,key,pct,initial,relay})=>
-    `<div class="test-confirm-row test-setting-row"><label class="test-setting-name"><input type="checkbox" ${pct?'checked':''} onchange="this.closest('.test-setting-row').querySelector('.test-setting').disabled=!this.checked"> ${name}</label><label class="test-setting-field">${relay?'Relay':'Output (%)'}<input class="test-setting" data-key="${key}" data-kind="cool" type="${relay?'hidden':'number'}" min="0.01" max="100" step="any" value="${relay?100:pct||initial}" ${pct?'':'disabled'}></label></div>`).join(''));
   const visibleTimed=TOOLS.filter(t=>!t.parentTool&&t.durationMs>0&&(!t.visibleIf||t.visibleIf(hwCfg)));
   const groups=[
     ['Prime tests','Maximum run time for manually priming fluid systems.',t=>/PRIME/.test(t.id)],
@@ -267,24 +273,23 @@ function closeTestSettings(){
 async function saveTestSettings(){
   const status = document.getElementById('test-settings-status');
   if (toolSettingsSaving) return;
-  if(activeTick||liveData?.extra_cooldown_active||toolRequestPending||!toolsTelemetryAvailable){status.textContent='Wait for the current test and a connected ECU before saving.';return;}
+  if(activeTick||toolRequestPending||!toolsTelemetryAvailable){status.textContent='Wait for the current test and a connected ECU before saving.';return;}
   if (!toolConfigLoaded || !isStandbyLike(engineMode)) {
     status.textContent = 'Load Tool settings on the connected ECU in STANDBY or FAULT before saving.';
     return;
   }
   const toolsPatch={};
   for(const el of document.querySelectorAll('.test-setting')){
-    const cool=el.dataset.kind==='cool';
-    const raw=cool&&el.disabled?'0':el.value.trim(), v=Number(raw);
+    const raw=el.value.trim(), v=Number(raw);
     const seconds=el.dataset.kind==='seconds';
-    const minimum=seconds?toolDurationMinMs(el.dataset.key)/1000:cool&&!el.disabled?0.01:0;
+    const minimum=seconds?toolDurationMinMs(el.dataset.key)/1000:0;
     const maximum=seconds?60:100;
     if(!raw||!Number.isFinite(v)||v<minimum||v>maximum){
       const name=el.closest('.test-setting-row')?.querySelector('.test-setting-name')?.textContent||'Test';
       status.textContent=`${name}: enter ${minimum}–${maximum}${seconds?' seconds':'%'}.`;
       el.focus();return;
     }
-    const original = cool&&!el.closest('.test-setting-row').querySelector('input').defaultChecked?0:Number(el.defaultValue);
+    const original = Number(el.defaultValue);
     const value = seconds ? Math.round(v * 1000) : v;
     if (value !== (seconds ? Math.round(original * 1000) : original)) toolsPatch[el.dataset.key] = value;
   }
@@ -388,7 +393,7 @@ function renderTools() {
 
   // ── Extra Cooldown — slider-based special card ────────────
   const cooldownDesc = extraCooldownDescription();
-  if (extraCooldownAvailable() || liveData?.extra_cooldown_active) {
+  if (extraCooldownAvailable()) {
     html += `<hr class="tool-divider">
   <div class="tool-card" id="card-EXTRA_COOLDOWN" title="${cooldownDesc}">
     <div class="tool-header">

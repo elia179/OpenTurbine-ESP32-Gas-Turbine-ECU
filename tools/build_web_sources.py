@@ -98,8 +98,8 @@ def assemble(output_name: str, shell_name: str, script_names: tuple[str, ...]) -
         shell = shell.replace('<h1 class="cfg-workspace-title">Configuration</h1>',
                               f'<h1 class="cfg-workspace-title">{heading}</h1>')
         shell = shell.replace('placeholder="Search limits, oil, relight, N2, telemetry…"',
-                              'placeholder="Search system…"' if effective_surface == "system"
-                              else 'placeholder="Search settings…"')
+                              'placeholder="Search ECU runtime and display settings…"' if effective_surface == "system"
+                              else 'placeholder="Search outputs, limits, oil, relight, N2…"')
     if shell.count(PLACEHOLDER) != 1:
         raise RuntimeError(f"{shell_name} must contain exactly one {PLACEHOLDER}")
     scripts = []

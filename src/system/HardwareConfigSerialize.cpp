@@ -331,7 +331,6 @@ void HardwareConfig::_toDoc(JsonObject doc) {
     for (int i = 0; i < startupSeqLen; ++i) {
         const auto& wait = startupWaitInputs[i];
         auto item = ssw.add<JsonObject>();
-        if (wait.timeoutAction) item["timeout_action"] = wait.timeoutAction == 1 ? "fault" : "continue";
         item["channel"] = wait.configured ? wait.channel : Config::waitForInputChannel;
         item["active"] = !strcmp(startupSeq[i], "WaitForInputOff") ? false :
             (wait.configured ? wait.active : Config::waitForInputExpected);

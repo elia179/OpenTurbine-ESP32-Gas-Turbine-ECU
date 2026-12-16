@@ -141,10 +141,10 @@ const BLOCKS = {
     visibleIf: hw => sensorEnabled('flame'),
     condition: hw => `Until ${hw.flame_required_count ?? 3} ${sequenceSensorLabel('flame','flame')} detections`,
     timeout_action:'abort',
-    desc:'Waits for consecutive flame-present readings. An already-active input can pass. To check for new light-off, verify the input is inactive before admitting fuel.',
+    desc:'Waits for consecutive flame-present readings. An already-active input can pass. To check for new light-off, verify the input is inactive before admitting fuel. Timeout aborts startup.',
     hwWarnings:[
       { check: hw => sensorEnabled('flame'),
-        msg: 'Blocked: No flame sensor configured - flame count will never increment. This block cannot confirm its condition. Use TempConfirm as a replacement if a temperature sensor is fitted.',
+        msg: 'Blocked: No flame sensor configured - flame count will never increment. This block will always timeout and ABORT. Use TempConfirm as a replacement if a temperature sensor is fitted.',
         level: 'error' },
     ],
     params:[
@@ -162,10 +162,10 @@ const BLOCKS = {
     visibleIf: hw => sensorEnabled('tot') || sensorEnabled('tit'),
     condition: hw => `Until ${sequenceTemperatureLabel()} ≥ ${fmtSeqTemp(hw.temp_confirm_target ?? 200)}`,
     timeout_action:'abort',
-    desc:'Waits for consecutive selected TOT/TIT readings at or above the target. Temperature already above the target can pass. Use a relative temperature check when you need evidence of a new rise.',
+    desc:'Waits for consecutive selected TOT/TIT readings at or above the target. Temperature already above the target can pass. Use a relative temperature check when you need evidence of a new rise. Timeout aborts startup.',
     hwWarnings:[
       { check: hw => sensorEnabled('tot') || sensorEnabled('tit'),
-        msg: 'Blocked: No temperature (TOT/TIT) sensor configured - EGT will never rise above ambient. This block cannot confirm its condition.',
+        msg: 'Blocked: No temperature (TOT/TIT) sensor configured - EGT will never rise above ambient. This block will always timeout and ABORT.',
         level: 'error' },
     ],
     params:[
@@ -508,10 +508,10 @@ const BLOCKS = {
     visibleIf: hw => hw.di_channels?.some(ch => ch.pin >= 0),
     condition:null,
     timeout_action:'abort',
-    desc:'Holds the sequence until this card\'s selected digital input becomes active or inactive. Each card has its own channel, condition and maximum wait.',
+    desc:'Holds the sequence until this card\'s selected digital input becomes active or inactive. Each card has its own channel, condition, and finite timeout; failure aborts the sequence.',
     hwWarnings:[
       { check: hw => hw.di_channels?.some(ch => ch.pin >= 0),
-        msg: 'Warning: No digital inputs configured in Hardware. Select a fitted input before using this block.',
+        msg: 'Warning: No digital inputs configured in Hardware. This block will never receive a signal and will always timeout/abort.',
         level: 'error' },
     ],
     params:[]

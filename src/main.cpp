@@ -4,7 +4,6 @@
 #include "platform/esp32/PlatformInit.h"
 #include "system/Config.h"
 #include "system/HardwareConfig.h"
-#include "system/SequenceUnits.h"
 #include "system/DigitalInputMirror.h"
 #include "hal/GpioInputBias.h"
 #include "system/HardwareCapabilities.h"
@@ -138,7 +137,7 @@ public:
                     setWaitReason(_def->label[0] ? _def->label : _def->key);
                     float threshold = _def->threshold;
                     if (_def->relativeToEntry) {
-                        if (!_entrySensorValid) return waitFailed(false, 0);
+                        if (!_entrySensorValid) return BlockResult::Abort;
                         threshold += _entrySensorValue;
                     }
                     const unsigned long now = millis();
@@ -151,7 +150,7 @@ public:
                     if (!stable || elapsed > timeout) {
                         if (elapsed < timeout) return BlockResult::Running;
                         if (_def->timeoutAction != 2)
-                            return waitFailed(_def->timeoutAction == 1, timeout);
+                            return _def->timeoutAction == 1 ? BlockResult::Fault : BlockResult::Abort;
                     }
                     _whileReleased = true;
                     clearWaitReason();
@@ -166,49 +165,6 @@ public:
     void onExit() override { clearWaitReason(); }
 
 private:
-    BlockResult waitFailed(bool fault, unsigned long timeout) {
-        auto& ed = EngineData::instance();
-        if (ed.mode != SysMode::STARTUP || _afterburnerContext)
-            return fault ? BlockResult::Fault : BlockResult::Abort;
-        const auto& d = *_def;
-        const auto& reg = HardwareConfig::channelRegistry;
-        const uint8_t idx = d.sensor - ChannelRegistry::INPUT_SENSOR_BASE;
-        const auto* input = ChannelRegistry::isInputSensor(d.sensor) && idx < reg.inputCount
-            ? &reg.inputs[idx] : nullptr;
-        const char* sensor = input && input->name[0] ? input->name : d.sensorId;
-        const bool temp = input ? !strcmp(input->role, "temperature") :
-            d.sensor == RulesEngine::TOT || d.sensor == RulesEngine::TIT || d.sensor == RulesEngine::OIL_TEMP;
-        const char* role = input ? input->role : "";
-        const char* unit = temp ? " °C" : customSensorUsesPercent(d.sensor) ? "%" :
-            !strcmp(role, "pressure") || d.sensor == RulesEngine::OIL_PRESS || d.sensor == RulesEngine::FUEL_PRESS ||
-                d.sensor == RulesEngine::P1 || d.sensor == RulesEngine::P2 ? " bar" :
-            !strcmp(role, "speed") || d.sensor == RulesEngine::N1_RPM || d.sensor == RulesEngine::N2_RPM ? " rpm" :
-            !strcmp(role, "voltage") || d.sensor == RulesEngine::BATT_V ? " V" :
-            !strcmp(role, "flow") || d.sensor == RulesEngine::FUEL_FLOW ? " L/min" :
-            !strcmp(role, "torque") || d.sensor == RulesEngine::TORQUE ? " Nm" :
-            !strcmp(role, "thrust") || d.sensor == RulesEngine::THRUST ? " N" :
-            !strcmp(role, "current") || ChannelRegistry::isOutputCurrentSensor(d.sensor) ||
-                (d.sensor >= RulesEngine::GLOW_CURRENT && d.sensor <= RulesEngine::OIL_PUMP_CURRENT) ? " A" : "";
-        char detail[170];
-        if (!timeout) {
-            snprintf(detail, sizeof(detail), "No valid %s reading at block entry. Cannot measure change.", sensor);
-        } else {
-            float value;
-            char measured[32] = "unavailable";
-            if (RulesEngine::sensorReading(d.sensor, value) && isfinite(value))
-                snprintf(measured, sizeof(measured), "%.5g%s", customThresholdToDisplay(d.sensor, d.relativeToEntry ? value - _entrySensorValue : value), unit);
-            const char* op = d.op == 1 ? "<" : d.op == 2 ? ">=" : d.op == 3 ? "<=" : d.op == 4 ? "==" : ">";
-            char hold[32] = "";
-            if (d.stableMs) snprintf(hold, sizeof(hold), " for %lu ms", (unsigned long)d.stableMs);
-            snprintf(detail, sizeof(detail), "Timed out after %.7g s. Required %s%s %s %.5g%s%s. Last %s: %s.",
-                timeout / 1000.0, sensor, d.relativeToEntry ? " change" : "", op, customThresholdToDisplay(d.sensor, d.threshold), unit, hold,
-                d.relativeToEntry ? "change" : "reading", measured);
-        }
-        snprintf(ed.faultDescription, sizeof(ed.faultDescription), "%s: %s\n%s: %s",
-                 fault ? "STARTUP_WAIT_FAULT" : "STARTUP_ABORT", name(), d.label[0] ? d.label : name(), detail);
-        return fault ? BlockResult::WaitFault : BlockResult::WaitAbort;
-    }
-
     BlockResult tickSteps() {
         while (_stepIdx < _def->stepCount) {
             const auto& step = _def->steps[_stepIdx];
@@ -1947,7 +1903,6 @@ static void checkExtraCooldown() {
         ed.starterEnabled      = false;
         ed.oilPumpPct          = 0;
         ed.oilScavengeDemand   = 0.0f;
-        ed.coolFanDemand       = 0.0f;
         ed.extraCooldownUntilMs  = 0;
         return;
     }
@@ -1958,7 +1913,6 @@ static void checkExtraCooldown() {
         ed.starterEnabled      = false;
         ed.oilPumpPct          = 0;
         ed.oilScavengeDemand   = 0.0f;
-        ed.coolFanDemand       = 0.0f;
         ed.extraCooldownUntilMs  = 0;
         OT_DEBUG_PRINTLN("[OT] Extra cooldown complete (timeout)");
     }
@@ -3222,15 +3176,14 @@ static void enterStandby() {
     OT_DEBUG_PRINTLN(ed.mode == SysMode::FAULT ? "[OT] FAULT LATCHED" : "[OT] STANDBY");
 }
 
-static void enterAbortStandby(const char* resultBlock, BlockResult result) {
+static void enterAbortStandby(const char* resultBlock, BlockResult) {
     auto& ed = EngineData::instance();
     RulesEngine::cancelActivation();
     const char* blockName = resultBlock && resultBlock[0] ? resultBlock : "UNKNOWN";
     snprintf(ed.lastEvent, sizeof(ed.lastEvent), "Aborted at: %s", blockName);
     FlightRecorder::logAbort(blockName, "startup_abort");
     // Keep code/detail on the ECU; the matching web bundle adds repair guidance.
-    if (result != BlockResult::WaitAbort)
-        snprintf(ed.faultDescription, sizeof(ed.faultDescription), "STARTUP_ABORT: %s", blockName);
+    snprintf(ed.faultDescription, sizeof(ed.faultDescription), "STARTUP_ABORT: %s", blockName);
     _buzzerPattern = 1;  // rapid fault beep
 
     cutCombustionAndStarterNow();
@@ -3278,12 +3231,11 @@ static void sequenceComplete(const char*, BlockResult) {
 // fault raised BY the shutdown sequence itself must not restart the sequence
 // from block 0 (a deterministic fault would loop forever, never reaching
 // STANDBY and flooding the event log) — cut all outputs and land in STANDBY.
-static void sequenceFaulted(const char* resultBlock, BlockResult result) {
+static void sequenceFaulted(const char* resultBlock, BlockResult) {
     auto& ed = EngineData::instance();
     if (ed.mode != SysMode::SHUTDOWN) {
         const char* blockName = resultBlock && resultBlock[0] ? resultBlock : "UNKNOWN";
-        if (result != BlockResult::WaitFault)
-            snprintf(ed.faultDescription, sizeof(ed.faultDescription),
+        snprintf(ed.faultDescription, sizeof(ed.faultDescription),
                  "Startup sequence fault at %s. Fuel, ignition, and starter were cut; inspect the sequence event log before retrying.",
                  blockName);
         g_safety.setExternalFault("STARTUP_SEQUENCE_FAULT");
@@ -3599,8 +3551,7 @@ static void handleCommand(const OTPacket& pkt) {
             const auto& c = HardwareConfig::channelRegistry.outputs[index];
             if (Hardware::sendServoCalibrationPulse(c, (uint16_t)pkt.fParam)) {
                 ed.servoCalibrationOutput = index;
-                // Only a successfully applied calibration pulse renews the hold.
-                _servoCalibrationUntilMs = deadlineAfter(millis(), 60000);
+                _servoCalibrationUntilMs = deadlineAfter(millis(), 12000);
                 remoteExecuted = true;
             }
             break;
@@ -4109,11 +4060,10 @@ static void handleCommand(const OTPacket& pkt) {
 
         case OTCommand::EXTRA_COOLDOWN:
             {
-            const bool ecUseStarter = HardwareConfig::hasStarter && Config::extraStarterPct > 0;
-            const bool ecUseOil = HardwareConfig::hasOilPump && Config::extraOilPct > 0;
-            const bool ecUseScavenge = HardwareConfig::hasOilScavengePump && Config::extraScavengePct > 0;
-            const bool ecUseFan = HardwareConfig::hasCoolFan && Config::extraFanPct > 0;
-            if ((ecUseStarter || ecUseOil || ecUseScavenge || ecUseFan || ed.extraCooldownActive) && standbyLike) {
+            const bool ecUseStarter = HardwareConfig::hasStarter && Config::cooldownUseStarter;
+            const bool ecUseOil = HardwareConfig::hasOilPump && Config::cooldownUseOilPump;
+            const bool ecUseScavenge = HardwareConfig::hasOilScavengePump && Config::cooldownUseScavengePump;
+            if ((ecUseStarter || ecUseOil || ecUseScavenge) && standbyLike) {
                 if (pkt.iParam > 0 && !ed.extraCooldownActive) {
                     if (anyToolTimerActive()) break;
                     // iParam = duration in seconds from UI slider (60–300 s)
@@ -4123,15 +4073,12 @@ static void handleCommand(const OTPacket& pkt) {
                     ed.oilFailsafeActive      = false;  // take manual control
                     ed.starterEnabled         = ecUseStarter;
                     ed.starterDemand          = ecUseStarter
-                        ? (HardwareConfig::starterType == 2 ? 1.0f : Config::extraStarterPct / 100.0f)
+                        ? (HardwareConfig::starterType == 2 ? 1.0f : Config::cooldownStarterPct / 100.0f)
                         : 0.0f;
                     ed.oilPumpPct             = ecUseOil
-                        ? (HardwareConfig::oilPumpType == 2 ? 100.0f : Config::extraOilPct)
+                        ? (HardwareConfig::oilPumpType == 2 ? 100.0f : Config::cooldownOilPct)
                         : 0.0f;
-                    ed.oilScavengeDemand      = ecUseScavenge
-                        ? (HardwareConfig::oilScavPumpType == 2 ? 1.0f : Config::extraScavengePct / 100.0f) : 0.0f;
-                    ed.coolFanDemand = ecUseFan
-                        ? (HardwareConfig::coolFanType == 2 ? 1.0f : Config::extraFanPct / 100.0f) : 0.0f;
+                    ed.oilScavengeDemand      = ecUseScavenge ? 1.0f : 0.0f;
                     ed.extraCooldownUntilMs = deadlineAfter(millis(), durationMs);
                     OT_DEBUG_PRINTF("[OT] Extra cooldown started (%lu s)\n",
                         (unsigned long)seconds);
@@ -4145,7 +4092,6 @@ static void handleCommand(const OTPacket& pkt) {
                     ed.starterEnabled      = false;
                     ed.oilPumpPct          = 0;
                     ed.oilScavengeDemand   = 0.0f;
-                    ed.coolFanDemand       = 0.0f;
                     ed.extraCooldownUntilMs  = 0;
                     OT_DEBUG_PRINTLN("[OT] Extra cooldown cancelled");
                 }

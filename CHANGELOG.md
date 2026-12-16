@@ -10,26 +10,6 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
-## [2.7.14] — 2026-12-16
-
-- Choose fitted outputs and levels for Extra Cooldown in Tools settings independently of automatic shutdown.
-
-- Choose the timeout action on each startup input wait. Flame and temperature confirmations can abort or trigger fault shutdown.
-- Explain startup timeout outcomes and show the failed custom wait, target and last reading on the dashboard. Distinguish an abort from a locked start.
-- Keep startup aborts distinct from faults in the run summary and round durations across minute boundaries.
-- Require a new battery voltage capture if the meter reading changes before saving.
-- Show percentages, pulse widths and analog limits in the same units in Hardware and its save review.
-- Keep the previous sensor selection when a required bus is disabled and link to its settings.
-- Remove the duplicate thrust interface selector and check external ADC ranges before saving.
-- Guide ESC teaching one pulse at a time with Next and extend the automatic stop from 12 to 60 seconds per pulse.
-- Align desktop pages and save bars, line up run statistics across Logs and make run details keyboard accessible.
-- Correct the Sequence restart notice and keep long names, save messages and System update controls readable on small screens.
-- Link conflicting GPIO assignments to their own Hardware sections and show pilot-fuel wiring on collapsed wet glow plug cards.
-- Simplify controller summaries, align load calibration fields and keep Sequence tabs together on phones.
-- Reduce firmware size by sharing JSON reply handling across web routes.
-- Identify the selected afterburner command signal and GPIO on the Hardware card and label both RC command endpoints in the editor and save review.
-- Show the configured servo pulse and PWM duty at 0% and 100% in each Hardware output recap, including reversed outputs.
-
 ## [2.7.13] — 2026-12-15
 
 - Set servo PWM output endpoints from Calibration and teach ESCs with editable two- or three-point pulse sequences.

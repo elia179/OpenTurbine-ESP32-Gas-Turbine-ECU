@@ -134,7 +134,6 @@ public:
                 break;
                 }
 
-            case BlockResult::WaitAbort:
             case BlockResult::Abort:
                 // In bench mode: treat abort as Complete so the full sequence still runs.
                 // Real engines need the abort path; bench tests just need to step through.
@@ -154,10 +153,9 @@ public:
                 if (_generation != operation) return;
                 _running = false;
                 _recordResult("abort");
-                if (_abort) _abort(_blocks[_idx]->name(), r);
+                if (_abort) _abort(_blocks[_idx]->name(), BlockResult::Abort);
                 break;
 
-            case BlockResult::WaitFault:
             case BlockResult::Fault:
                 // Same: bench mode converts fault to Continue rather than shutdown.
                 if (EngineData::instance().benchMode) {
@@ -177,7 +175,7 @@ public:
                 if (_generation != operation) return;
                 _running = false;
                 _recordResult("fault");
-                if (_fault) _fault(_blocks[_idx]->name(), r);
+                if (_fault) _fault(_blocks[_idx]->name(), BlockResult::Fault);
                 break;
         }
     }

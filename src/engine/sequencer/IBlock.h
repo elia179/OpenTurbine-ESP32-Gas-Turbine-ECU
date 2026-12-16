@@ -8,8 +8,7 @@ enum class BlockResult {
     Running,    // still executing — call tick() next loop
     Complete,   // done cleanly — advance to next block
     TimeoutContinue, // optional condition timed out; log explicitly and continue
-    Abort,      // abort startup, including shutdown after ignition or heat
-    WaitAbort, WaitFault, // same routes with a captured wait diagnostic
+    Abort,      // abort to STANDBY with no shutdown (engine never ran)
     Fault       // trigger full shutdown sequence
 };
 
@@ -41,5 +40,6 @@ protected:
         (_afterburnerContext ? ed.abSeqWaitReason : ed.seqWaitReason)[0] = '\0';
     }
 
+private:
     static inline bool _afterburnerContext = false;
 };

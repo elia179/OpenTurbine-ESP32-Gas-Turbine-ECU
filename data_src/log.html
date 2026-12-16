@@ -525,7 +525,7 @@ function renderSummary(runs, eventCount = 0) {
             <div class="run-stat-val">${r.events.length}</div>
           </div>
         </div>
-        <button type="button" class="run-expand-btn" id="run-exp-${i}" aria-expanded="false" aria-controls="run-det-${i}" aria-label="Run #${r.num} details">Details ▾</button>
+        <span class="run-expand-btn" id="run-exp-${i}">Details ▾</span>
       </div>
       <div class="run-detail" id="run-det-${i}">
         <table class="log-table" style="font-size:.72rem">
@@ -546,10 +546,7 @@ function toggleRun(i) {
   const btn = document.getElementById('run-exp-' + i);
   if (!det) return;
   const open = det.classList.toggle('open');
-  if (btn) {
-    btn.setAttribute('aria-expanded', String(open));
-    btn.textContent = open ? 'Details ▴' : 'Details ▾';
-  }
+  if (btn) btn.textContent = open ? 'Details ▴' : 'Details ▾';
 }
 
 // ── Render flat event table ───────────────────────────────────

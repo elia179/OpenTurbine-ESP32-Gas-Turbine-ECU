@@ -64,27 +64,6 @@ const {chromium,firefox,webkit}=require('playwright');
    await p.locator('#test-settings-modal').waitFor({state:'hidden'});
    await p.locator('#tools-save-feedback').filter({hasText:'Saved'}).waitFor();
    const saved=await(await p.request.get(base+'/api/config')).json();assert.equal(saved.tools.glow_test_ms,100);assert.equal(saved.tools.fuel_sol_test_ms,50);assert.equal(saved.tools.start_test_pct,0);
-   // Manual cooling is independent of the shutdown sequence.
-   await p.evaluate(()=>{
-    Object.assign(hwCfg.actuators,{starter:{enabled:true,type:1},oil_pump:{enabled:true,type:2},cool_fan:{enabled:true,type:1},oil_scavenge_pump:{enabled:false}});
-    Object.assign(cfgData.tools,{extra_starter_pct:40,extra_oil_pct:30,extra_fan_pct:0});
-    openTestSettings();
-   });
-   const row=k=>p.locator('.test-setting-row').filter({has:p.locator('[data-key="extra_'+k+'_pct"]')});
-   assert.equal(await row('scavenge').count(),0);
-   assert.equal(await row('oil').locator('.test-setting').getAttribute('type'),'hidden');
-   for(const k of ['starter','oil'])await row(k).getByRole('checkbox').uncheck();
-   await row('fan').getByRole('checkbox').check();
-   await row('fan').locator('.test-setting').fill('37.5');
-   await save.click();await p.locator('#test-settings-modal').waitFor({state:'hidden'});
-   assert.equal(await p.evaluate(()=>extraCooldownDescription()),'Cooling fan 37.5%');
-   const manual=await(await p.request.get(base+'/api/config')).json();
-   assert.deepEqual(manual.sequence.shutdown,saved.sequence.shutdown);
-   assert.deepEqual(['starter','oil','fan'].map(k=>manual.tools['extra_'+k+'_pct']),[0,0,37.5]);
-   await p.locator('#btn-test-settings').click();
-   await row('fan').getByRole('checkbox').uncheck();
-   await save.click();await p.locator('#test-settings-modal').waitFor({state:'hidden'});
-   assert.equal(await p.locator('#card-EXTRA_COOLDOWN').count(),0);
    // Repeated settings refresh must not duplicate friendly output-name suffixes.
    assert.equal(await p.evaluate(()=>{syncDynamicToolText();syncDynamicToolText();return TOOLS.find(t=>t.id==='FUEL_PRIME').desc.split('Fitted output:').length-1;}),1);
    // A previous completion callback must not reset a restarted running card.

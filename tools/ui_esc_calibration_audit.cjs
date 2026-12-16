@@ -58,15 +58,8 @@ const {gunzipSync} = require('node:zlib');
         await widths.nth(2).fill('1110');
         await field('next').click();
         assert.equal(pulses.length,0);
-        assert.match(await field('status').innerText(),/Press Next to send the first pulse/);
-        for (const us of [2000,1500,1110]) {
-          await card.getByRole('button',{name:`Next · Send ${us} µs`,exact:true}).click();
-          await page.waitForFunction(value=>document.querySelector('[data-esc="status"]').textContent.includes(value+' µs.'),us);
-          assert.match(await field('status').innerText(),/60 seconds/);
-        }
-        assert.match(await field('status').innerText(),/Press Finish teaching/);
+        for (const us of [2000,1500,1110]) await card.getByRole('button',{name:`Send ${us} µs`,exact:true}).click();
         await card.getByRole('button',{name:'Finish teaching'}).click();
-        await page.waitForFunction(()=>document.querySelector('[data-esc="status"]').textContent === 'Test ended.');
         assert.deepEqual(pulses.map(p=>p.fParam),[2000,1500,1110,0]);
         assert.ok(pulses.every(p=>p.output_id==='main_fuel' && Number.isInteger(p.boot_count) && /^[0-9a-f]{12}$/.test(p.ecu_id)));
         await field('stop').fill('1500');
@@ -75,20 +68,6 @@ const {gunzipSync} = require('node:zlib');
         await page.waitForFunction(() => document.querySelector('[data-esc="status"]')?.textContent === 'Saved.');
         assert.deepEqual(Object.fromEntries(Object.entries(saved.channel_registry_calibration).filter(([key])=>key!=='_capture')),
           {direction:'servo',id:'main_fuel',min:1500,max:1900,invert:false});
-        await page.clock.install();
-        await field('next').click();
-        await field('next').click();
-        await page.waitForFunction(()=>document.querySelector('[data-esc="status"]').textContent.includes('Step 1'));
-        await page.clock.fastForward(45000);
-        assert.equal(pulses.length,5);
-        assert.match(await field('next').innerText(), /Next · Send 1500 µs/);
-        await field('next').click();
-        await page.waitForFunction(()=>document.querySelector('[data-esc="status"]').textContent.includes('Step 2'));
-        await page.clock.fastForward(20000);
-        assert.ok(await field('cancel').isEnabled());
-        await page.clock.fastForward(41000);
-        assert.equal(await field('next').innerText(),'Start teaching');
-        assert.equal(pulses.length,6);
         await page.close();
       }
       console.log(`${engine.name()} source and packed ESC presets, editable steps, explicit pulse requests and endpoint save passed`);

@@ -4,10 +4,10 @@ function updateEngineMode(mode) {
   const active = (engineMode === 'STANDBY' || engineMode === 'FAULT');
   updateSequenceSaveControls();
   if (!active) {
-    setSaveStatus(`${engineMode} — Save in STANDBY or FAULT`);
+    setSaveStatus(`Warning: Engine is ${engineMode} - STANDBY or FAULT is required to save`);
   } else {
     const status = document.getElementById('save-status');
-    if (status && / — Save in STANDBY or FAULT$/.test(status.textContent)) {
+    if (status && /Engine is .*required to save/.test(status.textContent)) {
       setSaveStatus(_seqDirty ? 'Unsaved changes — save to apply' : 'No unsaved changes');
     }
   }

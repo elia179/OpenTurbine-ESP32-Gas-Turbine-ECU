@@ -258,10 +258,8 @@ async function optionDisabled(page, selector, value) {
       const oilNtc = {...base, purpose:'oil_temperature', temp_interface:4, ntc_beta:3950, ntc_r0:10000, ntc_r_fixed:10000};
       const tot = {...base, purpose:'tot', temp_interface:2, spi_clk:12, spi_cs:13, spi_miso:14};
       const torque = {role:'torque', purpose:'torque', driver:1, pin:5, torque_interface:1, hx711_clk:6, hx711_scale:1, hx711_zero:0};
-      const mv = registryRangeMeta('input', base);
+      const mv = registryRangeMeta('input', 1, 'temperature');
       return {
-        thrustSignal: registrySignalTypeEditor('input',{purpose:'thrust',role:'thrust',driver:1},0,''),
-        thrustEditor: registryTorqueInterfaceEditor('input',{purpose:'thrust',role:'thrust',driver:1},0),
         intakeSummary: registrySignalSummary(intake),
         intakeEditor: registryTemperatureInterfaceEditor(intake, 0),
         intakeRange: registryRangeEditor('input', intake, 0),
@@ -298,13 +296,6 @@ async function optionDisabled(page, selector, value) {
     assert.match(sensorInterfaceUx.torquePins, /DOUT GPIO5 \/ SCK GPIO6/);
     assert.equal(sensorInterfaceUx.digitalRangeProblem, '');
     assert.match(sensorInterfaceUx.unsafeTotInterface, /low-range or general temperature/i);
-    const remoteRanges = await page.evaluate(() => {
-      const c={driver:9,role:'pressure',i2c_reference_mv:5000,min:120,max:4095};
-      return [registryRangeProblem(c),registryRangeProblem({...c,max:4100}),registryRangeProblem({...c,min:4095})];
-    });
-    assert.deepEqual(remoteRanges,['','Signal must be within 0–5000 mV','Invalid range']);
-    assert.equal(sensorInterfaceUx.thrustSignal, '');
-    assert.match(sensorInterfaceUx.thrustEditor, /Sensor interface.*HX711.*NAU7802/s);
     assert.equal(sensorInterfaceUx.mv.min, 'Minimum valid signal (mV)');
     assert.equal(sensorInterfaceUx.mv.max, 'Maximum valid signal (mV)');
     assert.ok(Math.abs(sensorInterfaceUx.mv.scale - 3300/4095) < 0.000001);

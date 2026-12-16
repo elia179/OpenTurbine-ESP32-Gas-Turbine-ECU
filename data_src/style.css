@@ -119,8 +119,7 @@ nav a.active { color: var(--text); border-bottom-color: var(--accent); }
 }
 
 /* ── Layout ─────────────────────────────────────────────────── */
-:root { --page-width: 1180px; }
-main { padding: 1.5rem; max-width: var(--page-width); margin: 0 auto; }
+main { padding: 1.5rem; max-width: 920px; margin: 0 auto; }
 
 /* Shared page heading used by the editor and utility pages. */
 .page-heading {
@@ -819,7 +818,7 @@ input[type=range] { accent-color: var(--accent); cursor: pointer; }
 }
 .cfg-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 0.6rem;
   align-items: start;
 }
@@ -880,7 +879,7 @@ body.ot-short-controls.ot-save-attention { padding-bottom:var(--ot-save-space,10
 body.ot-short-controls.ot-has-unsaved .ot-managed-save,
 body.ot-short-controls.ot-save-attention .ot-managed-save {
   position:fixed; left:.5rem; right:.5rem; bottom:max(8px,env(safe-area-inset-bottom));
-  width:auto; max-width:calc(var(--page-width) - 3rem); margin:0 auto; z-index:90;
+  width:auto; max-width:1100px; margin:0 auto; z-index:90;
   transform:none;
 }
 body.ot-save-attention > .save-bar.ot-managed-save,
@@ -1064,7 +1063,7 @@ textarea.field-error {
 .tool-time  { font-size: 0.68rem; color: var(--dim); min-width: 2.8rem; text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .tool-divider { border: none; border-top: 1px solid var(--border); margin: 0.5rem 0 0.9rem; }
 
-
+body[data-page="tools"] main { max-width: 1180px; }
 #tool-area {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1314,7 +1313,7 @@ details.config-group[data-group="safety"]>summary .group-title{color:var(--accen
   /* These rows contain only a few important choices. Keep every choice visible
      instead of making users discover a hidden horizontal swipe area. */
   .seq-tabs { flex-wrap: wrap; overflow-x: visible; }
-
+  .seq-tab { flex: 1 1 calc(50% - 0.25rem); }
   /* START / STOP full-width on mobile for maximum target size */
   #btn-start, #btn-stop { min-height: 56px; font-size: 1rem; width: 100%; }
 
@@ -1376,8 +1375,6 @@ main.hw-installed-view .hw-section:not(#hardware-buses-panel):not(#hardware-inpu
   align-items: flex-start;
 }
 .registry-card-summary > :first-child {
-  max-width: 100%;
-  overflow-wrap: anywhere;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -1784,7 +1781,7 @@ main.hw-installed-view .hw-section:not(#hardware-buses-panel):not(#hardware-inpu
    own — the title already carries a bottom border (avoids a doubled rule). */
 .hw-title + .hw-sub { border-top: none; padding-top: 0; margin-top: 0; }
 
-.hw-grid  { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 0.65rem; align-items: start; }
+.hw-grid  { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.65rem; align-items: start; }
 .hw-field { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
 .hw-field > select { min-width:0; width:100%; max-width:100%; overflow:hidden; }
 .registry-bindings-panel .hw-field { overflow-x:clip; }
@@ -1931,14 +1928,7 @@ select option.pin-inonly { color: #5ba3e0; }
 .run-outcome.abort   { background: color-mix(in srgb, var(--yellow) 8%, transparent);  color: var(--yellow); border: 1px solid var(--yellow); }
 .run-outcome.running { background: color-mix(in srgb, var(--blue) 8%, transparent);  color: var(--blue);   border: 1px solid var(--blue); }
 
-.run-outcome { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
-.run-stats { order: 2; flex: 1 0 100%; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .75rem; }
-@media (min-width: 1000px) {
-  .run-stats { grid-template-columns: 1.4fr repeat(6,minmax(0,1fr)); }
-}
-.run-expand-btn { background: transparent; padding: .3rem .6rem; text-transform: none; }
-#cfg-backup-btn, #cfg-restore-btn { max-width:100%; white-space:normal; }
-label:has(> #cfg-restore-file) { max-width:100%; }
+.run-stats { display: flex; gap: 1.5rem; flex-wrap: wrap; flex: 1; }
 
 /* Narrow phones: later component rules override the earlier generic mobile
    block, so keep these final responsive guards beside the components. */
@@ -1949,6 +1939,7 @@ label:has(> #cfg-restore-file) { max-width:100%; }
   .tab-strip::-webkit-scrollbar { display: none; }
   .tab-btn { flex: 0 0 auto; padding-left: .75rem; padding-right: .75rem; }
   .run-header { align-items: flex-start; gap: .5rem; padding: .7rem; }
+  .run-outcome { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
   .run-stats {
     order: 2;
     flex: 1 0 100%;
@@ -2048,13 +2039,6 @@ label:has(> #cfg-restore-file) { max-width:100%; }
   cursor: pointer;
   font-size: 0.82rem;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-#pin-conflict-banner > div + div { border-top: 1px solid var(--border); margin-top: .55rem; padding-top: .55rem; }
-.load-fields { display:flex; flex-wrap:wrap; gap:.6rem; margin:.6rem 0; align-items:end; }
-.load-fields label { display:grid; gap:.25rem; flex:1 1 7rem; max-width:12rem; min-width:0; }
-.load-fields label :is(input,select) { width:100%!important; min-width:0; }
-@media (max-width: 850px) {
-  .seq-tab { flex:1 1 auto; padding-inline:.45rem; letter-spacing:.02em; }
 }
 .seq-tab.active { background: var(--accent); color: color-mix(in srgb, var(--accent) 22%, #000); border-color: var(--accent); }
 .seq-card-hint { margin: -.15rem 0 .7rem; color: var(--dim); font-size: .74rem; line-height: 1.45; }
@@ -2224,12 +2208,6 @@ label:has(> #cfg-restore-file) { max-width:100%; }
 }
 
 /* Sequence save bar — full-bleed sticky bottom bar */
-#seq-save-restart-note { flex: 1 1 16rem; color: var(--dim); }
-@media (max-width: 480px) {
-  #sequence-save-bar { gap:.4rem; }
-  #sequence-save-bar > .save-status { flex:1 0 100%; }
-  #sequence-save-bar > button { flex:1; }
-}
 .seq-save-bar {
   position: sticky;
   bottom: max(1rem, env(safe-area-inset-bottom));

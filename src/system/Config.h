@@ -202,7 +202,6 @@ public:
     static uint32_t toolIgn2TestMs;
     static uint32_t toolGlowTestMs;
     static uint32_t toolStartTestMs;
-    static float extraStarterPct, extraOilPct, extraScavengePct, extraFanPct;
     static float    toolStartTestPct;
     static uint32_t toolFuelSolTestMs;
     static uint32_t toolIdleTestMs;

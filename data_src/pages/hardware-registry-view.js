@@ -220,7 +220,7 @@ function registryDemandProblem(value) {
 }
 function registryRangeProblem(c) {
   if (Number(c?.torque_interface || 0) === 2) return '';
-  if ([8,10,11].includes(Number(c?.driver))) return '';
+  if (Number(c?.driver) >= 8) return '';
   if (registryLoadCellIsHx711(c)) return '';
   if (String(c?.role || '') === 'temperature' && Number(c?.temp_interface || 0) !== 0) return '';
   const driver = Number(c?.driver);
@@ -229,11 +229,7 @@ function registryRangeProblem(c) {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return 'Invalid range';
   if (driver === 0 || outputDriverIsOnOff(driver)) return '';
   if (max <= min) return 'Invalid range';
-  if (driver === 1 || driver === 9) {
-    const ref = driver === 9 ? Number(c.i2c_reference_mv ?? 3300) : 3300;
-    if (!(ref >= 1000 && ref <= 5500)) return 'ADC reference must be 1000–5500 mV';
-    if (min < 0 || max > 4095) return `Signal must be within 0–${ref} mV`;
-  }
+  if (driver === 1 && (min < 0 || max > 4095)) return 'ADC range 0-4095';
   if (driver === 1) {
     const role = String(c.role || '');
     if (role === 'voltage' && Number(c.analog_divider ?? registryDefaultAnalogCalibration(role).analog_divider) < 1) return 'Voltage divider invalid';
@@ -252,25 +248,11 @@ function registryRangeProblem(c) {
   return '';
 }
 function registryOutputSummary(c) {
-  const {min, max, scale = 1, unit, power} = registryRangeMeta('output', c);
-  if (!unit) return 'On/off';
-  if (registryRangeProblem(c)) return 'Check electrical endpoints';
-  const low = c.min ?? 0, high = c.max ?? 1;
-  const [zero, full] = c.invert && !power ? [high, low] : [low, high];
-  const format = value => String(Number(registryFormatValue(value * scale))) + unit;
-  return `${min}: ${format(zero)} · ${max}: ${format(full)}`;
-}
-function registryPilotFuelSummary(c) {
-  const act = cfg.actuators?.glow_plug;
-  if (Number(act?.type) !== 2 || registryCoreActuatorKey(c) !== 'glow_plug') return '';
-  const type = Number(act.fuel_type ?? 0);
-  const pin = Number(act.fuel_pin ?? -1);
-  const signal = ['Relay / on-off','PWM','Servo / ESC'][type] || 'Unknown signal';
-  const endpoints = type === 2 ? ' · ' + registryOutputSummary({
-    driver:6, min:act.fuel_min_us ?? 1000, max:act.fuel_max_us ?? 2000, invert:act.fuel_active_h === false
-  }) : '';
-  const connection = pin < 0 ? 'Not assigned' : (pcbProfileActive() && pcbWetGlowFuelChoices(type,pin).find(choice=>choice.pin===pin)?.label) || 'GPIO ' + pin;
-  return `Pilot fuel · ${signal} · ${connection}${endpoints}`;
+  const d = Number(c.driver);
+  if (d === 4) return 'On/Off';
+  if (d === 5) return `Proportional ${Math.round(Number(c.min || 0) * 100)}-${Math.round(Number(c.max ?? 1) * 100)}%`;
+  if (d === 6) return `Servo ${Math.round(Number(c.min || 1000))}-${Math.round(Number(c.max || 2000))} us`;
+  return '';
 }
 function registryPinSummary(c) {
   if (registryFixedProfileFunction('input',c)) {
@@ -823,13 +805,10 @@ function abTriggerWorkflowCard() {
   const editor = editing ? `<div class="registry-card-editor" style="display:block"><div class="hw-grid">
     <div class="hw-field"><span class="hw-label">Trigger source</span><span class="hw-desc">Choose what physically requests afterburner. For throttle mode, set Throttle Trigger % in Controllers → Afterburner.</span><select class="${fieldClass('source')}" data-ab-trigger-field="source" onchange="setAbTrigSrc(+this.value);renderHardwareWorkflowSummaries()"><option value="0"${source===0?' selected':''}>Manual / browser command</option><option value="1"${source===1?' selected':''}>Throttle threshold</option><option value="2"${source===2?' selected':''}>Physical switch</option><option value="3"${source===3?' selected':''}>Analog or RC command input</option></select></div>
     ${source===2 ? ((pcbProfileActive() || profileFireInput) ? `<div class="hw-field"><span class="hw-label">Physical command input</span><span class="hw-desc">${profileFireInput?'Uses the fitted Afterburner command switch from Inputs.':'Add an Afterburner command switch under Inputs and choose its named PCB connection.'}</span></div>` : `<div class="hw-field"><span class="hw-label">Trigger-switch GPIO</span><select class="${fieldClass('switch_pin')}" data-ab-trigger-field="switch_pin" onchange="setAbTrig('switch_pin',+this.value).then(()=>renderHardwareWorkflowSummaries())">${buildPinOptions(abt.switch_pin,'in')}</select></div><div class="hw-field"><span class="hw-label">Switch polarity</span><label class="hw-toggle"><input class="${fieldClass('switch_active_h')}" data-ab-trigger-field="switch_active_h" type="checkbox" ${abt.switch_active_h?'checked':''} onchange="setAbTrigBool('switch_active_h',this.checked);renderHardwareWorkflowSummaries()"><span></span> Active high</label></div>`) : ''}
-    ${source===3 ? ((pcbProfileActive() || profileCommandInput) ? `<div class="hw-field"><span class="hw-label">Command input</span><span class="hw-desc">${profileCommandInput?'Uses the fitted Afterburner analog / RC command from Inputs. Its signal type and calibration live on that input card.':'Add an Afterburner analog / RC command under Inputs and choose its named PCB connection.'}</span></div><div class="hw-field"><span class="hw-label">Trigger threshold (%)</span><span class="hw-desc">Afterburner is requested when the normalized command rises above this percentage.</span><input class="${fieldClass('input_threshold')}" type="number" min="0" max="100" step="1" value="${Math.round(rawThreshold*100/4095)}" onchange="setAbProfileThreshold(this.value)"></div>` : `<div class="hw-field"><span class="hw-label">Command signal</span><select class="${fieldClass('input_rc_pwm')}" data-ab-trigger-field="input_rc_pwm" onchange="setAbInputType(this.value==='rc');renderHardwareWorkflowSummaries()"><option value="analog"${!abt.input_rc_pwm?' selected':''}>Analog 0-3.3 V</option><option value="rc"${abt.input_rc_pwm?' selected':''}>RC servo pulse</option></select></div><div class="hw-field"><span class="hw-label">Command-input GPIO</span><select class="${fieldClass('input_pin')}" data-ab-trigger-field="input_pin" onchange="setAbTrig('input_pin',+this.value).then(()=>renderHardwareWorkflowSummaries())">${buildPinOptions(abt.input_pin,pinMode)}</select></div><div class="hw-field"><span class="hw-label">Trigger threshold (${abt.input_rc_pwm?'%':'V'})</span><span class="hw-desc">Afterburner is requested when this command input rises above the threshold.</span><input class="${fieldClass('input_threshold')}" data-ab-trigger-field="input_threshold" type="number" min="0" max="${abt.input_rc_pwm?'100':'3.3'}" step="${abt.input_rc_pwm?'1':'0.01'}" value="${thresholdValue}" onchange="setAbWorkflowThreshold(this.value)"></div>${abt.input_rc_pwm?`<div class="hw-field"><span class="hw-label">RC command pulses (µs)</span>
-      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem">
-        ${['input_min_us','input_max_us'].map((key,i)=>`<label class="hw-desc">${i?'100%':'0%'} command<input class="${fieldClass(key)}" data-ab-trigger-field="${key}" title="RC pulse width at ${i?'full':'zero'} command in microseconds" type="number" min="500" max="2500" value="${Number(abt[key] ?? (i?2000:1000))}" onchange="setAbTrigBool('${key}',+this.value)"></label>`).join('')}
-      </div></div>`:''}`) : ''}
+    ${source===3 ? ((pcbProfileActive() || profileCommandInput) ? `<div class="hw-field"><span class="hw-label">Command input</span><span class="hw-desc">${profileCommandInput?'Uses the fitted Afterburner analog / RC command from Inputs. Its signal type and calibration live on that input card.':'Add an Afterburner analog / RC command under Inputs and choose its named PCB connection.'}</span></div><div class="hw-field"><span class="hw-label">Trigger threshold (%)</span><span class="hw-desc">Afterburner is requested when the normalized command rises above this percentage.</span><input class="${fieldClass('input_threshold')}" type="number" min="0" max="100" step="1" value="${Math.round(rawThreshold*100/4095)}" onchange="setAbProfileThreshold(this.value)"></div>` : `<div class="hw-field"><span class="hw-label">Command signal</span><select class="${fieldClass('input_rc_pwm')}" data-ab-trigger-field="input_rc_pwm" onchange="setAbInputType(this.value==='rc');renderHardwareWorkflowSummaries()"><option value="analog"${!abt.input_rc_pwm?' selected':''}>Analog 0-3.3 V</option><option value="rc"${abt.input_rc_pwm?' selected':''}>RC servo pulse</option></select></div><div class="hw-field"><span class="hw-label">Command-input GPIO</span><select class="${fieldClass('input_pin')}" data-ab-trigger-field="input_pin" onchange="setAbTrig('input_pin',+this.value).then(()=>renderHardwareWorkflowSummaries())">${buildPinOptions(abt.input_pin,pinMode)}</select></div><div class="hw-field"><span class="hw-label">Trigger threshold (${abt.input_rc_pwm?'%':'V'})</span><span class="hw-desc">Afterburner is requested when this command input rises above the threshold.</span><input class="${fieldClass('input_threshold')}" data-ab-trigger-field="input_threshold" type="number" min="0" max="${abt.input_rc_pwm?'100':'3.3'}" step="${abt.input_rc_pwm?'1':'0.01'}" value="${thresholdValue}" onchange="setAbWorkflowThreshold(this.value)"></div>${abt.input_rc_pwm?`<div class="hw-field"><span class="hw-label">RC pulse range (us)</span><span class="hw-desc">Pulse widths representing 0% and 100% command.</span><div style="display:flex;gap:.35rem"><input class="${fieldClass('input_min_us')}" data-ab-trigger-field="input_min_us" aria-label="RC pulse minimum" type="number" min="500" max="2500" value="${Number(abt.input_min_us ?? 1000)}" onchange="setAbTrigBool('input_min_us',+this.value)"><input class="${fieldClass('input_max_us')}" data-ab-trigger-field="input_max_us" aria-label="RC pulse maximum" type="number" min="500" max="2500" value="${Number(abt.input_max_us ?? 2000)}" onchange="setAbTrigBool('input_max_us',+this.value)"></div></div>`:''}`) : ''}
     ${source!==0 ? `<div class="hw-field"><span class="hw-label">Arming interlock</span><label class="hw-toggle"><input class="${fieldClass('requires_arm')}" data-ab-trigger-field="requires_arm" type="checkbox" ${abt.requires_arm?'checked':''} onchange="setAbTrigBool('requires_arm',this.checked);renderHardwareWorkflowSummaries()"><span></span> Require a separate arm switch</label></div>${abt.requires_arm&&!usesDiArm?(pcbProfileActive()?`<div class="hw-field"><span class="hw-label">Arm switch</span><span class="hw-desc">Add an Afterburner arm switch under Inputs and choose its named PCB connection.</span></div>`:`<div class="hw-field"><span class="hw-label">Arm-switch GPIO</span><select class="${fieldClass('arm_pin')}" data-ab-trigger-field="arm_pin" onchange="setAbTrig('arm_pin',+this.value).then(()=>renderHardwareWorkflowSummaries())">${buildPinOptions(abt.arm_pin,'in')}</select></div><div class="hw-field"><span class="hw-label">Arm polarity</span><label class="hw-toggle"><input class="${fieldClass('arm_active_h')}" data-ab-trigger-field="arm_active_h" type="checkbox" ${abt.arm_active_h?'checked':''} onchange="setAbTrigBool('arm_active_h',this.checked);renderHardwareWorkflowSummaries()"><span></span> Active high</label></div>`):''}` : ''}
   </div></div>` : '';
-  return `<div class="hw-item-card ${editing?'registry-card-open':''} ${triggerChanged?'field-change-parent field-changed':''}" id="hardware-ab-trigger" data-workflow-key="ab_trigger"><div class="registry-card-summary"><div><strong>Afterburner trigger and arm</strong><div class="hw-desc">${escapeHtmlText((source===3 && !profileCommandInput && !pcbProfileActive() ? (abt.input_rc_pwm?'RC servo pulse':'Analog voltage') + (sourcePin>=0?' · GPIO '+sourcePin:'') : sourceLabel) + armDetail)}</div></div><div class="registry-card-actions"><span class="registry-status ${status==='Ready'?'registry-status-ok':'registry-status-error'}">${status}</span><button type="button" data-card-edit aria-expanded="${editing}" onclick="toggleWorkflowEditor('ab_trigger')">${editing?'Done':'Edit'}</button></div></div>${editor}</div>`;
+  return `<div class="hw-item-card ${editing?'registry-card-open':''} ${triggerChanged?'field-change-parent field-changed':''}" id="hardware-ab-trigger" data-workflow-key="ab_trigger"><div class="registry-card-summary"><div><strong>Afterburner trigger and arm</strong><div class="hw-desc">${escapeHtmlText(sourceLabel + armDetail)}</div></div><div class="registry-card-actions"><span class="registry-status ${status==='Ready'?'registry-status-ok':'registry-status-error'}">${status}</span><button type="button" data-card-edit aria-expanded="${editing}" onclick="toggleWorkflowEditor('ab_trigger')">${editing?'Done':'Edit'}</button></div></div>${editor}</div>`;
 }
 function renderBuiltinInputSummary() {
   const box = document.getElementById('builtin-inputs');
@@ -1475,7 +1454,6 @@ function renderRegistryInventory() {
         const fixedProfileFunction = registryFixedProfileFunction(direction,c);
         const profileChannel=pcbProfileActive()&&!!c.physical_port;
         const profileConnection=registryProfilePortEditor(direction,c,i);
-        const pilot = direction === 'output' && !open ? registryPilotFuelSummary(c) : '';
         const proportional = direction === 'output' && (Number(c.driver) === 5 || Number(c.driver) === 6);
         const cardClass = [
           'hw-item-card',
@@ -1495,9 +1473,7 @@ function renderRegistryInventory() {
         <div class="registry-card-summary">
           <div>
             <strong>${escapeHtmlText(displayName)}</strong>${mirrorSource ? ' <span class="registry-mirror-label">Mirrored output</span>' : ''}
-            <div class="hw-desc">${escapeHtmlText(registryPurposeLabel(direction, c))} &middot; ${escapeHtmlText(registrySignalSummary(c))} &middot; ${escapeHtmlText(registryPinSummary(c))}</div>
-            ${pilot ? `<div class="hw-desc" data-pilot-summary>${escapeHtmlText(pilot)}</div>` : ''}
-            ${proportional ? `<div class="hw-desc" data-output-endpoints>${escapeHtmlText(registryOutputSummary(c))}</div>` : ''}
+            <div class="hw-desc">${escapeHtmlText(registryPurposeLabel(direction, c))} &middot; ${escapeHtmlText(registrySignalSummary(c))} &middot; ${escapeHtmlText(registryPinSummary(c))}${direction==='output' ? ' &middot; '+escapeHtmlText(registryOutputSummary(c)) : ''}</div>
             ${registryDerivedPurpose(direction,c)==='generic' ? `<div class="hw-desc">Normalized 0.00–1.00 · Sequencer and rules only</div>` : ''}
             <div class="hw-desc">${escapeHtmlText(registryReferenceSummary(direction, c.id))}</div>
             ${mirrorSource ? `<div class="hw-desc"><strong>Mirrored output of ${escapeHtmlText(registryDisplayName('output', mirrorSource, mirrorSource.id))}.</strong> It follows the source command; signal type, polarity, endpoints and protection remain specific to this physical output.</div>` : ''}

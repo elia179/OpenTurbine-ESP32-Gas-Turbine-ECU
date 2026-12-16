@@ -89,16 +89,6 @@ const {chromium,firefox,webkit}=require('playwright');
    await p.screenshot({path:`artifacts/sequence-placement-${engine.name()}-${gzip?'gzip':'source'}.png`,fullPage:true});
    await p.setViewportSize({width:390,height:844});await p.screenshot({path:`artifacts/sequence-placement-${engine.name()}-${gzip?'gzip':'source'}-mobile.png`,fullPage:true});
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile page overflows horizontally');
-   const choices=await p.evaluate(()=>{
-    hwCfg.startup_seq=['WaitForInput','WaitForInput','TempConfirm','FlameConfirm'];
-    hwCfg.startup_wait_inputs=[];
-    renderFast('startup');
-    const cards=()=>[...document.querySelectorAll('#list-startup .block-card')];
-    const select=(i,value)=>{const el=cards()[i].querySelector('[data-wait-action]');el.value=value;el.dispatchEvent(new Event('change'));};
-    select(0,'continue');select(2,'fault');
-    return cards().map(c=>{const el=c.querySelector('[data-wait-action]');return [el.value,el.options.length,c.querySelector('.timeout-pill').textContent]});
-   });
-   assert.deepEqual(choices,[['continue',3,'Timeout: continue'],['abort',3,'Timeout: abort'],['fault',2,'Timeout: fault'],['abort',2,'Timeout: abort']]);
    console.log(engine.name(),gzip?'gzip':'source','mouse/touch/keyboard placement, cancellation, relocation, metadata preservation, missing-block save lock, duplicate guard and command-only recap passed');
   }finally{await browser.close();}
  }

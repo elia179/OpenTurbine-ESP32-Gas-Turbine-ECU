@@ -436,9 +436,7 @@ The hot-engine interlock checks selected TOT/TIT before START and refuses to beg
 
 Manual relight and cooldown override are operator tools. They remain subject to fitted-hardware and mode gates but require the same fuel-vapor precautions as a normal start.
 
-In **Sequence → Shutdown → Cooldown**, choose the fitted starter, main oil pump, and scavenge pump independently. The main oil pump starts enabled in new settings. **Keep last oil pump command** hands the last demand into the next step. Pressure regulation stops when Cooldown ends, and the last demand can be zero. For a known coast-down duty, add an explicit oil-pump output card before **Wait for Complete Stop**. Hold START and STOP while Cooldown is active to advance to the next shutdown step.
-
-In **Tools → Settings → Extra Cooldown**, select the fitted starter, oil pump, scavenge pump or cooling fan and set each variable output’s percentage. Relays run fully on. New setups use 40% starter and 30% oil pump where fitted. Older settings inherit the shutdown selections on upgrade. Save and review the outputs on the Extra Cooldown card before starting its timer. Clearing every selection hides the card. These fixed levels apply only to manual cooldown.
+In **Sequence → Shutdown → Cooldown**, choose the fitted starter, main oil pump, and scavenge pump independently. The main oil pump starts enabled in new settings. **Keep last oil pump command** hands the last demand into the next step. Pressure regulation stops when Cooldown ends, and the last demand can be zero. For a known coast-down duty, add an explicit oil-pump output card before **Wait for Complete Stop**. Hold START and STOP while Cooldown is active to advance to the next shutdown step. **Tools → Extra Cooldown** runs the selected outputs for a manual timer and uses fixed pump duty.
 
 In **Wait for Complete Stop**, choose N1, N2, both fitted shafts, or a timer. The speed choices cut main oil early only when every required sensor is healthy and its shaft is at or below the stop threshold. The full delay applies when speed feedback is unavailable. Existing setups default to N1. The card can run a fitted scavenge pump after main oil stops.
 
@@ -484,19 +482,11 @@ The **2.7.1 N8R2 build** supports exactly 2 MB of Quad PSRAM and can use up to 1
 
 ### 3. Calibration
 
-#### ECU supply voltage
-
-Enter the multimeter reading in volts (for example, 12.076), select **Capture & Compute**, review the divider and select **Save**. If you edit the reading, repeat **Capture & Compute** before saving.
-
 #### ESC calibration for servo PWM outputs
 
 In **Calibration → ESC calibration**, select an output and set its **Stop / neutral** and **Full forward** pulse widths. Select **Save range** before teaching an ESC with a different neutral pulse. The pulse range also appears on the output’s Hardware card.
 
-The Hardware card labels these values as **Pulse at 0% command** and **Pulse at 100% command**. If the output direction is **Reversed**, both the recap and the fields show the resulting command order, even when the pulse at 0% is wider.
-
-On OpenTurbine PCB power PWM outputs, **Minimum running duty** applies to a nonzero command. At 0% command, the output uses the selected **Brake** or **Coast** mode.
-
-For an ESC that learns endpoints, open **Teach ESC endpoints**. Select **High → Low**, **High → Low → Mid**, or **Mid → High → Low** according to its manual. Edit pulse widths, reorder steps, or add and remove them before starting. **Start teaching** previews the first pulse. Press **Next** to send it. After each cue from the ESC, press **Next** to send the next pulse or **Finish teaching** after the last one. Each pulse has a 60-second timeout. Waiting never advances the sequence. **End test** restores the pre-test pulse. Keep the driven mechanism and fuel disconnected during this bench test.
+For an ESC that learns endpoints, open **Teach ESC endpoints**. Select **High → Low**, **High → Low → Mid**, or **Mid → High → Low** according to its manual. Edit pulse widths, reorder steps, or add and remove them before starting. Start teaching previews the first pulse. Each **Send** button applies the indicated pulse for up to 12 seconds. Confirm the ESC’s cue before advancing. **End test** restores the pre-test pulse. Keep the driven mechanism and fuel disconnected during this bench test.
 
 Save stop/neutral and full forward as operating endpoints. The teach-only brake/reverse pulse is excluded from normal 0–100% engine commands. The pump’s minimum reliable output is a separate calibration.
 
@@ -557,12 +547,6 @@ Confirm that:
 Use dry runs with fuel physically disconnected before a fueled test.
 
 The editor also supports entry conditions, per-step enter/exit side actions, afterburner sequences, and bounded custom blocks. A custom condition can require continuous stability or measure its threshold relative to the reading at block entry. The three compressor-pressure buttons create guided versions of those checks; place them deliberately around ignition and light-off. Red structural errors block START. Yellow warnings identify a setup that needs review. **Setup notes** collects informational messages below them. You can save Shutdown and Afterburner edits before building Startup. START stays blocked while Startup is empty. Never use Bench Mode to make an invalid real-engine sequence appear acceptable.
-
-Each **Wait for External Input** card in Startup has its own **On timeout** setting. **Continue anyway** runs the card’s end actions and advances without waiting any longer. Use it only for optional signals. The built-in flame and temperature confirmation cards allow **Abort sequence** and **Fault shutdown**. Existing cards default to abort.
-
-For a custom startup wait, **Abort sequence** stops startup. If ignition was attempted or heat was detected, the ECU runs the shutdown sequence before returning to Standby. Otherwise it returns directly to Standby. **Fault shutdown** latches a fault that requires acknowledgement. **Continue anyway** runs the block’s steps even when its condition was never met.
-
-The dashboard reports the failed wait, required condition and last reading. With **Threshold is change from block entry** selected, it shows the change since entry. If the starting reading is unavailable, the ECU aborts immediately because it cannot calculate the change.
 
 For a separate startup pressure gate, select **+ Custom block → WHILE – wait for condition**, then choose the fitted oil-pressure input, comparison, threshold, hold time, and timeout action. Create a separate block for each checkpoint that needs its own settings. Use the block's **Edit** button to change those settings. The automatic oil-pressure shutdown may monitor Running only while these gates verify pressure during Startup.
 

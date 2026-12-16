@@ -3,7 +3,7 @@ const {chromium}=require('playwright');const base='http://192.168.4.1';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function read(path){const r=await fetch(base+path);assert.ok(r.ok);return r.json();}
 async function write(path,data){const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const body=await r.json();assert.ok(r.ok&&body.ok!==false,JSON.stringify(body));return body;}
-async function ready(){for(let i=0;i<50;i++){try{if((await read('/api/device_info')).state==='STANDBY')return;}catch{}if(i%5===0)execFileSync('netsh',['wlan','connect','name='+(process.env.OT_WIFI_PROFILE||'OpenTurbine')],{stdio:'ignore'});await sleep(1000);}throw Error('ECU not ready');}
+async function ready(){for(let i=0;i<50;i++){try{if((await read('/api/device_info')).state==='STANDBY')return;}catch{}if(i%5===0)execFileSync('netsh',['wlan','connect','name=OpenTurbine-S3-followup'],{stdio:'ignore'});await sleep(1000);}throw Error('ECU not ready');}
 function stimulus(volts){execFileSync('python',['-c',`import sys;sys.path.insert(0,'dev/bench/harness');from otbench.tester import Tester\nwith Tester('COM3') as t:t.set('OILP',${volts})`],{stdio:'pipe'});}
 (async()=>{
  const original=await read('/api/ecu_config');assert.equal((await read('/api/device_info')).target,'esp32s3dev');

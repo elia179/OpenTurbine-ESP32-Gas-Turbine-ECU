@@ -85,7 +85,7 @@ function updateRegistryTorqueSensorType(index, type) {
   if(type==='tla2528'&&pcbProfileActive()) {
     const choice=pcbCompatibleChoices('input',registryDerivedPurpose('input',c),c.role,c.physical_port||'',c)
       .find(x=>x.mode.adapter==='i2c_adc_input'&&pcbModeSelectable(x.mode));
-    if(!choice){renderRegistryInventory();alert('No compatible PCB ADC connector is available. Check the assignments or choose another source.');return;}
+    if(!choice){alert('All compatible PCB ADC connectors are assigned. Free one or choose another source.');return;}
     if(Number(c.torque_interface||0)===2)updateRegistryChannel('input',index,'torque_interface',0);
     updateRegistryProfilePort('input',index,choice.port.id+'|'+choice.mode.id);return;
   }
@@ -110,12 +110,6 @@ function updateRegistryTorqueSensorType(index, type) {
   }
 }
 
-function showRequiredBus(bus) {
-  renderRegistryInventory();
-  if (!_workflowEditOpen.has('buses')) toggleWorkflowEditor('buses');
-  document.getElementById('en-' + bus.toLowerCase())?.closest('label')?.scrollIntoView({block:'center'});
-  alert(`Enable ${bus} under Shared sensor buses, then select the device again. Your previous selection is unchanged.`);
-}
 function updateRegistryChannel(direction, index, key, value) {
   const r = registryRoot();
   const c = r[direction + 's'][index];
@@ -144,7 +138,6 @@ function updateRegistryChannel(direction, index, key, value) {
   if (key === 'driver') {
     if ((direction === 'input' && ![0,1,2,3,7,8,9,10].includes(value)) || (direction === 'output' && ![4,5,6,11].includes(value))) return;
     if (!registryAllowedDrivers(direction, c.role, registryDerivedPurpose(direction,c)).includes(value)) return;
-    if (value >= 8 && !pcbProfileActive() && !cfg.i2c?.enabled) return showRequiredBus('I2C');
     if (direction === 'input' && registryDerivedPurpose(direction,c) === 'torque' && value === 2) {
       c.torque_interface = 2;
       c.phase_pin ??= -1;
@@ -156,6 +149,11 @@ function updateRegistryChannel(direction, index, key, value) {
     } else if (direction === 'input' && Number(c.torque_interface || 0) === 2) {
       c.torque_interface = 0;
       c.phase_speed_source = 0;
+    }
+    if (value >= 8 && !pcbProfileActive() && !cfg.i2c?.enabled) {
+      alert('Enable the shared I2C bus near the top of Hardware before choosing an I2C device.');
+      document.getElementById('hardware-buses-panel')?.scrollIntoView({behavior:'smooth',block:'start'});
+      return;
     }
     const range = registryDefaultRange(direction, value, c.role);
     c.min = range.min;
@@ -362,9 +360,14 @@ function updateRegistryChannel(direction, index, key, value) {
   if (key === 'temp_interface') {
     value = Math.max(0, Math.min(5, Number(value) || 0));
     if (value === Number(c.temp_interface || 0)) return;
-    if (value >= 1 && value <= 3 && !pcbProfileActive() && !cfg.spi?.enabled) return showRequiredBus('SPI');
     if(c.physical_port && value!==Number(c.temp_interface||0)) {
       c.physical_port='';c.physical_mode='';c.driver=1;c.pin=-1;c.spi_cs=-1;
+    }
+    if (value >= 1 && value <= 3 && !pcbProfileActive() && !cfg.spi?.enabled) {
+      alert('Enable the shared SPI bus near the top of Hardware before choosing an SPI thermocouple amplifier.');
+      document.getElementById('hardware-buses-panel')?.scrollIntoView({behavior:'smooth',block:'start'});
+      renderRegistryInventory();
+      return;
     }
     c[key] = value;
     c.calibration_points = [];

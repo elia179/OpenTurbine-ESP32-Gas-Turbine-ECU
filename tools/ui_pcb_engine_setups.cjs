@@ -57,8 +57,6 @@ globalThis.OT_UI_SIM_I2C_DISCOVERY=discovery;
     add('output','igniter','power_out_3','on_off');
     add('output','fuel_shutoff','power_out_4','on_off');
     check(registryPwmTimingEditor(fuel,0).includes('At 0% command'),'new fuel PWM lacks Brake/Coast');
-    check(registryOutputSummary({...fuel,min:0.15,max:0.8})==='Minimum running duty: 15% · Duty at 100% command: 80%',
-      'power PWM minimum was shown as the duty at zero command');
     check(oil.device_channel===0&&throttle.device_channel===1,'ADC connectors share temporary channel');
     check(fuel.pin===37,'power output unresolved until reboot');
     const resourceSnapshot=structuredClone(cfg);

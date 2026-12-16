@@ -36,14 +36,6 @@ function sequenceBlockLabel(bname, tab, idx) {
   return meta ? `Set ${meta.label}` : 'Set Output';
 }
 
-function startupWaitChoice(name,tab,idx) {
-  if(tab!=='startup'||!['WaitForInput','WaitForInputOff','FlameConfirm','TempConfirm'].includes(name)) return null;
-  ensureWaitInputSlots(tab);
-  const optional=name.startsWith('WaitForInput');
-  const action=hwCfg.startup_wait_inputs[idx]?.timeout_action;
-  return {optional, action:action==='fault'||(optional&&action==='continue')?action:'abort'};
-}
-
 function buildCard(bname, idx, tab) {
   const def = BLOCKS[bname] || customBlocks[bname];
   const card = document.createElement('div');
@@ -64,11 +56,10 @@ function buildCard(bname, idx, tab) {
     : (def ? (def.condition ? def.condition(hw) : null) : null);
 
   // Timeout badge
-  const timeoutAction = startupWaitChoice(bname,tab,idx)?.action || def?.timeout_action;
   let toPill = '';
-  if (timeoutAction === 'fault')    toPill = `<span class="timeout-pill fault" title="If the maximum wait expires, the sequencer reports a fault.">Timeout: fault</span>`;
-  else if (timeoutAction === 'abort')   toPill = `<span class="timeout-pill abort" title="If the maximum wait expires, this sequence aborts.">Timeout: abort</span>`;
-  else if (timeoutAction === 'continue')toPill = `<span class="timeout-pill cont" title="If the maximum wait expires, continue to the next block.">Timeout: continue</span>`;
+  if (def?.timeout_action === 'fault')    toPill = `<span class="timeout-pill fault" title="If the maximum wait expires, the sequencer reports a fault.">Timeout: fault</span>`;
+  else if (def?.timeout_action === 'abort')   toPill = `<span class="timeout-pill abort" title="If the maximum wait expires, this sequence aborts.">Timeout: abort</span>`;
+  else if (def?.timeout_action === 'continue')toPill = `<span class="timeout-pill cont" title="If the maximum wait expires, continue to the next block.">Timeout: continue</span>`;
   // A timed hold completing normally (for example AB stabilization) is not a timeout failure.
   if (bname === 'OilPrime' && !sensorEnabled('oil_press')) toPill = '';
   if (bname === 'WaitTOTCool') toPill = tab === 'startup'
@@ -441,19 +432,7 @@ function buildParamsHtml(bname, idx, tab) {
     : def.visibleIf && !def.visibleIf(hwCfg)
       ? `<div style="font-size:.7rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block cannot run with the current Hardware inventory. Restore its required device or remove this block before saving.</div>`
       : '';
-  const choice = startupWaitChoice(bname,tab,idx);
-  const picker = choice ? `<label class="param-field"><span class="param-label">On timeout</span>
-    <select class="param-input" data-wait-action onchange="setWaitInputField('startup',${idx},'timeout_action',this.value)">
-      <option value="abort">Abort sequence</option>
-      <option value="fault"${choice.action==='fault'?' selected':''}>Fault shutdown</option>
-      ${choice.optional?`<option value="continue"${choice.action==='continue'?' selected':''}>Continue anyway</option>`:''}
-    </select></label>` : '';
-  const outcome = tab === 'startup' && def?.type === 'while' && (def._custom || def.timeout_action === 'abort' || bname === 'WaitTOTCool') && !(bname === 'OilPrime' && !sensorEnabled('oil_press'))
-    ? ({abort:'Startup stops. After an ignition attempt or detected heat, the shutdown sequence runs. Otherwise the ECU returns to Standby.',
-        fault:'Startup stops and fault shutdown begins. The fault stays latched until acknowledged.',
-        continue:choice ? 'End actions run and startup continues without the input signal.' : 'The block runs its steps and startup continues even if the condition was not met.'})[choice?.action || def.timeout_action || 'abort'] : '';
-  const warningHtml = unavailableHtml + _buildHwWarningHtml(def) +
-    (outcome ? '<div class="block-desc"><strong>On timeout</strong> · '+outcome+'</div>' : '');
+  const warningHtml = unavailableHtml + _buildHwWarningHtml(def);
   const resolvedHtml = bname === 'SafetyHold' ? '' :
     `<div class="resolved-block-actions">${buildResolvedActionsHtml(bname,idx,tab)}</div>`;
   const sideHtml = resolvedHtml + buildSideActionsHtml(tab, idx);
@@ -474,7 +453,7 @@ function buildParamsHtml(bname, idx, tab) {
     const state = bname === 'WaitForInputOff' ? '' : `<div class="param-field"><span class="param-label">Wait until</span><select class="param-input" onchange="setWaitInputField('${tab}',${idx},'active',this.value==='1')"><option value="1"${wait.active ? ' selected' : ''}>Active</option><option value="0"${wait.active ? '' : ' selected'}>Inactive</option></select></div>`;
     return `<div class="block-params"><div class="block-desc">${esc(def.desc)}</div>${warningHtml}
       <div class="param-grid"><div class="param-field"><span class="param-label">Digital input</span><select class="param-input" onchange="setWaitInputField('${tab}',${idx},'channel',+this.value)">${channels}</select></div>
-      ${state}<div class="param-field"><span class="param-label">Maximum wait <span class="param-unit">(ms)</span></span><input class="param-input" type="number" min="500" max="60000" step="500" value="${Number(wait.timeout_ms)}" onchange="setWaitInputField('${tab}',${idx},'timeout_ms',+this.value)"></div>${picker}</div>${sideHtml}</div>`;
+      ${state}<div class="param-field"><span class="param-label">Maximum wait <span class="param-unit">(ms)</span></span><input class="param-input" type="number" min="500" max="60000" step="500" value="${Number(wait.timeout_ms)}" onchange="setWaitInputField('${tab}',${idx},'timeout_ms',+this.value)"></div></div>${sideHtml}</div>`;
   }
   const hasSharedParams = !!def?.params?.some(p => p.configKey && !(bname === 'TimedDelay' && p.key === 'timed_delay_ms'));
   const sharedNoteHtml = hasSharedParams
@@ -550,7 +529,7 @@ function buildParamsHtml(bname, idx, tab) {
   }
   return `<div class="block-params">
     <div class="block-desc">${esc(def.desc ?? '')}</div>
-    ${warningHtml}${ignitionHtml}${sharedNoteHtml}<div class="param-grid">${def.params.map(renderInput).join('')}${picker}</div>${oilLimit}${sideHtml}
+    ${warningHtml}${ignitionHtml}${sharedNoteHtml}<div class="param-grid">${def.params.map(renderInput).join('')}</div>${oilLimit}${sideHtml}
   </div>`;
 }
 
@@ -581,10 +560,6 @@ function setWaitInputField(tab, idx, field, value) {
   const wait = hwCfg[waitInputSeqKey(tab)][idx];
   if (field === 'channel') wait.channel = Math.max(0, Math.min(3, Number(value) || 0));
   else if (field === 'active') wait.active = !!value;
-  else if (field === 'timeout_action') {
-    if(value==='abort') delete wait.timeout_action;
-    else wait.timeout_action=value;
-  }
   else if (field === 'timeout_ms') wait.timeout_ms = Math.max(500, Math.min(60000, Number(value) || 30000));
   renderFast(tab);
 }
@@ -1400,7 +1375,7 @@ function buildRuntimeBlockDef(key, def) {
     type: def.type,
     badgeClass: badgeMap[def.type] || 'badge-action',
     condition: condFn,
-    timeout_action: def.type === 'while' ? (def.timeout_action || 'abort') : null,
+    timeout_action: def.timeout_action || null,
     desc: fullDesc || def.label,
     params: [],
     _custom: true,
