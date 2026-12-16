@@ -1,5 +1,5 @@
 #pragma once
-#include "../IBlock.h"
+#include "WaitTimeout.h"
 #include "../../EngineData.h"
 #include "../../../system/Config.h"
 #include "../../../system/FeedbackRequirements.h"
@@ -43,7 +43,7 @@ public:
         }
         if ((millis() - _entryMs) > timeoutMs) {
             clearWaitReason();
-            return BlockResult::Abort;
+            return startupWaitTimeout(name(), "Temperature threshold not confirmed", timeoutMs);
         }
         // Count only newly arrived EGT samples. The interval remains a
         // configurable minimum spacing, but can never manufacture multiple

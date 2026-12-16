@@ -195,6 +195,10 @@ uint32_t Config::toolIgnTestMs      = 2000;
 uint32_t Config::toolIgn2TestMs     = 2000;
 uint32_t Config::toolGlowTestMs     = 10000;
 uint32_t Config::toolStartTestMs    = 2000;
+float Config::extraStarterPct = 40.0f;
+float Config::extraOilPct = 30.0f;
+float Config::extraScavengePct = 0.0f;
+float Config::extraFanPct = 0.0f;
 float    Config::toolStartTestPct   = 30.0f;
 uint32_t Config::toolFuelSolTestMs  = 1000;
 uint32_t Config::toolIdleTestMs     = 3000;
@@ -745,6 +749,7 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
             "status_led_test_ms", "fault_led_test_ms"
         }) ||
         !validNumberFields(tools, 0.0f, 100.0f, {
+            "extra_starter_pct", "extra_oil_pct", "extra_scavenge_pct", "extra_fan_pct",
             "start_test_pct", "fuel_pump2_test_pct", "ab_pump_test_pct", "prop_pitch_test_pct"
         }) ||
         !validIntFields(tools, 50, 60000, {

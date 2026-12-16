@@ -2,6 +2,7 @@
 #include "MavlinkMigration.h"
 #include "../engine/controllers/ControllerActivation.h"
 #include "HardwareConfig.h"
+#include "SequenceUnits.h"
 #include "../hal/actuators/RelayDemand.h"
 #include "Config.h"
 #include "ConfigFileTransaction.h"
@@ -898,23 +899,6 @@ bool customActuatorIsAnalog(uint8_t act) {
     }
 }
 
-bool customSensorUsesPercent(uint8_t sensor) {
-    if (sensor == 17 || sensor == 18 || sensor == 24 || sensor == 28) return true;
-    if (!ChannelRegistry::isInputSensor(sensor)) return false;
-    const auto& registry = HardwareConfig::channelRegistry;
-    const uint8_t index = ChannelRegistry::inputIndexFromSensor(sensor);
-    return index < registry.inputCount && !strcmp(registry.inputs[index].role, "operator");
-}
-
-float customThresholdToStored(uint8_t sensor, float value) {
-    // A threshold relative to block entry can be a negative change.
-    return customSensorUsesPercent(sensor) ? value / 100.0f : value;
-}
-
-float customThresholdToDisplay(uint8_t sensor, float value) {
-    return customSensorUsesPercent(sensor) ? value * 100.0f : value;
-}
-
 float customActuatorValueToStored(uint8_t actuator, float value) {
     if (customActuatorIsAnalog(actuator)) return constrain(value, 0.0f, 100.0f) / 100.0f;
     return RelayDemand::binary(RelayDemand::requested(value));
@@ -1285,6 +1269,8 @@ void readSeqWaitInputs(JsonVariantConst doc, const char* key, int seqLen,
         waits[i].channel = slot["channel"].as<uint8_t>();
         waits[i].active = slot["active"].as<bool>();
         waits[i].timeoutMs = slot["timeout_ms"].as<uint32_t>();
+        const char* action = slot["timeout_action"] | "abort";
+        waits[i].timeoutAction = !strcmp(action, "fault") ? 1 : !strcmp(action, "continue") ? 2 : 0;
         waits[i].configured = true;
     }
 }
@@ -1464,6 +1450,8 @@ bool validateSequenceReferenceIds(JsonVariantConst doc, const ChannelRegistry* r
         for (JsonVariantConst slot : slots.as<JsonArrayConst>()) {
             if (!slot.is<JsonObjectConst>() || slot["channel"].isNull() ||
                 slot["timeout_ms"].isNull() || !slot["active"].is<bool>() ||
+                (!slot["timeout_action"].isNull() && slot["timeout_action"] != "abort" &&
+                 slot["timeout_action"] != "fault" && slot["timeout_action"] != "continue") ||
                 !intRange(slot, "channel", 0, HardwareConfig::MAX_DI - 1) ||
                 !intRange(slot, "timeout_ms", 500, 60000)) return false;
         }

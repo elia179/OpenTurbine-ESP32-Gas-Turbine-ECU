@@ -250,7 +250,6 @@ function setGlowOutputType(type) {
   if (!cfg.actuators) cfg.actuators = {};
   if (!cfg.actuators.glow_plug) cfg.actuators.glow_plug = {};
   cfg.actuators.glow_plug.output_type = Math.max(0, Math.min(1, Number(type) || 0));
-  updateGlowOutputModeUI();
   dirty();
 }
 function setOilPumpCurrentEnabled(en) {

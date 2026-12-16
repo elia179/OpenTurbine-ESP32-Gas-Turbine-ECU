@@ -210,6 +210,13 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     await page.locator('[onclick="captureBattVolt()"]').click();
     await page.locator('#btn-bv-save').waitFor();
     await page.waitForFunction(()=>!document.getElementById('btn-bv-save').disabled);
+    await page.locator('#bv-known-v').fill('12.076');
+    assert.equal(await page.locator('#btn-bv-save').isDisabled(),true);
+    assert.match(await page.locator('#bv-status').textContent(),/Capture again/);
+    await page.locator('#bv-known-v').fill('10');
+    assert.equal(await page.locator('#btn-bv-save').isDisabled(),true);
+    await page.locator('#btn-bv-capture').click();
+    await page.waitForFunction(()=>!!_bvCapture);
     const capturedBoot=await page.evaluate(()=>_bvCapture.boot);
     assert.ok(Number.isInteger(capturedBoot));
     const previousBattery=(await state()).hardware.channel_registry.inputs.find(c=>c.id==='tla_battery').analog_divider;
