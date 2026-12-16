@@ -73,6 +73,15 @@ const {chromium}=require('playwright');
      const temp={id:'audit_temp',name:'Oil temperature',purpose:'oil_temperature',role:'temperature',
        driver:1,pin:cfg.platform==='esp32s3'?4:34,temp_interface:4,calibration_points:structuredClone(points),ntc_use_point_table:true};
      const tempIndex=inputs.push(temp)-1;
+     const priorSpi=cfg.spi, priorAlert=window.alert;
+     cfg.spi={enabled:false};
+     const previous=JSON.stringify(temp);
+     let notice='';
+     window.alert=msg=>{notice=msg};
+     try { updateRegistryChannel('input',tempIndex,'temp_interface',2); }
+     finally { window.alert=priorAlert;cfg.spi=priorSpi; }
+     if(JSON.stringify(temp)!==previous || !notice.includes('Shared sensor buses') || !_workflowEditOpen.has('buses'))
+       throw Error('Rejected SPI selection must preserve calibration and reveal bus settings');
      updateRegistryChannel('input',tempIndex,'temp_interface',4);
      if(temp.calibration_points.length!==2) throw Error('Selecting the existing temperature interface cleared its calibration');
      updateRegistryChannel('input',tempIndex,'temp_interface',0);
@@ -91,6 +100,11 @@ const {chromium}=require('playwright');
    const solo=await page.evaluate(async()=>{
     stopHardwareTelemetry();
     const baseline=JSON.stringify(cfg),results=[];
+    for (const [key,value,expected] of [['min_run_demand',.15,'15%'],['ignition_on_demand',.75,'75%'],['pwm_zero_mode',1,'Coast'],['pwm_zero_mode',0,'Brake']])
+      if(_registryFieldValue(key,value,'output')!==expected)throw Error(key+' review units');
+    const adc={id:'review_adc',purpose:'general_pressure',role:'pressure',driver:9,min:0,max:4095,i2c_reference_mv:5000};
+    cfg.channel_registry.inputs=[adc];_snapshotFields();adc.min=819;
+    if(!_registryDiffRows('input').some(r=>r.label.includes('Minimum valid signal (mV)')&&r.now==='1000'))throw Error('ADC review must use displayed mV');
     const setup=()=>{cfg=JSON.parse(baseline);_registryEditOpen.clear();_registryEditOpen.add(registryEditKey('output',0));renderRegistryInventory();};
     const check=(label)=>{const changes=_buildChanges();if(!changes.some(r=>r.label.includes(label)))throw Error(label+' missing: '+JSON.stringify(changes));if(!_changedFieldCount())throw Error(label+' missing from change counter');results.push(label);};
     for(const [key,value,label] of [

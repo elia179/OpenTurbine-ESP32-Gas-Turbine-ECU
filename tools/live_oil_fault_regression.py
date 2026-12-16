@@ -7,7 +7,7 @@ from otbench.tester import Tester
 BASE='http://192.168.4.1'
 S3='--s3' in sys.argv
 LABEL='s3' if S3 else 'classic'
-PROFILE=os.environ.get('OT_WIFI_PROFILE','OpenTurbine-followup')
+PROFILE=os.environ.get('OT_WIFI_PROFILE','OpenTurbine')
 def read(route):
  with urllib.request.urlopen(BASE+route,timeout=10) as r:return json.load(r)
 def post(route,data):

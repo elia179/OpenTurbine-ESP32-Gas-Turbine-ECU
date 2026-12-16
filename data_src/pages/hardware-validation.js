@@ -1,119 +1,20 @@
 // ═══════════════════════════════════════════════════
 //  PIN CONFLICT DETECTION
 // ═══════════════════════════════════════════════════
-// Maps each pin select element id → human-readable label for conflict messages
-const PIN_SELECT_LABELS = {
-  'f-stop-pin':       'Stop Switch',
-  'f-start-pin':      'Start Switch',
-  'f-n1-pin':         'N1 RPM',
-  'f-n2-pin':         'N2 RPM',
-  'f-tot-clk':        'TOT CLK',
-  'f-tot-cs':         'TOT CS',
-  'f-tot-miso':       'TOT MISO',
-  'f-tot-mosi':       'TOT MOSI',
-  'f-tit-clk':        'TIT CLK',
-  'f-tit-cs':         'TIT CS',
-  'f-tit-miso':       'TIT MISO',
-  'f-tit-mosi':       'TIT MOSI',
-  'f-oilpress-pin':   'Oil Pressure',
-  'f-flame-pin':      'Flame Detector',
-  'f-thinput-pin':    'Throttle Input',
-  'f-idiinput-pin':   'Idle Input',
-  'f-fuelflow-pin':   'Fuel Flow',
-  'f-p1-pin':         'P1 Pressure',
-  'f-p2-pin':         'P2 Pressure',
-  'f-oiltemp-pin':    'Oil Temp (NTC)',
-  'f-oiltemp-ow-pin': 'Oil Temp (DS18B20)',
-  'f-oiltemp-clk':    'Oil Temp CLK',
-  'f-oiltemp-cs':     'Oil Temp CS',
-  'f-oiltemp-miso':   'Oil Temp MISO',
-  'f-oiltemp-mosi':   'Oil Temp MOSI',
-  'f-battvolt-pin':   'Battery Voltage',
-  'f-torque-pin':     'Torque Sensor (ADC)',
-  'f-torque-dt':      'Torque HX711 DT',
-  'f-torque-clk':     'Torque HX711 CLK',
-  'f-fuelpress-pin':  'Fuel Pressure',
-  'f-glowcur-pin':      'Glow Current',
-  'f-igncur-pin':       'Igniter 1 Current',
-  'f-ign2cur-pin':      'Secondary Igniter Current',
-  'f-oilpumpcur-pin':   'Oil Pump Current',
-  'f-thr-pin':        'Main Fuel Metering Output',
-  'f-str-pin':        'Starter ESC',
-  'f-op-pin':         'Oil Pump',
-  'f-oscav-pin':      'Oil Scavenge Pump',
-  'f-fsol-pin':       'Main Fuel Shutoff',
-  'f-ign-pin':        'Igniter',
-  'f-ign2-pin':       'Secondary Igniter',
-  'f-sen-pin':        'Starter Enable Output',
-  'f-abs-pin':        'Afterburner Fuel Valve',
-  'f-abp-pin':        'AB Fuel Pump',
-  'f-airs-pin':       'Air Starter Valve',
-  'f-fan-pin':        'Cooling Fan',
-  'f-fp2-pin':        'Secondary / Auxiliary Fuel Pump',
-  'f-bleed-pin':      'Bleed Valve',
-  'f-pp-pin':         'Prop Pitch',
-  'f-glow-pin':       'Glow Plug',
-  'f-wetglow-pin':    'Wet Glow Fuel',
-  'f-led-pin':        'Status LED',
-  'f-buzzer-pin':     'Buzzer',
-  'f-cl-tx':          'Cluster Serial TX',
-  'f-cl-rx':          'Cluster Serial RX',
-  'f-mav-tx':         'MAVLink TX',
-  'f-ab-sw-pin':      'AB Switch',
-  'f-ab-inp-pin':     'AB Input',
-  'f-ab-arm-pin':     'AB Arm Switch',
-};
-
 let _pinConflictBlocking = false;
 
-function shareableSpiEntries(entries) {
-  const groups = [
-    ['f-tot-clk','f-tit-clk','f-oiltemp-clk'],
-    ['f-tot-miso','f-tit-miso','f-oiltemp-miso'],
-    ['f-tot-mosi','f-tit-mosi','f-oiltemp-mosi']
-  ];
-  return groups.some(group => entries.length > 1 && entries.every(e => group.includes(e.selId)));
-}
-
 function checkPinConflicts() {
-  // Use the same hardware-object inventory as save validation. Hidden legacy
-  // controls must never invent conflicts for an inactive sensor mode or an AB
-  // trigger source that is not selected.
-  const conflicts = _checkGpioConflicts().map(c => ({
-    gpio:c.pin,
-    entries:c.names.map(label => ({selId:'', label}))
-  }));
-
-  // Highlight conflicting fields
-  const allSelIds = new Set(Object.keys(PIN_SELECT_LABELS));
-  for (let i = 0; i < 4; i++) allSelIds.add('f-di' + i + '-pin');
-  for (const selId of allSelIds) {
-    const el = document.getElementById(selId);
-    if (el) el.style.outline = '';
-  }
-  const conflictingIds = new Set();
-  for (const { entries } of conflicts) {
-    for (const { selId } of entries) if (selId) conflictingIds.add(selId);
-  }
-  for (const selId of conflictingIds) {
-    const el = document.getElementById(selId);
-    if (el) el.style.outline = '2px solid var(--red)';
-  }
-
-  // Show/hide banner
+  const conflicts = _checkGpioConflicts();
   const banner = document.getElementById('pin-conflict-banner');
-  if (conflicts.length > 0) {
-    const msgs = conflicts.map(({ gpio, entries }) => {
-      const names = entries.map(e => e.label).join(' and ');
-      return `⚠ Pin conflict: GPIO ${gpio} assigned to both ${names}`;
+  _pinConflictBlocking = conflicts.length > 0;
+  banner.innerHTML = conflicts.map(({pin, names, panels}) => {
+    const links = names.map((name,i) => {
+      const target = panels[i] === 'profile' ? 'hardware-profile-section' : `hardware-${panels[i]}-panel`;
+      return `<a data-ot-warning-link href="#${target}" style="color:inherit">${escapeHtmlText(name)}</a>`;
     });
-    banner.innerHTML = msgs.map(msg => `<a data-ot-warning-link href="#hardware-inputs-panel" style="display:block;color:inherit">${escapeHtmlText(msg)} — Review GPIO assignments &rarr;</a>`).join('');
-    banner.style.display = '';
-    _pinConflictBlocking = true;
-  } else {
-    banner.style.display = 'none';
-    _pinConflictBlocking = false;
-  }
+    return `<div><strong>Pin conflict: GPIO ${pin}</strong><br>${links.join(' · ')}</div>`;
+  }).join('');
+  banner.style.display = _pinConflictBlocking ? '' : 'none';
   updateSaveButton();
 }
 

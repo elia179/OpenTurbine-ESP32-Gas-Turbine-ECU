@@ -1778,7 +1778,8 @@ function applyData(d) {
     if (showFault) {
       const context = inputFaultContext(d);
       setText('fault-title', limitedAllowed ? 'Reduced-power start available' :
-        d.fault_latched ? (d.mode === 'SHUTDOWN' ? 'Fault shutdown' : 'Fault latched') : '⚠ Startup locked — exact reason');
+        d.fault_latched ? (d.mode === 'SHUTDOWN' ? 'Fault shutdown' : 'Fault latched') :
+        d.fault_description?.startsWith('STARTUP_ABORT:') ? (d.mode === 'SHUTDOWN' ? 'Startup aborted — shutting down' : 'Startup aborted') : '⚠ Startup locked — exact reason');
       faultCard.classList.toggle('reduced-start-available', limitedAllowed);
       const hardwareLink = document.getElementById('fault-hardware-link');
       if (hardwareLink) hardwareLink.hidden = !context;
@@ -2663,7 +2664,9 @@ function _showRunSummary(d, durationMs) {
 
   const faultText = faultDescriptionText(d).trim();
   const lastEvent = String(d.last_event || '');
-  const isAbort = lastEvent.startsWith('Aborted') || faultText.startsWith('Startup aborted');
+  const isAbort = !d.fault_latched && d.mode !== 'FAULT' &&
+    (d.fault_description?.startsWith('STARTUP_ABORT:') || faultText.startsWith('Startup aborted') ||
+     (!faultText && lastEvent.startsWith('Aborted')));
   const isFault  = d.mode === 'FAULT' || isAbort || faultText.length > 0 || lastEvent.startsWith('FAULT:');
   const titleEl  = document.getElementById('run-summary-title');
   if (titleEl) {
@@ -2671,8 +2674,9 @@ function _showRunSummary(d, durationMs) {
     titleEl.style.color = isFault ? 'var(--red)' : 'var(--green)';
   }
 
-  const mins = Math.floor(durationMs / 60000);
-  const secs = Math.round((durationMs % 60000) / 1000);
+  const seconds = Math.round(durationMs / 1000);
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
   const durStr = mins > 0 ? mins + 'm ' + secs + 's' : secs + 's';
 
   const stats = [
@@ -2691,7 +2695,7 @@ function _showRunSummary(d, durationMs) {
       `<span><span style="color:var(--dim)">${_escapeHtml(s.label)}:</span> <strong>${_escapeHtml(s.value)}</strong></span>`
     ).join('');
     if (isFault && faultText.length > 0) {
-      const line = faultText.split('\n')[0].slice(0, 120);
+      const line = faultText.split('\n')[0];
       const faultEl = document.createElement('div');
       faultEl.style.cssText = 'width:100%;color:var(--red);font-size:.78rem;margin-top:.3rem';
       faultEl.textContent = (isAbort ? 'Abort: ' : 'Fault: ') + line;
@@ -3476,7 +3480,7 @@ function faultSettingsDestination(data,context) {
   if(code==='OIL_PRESSURE_LOW'||code==='OIL_FEEDBACK_LOST')return {
     url:index!==null?'/controllers.html#oil-loop-'+(code==='OIL_FEEDBACK_LOST'?'controller-':'protection-')+index:'/controllers.html#oil-pressure-protection',
     label:code==='OIL_FEEDBACK_LOST'?'Review oil feedback settings':'Review oil protection'};
-  if(code==='STARTUP_ABORT')return {url:'/sequence.html#step-startup-'+encodeURIComponent(raw.slice(raw.indexOf(':')+1).trim()),label:'Review affected startup step'};
+  if(code==='STARTUP_ABORT'||code==='STARTUP_WAIT_FAULT')return {url:'/sequence.html#step-startup-'+encodeURIComponent(raw.slice(raw.indexOf(':')+1).split('\n',1)[0].trim()),label:'Review affected startup step'};
   const fields={OVERSPEED:'rpm_limit',N2_OVERSPEED:'n2_rpm_limit',P1_HIGH:'sf_p1t',P2_HIGH:'sf_p2t',TORQUE_HIGH:'sf_tqt',
     OVERTEMP:selectedEgtKey(data)==='tit'?'sf_tit':'tot_limit',TIT_OVERTEMP:'sf_tit',OIL_TEMP_HIGH:'sf_ot',FUEL_PRESS_LOW:'sf_fp',BATT_LOW:'sf_bv',
     UNDERSPEED:'min_rpm',FLAMEOUT:'sf_fo',RELIGHT_FAILED:'rl_en',HOT_START:'sf_hs',SURGE:'sf_sg',
@@ -3500,6 +3504,8 @@ function faultDescriptionText(data) {
   const match=/^([A-Z][A-Z0-9_]*)(?:: ([\s\S]*))?$/.exec(raw);
   if(!match)return raw;
   if(match[1]==='MULTIPLE_SENSOR_FAILURE')return `Reduced-power operation stopped: another required sensor failed while ${match[2]||'a sensor'} was overridden. Inspect both sensor circuits before restarting.`;
+  if((match[1]==='STARTUP_ABORT'||match[1]==='STARTUP_WAIT_FAULT') && match[2]?.includes('\n'))
+    return match[2].slice(match[2].indexOf('\n')+1);
   if(match[1]==='STARTUP_ABORT') {
     const block=match[2]||'UNKNOWN';
     const help={OilPrime:'Oil prime did not reach target pressure. Check oil level, pump wiring, duty and oil lines; use Oil Prime in Tools.',OilPump:'Oil prime did not reach target pressure. Check oil level, pump wiring, duty and oil lines; use Oil Prime in Tools.',FlameConfirm:'Flame was not detected in time. Check fuel supply, fuel shutoff, igniter and flame threshold; use Igniter Test in Tools.',Spool:'Spool RPM was not reached in time. Check starter, throttle calibration and fuel flow; review Sequence timeout.'};

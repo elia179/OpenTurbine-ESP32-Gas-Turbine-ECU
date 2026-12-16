@@ -1,5 +1,5 @@
 #pragma once
-#include "../IBlock.h"
+#include "WaitTimeout.h"
 #include "../../EngineData.h"
 #include "../../../system/FlightRecorder.h"
 #include "../../../system/FeedbackRequirements.h"
@@ -44,10 +44,7 @@ public:
 
         if ((millis() - _entryMs) > timeoutMs) {
             clearWaitReason();
-            // Log the specific reason so the user sees "no ignition" rather than a generic abort.
-            FlightRecorder::logAbort("FlameConfirm", "no_ignition_timeout");
-            Serial.println("[FlameConfirm] Abort: flame not detected within timeout - check igniter, fuel nozzle, and fuel valve");
-            return BlockResult::Abort;
+            return startupWaitTimeout(name(), "Flame signal not confirmed", timeoutMs);
         }
 
         unsigned long now = millis();

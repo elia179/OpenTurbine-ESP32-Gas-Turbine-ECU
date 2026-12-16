@@ -67,7 +67,10 @@ function _registryFieldValue(key, value, direction) {
   if (key === 'calibration_points') return Array.isArray(value)
     ? (value.length ? value.map(p => `${Number(p.raw)} -> ${Number(p.value)}`).join(', ') : 'Linear calibration')
     : 'Linear calibration';
-  if (key === 'safe_demand') return Number((Number(value) * 100).toPrecision(12)) + '%';
+  if (key === 'pwm_zero_mode') return Number(value) === 1 ? 'Coast' : 'Brake';
+  if (key === 'ntc_pullup') return value ? 'Fixed resistor to 3.3 V' : 'NTC to 3.3 V';
+  if (key === 'ignition_ramp_ms') return value + ' ms';
+  if (['safe_demand','min_run_demand','ignition_on_demand'].includes(key)) return Number((Number(value) * 100).toPrecision(12)) + '%';
   if (key === 'phase_speed_source') return ['Off','N1 speed','N2 speed','Torque shaft speed'][Number(value)] || String(value);
   if (key === 'ignition_mode') return ['Simple On/Off','Dwell / rest PWM cycle','Current-limited coil dwell'][Number(value)] || String(value);
   // Calibration and phase sensitivity can be far below 0.01. Rounding both
@@ -81,7 +84,8 @@ function _registryChannelsById(rows) {
   return map;
 }
 function _registryAddedSummary(direction, channel) {
-  return `Added ${registryRoleLabel(direction, channel.role)} / ${registrySignalSummary(channel)} / ${registryPinSummary(channel)}`;
+  const endpoints = direction === 'output' && [5,6].includes(Number(channel.driver)) ? ' · ' + registryOutputSummary(channel) : '';
+  return `Added ${registryRoleLabel(direction, channel.role)} / ${registrySignalSummary(channel)} / ${registryPinSummary(channel)}${endpoints}`;
 }
 function _registryFieldRelevant(direction, channel, key) {
   const common = new Set(['id','name','purpose','role','driver','pin','min','max','physical_port','physical_mode']);
@@ -173,13 +177,27 @@ function _registryDiffRows(direction) {
       return;
     }
     const prev = old.get(id);
+    const outputEndpoints = direction === 'output' && [prev, c].some(row => [5,6].includes(Number(row.driver)));
+    if (outputEndpoints) {
+      const was = registryOutputSummary(prev), next = registryOutputSummary(c);
+      if (was !== next) rows.push({label:`${label} / Electrical output endpoints`, was, now:next});
+    }
     Array.from(new Set([...Object.keys(prev || {}), ...Object.keys(c || {})]))
+      .filter(k => !outputEndpoints || (k !== 'min' && k !== 'max'))
       .filter(k => k !== 'installed' && (_registryFieldRelevant(direction, prev, k) || _registryFieldRelevant(direction, c, k)))
       .forEach(k => {
       const a = _registryEffectiveValue(k, prev?.[k], prev);
       const b = _registryEffectiveValue(k, c?.[k], c);
       if (JSON.stringify(a) === JSON.stringify(b)) return;
-      rows.push({label:`${label} / ${_registryFieldLabel(k)}`, was:_registryFieldValue(k, a, direction), now:_registryFieldValue(k, b, direction)});
+      if (direction === 'input' && (k === 'temp_interface' || k === 'torque_interface')) {
+        rows.push({label:`${label} / Sensor interface`, was:registrySignalSummary(prev), now:registrySignalSummary(c)});
+      } else if (direction === 'input' && (k === 'min' || k === 'max') && Number(prev.driver) === Number(c.driver) && [1,3,7,9].includes(Number(c.driver))) {
+        const meta = registryRangeMeta(direction,c);
+        const scaled = (v,channel) => v == null ? '(empty)' : String(Number(registryFormatValue(v * (registryRangeMeta(direction,channel).scale || 1))));
+        rows.push({label:`${label} / ${meta[k]}`, was:scaled(a,prev), now:scaled(b,c)});
+      } else {
+        rows.push({label:`${label} / ${_registryFieldLabel(k)}`, was:_registryFieldValue(k, a, direction), now:_registryFieldValue(k, b, direction)});
+      }
     });
   });
   old.forEach((c, id) => { if (!now.has(id)) rows.push({label:`${title} ${registryDisplayName(direction, c, id)}`, was:'Installed', now:'Removed'}); });
@@ -221,7 +239,7 @@ function _abTriggerDiffRows() {
   const labels = {
     source:'Trigger source', switch_pin:'Trigger-switch GPIO', switch_active_h:'Switch polarity',
     input_rc_pwm:'Command signal', input_pin:'Command-input GPIO', input_threshold:'Trigger threshold',
-    input_min_us:'RC pulse minimum', input_max_us:'RC pulse maximum', requires_arm:'Arming interlock',
+    input_min_us:'RC pulse at 0% command', input_max_us:'RC pulse at 100% command', requires_arm:'Arming interlock',
     arm_pin:'Arm-switch GPIO', arm_active_h:'Arm polarity'
   };
   const sourceNames = ['Manual / browser command','Throttle threshold','Physical switch','Analog or RC command input'];
@@ -235,7 +253,7 @@ function _abTriggerDiffRows() {
       const raw = Math.max(0, Math.min(4095, Number(value ?? 2048)));
       return state.input_rc_pwm ? `${Math.round(raw * 100 / 4095)}%` : `${(raw * 3.3 / 4095).toFixed(2)} V`;
     }
-    if (['input_min_us','input_max_us'].includes(key)) return `${Number(value ?? (key === 'input_min_us' ? 1000 : 2000))} us`;
+    if (['input_min_us','input_max_us'].includes(key)) return `${Number(value ?? (key === 'input_min_us' ? 1000 : 2000))} µs`;
     return value === undefined || value === null || value === '' ? '(default)' : String(value);
   };
   const rows = [];
@@ -307,7 +325,7 @@ function _actuatorDetailDiffRows() {
     fuel_active_h:['Pilot-fuel active state',true], fuel_delay_ms:['Pilot-fuel delay (seconds)',8000],
     fuel_freq_hz:['Pilot-fuel PWM frequency (Hz)',1000], fuel_res_bits:['Pilot-fuel PWM resolution (bits)',10],
     fuel_pwm_min_pct:['Pilot-fuel minimum PWM duty (%)',0], fuel_pwm_max_pct:['Pilot-fuel maximum PWM duty (%)',100],
-    fuel_min_us:['Pilot-fuel minimum pulse (us)',1000], fuel_max_us:['Pilot-fuel maximum pulse (us)',2000],
+    fuel_min_us:['Pilot-fuel minimum pulse (µs)',1000], fuel_max_us:['Pilot-fuel maximum pulse (µs)',2000],
     fuel_demand_pct:['Pilot-fuel command (%)',100]
   };
   const format = (key, value) => {
@@ -403,7 +421,7 @@ function _checkGpioConflicts() {
       const group = entries[0].group || '';
       return !(pinShareGroupForMode(group) && entries.every(entry => entry.group === group));
     })
-    .map(([pin, entries]) => ({ pin: +pin, names: entries.map(entry => entry.label) }));
+    .map(([pin, entries]) => ({ pin: +pin, names: entries.map(entry => entry.label), panels: entries.map(entry => entry.panel) }));
 }
 
 function _releaseInactivePinConflicts() {
@@ -712,7 +730,7 @@ async function saveHardware() {
     const spiOnly = conflicts.every(c => c.names.every(n => /CLK|MISO|MOSI/.test(n)));
     if (!spiOnly) {
       alert('⚠ GPIO conflict — the same pin is assigned to multiple devices:\n\n' + lines +
-            '\n\nThe ECU rejects conflicting pin assignments. Fix the highlighted pins before saving.');
+            '\n\nThe ECU rejects conflicting pin assignments. Review the GPIO assignments listed above before saving.');
       return;
     }
   }
@@ -949,9 +967,6 @@ function applyContextTooltips(root) {
     'Maximum mapped value': 'Raw value that maps to 1.00. Must be higher than the minimum.',
     'Minimum pulse width (us)': 'Servo/RC pulse width that maps to the low end of the range. Typical minimum is 1000 us.',
     'Maximum pulse width (us)': 'Servo/RC pulse width that maps to the high end of the range. Typical maximum is 2000 us.',
-    'Min pulse (µs)': 'Servo/ESC pulse at 0% command. Typical value is 1000 µs.',
-    'Max pulse (µs)': 'Servo/ESC pulse at 100% command. Typical value is 2000 µs.',
-    'Servo min/max us': 'Servo/ESC pulse range. Typical range is 1000-2000 us.',
     'Frequency (Hz)': 'PWM carrier frequency. Match the ESC, MOSFET driver or sensor datasheet.',
     'PWM frequency (Hz)': 'PWM carrier frequency. Match the ESC, MOSFET driver or load requirements.',
     'Resolution (bits)': 'PWM resolution. Higher bit depth can reduce the maximum usable PWM frequency.',
@@ -961,10 +976,11 @@ function applyContextTooltips(root) {
     'Output type': 'Electrical output mode: servo/ESC, PWM, or relay/on-off.',
     'Minimum command (%)': 'Lowest command the firmware may send for this proportional output.',
     'Maximum command (%)': 'Highest command the firmware may send for this proportional output.',
-    'Duty at 0% command': 'Physical PWM duty produced by a normalized 0.00 command. This is an electrical endpoint, not the pump minimum-running calibration.',
-    'Duty at 100% command': 'Physical PWM duty produced by a normalized 1.00 command.',
-    'Pulse at 0% command (us)': 'Physical servo/ESC pulse produced by a normalized 0.00 command.',
-    'Pulse at 100% command (us)': 'Physical servo/ESC pulse produced by a normalized 1.00 command.',
+    'Duty at 0% command (%)': 'PWM duty at zero output demand.',
+    'Duty at 100% command (%)': 'PWM duty at full output demand.',
+    'Minimum running duty (%)': 'Lower electrical endpoint for nonzero output demand.',
+    'Pulse at 0% command (µs)': 'Pulse width at zero output demand.',
+    'Pulse at 100% command (µs)': 'Pulse width at full output demand.',
     'Post-boot initialization demand': 'Output demand written after firmware gains control; reset and bootloader state depend on external wiring.',
     'Boot safe demand (%)': 'Proportional demand written when outputs initialize or a registry output test ends.',
     'Minimum reliable command (%)': 'Lowest nonzero normalized command that reliably keeps this motor or fan running. It is applied inside the electrical PWM/servo range.',
@@ -1021,45 +1037,8 @@ function applyContextTooltips(root) {
   });
 }
 
-function collapseLegacyPwmTiming() {
-  const groups = [
-    ['f-thr-lfreq', 'f-thr-lbits'],
-    ['f-str-lfreq', 'f-str-lbits'],
-    ['f-op-freq', 'f-op-bits'],
-    ['f-oscav-freq', 'f-oscav-bits'],
-    ['f-abp-freq', 'f-abp-bits'],
-    ['f-fan-freq', 'f-fan-bits'],
-    ['f-fp2-freq', 'f-fp2-bits'],
-    ['f-bleed-freq', 'f-bleed-bits'],
-    ['f-pp-freq', 'f-pp-bits'],
-    ['f-glow-freq', 'f-glow-bits'],
-    ['f-wetglow-freq', 'f-wetglow-bits']
-  ];
-  groups.forEach(ids => {
-    const fields = ids.map(id => document.getElementById(id)?.closest('.hw-field')).filter(Boolean);
-    if (!fields.length || fields[0].closest('details.source-pwm-advanced')) return;
-    const parent = fields[0].parentElement;
-    if (!parent) return;
-    const details = document.createElement('details');
-    details.className = 'source-pwm-advanced';
-    details.style.gridColumn = '1 / -1';
-    const summary = document.createElement('summary');
-    summary.textContent = 'Advanced PWM timing';
-    const desc = document.createElement('div');
-    desc.className = 'hw-desc';
-    desc.textContent = 'Normally leave this at the firmware default. Change only when the ESC, MOSFET driver, or load requires a specific carrier or duty resolution.';
-    const grid = document.createElement('div');
-    grid.className = 'hw-grid';
-    grid.style.marginTop = '.45rem';
-    details.append(summary, desc, grid);
-    parent.insertBefore(details, fields[0]);
-    fields.forEach(field => grid.appendChild(field));
-  });
-}
-
 window.addEventListener('load', async () => {
   updateHardwareUnitButtons();
-  collapseLegacyPwmTiming();
   // Load the comparatively large editor document before starting live polls.
   // On Classic, constructing both responses at once can temporarily consume
   // every affordable HTTP/TCP allocation and leave the page half-loaded.

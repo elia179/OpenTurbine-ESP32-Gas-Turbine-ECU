@@ -74,7 +74,7 @@ function updateHardwareUnitButtons() {
     bp.title = `Currently displaying ${dispPressUnit()}. Click to use ${pressUnit() === 'bar' ? 'PSI' : 'bar'}.`;
   }
 }
-function driverName(n) { return ({0:'On/off switch input',1:'Analog voltage input (ADC)',2:'Pulse / frequency input',3:'RC receiver pulse input',4:'On/off relay output',5:'High-frequency duty PWM output',6:'RC servo / ESC pulse output (1000–2000 µs)',7:'PWM duty measurement input',8:'TCA9554 digital input',9:'TLA2528 analog input',10:'NAU7802 load cell',11:'TCA9554 relay output'})[Number(n)] || 'Unknown'; }
+function driverName(n) { return ({0:'On/off switch input',1:'Analog voltage input (ADC)',2:'Pulse / frequency input',3:'RC receiver pulse input',4:'On/off relay output',5:'High-frequency duty PWM output',6:'RC servo / ESC pulse output',7:'PWM duty measurement input',8:'TCA9554 digital input',9:'TLA2528 analog input',10:'NAU7802 load cell',11:'TCA9554 relay output'})[Number(n)] || 'Unknown'; }
 const REGISTRY_INPUT_ROLES=[
   ['generic','Generic input'],['speed','Speed input'],['pressure','Pressure input'],['temperature','Temperature input'],
   ['flame','Flame input'],['flow','Flow input'],['current','Current input'],['torque','Torque input'],['thrust','Thrust input'],['voltage','Voltage input'],['operator','Operator input'],['digital_switch','Digital switch'],
@@ -540,7 +540,7 @@ function registryPhaseTorqueSubcards(direction, c, index) {
 }
 function registryInvertEditor(direction, c, index) {
   if(direction==='output' && pcbProfile?.fixed_functions?.power_stage?.inh_gpio?.includes(Number(c.pin)))
-    return `<div class="hw-field"><span class="hw-label">Output drive</span><output>Protected complementary half-bridge</output><span class="hw-desc">0% disables both FETs. Polarity and the safe off state are fixed by this PCB's power circuit.</span></div>`;
+    return `<div class="hw-field"><span class="hw-label">Output drive</span><output>Protected complementary half-bridge</output><span class="hw-desc">Output polarity is fixed. At 0% command, the selected Brake or Coast mode applies.</span></div>`;
   if (direction === 'input') {
     if (['flame','ab_flame'].includes(registryDerivedPurpose(direction,c))) return '';
     const normalized = ['generic','throttle','idle','flame'].includes(registryDerivedPurpose(direction,c));
@@ -550,7 +550,7 @@ function registryInvertEditor(direction, c, index) {
   if (outputDriverIsOnOff(c.driver)) {
     return `<div class="hw-field"><span class="hw-label">Output polarity</span><span class="hw-desc">Active high means GPIO HIGH energizes the output. Active low means GPIO LOW energizes it.</span><select onchange="updateRegistryChannel('${direction}',${index},'invert',this.value==='1')"><option value="0"${c.invert?'':' selected'}>Active high</option><option value="1"${c.invert?' selected':''}>Active low</option></select></div>`;
   }
-  return `<div class="hw-field"><span class="hw-label">Output direction</span><span class="hw-desc">Reversed maps semantic 0% to the configured 100% electrical endpoint and semantic 100% to the 0% endpoint.</span><select onchange="updateRegistryChannel('${direction}',${index},'invert',this.value==='1')"><option value="0"${c.invert?'':' selected'}>Normal</option><option value="1"${c.invert?' selected':''}>Reversed</option></select></div>`;
+  return `<div class="hw-field"><span class="hw-label">Output direction</span><span class="hw-desc">Reversed swaps the electrical signals for 0% and 100% command.</span><select onchange="updateRegistryChannel('${direction}',${index},'invert',this.value==='1')"><option value="0"${c.invert?'':' selected'}>Normal</option><option value="1"${c.invert?' selected':''}>Reversed</option></select></div>`;
 }
 function registryDemandEditor(c, index, fixed) {
   const pitch = registryDerivedPurpose('output', c) === 'prop_pitch';
@@ -602,12 +602,12 @@ function registryPwmTimingEditor(c, index) {
   return `<div class="hw-field"><span class="hw-label">PWM carrier frequency (Hz)</span><span class="hw-desc">Switching frequency for a MOSFET, motor driver or PWM-capable ESC. At ${bits} bits this ESP32 timer supports up to ${maxFreq} Hz.</span><input class="${registryFieldChangedClass('output',index,'pwm_freq_hz')}${cls}" type="number" min="1" max="${maxFreq}" step="1" value="${freq}" oninput="updateRegistryChannel('output',${index},'pwm_freq_hz',+this.value)"></div>
           <div class="hw-field"><span class="hw-label">PWM resolution (bits)</span><span class="hw-desc">Duty-cycle resolution from 8–14 bits. The editor shows the real frequency limit for the selected resolution.</span><input class="${registryFieldChangedClass('output',index,'pwm_res_bits')}${cls}" type="number" min="8" max="14" step="1" value="${bits}" oninput="updateRegistryChannel('output',${index},'pwm_res_bits',+this.value);renderRegistryInventory()"></div>`;
 }
-function registryRangeMeta(direction, driver, role, referenceMv = 3300) {
-  const d = Number(driver);
+function registryRangeMeta(direction, c) {
+  const d = Number(c.driver), role = c.role;
   if (direction === 'input') {
     if (d === 0 || d === 8) return {hide:true, note:'Digital input reads inactive as 0.00 and active as 1.00. Choose the active electrical state below.'};
     if (d === 1 || d === 9) {
-      const ref = d === 9 ? Math.max(1000,Math.min(5500,Number(referenceMv)||3300)) : 3300;
+      const ref = d === 9 ? Math.max(1000,Math.min(5500,Number(c.i2c_reference_mv)||3300)) : 3300;
       const mv = {min:'Minimum valid signal (mV)', max:'Maximum valid signal (mV)', step:'0.1', scale:ref/4095, limitMin:0, limitMax:ref};
       if (role === 'temperature') return {...mv, note:`Measured voltage validity window. Physical output uses the mV per ${dispTempUnit()} calibration below.`};
       if (role === 'pressure') return {...mv, note:`Measured voltage validity window. Physical output uses mV per bar internally and displays system-wide as ${dispPressUnit()}.`};
@@ -628,10 +628,14 @@ function registryRangeMeta(direction, driver, role, referenceMv = 3300) {
       note:'PWM duty is normalized across these endpoints. Frequency is detected automatically; use a clean 3.3 V logic signal.'};
   } else {
     if (d === 4) return {hide:true, note:'Relay output uses Off/On states. Use Output polarity for active-low relay boards.'};
-    if (d === 5) return {min:'Duty at 0% command', max:'Duty at 100% command', step:'0.01', scale:100, limitMin:0, limitMax:100,
-      note:'Electrical output endpoints. A pump minimum reliable-running calibration is a separate setting layered inside this range.'};
-    if (d === 6) return {min:'Pulse at 0% command (us)', max:'Pulse at 100% command (us)', step:'0.01', limitMin:500, limitMax:2500,
-      note:'Electrical pulse endpoints. Operational calibration does not rewrite these values.'};
+    if (d === 5) {
+      const power = pcbProfile?.fixed_functions?.power_stage?.inh_gpio?.includes(Number(c.pin));
+      return {min:power ? 'Minimum running duty' : 'Duty at 0% command', max:'Duty at 100% command',
+        unit:'%', scale:100, limitMin:0, limitMax:100, power,
+        note:power ? 'A 0% command uses the selected Brake or Coast mode.' : 'The minimum reliable running command applies separately within this range.'};
+    }
+    if (d === 6) return {min:'Pulse at 0% command', max:'Pulse at 100% command', unit:' µs', limitMin:500, limitMax:2500,
+      note:'These pulse widths can also be saved under ESC calibration.'};
   }
   return {min:'Minimum mapped value', max:'Maximum mapped value', step:'0.01'};
 }
@@ -675,18 +679,20 @@ function registryRangeEditor(direction, c, index) {
       (registryIsSwitchRole(c.role) || ['start_switch','stop_switch'].includes(registryDerivedPurpose(direction,c)))) return '';
   if (direction === 'input' && String(c.role||'') === 'temperature' &&
       Number(c.temp_interface||0) !== 0) return '';
-  const meta = registryRangeMeta(direction, c.driver, c.role, c.i2c_reference_mv);
+  const meta = registryRangeMeta(direction, c);
   if (meta.hide) return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Mapped value</span><span class="hw-desc">${escapeHtmlText(meta.note)}</span></div>`;
   const scale = Number(meta.scale || 1);
   const minAttr = meta.limitMin !== undefined ? ` min="${meta.limitMin}"` : '';
   const maxAttr = meta.limitMax !== undefined ? ` max="${meta.limitMax}"` : '';
   const problem = registryRangeProblem(c);
-  const minClass = `${registryFieldChangedClass(direction, index, 'min')}${problem ? ' field-error' : ''}`;
-  const maxClass = `${registryFieldChangedClass(direction, index, 'max')}${problem ? ' field-error' : ''}`;
   const outputPair = direction === 'output' && [5,6].includes(Number(c.driver));
   const desc = !outputPair && meta.note ? `<span class="hw-desc">${escapeHtmlText(meta.note)}</span>` : '';
-  const fields = `<div class="hw-field"><span class="hw-label">${escapeHtmlText(meta.min)}</span>${desc}<input class="${minClass}" type="number" inputmode="decimal"${minAttr}${maxAttr} step="${escapeHtmlText(meta.step || '0.01')}" value="${registryFormatValue((c.min ?? 0) * scale)}" oninput="updateRegistryRangeField('${direction}',${index},'min',registryParseValue(this.value),${scale})"></div>
-          <div class="hw-field"><span class="hw-label">${escapeHtmlText(meta.max)}</span>${desc}<input class="${maxClass}" type="number" inputmode="decimal"${minAttr}${maxAttr} step="${escapeHtmlText(meta.step || '0.01')}" value="${registryFormatValue((c.max ?? 1) * scale)}" oninput="updateRegistryRangeField('${direction}',${index},'max',registryParseValue(this.value),${scale})"></div>`;
+  const fields = ['min','max'].map(labelKey => {
+    const key = outputPair && c.invert && !meta.power ? (labelKey === 'min' ? 'max' : 'min') : labelKey;
+    const label = meta[labelKey] + (meta.unit ? ` (${meta.unit.trim()})` : '');
+    const cls = registryFieldChangedClass(direction, index, key) + (problem ? ' field-error' : '');
+    return `<div class="hw-field"><span class="hw-label">${escapeHtmlText(label)}</span>${desc}<input class="${cls}" type="number" inputmode="decimal"${minAttr}${maxAttr} step="${escapeHtmlText(meta.step || '0.01')}" value="${registryFormatValue((c[key] ?? (key==='min' ? 0 : 1)) * scale)}" oninput="updateRegistryRangeField('${direction}',${index},'${key}',this,${scale})"></div>`;
+  }).join('');
   return outputPair
     ? `<div class="registry-range-pair"><div class="registry-range-intro"><span class="hw-label">Electrical output endpoints</span><span class="hw-desc">${escapeHtmlText(meta.note || '')}</span></div>${fields}</div>`
     : fields;
@@ -742,7 +748,7 @@ function registrySignalTypeEditor(direction, c, index, driverClass) {
     return '<div class="hw-field"><span class="hw-label">Signal type</span><span class="hw-desc">Digital / HX711 (DOUT and SCK)</span></div>';
   if (direction === 'input' && Number(c.torque_interface || 0) === 2)
     return '<div class="hw-field"><span class="hw-label">Signal type</span><span class="hw-desc">Digital / dual square-wave capture</span></div>';
-  if (direction === 'input' && ['torque','general_torque'].includes(registryDerivedPurpose(direction,c))) return '';
+  if (direction === 'input' && ['torque','general_torque','thrust','general_thrust'].includes(registryDerivedPurpose(direction,c))) return '';
   if (direction === 'input' && registryTemperatureIsDigital(c)) {
     const signal = Number(c.temp_interface) === 5 ? 'Digital / OneWire' : 'Digital / SPI';
     return `<div class="hw-field"><span class="hw-label">Signal type</span><span class="hw-desc">Set by the selected digital temperature-sensor interface.</span><select class="${driverClass}" disabled><option selected>${signal}</option></select></div>`;
@@ -817,8 +823,14 @@ function registryInputOptionsEditor(direction, c, index) {
             <label class="hw-toggle"><input class="${pulldownClass}${pullConflict}" type="checkbox" ${c.pulldown ? 'checked' : ''} onchange="updateRegistryChannel('input',${index},'pulldown',this.checked)"><span></span> Pull-down</label>
           </div></div>`;
 }
-function updateRegistryRangeField(direction, index, key, value, scale) {
-  updateRegistryChannel(direction, index, key, Number(value) / Number(scale || 1));
+function updateRegistryRangeField(direction, index, key, input, scale) {
+  updateRegistryChannel(direction, index, key, registryParseValue(input.value) / scale);
+  if (direction !== 'output') return;
+  const card = input.closest('.registry-card'), c = registryRoot().outputs[index];
+  const recap = card?.querySelector('[data-output-endpoints]');
+  if (recap) recap.textContent = registryOutputSummary(c);
+  const minimum = card?.querySelector('[data-minimum-signal]');
+  if (minimum) minimum.textContent = registryMinimumSignal(c);
 }
 function registryCoreActuatorPurposeKey(c) {
   const id = String(c?.id || '');
@@ -1076,25 +1088,25 @@ function registryStarterEnableSubcard(c) {
     </div></div>
   </div>`;
 }
+function registryMinimumSignal(c) {
+  if (registryRangeProblem(c)) return 'Check electrical endpoints';
+  const demand = Number(c.min_run_demand || 0);
+  if (!demand) return 'No minimum set';
+  const {power,scale=1,unit} = registryRangeMeta('output',c);
+  const reversed = c.invert && !power;
+  const value = Number(c.min) + (c.max-c.min)*(reversed ? 1-demand : demand);
+  return (unit==='%' ? (value*scale).toFixed(1)+'% PWM duty' : Math.round(value)+' µs pulse') + (reversed?' (inverted)':'');
+}
 function registryMinimumRunEditor(c, index) {
   const purpose = registryDerivedPurpose('output',c);
   if (purpose === 'main_fuel') return `<div class="hw-item-card registry-subcard" style="grid-column:1/-1;margin:.35rem 0 0"><div class="registry-card-summary"><div><strong>Minimum reliable fuel-pump command</strong><div class="hw-desc">Calibrated on the <a href="/calibration.html">Calibration page</a>. It is applied inside the electrical endpoints above and does not rewrite them.</div></div></div></div>`;
   if (!['oil_pump','fuel_pump','coolant_pump','scavenge_pump','cooling_fan'].includes(purpose) || outputDriverIsOnOff(c.driver)) return '';
   const pct = Math.max(0,Math.min(100,Number(c.min_run_demand||0)*100));
-  const electricalDemand = c.invert ? 1 - pct/100 : pct/100;
-  let physical = '';
-  if (Number(c.driver) === 5) {
-    const lo=Number(c.min||0)*100, hi=Number(c.max??1)*100;
-    physical = `${(lo + electricalDemand*(hi-lo)).toFixed(1)}% PWM duty${c.invert ? ' (inverted)' : ''}`;
-  } else if (Number(c.driver) === 6) {
-    const lo=Number(c.min||1000), hi=Number(c.max||2000);
-    physical = `${Math.round(lo + electricalDemand*(hi-lo))} us pulse${c.invert ? ' (inverted)' : ''}`;
-  }
   return `<div class="hw-item-card registry-subcard" style="grid-column:1/-1;margin:.35rem 0 0">
-    <div class="registry-card-summary"><div><strong>Minimum reliable running command</strong><div class="hw-desc">A nonzero command below this hardware value is raised to it. The output remains fully off at 0%. An automatic oil-pressure controller may apply its own higher minimum under Controllers.</div></div></div>
+    <div class="registry-card-summary"><div><strong>Minimum reliable running command</strong><div class="hw-desc">A nonzero command below this hardware value is raised to it. A 0% command bypasses this minimum.${purpose==='oil_pump'?' The oil-pressure controller may set a higher minimum.':''}</div></div></div>
     <div class="registry-card-editor" style="display:block"><div class="hw-grid">
       <div class="hw-field"><span class="hw-label">Minimum reliable command (%)</span><input type="number" min="0" max="100" step="0.1" value="${registryFormatValue(pct,1)}" onchange="updateRegistryChannel('output',${index},'min_run_demand',Math.max(0,Math.min(1,(+this.value||0)/100)))"></div>
-      <div class="hw-field"><span class="hw-label">Calculated electrical signal</span><span class="hw-desc">Derived from the electrical endpoints; rerun or review this calibration after changing them.</span><output>${escapeHtmlText(physical || 'On / off')}</output></div>
+      <div class="hw-field"><span class="hw-label">Calculated electrical signal</span><span class="hw-desc">Derived from the electrical endpoints; rerun or review this calibration after changing them.</span><output data-minimum-signal>${escapeHtmlText(registryMinimumSignal(c))}</output></div>
     </div></div>
   </div>`;
 }

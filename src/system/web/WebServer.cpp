@@ -53,6 +53,11 @@ extern AnalogLinearSensor g_sensorFuelFlow;
 #include <new>
 #include <optional>
 
+// Share the async server's default template callback setup across JSON replies.
+static void sendJsonReply(AsyncWebServerRequest* req, int status, const char* body) {
+    req->send(status, "application/json", body);
+}
+
 static volatile bool _otaPendingRestart      = false;
 static volatile bool _otaInProgress          = false;
 static bool          _otaError               = false;
@@ -243,8 +248,7 @@ static void _releaseLogRead(AsyncWebServerRequest* req) {
 
 static bool _gateLogRead(AsyncWebServerRequest* req) {
     if (_claimLogRead(req)) return true;
-    req->send(429, "application/json",
-        "{\"error\":\"Another log view or download is in progress; retry shortly\"}");
+    sendJsonReply(req, 429, "{\"error\":\"Another log view or download is in progress; retry shortly\"}");
     return false;
 }
 
@@ -334,8 +338,7 @@ static bool _claimWebRx(AsyncWebServerRequest* req, size_t index,
             portEXIT_CRITICAL(&s_webRxMux);
             if (candidate) heap_caps_free(candidate);
             if (reportConflict) {
-                req->send(409, "application/json",
-                          "{\"error\":\"Another configuration transfer is in progress\"}");
+                sendJsonReply(req, 409, "{\"error\":\"Another configuration transfer is in progress\"}");
             }
             return false;
         }
@@ -347,8 +350,7 @@ static bool _claimWebRx(AsyncWebServerRequest* req, size_t index,
             portEXIT_CRITICAL(&s_webRxMux);
             if (candidate) heap_caps_free(candidate);
             if (reportConflict) {
-                req->send(503, "application/json",
-                          "{\"error\":\"Not enough maintenance memory; retry after closing other ECU pages\"}");
+                sendJsonReply(req, 503, "{\"error\":\"Not enough maintenance memory; retry after closing other ECU pages\"}");
             }
             return false;
         }
@@ -473,7 +475,7 @@ static bool _maintenanceUploadInProgress() {
 
 static bool _rejectMaintenanceConflict(AsyncWebServerRequest* req, bool commandEnvelope = false) {
     if (!_maintenanceUploadInProgress()) return false;
-    req->send(423, "application/json", commandEnvelope
+    sendJsonReply(req, 423, commandEnvelope
         ? "{\"ok\":false,\"error\":\"Maintenance upload in progress\"}"
         : "{\"error\":\"maintenance upload in progress\"}");
     return true;
@@ -512,7 +514,7 @@ static void _sendApplyAcknowledgement(AsyncWebServerRequest* req, uint32_t gener
         ? "{\"ok\":true,\"saved\":false,\"persist\":\"deferred_until_safe\",\"applying\":true,\"live_now\":false,\"apply_generation\":%lu,\"apply_boot\":%lu}"
         : "{\"ok\":true,\"saved\":true,\"applying\":true,\"apply_generation\":%lu,\"apply_boot\":%lu}",
         (unsigned long)generation, (unsigned long)EngineData::instance().bootCount);
-    req->send(200, "application/json", reply);
+    sendJsonReply(req, 200, reply);
 }
 
 static bool _isStandbyToolCommand(OTCommand cmd) {
@@ -721,10 +723,11 @@ static const char* _commandPreflightRejectReason(const OTPacket& pkt) {
     if (pkt.cmd == OTCommand::CLEAR_FAULT && ed.dryOilStopActive)
         return "The protected oil-pump coast window is still active";
     if (pkt.cmd == OTCommand::EXTRA_COOLDOWN && pkt.iParam > 0) {
-        const bool ecUseStarter = HardwareConfig::hasStarter && Config::cooldownUseStarter;
-        const bool ecUseOil = HardwareConfig::hasOilPump && Config::cooldownUseOilPump;
-        const bool ecUseScavenge = HardwareConfig::hasOilScavengePump && Config::cooldownUseScavengePump;
-        if (!ecUseStarter && !ecUseOil && !ecUseScavenge) {
+        const bool ecUseStarter = HardwareConfig::hasStarter && Config::extraStarterPct > 0;
+        const bool ecUseOil = HardwareConfig::hasOilPump && Config::extraOilPct > 0;
+        const bool ecUseScavenge = HardwareConfig::hasOilScavengePump && Config::extraScavengePct > 0;
+        const bool ecUseFan = HardwareConfig::hasCoolFan && Config::extraFanPct > 0;
+        if (!ecUseStarter && !ecUseOil && !ecUseScavenge && !ecUseFan) {
             return "No fitted cooldown actuator is enabled";
         }
     }
@@ -917,7 +920,7 @@ static const char* _startPreflightRejectReason(bool allowEligibleSensorOverride 
 static void _sendCommandReject(AsyncWebServerRequest* req, int status, const char* reason) {
     snprintf(g_webTxBuf, sizeof(g_webTxBuf),
              "{\"ok\":false,\"error\":\"%s\"}", reason ? reason : "Command rejected");
-    req->send(status, "application/json", g_webTxBuf);
+    sendJsonReply(req, status, g_webTxBuf);
 }
 
 static int _assetIndex(String filename) {
@@ -1043,7 +1046,7 @@ static void __attribute__((noinline)) _handleStartRequest(
     OTPacket packet{reducedPower ? OTCommand::START_LIMITED : OTCommand::START};
     packet.requestId = requestId;
     if (!CommandQueue::push(packet)) {
-        req->send(503, "application/json", "{\"ok\":false,\"error\":\"Command queue full\"}");
+        sendJsonReply(req, 503, "{\"ok\":false,\"error\":\"Command queue full\"}");
         return;
     }
 
@@ -1051,7 +1054,7 @@ static void __attribute__((noinline)) _handleStartRequest(
     char reason[120] = {};
     if (!CommandQueue::waitResult(requestId, 150, accepted, reason, sizeof(reason))) {
         if (CommandQueue::cancelPendingResult(requestId)) {
-            req->send(504, "application/json", reducedPower
+            sendJsonReply(req, 504, reducedPower
                 ? "{\"ok\":false,\"error\":\"ECU core did not claim reduced-power START in time; request canceled\"}"
                 : "{\"ok\":false,\"error\":\"ECU core did not claim START in time; request canceled\"}");
             return;
@@ -1059,7 +1062,7 @@ static void __attribute__((noinline)) _handleStartRequest(
         // The ECU atomically claimed the request before cancellation. Its
         // decision path is synchronous; wait for that definitive result.
         if (!CommandQueue::waitResult(requestId, 1000, accepted, reason, sizeof(reason))) {
-            req->send(504, "application/json", reducedPower
+            sendJsonReply(req, 504, reducedPower
                 ? "{\"ok\":false,\"error\":\"ECU reset or became unavailable while deciding reduced-power START; verify ECU state before retrying\"}"
                 : "{\"ok\":false,\"error\":\"ECU reset or became unavailable while deciding START; verify ECU state before retrying\"}");
             return;
@@ -1079,7 +1082,7 @@ static void __attribute__((noinline)) _handleStartRequest(
                  "{\"ok\":true,\"started\":true,\"request_id\":%lu}",
                  (unsigned long)requestId);
     }
-    req->send(200, "application/json", g_webTxBuf);
+    sendJsonReply(req, 200, g_webTxBuf);
 }
 
 static void _recoverInterruptedAssetUpdate() {
@@ -1556,7 +1559,7 @@ static bool _appendConfigUpload(AsyncWebServerRequest* req, const uint8_t* data,
         return true;
     }
     _finishConfigUpload();
-    req->send(400, "application/json", "{\"error\":\"configuration upload is too large or could not be staged\"}");
+    sendJsonReply(req, 400, "{\"error\":\"configuration upload is too large or could not be staged\"}");
     return false;
 }
 
@@ -1633,7 +1636,7 @@ static bool _rejectWrongConfigEcu(AsyncWebServerRequest* req, size_t index) {
     const auto* expected = req->getParam("ecu_id");
     if (expected && expected->value() != s_setupEcuId) {
         if (index == 0)
-            req->send(409, "application/json", "{\"error\":\"The connected ECU changed. Reload before saving.\"}");
+            sendJsonReply(req, 409, "{\"error\":\"The connected ECU changed. Reload before saving.\"}");
         return true;
     }
     if (const auto* boot = req->getParam("boot_count")) {
@@ -1641,7 +1644,7 @@ static bool _rejectWrongConfigEcu(AsyncWebServerRequest* req, size_t index) {
         snprintf(current, sizeof(current), "%lu", (unsigned long)EngineData::instance().bootCount);
         if (boot->value() != current) {
             if (index == 0)
-                req->send(409, "application/json", "{\"error\":\"The ECU restarted. Capture both endpoints again.\"}");
+                sendJsonReply(req, 409, "{\"error\":\"The ECU restarted. Capture both endpoints again.\"}");
             return true;
         }
     }
@@ -3179,8 +3182,7 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
     }
     doc.clear();
     doc.shrinkToFit();
-    req->send(503, "application/json",
-              "{\"error\":\"Not enough memory for a complete telemetry snapshot; retry\"}");
+    sendJsonReply(req, 503, "{\"error\":\"Not enough memory for a complete telemetry snapshot; retry\"}");
 #endif
 }
 
@@ -3200,8 +3202,7 @@ static void _sendWorkspaceSnapshot(AsyncWebServerRequest* req, JsonDocument& doc
     doc.shrinkToFit();
     if (!response || !response->_sourceValid()) {
         delete response;
-        req->send(503, "application/json",
-                  "{\"error\":\"Not enough memory for a complete snapshot; retry shortly\"}");
+        sendJsonReply(req, 503, "{\"error\":\"Not enough memory for a complete snapshot; retry shortly\"}");
         return;
     }
     _finalizeJsonResponse(response);
@@ -3567,7 +3568,7 @@ void WebServer::_setupRoutes() {
 
         const size_t needed = measureJson(doc);
         if (needed + 1 > sizeof(g_webTxBuf)) {
-            req->send(500, "application/json", "{\"error\":\"session status response too large\"}");
+            sendJsonReply(req, 500, "{\"error\":\"session status response too large\"}");
             return;
         }
         const size_t n = serializeJson(doc, g_webTxBuf, sizeof(g_webTxBuf));
@@ -3631,14 +3632,12 @@ void WebServer::_setupRoutes() {
         if (!ConfigFileTransaction::isStable(version) ||
             !_locateUnifiedConfigSection(Config::SECTION, sectionOffset, sectionLen) ||
             ConfigFileTransaction::readVersion() != version) {
-            req->send(503, "application/json",
-                      "{\"error\":\"settings file is temporarily unavailable\"}");
+            sendJsonReply(req, 503, "{\"error\":\"settings file is temporarily unavailable\"}");
             return;
         }
         auto* resp = _beginEngineFileRead(req, sectionOffset, sectionLen, version);
         if (!resp) {
-            req->send(503, "application/json",
-                      "{\"error\":\"not enough memory to read settings\"}");
+            sendJsonReply(req, 503, "{\"error\":\"not enough memory to read settings\"}");
             return;
         }
         _finalizeJsonResponse(resp);
@@ -3683,22 +3682,22 @@ void WebServer::_setupRoutes() {
             if (index + len < total) return;   // wait for more chunks
             WebRxRelease release(req);
             if (g_webRxOverflow) {
-                req->send(400, "application/json", "{\"error\":\"request body too large\"}");
+                sendJsonReply(req, 400, "{\"error\":\"request body too large\"}");
                 return;
             }
             auto& patchEdBeforeGate = EngineData::instance();
             const bool liveWindowBeforeGate =
                 patchEdBeforeGate.mode == SysMode::RUNNING && patchEdBeforeGate.devMode;
             if (Config::isLocked() && !liveWindowBeforeGate) {
-                req->send(423, "application/json", "{\"error\":\"settings are read-only during STARTUP and SHUTDOWN; RUNNING permits only marked live fields when Developer Mode was enabled before start\"}");
+                sendJsonReply(req, 423, "{\"error\":\"settings are read-only during STARTUP and SHUTDOWN; RUNNING permits only marked live fields when Developer Mode was enabled before start\"}");
                 return;
             }
             if (!_isStandbyLike(EngineData::instance().mode)) {
-                req->send(423, "application/json", "{\"error\":\"full settings replacement is available only while not running; use PATCH for fields marked Applies live\"}");
+                sendJsonReply(req, 423, "{\"error\":\"full settings replacement is available only while not running; use PATCH for fields marked Applies live\"}");
                 return;
             }
             if (!ConfigApplyGate::tryBeginWebWrite()) {
-                req->send(409, "application/json", "{\"error\":\"START transition or another configuration update is in progress\"}");
+                sendJsonReply(req, 409, "{\"error\":\"START transition or another configuration update is in progress\"}");
                 return;
             }
             auto& patchEdAfterGate = EngineData::instance();
@@ -3711,12 +3710,12 @@ void WebServer::_setupRoutes() {
                 patchEdAfterGate.mode == SysMode::RUNNING && patchEdAfterGate.devMode;
             if (Config::isLocked() && !liveWindowAfterGate) {
                 ConfigApplyGate::release();
-                req->send(409, "application/json", "{\"error\":\"configuration became locked before it could be applied\"}");
+                sendJsonReply(req, 409, "{\"error\":\"configuration became locked before it could be applied\"}");
                 return;
             }
             if (!_isStandbyLike(EngineData::instance().mode)) {
                 ConfigApplyGate::release();
-                req->send(409, "application/json", "{\"error\":\"engine became active before full settings replacement\"}");
+                sendJsonReply(req, 409, "{\"error\":\"engine became active before full settings replacement\"}");
                 return;
             }
             // A settings transaction temporarily needs one complete validated
@@ -3729,7 +3728,7 @@ void WebServer::_setupRoutes() {
                     DeserializationError::Ok ||
                 !Config::validateJson(incoming)) {
                 ConfigApplyGate::release();
-                req->send(400, "application/json", "{\"ok\":false,\"error\":\"settings rejected - check JSON and loaded engine profile_id\"}");
+                sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"settings rejected - check JSON and loaded engine profile_id\"}");
                 return;
             }
             char* candidateJson = nullptr;
@@ -3739,15 +3738,14 @@ void WebServer::_setupRoutes() {
                 incoming, candidateJson, candidateLen, g_webTxBuf, sizeof(g_webTxBuf), !restart);
             if (!ok) {
                 ConfigApplyGate::release();
-                req->send(500, "application/json", "{\"ok\":false,\"error\":\"settings were valid but could not be written to storage\"}");
+                sendJsonReply(req, 500, "{\"ok\":false,\"error\":\"settings were valid but could not be written to storage\"}");
                 return;
             }
             if (restart) {
                 free(candidateJson);
                 // Retain WebWriting until boot loads the committed settings.
                 _scheduleRestart("complete settings replacement", 2000);
-                req->send(200, "application/json",
-                          "{\"ok\":true,\"saved\":true,\"reboot\":true,\"applying\":false}");
+                sendJsonReply(req, 200, "{\"ok\":true,\"saved\":true,\"reboot\":true,\"applying\":false}");
                 return;
             }
             // Release HTTP request/response memory before Core 1 constructs
@@ -3774,18 +3772,18 @@ void WebServer::_setupRoutes() {
             if (index + len < total) return;   // wait for more chunks
             WebRxRelease release(req);
             if (g_webRxOverflow) {
-                req->send(400, "application/json", "{\"error\":\"request body too large\"}");
+                sendJsonReply(req, 400, "{\"error\":\"request body too large\"}");
                 return;
             }
             auto& patchEdBeforeGate = EngineData::instance();
             const bool liveWindowBeforeGate =
                 patchEdBeforeGate.mode == SysMode::RUNNING && patchEdBeforeGate.devMode;
             if (Config::isLocked() && !liveWindowBeforeGate) {
-                req->send(423, "application/json", "{\"error\":\"settings are read-only during STARTUP and SHUTDOWN; RUNNING permits only marked live fields when Developer Mode was enabled before start\"}");
+                sendJsonReply(req, 423, "{\"error\":\"settings are read-only during STARTUP and SHUTDOWN; RUNNING permits only marked live fields when Developer Mode was enabled before start\"}");
                 return;
             }
             if (!ConfigApplyGate::tryBeginWebWrite()) {
-                req->send(409, "application/json", "{\"error\":\"START transition or another configuration update is in progress\"}");
+                sendJsonReply(req, 409, "{\"error\":\"START transition or another configuration update is in progress\"}");
                 return;
             }
             auto& patchEdAfterGate = EngineData::instance();
@@ -3798,7 +3796,7 @@ void WebServer::_setupRoutes() {
                 patchEdAfterGate.mode == SysMode::RUNNING && patchEdAfterGate.devMode;
             if (Config::isLocked() && !liveWindowAfterGate) {
                 ConfigApplyGate::release();
-                req->send(409, "application/json", "{\"error\":\"configuration became locked before it could be applied\"}");
+                sendJsonReply(req, 409, "{\"error\":\"configuration became locked before it could be applied\"}");
                 return;
             }
             // See the full settings replacement above. The browser reconnects
@@ -3817,7 +3815,7 @@ void WebServer::_setupRoutes() {
 #endif
             if (patchError != DeserializationError::Ok) {
                 ConfigApplyGate::release();
-                req->send(400, "application/json", "{\"error\":\"bad json\"}");
+                sendJsonReply(req, 400, "{\"error\":\"bad json\"}");
                 return;
             }
             const SysMode patchMode = EngineData::instance().mode;
@@ -3827,14 +3825,12 @@ void WebServer::_setupRoutes() {
                  !EngineData::instance().devMode ||
                  !_runtimeTuningPatchAllowed(patch.as<JsonObjectConst>()))) {
                 ConfigApplyGate::release();
-                req->send(423, "application/json",
-                    "{\"ok\":false,\"error\":\"while running, only fields marked Applies live may be changed; stop the engine for all other settings\"}");
+                sendJsonReply(req, 423, "{\"ok\":false,\"error\":\"while running, only fields marked Applies live may be changed; stop the engine for all other settings\"}");
                 return;
             }
             if (activePatch && !_runtimeGovernorAuthorityPreserved(patch.as<JsonObjectConst>())) {
                 ConfigApplyGate::release();
-                req->send(423, "application/json",
-                    "{\"ok\":false,\"error\":\"Pitch Gain cannot cross zero while running because that would transfer governor authority between fuel and propeller pitch; stop the turbine to change control mode\"}");
+                sendJsonReply(req, 423, "{\"ok\":false,\"error\":\"Pitch Gain cannot cross zero while running because that would transfer governor authority between fuel and propeller pitch; stop the turbine to change control mode\"}");
                 return;
             }
             // Load current config into a document, merge patch on top, re-apply.
@@ -3870,8 +3866,7 @@ void WebServer::_setupRoutes() {
                               static_cast<unsigned>(ESP.getFreeHeap()),
                               static_cast<unsigned>(ESP.getMaxAllocHeap()));
                 ConfigApplyGate::release();
-                req->send(503, "application/json",
-                          "{\"ok\":false,\"error\":\"stored settings could not be read completely; retry after the page reconnects\"}");
+                sendJsonReply(req, 503, "{\"ok\":false,\"error\":\"stored settings could not be read completely; retry after the page reconnects\"}");
                 return;
             }
 #else
@@ -3880,14 +3875,12 @@ void WebServer::_setupRoutes() {
             _mergeJsonObject(current.as<JsonObject>(), patch.as<JsonObjectConst>());
             if (!Config::validateJson(current)) {
                 ConfigApplyGate::release();
-                req->send(400, "application/json",
-                    "{\"ok\":false,\"error\":\"settings validation failed; reload Config and review invalid values\"}");
+                sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"settings validation failed; reload Config and review invalid values\"}");
                 return;
             }
             if (strcmp(current["profile_id"] | "", HardwareConfig::profileId) != 0) {
                 ConfigApplyGate::release();
-                req->send(409, "application/json",
-                    "{\"ok\":false,\"error\":\"engine profile mismatch\"}");
+                sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"engine profile mismatch\"}");
                 return;
             }
             char* candidateJson = nullptr;
@@ -3927,8 +3920,7 @@ void WebServer::_setupRoutes() {
                         patch.clear();
                         patch.shrinkToFit();
                         ConfigApplyGate::release();
-                        req->send(503, "application/json",
-                                  "{\"ok\":false,\"error\":\"Not enough memory to apply these settings. Close other ECU pages and retry. No changes were saved.\"}");
+                        sendJsonReply(req, 503, "{\"ok\":false,\"error\":\"Not enough memory to apply these settings. Close other ECU pages and retry. No changes were saved.\"}");
                         return;
                     }
                 }
@@ -3961,7 +3953,7 @@ void WebServer::_setupRoutes() {
             if (!ok) {
                 if (candidateJson) free(candidateJson);
                 ConfigApplyGate::release();
-                req->send(500, "application/json",
+                sendJsonReply(req, 500,
                     activePatch
                         ? "{\"ok\":false,\"error\":\"live tuning could not be queued safely; stop the turbine and save again\"}"
                         : "{\"ok\":false,\"error\":\"settings were valid but could not be written to storage\"}");
@@ -3973,8 +3965,7 @@ void WebServer::_setupRoutes() {
                 Config::clearStagedJsonCandidate();
                 // Keep START locked until boot applies the committed values.
                 _scheduleRestart("full settings save", 2000);
-                req->send(200, "application/json",
-                          "{\"ok\":true,\"saved\":true,\"reboot\":true,\"applying\":false}");
+                sendJsonReply(req, 200, "{\"ok\":true,\"saved\":true,\"reboot\":true,\"applying\":false}");
                 return;
             }
             // A marked live patch is a tiny scalar-only document and the
@@ -4002,7 +3993,7 @@ void WebServer::_setupRoutes() {
         char body[80];
         snprintf(body, sizeof(body), "{\"theme\":\"%s\",\"dashboard_accents\":%s}",
                  Config::uiTheme, Config::dashboardAccents ? "true" : "false");
-        req->send(200, "application/json", body);
+        sendJsonReply(req, 200, body);
     });
 
     // POST /api/theme?t=<key>&a=<0|1> — persist appearance into ecu_config.json so
@@ -4011,12 +4002,11 @@ void WebServer::_setupRoutes() {
     _server.on("/api/theme", HTTP_POST, [](AsyncWebServerRequest* req) {
         const auto& ed = EngineData::instance();
         if (ed.configStorageFault || ed.configLocked || !Config::profileMatch) {
-            req->send(409, "application/json",
-                "{\"ok\":false,\"error\":\"Restore or repair the saved engine file in System before saving appearance settings\"}");
+            sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"Restore or repair the saved engine file in System before saving appearance settings\"}");
             return;
         }
         if (!req->hasParam("t") && !req->hasParam("a")) {
-            req->send(400, "application/json", "{\"ok\":false,\"error\":\"missing appearance field\"}");
+            sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"missing appearance field\"}");
             return;
         }
         if (req->hasParam("t")) {
@@ -4025,7 +4015,7 @@ void WebServer::_setupRoutes() {
             bool ok = false;
             for (const char* v : VALID) if (t == v) { ok = true; break; }
             if (!ok) {
-                req->send(400, "application/json", "{\"ok\":false,\"error\":\"unknown theme\"}");
+                sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"unknown theme\"}");
                 return;
             }
             strncpy(Config::uiTheme, t.c_str(), sizeof(Config::uiTheme) - 1);
@@ -4034,21 +4024,20 @@ void WebServer::_setupRoutes() {
         if (req->hasParam("a")) {
             String a = req->getParam("a")->value();
             if (a != "0" && a != "1") {
-                req->send(400, "application/json", "{\"ok\":false,\"error\":\"unknown dashboard accent value\"}");
+                sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"unknown dashboard accent value\"}");
                 return;
             }
             Config::dashboardAccents = a == "1";
         }
         Config::requestSave();
-        req->send(200, "application/json", "{\"ok\":true,\"persist\":\"deferred_until_safe\"}");
+        sendJsonReply(req, 200, "{\"ok\":true,\"persist\":\"deferred_until_safe\"}");
     });
 
     // GET /api/log/raw — full event log download as NDJSON (one JSON object per line).
     // Uses AsyncFileResponse: reads LittleFS in 1460-byte TCP chunks without heap buffering.
     _server.on("/api/log/raw", HTTP_GET, [](AsyncWebServerRequest* req) {
         if (!_isStandbyLike(EngineData::instance().mode) || Config::logStandby) {
-            req->send(423, "application/json",
-                "{\"error\":\"Raw log download requires STANDBY with standby logging disabled\"}");
+            sendJsonReply(req, 423, "{\"error\":\"Raw log download requires STANDBY with standby logging disabled\"}");
             return;
         }
         if (!LittleFS.exists(FlightRecorder::PATH)) {
@@ -4064,7 +4053,7 @@ void WebServer::_setupRoutes() {
         if (!log) {
             FlightRecorder::endRawDownload();
             _releaseLogRead(req);
-            req->send(500, "application/json", "{\"error\":\"Event log could not be opened; retry the download\"}");
+            sendJsonReply(req, 500, "{\"error\":\"Event log could not be opened; retry the download\"}");
             return;
         }
         AsyncWebServerResponse* resp = req->beginResponse(
@@ -4084,8 +4073,7 @@ void WebServer::_setupRoutes() {
     // Use /api/log/raw for the complete zero-copy NDJSON download.
     _server.on("/api/log/csv", HTTP_GET, [](AsyncWebServerRequest* req) {
         if (!_isStandbyLike(EngineData::instance().mode) || Config::logStandby) {
-            req->send(423, "application/json",
-                "{\"error\":\"Log download requires STANDBY with standby logging disabled\"}");
+            sendJsonReply(req, 423, "{\"error\":\"Log download requires STANDBY with standby logging disabled\"}");
             return;
         }
         if (!_gateLogRead(req)) return;
@@ -4128,7 +4116,7 @@ void WebServer::_setupRoutes() {
             new (std::nothrow) OwnedPayloadResponse(g_webTxBuf, output.size(), 200, "text/csv");
         if (!resp || !resp->_sourceValid()) {
             delete resp;
-            if(output.failed())req->send(500,"application/json","{\"error\":\"Event CSV exceeds the export buffer; use Event NDJSON\"}");
+            if(output.failed())sendJsonReply(req, 500, "{\"error\":\"Event CSV exceeds the export buffer; use Event NDJSON\"}");
             else _sendBorrowedWebRxJson(req,g_webTxBuf,output.size(),200,false,"text/csv","event_log.csv");
         } else {
             resp->addHeader("Content-Disposition", "attachment; filename=\"event_log.csv\"");
@@ -4147,7 +4135,7 @@ void WebServer::_setupRoutes() {
         size_t n = _buildCompactTelemetry(
             g_webTxBuf, sizeof(g_webTxBuf), s_restTelemetryDoc);
         if (n >= sizeof(g_webTxBuf)) {
-            req->send(500, "application/json", "{\"error\":\"telemetry response too large\"}");
+            sendJsonReply(req, 500, "{\"error\":\"telemetry response too large\"}");
             return;
         }
         _sendOwnedJson(req, g_webTxBuf, n);
@@ -4160,7 +4148,7 @@ void WebServer::_setupRoutes() {
         JsonDocument doc;
         const size_t n = _buildTelemetryText(g_webTxBuf, sizeof(g_webTxBuf), doc);
         if (n >= sizeof(g_webTxBuf)) {
-            req->send(500, "application/json", "{\"error\":\"telemetry text too large\"}");
+            sendJsonReply(req, 500, "{\"error\":\"telemetry text too large\"}");
             return;
         }
         _sendOwnedJson(req, g_webTxBuf, n);
@@ -4186,7 +4174,7 @@ void WebServer::_setupRoutes() {
             ed.loopSequencerMs, ed.loopControllersMs, ed.loopActuatorsMs,
             ed.loopLoggingMs, ed.loopLedMs);
         if (n <= 0 || (size_t)n >= sizeof(g_webTxBuf)) {
-            req->send(500, "application/json", "{\"error\":\"diagnostics response too large\"}");
+            sendJsonReply(req, 500, "{\"error\":\"diagnostics response too large\"}");
             return;
         }
         _sendOwnedJson(req, g_webTxBuf, (size_t)n);
@@ -4197,8 +4185,7 @@ void WebServer::_setupRoutes() {
     // The display response is capped so AsyncResponseStream stays bounded.
     _server.on("/api/log", HTTP_GET, [](AsyncWebServerRequest* req) {
         if (!_isStandbyLike(EngineData::instance().mode) || Config::logStandby) {
-            req->send(423, "application/json",
-                "{\"error\":\"Log viewing requires STANDBY with standby logging disabled\"}");
+            sendJsonReply(req, 423, "{\"error\":\"Log viewing requires STANDBY with standby logging disabled\"}");
             return;
         }
         if (!_gateLogRead(req)) return;
@@ -4241,9 +4228,9 @@ void WebServer::_setupRoutes() {
     // POST /api/stop
     _server.on("/api/stop", HTTP_POST, [](AsyncWebServerRequest* req) {
         if (CommandQueue::pushEmergencyStop({ OTCommand::STOP })) {
-            req->send(200, "application/json", "{\"ok\":true}");
+            sendJsonReply(req, 200, "{\"ok\":true}");
         } else {
-            req->send(503, "application/json", "{\"ok\":false,\"error\":\"STOP could not be queued\"}");
+            sendJsonReply(req, 503, "{\"ok\":false,\"error\":\"STOP could not be queued\"}");
         }
     });
 
@@ -4253,9 +4240,9 @@ void WebServer::_setupRoutes() {
         if (const char* reject = _commandPreflightRejectReason(packet)) {
             _sendCommandReject(req, 409, reject);
         } else if (CommandQueue::pushEmergencyFront(packet)) {
-            req->send(200, "application/json", "{\"ok\":true}");
+            sendJsonReply(req, 200, "{\"ok\":true}");
         } else {
-            req->send(503, "application/json", "{\"ok\":false,\"error\":\"Afterburner STOP could not be queued\"}");
+            sendJsonReply(req, 503, "{\"ok\":false,\"error\":\"Afterburner STOP could not be queued\"}");
         }
     });
 
@@ -4267,7 +4254,7 @@ void WebServer::_setupRoutes() {
             if (!_appendWebRx(req, data, len, index)) return;
             if (index + len < total) return;
             WebRxRelease release(req);
-            if (g_webRxOverflow) { req->send(400, "application/json", "{\"error\":\"request too large\"}"); return; }
+            if (g_webRxOverflow) { sendJsonReply(req, 400, "{\"error\":\"request too large\"}"); return; }
             static JsonDocument doc;   // static: one allocation reused across all /api/command calls
             doc.clear();
             if (deserializeJson(doc, g_webRxBuf, g_webRxLen)) {
@@ -4323,7 +4310,7 @@ void WebServer::_setupRoutes() {
                 bool accepted = false;
                 if (CommandQueue::push(pkt) &&
                     CommandQueue::waitResult(pkt.requestId, 500, accepted, nullptr, 0) && accepted) {
-                    req->send(200, "application/json", "{\"ok\":true}");
+                    sendJsonReply(req, 200, "{\"ok\":true}");
                 } else {
                     CommandQueue::cancelPendingResult(pkt.requestId);
                     _sendCommandReject(req, 409, "Pulse unconfirmed. Wait for the test to end.");
@@ -4333,9 +4320,9 @@ void WebServer::_setupRoutes() {
             bool queued = pkt.cmd == OTCommand::AB_STOP
                         ? CommandQueue::pushEmergencyFront(pkt) : CommandQueue::push(pkt);
             if (queued) {
-                req->send(200, "application/json", "{\"ok\":true}");
+                sendJsonReply(req, 200, "{\"ok\":true}");
             } else {
-                req->send(503, "application/json", "{\"ok\":false,\"error\":\"Command queue full\"}");
+                sendJsonReply(req, 503, "{\"ok\":false,\"error\":\"Command queue full\"}");
             }
         });
 
@@ -4344,21 +4331,18 @@ void WebServer::_setupRoutes() {
         if (_rejectWrongConfigEcu(req, 0)) return;
         if (_rejectMaintenanceConflict(req)) return;
         if (!_isStandbyLike(EngineData::instance().mode)) {
-            req->send(423, "application/json",
-                "{\"error\":\"Engine must be in STANDBY or FAULT to delete session logs\"}");
+            sendJsonReply(req, 423, "{\"error\":\"Engine must be in STANDBY or FAULT to delete session logs\"}");
             return;
         }
         if (SessionLogger::captureActive() || SessionLogger::queuedRows() > 0) {
-            req->send(409, "application/json",
-                "{\"ok\":false,\"error\":\"Session recording is still finalizing; retry in a moment\"}");
+            sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"Session recording is still finalizing; retry in a moment\"}");
             return;
         }
         if (!_removeAllSessionFiles()) {
-            req->send(500, "application/json",
-                "{\"ok\":false,\"error\":\"One or more session files could not be deleted\"}");
+            sendJsonReply(req, 500, "{\"ok\":false,\"error\":\"One or more session files could not be deleted\"}");
             return;
         }
-        req->send(200, "application/json", "{\"ok\":true}");
+        sendJsonReply(req, 200, "{\"ok\":true}");
     });
 
     // POST /api/factory_reset - reset to defaults, erase logs, reboot.
@@ -4369,32 +4353,27 @@ void WebServer::_setupRoutes() {
     _server.on("/api/factory_reset", HTTP_POST, [](AsyncWebServerRequest* req) {
         if (_rejectMaintenanceConflict(req)) return;
         if (!_isStandbyLike(EngineData::instance().mode)) {
-            req->send(423, "application/json",
-                "{\"error\":\"Engine must be in STANDBY or FAULT to perform factory reset\"}");
+            sendJsonReply(req, 423, "{\"error\":\"Engine must be in STANDBY or FAULT to perform factory reset\"}");
             return;
         }
         // Same idle-outputs rule as OTA/restore: this path reboots, and a
         // standby tool (glow, oil prime, starter test, extra cooldown) must
         // not be left mid-action when ESP.restart() fires.
         if (_outputsActiveForOta()) {
-            req->send(423, "application/json",
-                "{\"error\":\"Stop active actuator tools/cooldown before factory reset\"}");
+            sendJsonReply(req, 423, "{\"error\":\"Stop active actuator tools/cooldown before factory reset\"}");
             return;
         }
         if (SessionLogger::captureActive() || SessionLogger::queuedRows() > 0) {
-            req->send(409, "application/json",
-                "{\"ok\":false,\"error\":\"Session recording is still finalizing; retry factory reset in a moment\"}");
+            sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"Session recording is still finalizing; retry factory reset in a moment\"}");
             return;
         }
         if (!ConfigApplyGate::tryBeginWebWrite()) {
-            req->send(409, "application/json",
-                "{\"ok\":false,\"error\":\"Another configuration update or START is in progress\"}");
+            sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"Another configuration update or START is in progress\"}");
             return;
         }
         if (!_isStandbyLike(EngineData::instance().mode) || _hwRebootPending || _outputsActiveForOta()) {
             ConfigApplyGate::release();
-            req->send(409, "application/json",
-                "{\"ok\":false,\"error\":\"ECU must be idle and available to reset\"}");
+            sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"ECU must be idle and available to reset\"}");
             return;
         }
         bool wipeOk = true;
@@ -4406,15 +4385,13 @@ void WebServer::_setupRoutes() {
             static constexpr const char* stage = "/ecu_config.factory.tmp";
             if (!_copyLittleFsFile(FACTORY_CONFIG_PATH, stage)) {
                 ConfigApplyGate::release();
-                req->send(500, "application/json",
-                    "{\"ok\":false,\"error\":\"Could not stage the factory configuration. Current configuration retained.\"}");
+                sendJsonReply(req, 500, "{\"ok\":false,\"error\":\"Could not stage the factory configuration. Current configuration retained.\"}");
                 return;
             }
             if (!_validFactoryConfigFile(stage)) {
                 LittleFS.remove(stage);
                 ConfigApplyGate::release();
-                req->send(400, "application/json",
-                    "{\"ok\":false,\"error\":\"Factory configuration is malformed or its engine identities do not match. Current configuration retained.\"}");
+                sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"Factory configuration is malformed or its engine identities do not match. Current configuration retained.\"}");
                 return;
             }
             const auto result = ConfigFileTransaction::install(LittleFS, stage, Config::PATH);
@@ -4422,8 +4399,7 @@ void WebServer::_setupRoutes() {
             if (result != ConfigFileTransaction::InstallResult::Saved &&
                 result != ConfigFileTransaction::InstallResult::RollbackFailed) {
                 ConfigApplyGate::release();
-                req->send(500, "application/json",
-                    "{\"ok\":false,\"error\":\"Could not install the factory configuration. Current configuration retained.\"}");
+                sendJsonReply(req, 500, "{\"ok\":false,\"error\":\"Could not install the factory configuration. Current configuration retained.\"}");
                 return;
             }
             wipeOk = result == ConfigFileTransaction::InstallResult::Saved;
@@ -4435,8 +4411,7 @@ void WebServer::_setupRoutes() {
             removeAndVerify(ConfigFileTransaction::backupPath);
             if (!wipeOk) {
                 ConfigApplyGate::release();
-                req->send(500, "application/json",
-                    "{\"ok\":false,\"error\":\"Could not remove the configuration backup. Current configuration retained.\"}");
+                sendJsonReply(req, 500, "{\"ok\":false,\"error\":\"Could not remove the configuration backup. Current configuration retained.\"}");
                 return;
             }
             const ConfigFileTransaction::Mutation mutation;
@@ -4456,13 +4431,12 @@ void WebServer::_setupRoutes() {
                     sizeof(ed.faultDescription));
             ConfigApplyGate::release();
             Serial.println("[WebServer] Factory reset incomplete - reboot cancelled; retry is safe");
-            req->send(500, "application/json",
-                "{\"ok\":false,\"error\":\"Factory reset incomplete; one or more files or runtime counters remain. Retry after stopping downloads.\"}");
+            sendJsonReply(req, 500, "{\"ok\":false,\"error\":\"Factory reset incomplete; one or more files or runtime counters remain. Retry after stopping downloads.\"}");
             return;
         }
         _scheduleRestart("factory reset");
         Serial.println("[WebServer] Factory reset - regenerating defaults, erased logs, rebooting");
-        req->send(200, "application/json", "{\"ok\":true}");
+        sendJsonReply(req, 200, "{\"ok\":true}");
         // Reboot was already scheduled at the top of the handler (see note there).
     });
 
@@ -4517,8 +4491,7 @@ void WebServer::_setupRoutes() {
     // Without ?run=N serves the most recent (current) session.
     _server.on("/api/session/log", HTTP_GET, [](AsyncWebServerRequest* req) {
         if (!_isStandbyLike(EngineData::instance().mode)) {
-            req->send(423, "application/json",
-                "{\"error\":\"Session logs are available after the engine returns to STANDBY\"}");
+            sendJsonReply(req, 423, "{\"error\":\"Session logs are available after the engine returns to STANDBY\"}");
             return;
         }
         char path[40];
@@ -4540,7 +4513,7 @@ void WebServer::_setupRoutes() {
             return;
         }
         if (SessionLogger::isWritingSession(run)) {
-            req->send(409, "application/json", "{\"error\":\"The ECU is still saving this session. Retry shortly.\"}");
+            sendJsonReply(req, 409, "{\"error\":\"The ECU is still saving this session. Retry shortly.\"}");
             return;
         }
         // Extract filename from path for Content-Disposition
@@ -4550,7 +4523,7 @@ void WebServer::_setupRoutes() {
         snprintf(disp, sizeof(disp), "attachment; filename=\"%s\"", fname);
         File session = LittleFS.open(path, "r");
         if (!session) {
-            req->send(500, "application/json", "{\"error\":\"Session log could not be opened; retry the download\"}");
+            sendJsonReply(req, 500, "{\"error\":\"Session log could not be opened; retry the download\"}");
             return;
         }
         AsyncWebServerResponse* resp = req->beginResponse(
@@ -4581,25 +4554,25 @@ void WebServer::_setupRoutes() {
                                   total <= _otaChunkReceived - offset;
             if (index == 0) {
                 if (_otaUploadOwner && _otaUploadOwner != req) {
-                    req->send(409, "application/json", "{\"ok\":false,\"error\":\"Another firmware chunk is in progress\"}");
+                    sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"Another firmware chunk is in progress\"}");
                     return;
                 }
                 if (!validOffset) {
-                    req->send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid firmware chunk offset\"}");
+                    sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"Invalid firmware chunk offset\"}");
                     return;
                 }
                 if (replayed && finalChunk && (!_otaPendingRestart || offset != _otaFinalChunkOffset ||
                     total != _otaChunkReceived - offset)) {
-                    req->send(409, "application/json", "{\"ok\":false,\"error\":\"This firmware chunk did not commit the update\"}");
+                    sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"This firmware chunk did not commit the update\"}");
                     return;
                 }
                 if (!replayed && (_otaPendingRestart || offset != (_otaInProgress ? _otaChunkReceived : 0))) {
-                    req->send(409, "application/json", "{\"ok\":false,\"error\":\"Unexpected firmware chunk offset\"}");
+                    sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"Unexpected firmware chunk offset\"}");
                     return;
                 }
                 if (!_otaInProgress) {
                     if (_assetUploadInProgress || _configUploadOwner || !_claimIdleMaintenance()) {
-                        req->send(409, "application/json", "{\"ok\":false,\"error\":\"Engine must be idle to upload firmware\"}");
+                        sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"Engine must be idle to upload firmware\"}");
                         return;
                     }
                     _otaInProgress = true;
@@ -4609,7 +4582,7 @@ void WebServer::_setupRoutes() {
                     _releaseLiveTelemetryWorkspace();
                     if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
                         _abortFirmwareUpload();
-                        req->send(400, "application/json", "{\"ok\":false,\"error\":\"Could not begin firmware update\"}");
+                        sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"Could not begin firmware update\"}");
                         return;
                     }
                 }
@@ -4635,18 +4608,18 @@ void WebServer::_setupRoutes() {
                 Serial.printf("[OTA] %s (body %u/%u)\n", errorBody,
                     (unsigned)(index + len), (unsigned)total);
                 _abortFirmwareUpload();
-                req->send(400, "application/json", errorBody);
+                sendJsonReply(req, 400, errorBody);
                 return;
             }
             _otaUploadOwner = nullptr;
             if (replayed) {
-                req->send(finalChunk ? 200 : 202, "application/json",
+                sendJsonReply(req, finalChunk ? 200 : 202,
                     finalChunk ? "{\"ok\":true,\"reboot\":true}" :
                                  "{\"ok\":true,\"continue\":true,\"replayed\":true}");
                 return;
             }
             if (!finalChunk) {
-                req->send(202, "application/json", "{\"ok\":true,\"continue\":true}");
+                sendJsonReply(req, 202, "{\"ok\":true,\"continue\":true}");
                 return;
             }
             const bool ok = Update.end(true);
@@ -4657,7 +4630,7 @@ void WebServer::_setupRoutes() {
             } else {
                 _otaInProgress = false;
             }
-            req->send(ok ? 200 : 400, "application/json",
+            sendJsonReply(req, ok ? 200 : 400,
                 ok ? "{\"ok\":true,\"reboot\":true}" : "{\"ok\":false,\"error\":\"Firmware verification failed\"}");
         });
 
@@ -4686,28 +4659,27 @@ void WebServer::_setupRoutes() {
                  total <= _assetChunkReceived - offset));
             if (index == 0) {
                 if (_assetUploadOwner && _assetUploadOwner != req) {
-                    req->send(409, "application/json", "{\"ok\":false,\"error\":\"Another web asset chunk is in progress\"}");
+                    sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"Another web asset chunk is in progress\"}");
                     return;
                 }
                 if (asset < 0 || !validOffset) {
-                    req->send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid web asset name or offset\"}");
+                    sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"Invalid web asset name or offset\"}");
                     return;
                 }
                 if (!_assetUploadInProgress && req->hasParam("resume")) {
-                    req->send(409, "application/json", "{\"ok\":false,\"restart\":true}");
+                    sendJsonReply(req, 409, "{\"ok\":false,\"restart\":true}");
                     return;
                 }
                 if (!replayed && ((_assetUploadMask & (1u << asset)) ||
                     (_assetChunkAsset < 0 ? offset != 0
                                           : _assetChunkAsset != asset || offset != _assetChunkReceived))) {
-                    req->send(409, "application/json", "{\"ok\":false,\"error\":\"Unexpected web asset chunk or offset\"}");
+                    sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"Unexpected web asset chunk or offset\"}");
                     return;
                 }
                 if (!_assetUploadInProgress) {
                     if (!_isStandbyLike(EngineData::instance().mode) || _otaInProgress ||
                         _configUploadOwner || _outputsActiveForOta() || !_beginIdleMaintenanceWriteWindow()) {
-                        req->send(409, "application/json",
-                                  "{\"ok\":false,\"error\":\"Engine must be idle and ECU storage available to update web assets\"}");
+                        sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"Engine must be idle and ECU storage available to update web assets\"}");
                         return;
                     }
                     _assetUploadError = false;
@@ -4758,7 +4730,7 @@ void WebServer::_setupRoutes() {
             if (index + len < total) return;
             if (_assetTempFile) _assetTempFile.close();
             if (_assetUploadError) {
-                req->send(400, "application/json", "{\"ok\":false,\"error\":\"Web asset chunk rejected; upload the complete set again\"}");
+                sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"Web asset chunk rejected; upload the complete set again\"}");
                 _finishAssetUpload();
                 return;
             }
@@ -4772,7 +4744,7 @@ void WebServer::_setupRoutes() {
             _assetUploadOwner = nullptr;
             _assetUploadLastMs = millis();
             if (_assetUploadMask != WEB_ASSET_ALL) {
-                req->send(202, "application/json", replayed
+                sendJsonReply(req, 202, replayed
                     ? "{\"ok\":true,\"continue\":true,\"replayed\":true}"
                     : "{\"ok\":true,\"continue\":true}");
                 return;
@@ -4781,12 +4753,11 @@ void WebServer::_setupRoutes() {
                 // Keep the completed generation state until the scheduled
                 // reboot, just like firmware OTA, so a lost final response is
                 // also safe to retry without recommitting renamed S3 files.
-                req->send(200, "application/json",
-                    "{\"ok\":true,\"reboot\":true,\"replayed\":true}");
+                sendJsonReply(req, 200, "{\"ok\":true,\"reboot\":true,\"replayed\":true}");
                 return;
             }
             const bool ok = _commitWebAssetGeneration();
-            req->send(ok ? 200 : 400, "application/json",
+            sendJsonReply(req, ok ? 200 : 400,
                 ok ? "{\"ok\":true,\"reboot\":true}"
                    : "{\"ok\":false,\"error\":\"Web asset verification failed\"}");
             if (ok) {
@@ -4821,7 +4792,7 @@ void WebServer::_setupRoutes() {
         }
         AsyncJsonResponse* resp = new (std::nothrow) StreamedJsonResponse();
         if (!resp) {
-            req->send(503, "application/json", "{\"error\":\"insufficient memory for hardware response\"}");
+            sendJsonReply(req, 503, "{\"error\":\"insufficient memory for hardware response\"}");
             return;
         }
         JsonObject doc = resp->getRoot().as<JsonObject>();
@@ -4829,8 +4800,7 @@ void WebServer::_setupRoutes() {
         resp->setLength();
         if (resp->overflowed() || !resp->_sourceValid()) {
             delete resp;
-            req->send(503, "application/json",
-                      "{\"error\":\"could not build complete hardware response\"}");
+            sendJsonReply(req, 503, "{\"error\":\"could not build complete hardware response\"}");
             return;
         }
         _finalizeJsonResponse(resp);
@@ -4926,7 +4896,7 @@ void WebServer::_setupRoutes() {
 #endif
         }
         if (measureJson(doc) + 1 > sizeof(g_webTxBuf)) {
-            req->send(500, "application/json", "{\"error\":\"I2C discovery response too large\"}");
+            sendJsonReply(req, 500, "{\"error\":\"I2C discovery response too large\"}");
             return;
         }
         size_t n = serializeJson(doc, g_webTxBuf, sizeof(g_webTxBuf));
@@ -4994,7 +4964,7 @@ void WebServer::_setupRoutes() {
             }
         }
         if (measureJson(doc) + 1 > sizeof(g_webTxBuf)) {
-            req->send(500, "application/json", "{\"error\":\"PCB profile page is too large\"}");
+            sendJsonReply(req, 500, "{\"error\":\"PCB profile page is too large\"}");
             return;
         }
         size_t n = serializeJson(doc, g_webTxBuf, sizeof(g_webTxBuf));
@@ -5015,33 +4985,31 @@ void WebServer::_setupRoutes() {
             if (index + len < total) return;   // wait for more chunks
             WebRxRelease release(req);
             if (g_webRxOverflow) {
-                req->send(400, "application/json", "{\"error\":\"request body too large\"}");
+                sendJsonReply(req, 400, "{\"error\":\"request body too large\"}");
                 return;
             }
 
             // Only allow hardware changes in STANDBY (or FAULT — the repair path)
             if (!_isStandbyLike(EngineData::instance().mode)) {
-                req->send(423, "application/json",
-                    "{\"error\":\"Engine must be in STANDBY or FAULT to change hardware config\"}");
+                sendJsonReply(req, 423, "{\"error\":\"Engine must be in STANDBY or FAULT to change hardware config\"}");
                 return;
             }
             // Hardware save schedules a reboot — same idle-outputs rule as
             // OTA/restore so a running standby tool isn't cut mid-action.
             if (_outputsActiveForOta()) {
-                req->send(423, "application/json",
-                    "{\"error\":\"Stop active actuator tools/cooldown before saving hardware config\"}");
+                sendJsonReply(req, 423, "{\"error\":\"Stop active actuator tools/cooldown before saving hardware config\"}");
                 return;
             }
             // A complete hardware map takes effect only after reboot. Keep the
             // transaction gate claimed until then so START cannot observe a
             // partly replaced map while the old peripherals are still live.
             if (!ConfigApplyGate::tryBeginWebWrite()) {
-                req->send(409, "application/json", "{\"error\":\"START transition or another configuration update is in progress\"}");
+                sendJsonReply(req, 409, "{\"error\":\"START transition or another configuration update is in progress\"}");
                 return;
             }
             if (!_isStandbyLike(EngineData::instance().mode)) {
                 ConfigApplyGate::release();
-                req->send(409, "application/json", "{\"error\":\"engine left STANDBY before hardware update\"}");
+                sendJsonReply(req, 409, "{\"error\":\"engine left STANDBY before hardware update\"}");
                 return;
             }
             // Hardware JSON is compact on the wire but expands into a large
@@ -5051,8 +5019,7 @@ void WebServer::_setupRoutes() {
             size_t previousLen = HardwareConfig::toJson(g_webTxBuf, sizeof(g_webTxBuf));
             if (previousLen >= sizeof(g_webTxBuf)) {
                 ConfigApplyGate::release();
-                req->send(500, "application/json",
-                    "{\"ok\":false,\"error\":\"Current hardware section is too large to stage safely\"}");
+                sendJsonReply(req, 500, "{\"ok\":false,\"error\":\"Current hardware section is too large to stage safely\"}");
                 return;
             }
             // Hardware inventory is physical truth. Permit an unchanged saved
@@ -5185,7 +5152,7 @@ void WebServer::_setupRoutes() {
                 snprintf(g_webRxBuf, sizeof(g_webRxBuf),
                     "{\"ok\":false,\"error\":\"Hardware setup was rejected\",\"detail\":\"%s\",\"rebooting\":%s}",
                     rejection, restored ? "false" : "true");
-                req->send(400, "application/json", g_webRxBuf);
+                sendJsonReply(req, 400, g_webRxBuf);
                 return;
             }
             // fromJson has copied all retained hardware strings and released
@@ -5209,8 +5176,7 @@ void WebServer::_setupRoutes() {
                 _scheduleRestart("hardware save rollback");
 #endif
                 ConfigApplyGate::release();
-                req->send(500, "application/json",
-                    "{\"ok\":false,\"error\":\"Failed to atomically save hardware and settings\"}");
+                sendJsonReply(req, 500, "{\"ok\":false,\"error\":\"Failed to atomically save hardware and settings\"}");
                 return;
             }
             // HardwareConfig is now the new, persisted map, but physical
@@ -5232,7 +5198,7 @@ void WebServer::_setupRoutes() {
             EngineData::instance().propPitchDemand = parkedPitch;
             Serial.printf("[WebServer] POST /api/hardware: saved (%u bytes) - reboot in 1s\n",
                           (unsigned)g_webRxLen);
-            req->send(200, "application/json", "{\"ok\":true,\"reboot\":true}");
+            sendJsonReply(req, 200, "{\"ok\":true,\"reboot\":true}");
             _scheduleRestart("hardware config save");
         });
 
@@ -5252,22 +5218,19 @@ void WebServer::_setupRoutes() {
             // Gate on index == 0 so a multi-chunk body cannot req->send(409) once per
             // chunk (double send corrupts ESPAsyncWebServer response state).
             if (index == 0 && !_isStandbyLike(EngineData::instance().mode)) {
-                req->send(409, "application/json",
-                    "{\"ok\":false,\"error\":\"engine not in STANDBY or FAULT\"}");
+                sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"engine not in STANDBY or FAULT\"}");
                 return;
             }
             if (staged) {
                 if (index == 0) {
                     if (!ConfigApplyGate::tryBeginWebWrite()) {
-                        req->send(409, "application/json",
-                            "{\"error\":\"START transition or another configuration update is in progress\"}");
+                        sendJsonReply(req, 409, "{\"error\":\"START transition or another configuration update is in progress\"}");
                         return;
                     }
                     if (!_isStandbyLike(EngineData::instance().mode) || _hwRebootPending ||
                         !_beginMaintenanceWriteWindow()) {
                         ConfigApplyGate::release();
-                        req->send(409, "application/json",
-                            "{\"error\":\"engine must be idle and ECU storage available to save this configuration\"}");
+                        sendJsonReply(req, 409, "{\"error\":\"engine must be idle and ECU storage available to save this configuration\"}");
                         return;
                     }
                     _openConfigUpload(req, total, true);
@@ -5283,13 +5246,12 @@ void WebServer::_setupRoutes() {
             } uploadRelease{staged};
             WebRxRelease release(req);
             if (!staged && g_webRxOverflow) {
-                req->send(400, "application/json", "{\"error\":\"request body too large\"}");
+                sendJsonReply(req, 400, "{\"error\":\"request body too large\"}");
                 return;
             }
             // Re-check on completion: the engine may have left STANDBY between chunks.
             if (!_isStandbyLike(EngineData::instance().mode)) {
-                req->send(409, "application/json",
-                    "{\"ok\":false,\"error\":\"engine not in STANDBY or FAULT\"}");
+                sendJsonReply(req, 409, "{\"ok\":false,\"error\":\"engine not in STANDBY or FAULT\"}");
                 return;
             }
 #if defined(OT_PLATFORM_ESP32)
@@ -5312,7 +5274,7 @@ void WebServer::_setupRoutes() {
             }
             if (patchError != DeserializationError::Ok) {
                 const bool outOfMemory = patchError == DeserializationError::NoMemory;
-                req->send(outOfMemory ? 503 : 400, "application/json", outOfMemory
+                sendJsonReply(req, outOfMemory ? 503 : 400, outOfMemory
                     ? "{\"error\":\"not enough memory to read the hardware patch; previous configuration retained\"}"
                     : "{\"error\":\"hardware patch could not be read as JSON\"}");
                 return;
@@ -5336,7 +5298,7 @@ void WebServer::_setupRoutes() {
                              !settingsPatch.is<JsonObjectConst>() ||
                              settingsPatch.size() == 0 ||
                              !settingsPatch["profile_id"].isUnbound())) {
-                req->send(400, "application/json", "{\"error\":\"invalid combined configuration patch\"}");
+                sendJsonReply(req, 400, "{\"error\":\"invalid combined configuration patch\"}");
                 return;
             }
             for (JsonPair top : patch.as<JsonObject>()) {
@@ -5465,8 +5427,7 @@ void WebServer::_setupRoutes() {
                             if (strcmp(capture["ecu_id"] | "", s_setupEcuId) != 0 ||
                                 !capture["boot_count"].is<uint32_t>() ||
                                 capture["boot_count"].as<uint32_t>() != EngineData::instance().bootCount) {
-                                req->send(409, "application/json",
-                                          "{\"error\":\"The ECU changed or restarted. Reload Calibration and capture again.\"}");
+                                sendJsonReply(req, 409, "{\"error\":\"The ECU changed or restarted. Reload Calibration and capture again.\"}");
                                 return;
                             }
                         }
@@ -5523,8 +5484,7 @@ void WebServer::_setupRoutes() {
                 if (!patchAllowed) break;
             }
             if (!patchAllowed || patch.as<JsonObject>().size() <= (combined ? 1U : 0U)) {
-                req->send(400, "application/json",
-                    "{\"error\":\"hardware PATCH contains unsupported fields; use Hardware Save for topology changes\"}");
+                sendJsonReply(req, 400, "{\"error\":\"hardware PATCH contains unsupported fields; use Hardware Save for topology changes\"}");
                 return;
             }
             const auto* pcb = PcbProfileManager::active() ? PcbProfileManager::catalog() : nullptr;
@@ -5549,19 +5509,18 @@ void WebServer::_setupRoutes() {
                         !(expected >= 1.0f && expected <= 100.0f) ||
                         !(fabsf(divider - expected) < 0.005f) ||
                         (!legacyDivider.isUnbound() && !(fabsf((legacyDivider | 0.0f) - expected) < 0.005f))) {
-                        req->send(409, "application/json",
-                                  "{\"error\":\"Supply voltage capture is missing or out of date. Reload Calibration and capture the measured voltage again.\"}");
+                        sendJsonReply(req, 409, "{\"error\":\"Supply voltage capture is missing or out of date. Reload Calibration and capture the measured voltage again.\"}");
                         return;
                     }
                 }
             }
             HardwarePatchApplyLease applyLease;
             if (!applyLease.claim(staged)) {
-                req->send(409, "application/json", "{\"error\":\"START transition or another configuration update is in progress\"}");
+                sendJsonReply(req, 409, "{\"error\":\"START transition or another configuration update is in progress\"}");
                 return;
             }
             if (!_isStandbyLike(EngineData::instance().mode) || _hwRebootPending) {
-                req->send(409, "application/json", "{\"error\":\"ECU is restarting or left STANDBY before configuration update\"}");
+                sendJsonReply(req, 409, "{\"error\":\"ECU is restarting or left STANDBY before configuration update\"}");
                 return;
             }
             if (EngineData::instance().servoCalibrationOutput != 255) {
@@ -5586,8 +5545,7 @@ void WebServer::_setupRoutes() {
             // as its bounded Classic validation workspace.
             const bool registrySnapshotComplete = completeRegistrySnapshot();
             if (!hardwarePagePatch && !registrySnapshotComplete) {
-                req->send(503, "application/json",
-                    "{\"error\":\"Not enough memory to build a complete hardware update; no changes were saved\"}");
+                sendJsonReply(req, 503, "{\"error\":\"Not enough memory to build a complete hardware update; no changes were saved\"}");
                 return;
             }
             const bool displayOnly = registrySnapshotComplete && hardwarePagePatch &&
@@ -5637,7 +5595,7 @@ void WebServer::_setupRoutes() {
                     break;
                 }
                 if (!applied) {
-                    req->send(400, "application/json", "{\"error\":\"registry calibration channel not found\"}");
+                    sendJsonReply(req, 400, "{\"error\":\"registry calibration channel not found\"}");
                     return;
                 }
                 patch.remove("channel_registry_calibration");
@@ -5652,14 +5610,12 @@ void WebServer::_setupRoutes() {
             _mergeJsonObject(current.as<JsonObject>(), patch.as<JsonObjectConst>(),
                              combined ? "_settings_patch" : nullptr);
             if (current.overflowed() || (!hardwarePagePatch && !completeRegistrySnapshot())) {
-                req->send(503, "application/json",
-                    "{\"error\":\"Not enough memory to build a complete hardware update; no changes were saved\"}");
+                sendJsonReply(req, 503, "{\"error\":\"Not enough memory to build a complete hardware update; no changes were saved\"}");
                 return;
             }
             reconcileRegistryDigitalInputs(current);
             if (current.overflowed()) {
-                req->send(503, "application/json",
-                    "{\"error\":\"Not enough memory to build a complete hardware update; no changes were saved\"}");
+                sendJsonReply(req, 503, "{\"error\":\"Not enough memory to build a complete hardware update; no changes were saved\"}");
                 return;
             }
             if (!combined) {
@@ -5690,7 +5646,7 @@ void WebServer::_setupRoutes() {
                 snprintf(g_webTxBuf, sizeof(g_webTxBuf),
                     "{\"ok\":false,\"error\":\"hardware patch rejected\",\"detail\":\"%s\",\"rebooting\":%s}",
                     rejection, borrowsLiveRegistry ? "true" : "false");
-                req->send(400, "application/json", g_webTxBuf);
+                sendJsonReply(req, 400, g_webTxBuf);
                 return;
             }
             applyLease.handoff();
@@ -5753,7 +5709,7 @@ void WebServer::_setupRoutes() {
                     patch.clear();
                     patch.shrinkToFit();
                     _scheduleRestart("combined settings validation rollback");
-                    req->send(outOfMemory ? 503 : 400, "application/json", outOfMemory
+                    sendJsonReply(req, outOfMemory ? 503 : 400, outOfMemory
                         ? "{\"ok\":false,\"error\":\"not enough memory to validate settings; previous configuration retained\",\"rebooting\":true}"
                         : "{\"ok\":false,\"error\":\"settings do not match the proposed hardware or sequence; previous configuration retained\",\"rebooting\":true}");
                     return;
@@ -5779,7 +5735,7 @@ void WebServer::_setupRoutes() {
                 // Keep START locked and boot the still-authoritative committed
                 // file instead; atomic save never replaced it on failure.
                 _scheduleRestart("hardware save rollback");
-                req->send(500, "application/json",
+                sendJsonReply(req, 500,
                     "{\"ok\":false,\"error\":\"failed to write hardware config; restoring the previous setup\",\"rebooting\":true}"
                 );
                 return;
@@ -5806,7 +5762,7 @@ void WebServer::_setupRoutes() {
                 if (displayOnly || liveSystemPatch) {
                     bool applied = false;
                     if (_awaitConfigApply(generation, applied) && applied) {
-                        req->send(200, "application/json", "{\"ok\":true,\"saved\":true}");
+                        sendJsonReply(req, 200, "{\"ok\":true,\"saved\":true}");
                         return;
                     }
                 }
@@ -5820,27 +5776,27 @@ void WebServer::_setupRoutes() {
     _server.on("/api/ecu_config", HTTP_GET, [](AsyncWebServerRequest* req) {
         const uint32_t version = ConfigFileTransaction::readVersion();
         if (!ConfigFileTransaction::isStable(version)) {
-            req->send(503, "application/json", "{\"error\":\"Engine file is being updated; retry the download\"}");
+            sendJsonReply(req, 503, "{\"error\":\"Engine file is being updated; retry the download\"}");
             return;
         }
         if (!LittleFS.exists(Config::PATH)) {
-            req->send(404, "application/json", "{\"error\":\"ecu_config.json not found\"}");
+            sendJsonReply(req, 404, "{\"error\":\"ecu_config.json not found\"}");
             return;
         }
         File probe = LittleFS.open(Config::PATH, "r");
         const size_t fileSize = probe ? probe.size() : 0;
         probe.close();
         if (ConfigFileTransaction::readVersion() != version) {
-            req->send(503, "application/json", "{\"error\":\"Engine file is being updated; retry the download\"}");
+            sendJsonReply(req, 503, "{\"error\":\"Engine file is being updated; retry the download\"}");
             return;
         }
         if (fileSize == 0) {
-            req->send(503, "application/json", "{\"error\":\"ecu_config.json is temporarily unavailable\"}");
+            sendJsonReply(req, 503, "{\"error\":\"ecu_config.json is temporarily unavailable\"}");
             return;
         }
         auto* resp = _beginEngineFileRead(req, 0, fileSize, version);
         if (!resp) {
-            req->send(503, "application/json", "{\"error\":\"not enough memory to download configuration\"}");
+            sendJsonReply(req, 503, "{\"error\":\"not enough memory to download configuration\"}");
             return;
         }
         resp->addHeader("Content-Disposition", "attachment; filename=\"ecu_config.json\"");
@@ -5861,25 +5817,21 @@ void WebServer::_setupRoutes() {
             if (_rejectWrongConfigEcu(req, index)) return;
             if (index == 0) {
                 if (_configUploadOwner) {
-                    req->send(409, "application/json",
-                        "{\"error\":\"Another full configuration restore is in progress\"}");
+                    sendJsonReply(req, 409, "{\"error\":\"Another full configuration restore is in progress\"}");
                     return;
                 }
                 if (_otaInProgress || _assetUploadInProgress) {
-                    req->send(409, "application/json",
-                        "{\"error\":\"Another maintenance upload is in progress\"}");
+                    sendJsonReply(req, 409, "{\"error\":\"Another maintenance upload is in progress\"}");
                     return;
                 }
                 if (!_isStandbyLike(EngineData::instance().mode) || _outputsActiveForOta()) {
-                    req->send(423, "application/json",
-                        "{\"error\":\"Engine must be idle in STANDBY or FAULT to upload config\"}");
+                    sendJsonReply(req, 423, "{\"error\":\"Engine must be idle in STANDBY or FAULT to upload config\"}");
                     return;
                 }
                 // Claim both storage and configuration before accepting any bytes.
                 // Routine flash work can be holding the gate between page visits.
                 if (!_beginIdleMaintenanceWriteWindow()) {
-                    req->send(503, "application/json",
-                        "{\"error\":\"ECU storage is busy; retry the restore shortly\",\"retryable\":true}");
+                    sendJsonReply(req, 503, "{\"error\":\"ECU storage is busy; retry the restore shortly\",\"retryable\":true}");
                     return;
                 }
                 _openConfigUpload(req, total, true);
@@ -5887,8 +5839,7 @@ void WebServer::_setupRoutes() {
             if (!_appendConfigUpload(req, data, len, index, total)) return;
 
             if (!_isStandbyLike(EngineData::instance().mode)) {
-                req->send(423, "application/json",
-                    "{\"error\":\"Engine must be in STANDBY or FAULT to upload config\"}");
+                sendJsonReply(req, 423, "{\"error\":\"Engine must be in STANDBY or FAULT to upload config\"}");
                 _finishConfigUpload();
                 return;
             }
@@ -5901,14 +5852,12 @@ void WebServer::_setupRoutes() {
             static constexpr const char* SETTINGS_STAGE = "/config_apply.tmp";
             static constexpr const char* HARDWARE_STAGE = "/ecu_config.hardware.tmp";
             if (!_stageUnifiedConfigSection(Config::SECTION, SETTINGS_STAGE)) {
-                req->send(400, "application/json",
-                    "{\"error\":\"bad json or missing settings section\"}");
+                sendJsonReply(req, 400, "{\"error\":\"bad json or missing settings section\"}");
                 _finishConfigUpload();
                 return;
             }
             if (!_stageUnifiedConfigSection(HardwareConfig::SECTION, HARDWARE_STAGE)) {
-                req->send(400, "application/json",
-                    "{\"error\":\"bad json or missing hardware section\"}");
+                sendJsonReply(req, 400, "{\"error\":\"bad json or missing hardware section\"}");
                 _finishConfigUpload();
                 return;
             }
@@ -5975,8 +5924,7 @@ void WebServer::_setupRoutes() {
                 uploadedSettings.reset();
                 if (!restoreTxWorkspace()) {
                     _scheduleRestart("web workspace recovery", 1000);
-                    req->send(503, "application/json",
-                        "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
+                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
                     _finishConfigUpload();
                     return;
                 }
@@ -6007,14 +5955,12 @@ void WebServer::_setupRoutes() {
             if (!settingsApplied) {
                 if (!restoreTxWorkspace()) {
                     _scheduleRestart("web workspace recovery", 1000);
-                    req->send(503, "application/json",
-                        "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
+                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
                     _finishConfigUpload();
                     return;
                 }
                 restoreRuntime();
-                req->send(400, "application/json",
-                    "{\"error\":\"uploaded settings cleanup failed\"}");
+                sendJsonReply(req, 400, "{\"error\":\"uploaded settings cleanup failed\"}");
                 _scheduleRestart("web workspace recovery", 1000);
                 _finishConfigUpload();
                 return;
@@ -6035,13 +5981,12 @@ void WebServer::_setupRoutes() {
                 hwDoc.reset();
                 if (!restoreTxWorkspace()) {
                     _scheduleRestart("web workspace recovery", 1000);
-                    req->send(503, "application/json",
-                        "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
+                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
                     _finishConfigUpload();
                     return;
                 }
                 restoreRuntime();
-                req->send(hardwareNoMemory ? 503 : 400, "application/json",
+                sendJsonReply(req, hardwareNoMemory ? 503 : 400,
                     hardwareNoMemory
                         ? "{\"error\":\"Not enough free memory to restore this engine file; reboot and retry\"}"
                         : "{\"error\":\"invalid hardware section JSON\"}");
@@ -6071,8 +6016,7 @@ void WebServer::_setupRoutes() {
                 hwDoc.reset();
                 if (!restoreTxWorkspace()) {
                     _scheduleRestart("web workspace recovery", 1000);
-                    req->send(503, "application/json",
-                        "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
+                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
                     _finishConfigUpload();
                     return;
                 }
@@ -6093,14 +6037,12 @@ void WebServer::_setupRoutes() {
                 hwDoc.reset();
                 if (!restoreTxWorkspace()) {
                     _scheduleRestart("web workspace recovery", 1000);
-                    req->send(503, "application/json",
-                        "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
+                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
                     _finishConfigUpload();
                     return;
                 }
                 restoreRuntime();
-                req->send(400, "application/json",
-                    "{\"error\":\"hardware and settings profile_id must identify the same engine\"}");
+                sendJsonReply(req, 400, "{\"error\":\"hardware and settings profile_id must identify the same engine\"}");
                 _scheduleRestart("web workspace recovery", 1000);
                 _finishConfigUpload();
                 return;
@@ -6113,14 +6055,12 @@ void WebServer::_setupRoutes() {
                 hwDoc.reset();
                 if (!restoreTxWorkspace()) {
                     _scheduleRestart("web workspace recovery", 1000);
-                    req->send(503, "application/json",
-                        "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
+                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
                     _finishConfigUpload();
                     return;
                 }
                 restoreRuntime();
-                req->send(503, "application/json",
-                    "{\"error\":\"ECU needs more free memory to restore this engine file; reboot and retry\"}");
+                sendJsonReply(req, 503, "{\"error\":\"ECU needs more free memory to restore this engine file; reboot and retry\"}");
                 _finishConfigUpload();
                 return;
             }
@@ -6129,8 +6069,7 @@ void WebServer::_setupRoutes() {
             if (!Config::resolveRuleHandlesForHardware() ||
                 !Config::validateRuntimeHardwareDependencies()) {
                 restoreRuntime();
-                req->send(400, "application/json",
-                    "{\"error\":\"settings do not match uploaded hardware or sequence\"}");
+                sendJsonReply(req, 400, "{\"error\":\"settings do not match uploaded hardware or sequence\"}");
                 _scheduleRestart("web workspace recovery", 1000);
                 _finishConfigUpload();
                 return;
@@ -6147,7 +6086,7 @@ void WebServer::_setupRoutes() {
             // streams settings separately and commits both atomically.
             if (!Config::saveStagedJsonCandidate(uploadedSettingsLen, true)) {
                 restoreRuntime();
-                req->send(500, "application/json", "{\"error\":\"failed to atomically save ecu_config.json\"}");
+                sendJsonReply(req, 500, "{\"error\":\"failed to atomically save ecu_config.json\"}");
                 _finishConfigUpload();
                 return;
             }
@@ -6156,7 +6095,7 @@ void WebServer::_setupRoutes() {
             // Publish the reboot guard before releasing the restore owner. START
             // must never observe a gap between these two cross-core guards while
             // the committed hardware and the initialized drivers differ.
-            req->send(200, "application/json", "{\"ok\":true,\"reboot\":true}");
+            sendJsonReply(req, 200, "{\"ok\":true,\"reboot\":true}");
             // Queue the small success reply before publishing the restart.
             // ESPAsyncWebServer does not transmit synchronously from send();
             // scheduling first could let the clean-restart path stop the AP
