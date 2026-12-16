@@ -8,6 +8,7 @@ const {chromium,firefox,webkit}=require('playwright');
    await page.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(k,'1');});
    globalThis.OT_UI_PACKAGED_ASSETS=compressed;
    await page.request.post(base+'/__sim/reset');await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});
+   const statusResponse = page.waitForResponse(base + '/api/status');
    await page.goto(base+'/controllers.html');await page.waitForFunction(()=>document.querySelector('#cf-sf_p1en'));
    const matrix=await page.evaluate(()=>{
     const originalHw=JSON.parse(JSON.stringify(hwCfg)),originalCfg=JSON.parse(JSON.stringify(cfg));
@@ -71,6 +72,13 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.match(staged.missing,/needs setup/);assert.match(staged.ready,/ON/);assert.equal(parseInt(staged.after),parseInt(staged.before)+1);assert.ok(staged.emptyShortcuts&&staged.changedShortcuts);
    await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{setWorkspaceFilter('explore');document.querySelector('[data-group="safety"]').open=true;});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile overflow');
+   // Finish the controller heartbeat before WebKit tears down this document.
+   const status = await statusResponse;
+   assert.equal(status.status(), 200);
+   assert.equal((await status.json()).mode, 'STANDBY');
+   await page.evaluate(() => window.dispatchEvent(new Event('ot:navigation-prepare')));
+   await page.waitForFunction(() => !_statusHeartbeatInFlight);
+   assert.deepEqual(errors, []);
    await page.goto(base+'/index.html');await page.waitForFunction(()=>typeof renderAdditionalSensorViews==='function');
    const bars=await page.evaluate(()=>{
     _sensorRanges={};const d={has_p1:true,has_p2:true,has_torque:true,p1:0,p2:0,torque:0,p1_healthy:true,p2_healthy:true,torque_healthy:true,p1_trip_bar:10,p2_trip_bar:10,torque_trip_nm:100,trip_enabled:0};
