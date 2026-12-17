@@ -33,7 +33,7 @@ public:
 
         // Bench mode: skip all pre-checks — no real sensors or throttle position available
         if (ed.benchMode) {
-            Serial.println("[AB] CheckReady: BENCH - skipping pre-checks");
+            Serial.printf("[BENCH] %s simulated\n", name());
             return BlockResult::Complete;
         }
 

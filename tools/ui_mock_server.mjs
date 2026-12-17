@@ -636,6 +636,8 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/api/start-limited') {
+      if (!state.data.start_feedback || Number(url.searchParams.get('feedback')) !== state.data.start_feedback)
+        return sendJson(res, 409, {error:'Feedback changed'});
       state.commands.push({ cmd: 'START_LIMITED' });
       state.data = merge(scenarios.startup(), {
         limp_mode: true, limp_automatic: true,
@@ -644,6 +646,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/api/stop') {
+      state.commands.push({cmd:'STOP'});
       state.data = scenarios.minimal();
       return sendJson(res, 200, { ok: true });
     }
@@ -653,6 +656,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/command') {
       const command = await bodyJson(req);
+      if (command.cmd === 'STOP') return sendJson(res, 400, {ok:false, error:'Use /api/stop'});
       state.commands.push(command);
       if (command.cmd === 'PRESSURE_CAL_PUMP') {
         if (command.ecu_id !== (state.data.mock_ecu_id || '0123456789ab'))

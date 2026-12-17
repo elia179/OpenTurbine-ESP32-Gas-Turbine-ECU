@@ -66,7 +66,7 @@ def main() -> int:
     parser.add_argument("--transition-ms", type=int, default=2000)
     parser.add_argument(
         "--allow-limited-start", action="store_true",
-        help="use the ECU's explicit reduced-power start path when exactly one eligible sensor is unavailable",
+        help="use the ECU's explicit reduced-power start path when required feedback has an eligible fallback",
     )
     args = parser.parse_args()
     if not 100 <= args.transition_ms <= 60000:
@@ -120,7 +120,7 @@ def main() -> int:
         if args.allow_limited_start:
             live = request_json(args.base, "/api/data")
             if live.get("limited_start_allowed") is True:
-                start_path = "/api/start-limited"
+                start_path = "/api/start-limited?feedback=" + str(int(live["start_feedback"]))
         start = request_json(args.base, start_path, {})
         if start.get("ok") is False:
             raise AssertionError(f"bench start was rejected: {start}")

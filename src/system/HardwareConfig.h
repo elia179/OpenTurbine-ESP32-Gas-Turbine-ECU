@@ -514,6 +514,7 @@ public:
     };
     static CustomBlockDef customBlocks[MAX_CUSTOM_BLOCKS];
     static int customBlockCount;
+    static const char* customBlockLabel(const char* key);
     struct SeqWaitInput {
         uint8_t channel = 0;
         bool active = true;

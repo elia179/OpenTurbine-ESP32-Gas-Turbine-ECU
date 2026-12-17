@@ -484,10 +484,22 @@ function installedBrowser() {
     results.push('start confirmation exposes live checks and disabled START explains its interlock');
 
     await page.request.post(`${base}/__sim/data`, { data: {
-      mode: 'STANDBY', tot: 731, tot_healthy: false, limited_start_allowed: true,
+      mode: 'STANDBY', tot: 731, tot_healthy: false, start_feedback: 4, limited_start_allowed: true,
       limited_start_sensor: 'TOT', limp_throttle_cap: 35
     } });
     await page.waitForFunction(() => _lastData?.limited_start_allowed === true);
+    await page.evaluate(() => {
+      const initial = _lastData;
+      try {
+        _lastData = {...initial, start_feedback: 4096, limited_start_sensor:'idle input'};
+        renderStartChecks();
+        if (!document.querySelector('#start-confirm-checks').textContent.includes('pump minimum') ||
+            document.querySelector('#btn-confirm-start').disabled) throw Error('Missing idle fallback');
+        _lastData = {...initial, start_feedback:4096 | 4, limited_start_allowed:false};
+        renderStartChecks();
+        if (!document.querySelector('#btn-confirm-start').disabled) throw Error('Unprotected combination');
+      } finally { _lastData = initial; renderStartChecks(); }
+    });
     const failedTotSparkLength = await page.evaluate(() => _sparkTot.length);
     assert.equal(await text(page, '#tot'), '—');
     await page.request.post(`${base}/__sim/data`, { data: { tot: 812, tot_healthy: false } });
@@ -1167,9 +1179,9 @@ function installedBrowser() {
     assert.equal(await page.locator('#card-TOGGLE_BENCH_MODE').isVisible(), false);
     assert.equal(await page.locator('#card-TOGGLE_SAFETY_CHECKS').isVisible(), false);
     assert.equal(await page.locator('#card-TOGGLE_DYNAMIC_IDLE').count(), 0);
-    assert.equal(await page.locator('#btn-test-settings').count(), 1);
+    assert.equal(await page.locator('#edit-OIL_PRIME').count(), 1);
     assert.equal(await page.locator('.tool-card button[title*="bench-test timing"]').count(), 0);
-    assert.match(await text(page, '#card-IDLE_TEST'), /main fuel metering.*minimum reliable output \(10%\)/i);
+    assert.match(await text(page, '#card-IDLE_TEST'), /main fuel metering at 10%/i);
     await page.request.post(`${base}/__sim/data`, { data: { dev_mode: true } });
     await waitShown(page, '#card-TOGGLE_BENCH_MODE', true);
     await page.locator('#btn-OIL_PRIME').click();
@@ -1184,13 +1196,15 @@ function installedBrowser() {
     saved = await state(page);
     assert.equal(saved.commands.at(-1).cmd, 'OIL_PRIME');
     assert.equal(await page.evaluate(() => localStorage.getItem('ot_tool_confirmations_skip_all')), '1');
-    await page.locator('#btn-test-settings').click();
-    assert.equal(await page.locator('#tool-always-confirm').isChecked(), false);
-    await page.locator('#tool-always-confirm').check();
-    await page.getByRole('button', { name: 'Save settings' }).click();
-    await page.waitForFunction(() => localStorage.getItem('ot_tool_confirmations_skip_all') === null);
-    assert.equal(await page.evaluate(() => localStorage.getItem('ot_tool_confirmations_skip_all')), null);
-    results.push('tools gates prerequisites, renders and saves all themes, and uses one restorable confirmation preference for the full page');
+    await page.locator('#card-OIL_PRIME .test-stop').click();
+    await page.waitForFunction(()=>activeId===null);
+    await page.reload();
+    await page.locator('#btn-OIL_PRIME').click();
+    await page.waitForFunction(()=>activeId==='OIL_PRIME');
+    assert.equal(await page.locator('#ot-app-dialog.show').count(),0);
+    await page.locator('#card-OIL_PRIME .test-stop').click();
+    await page.waitForFunction(()=>activeId===null);
+    results.push('Tools remembers actuator confirmation across reloads and stops timed tests');
 
     await page.request.patch(`${base}/api/hardware`, { data: {
       controllers: { dynamic_idle: true },

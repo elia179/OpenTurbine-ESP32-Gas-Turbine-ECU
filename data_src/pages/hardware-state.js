@@ -696,28 +696,6 @@ function _checkProfileIdWarn() {
   const id = (cfg.profile_id || 'OpenTurbine').trim() || 'OpenTurbine';
   warn.style.display = new TextEncoder().encode(id).length > 32 ? '' : 'none';
 }
-function setWifiTxPower(raw) {
-  const val = Math.max(2, Math.min(20, Number(raw) || 8));
-  set('wifi_tx_power_dbm', val);
-  const label = document.getElementById('f-wifi-tx-power-val');
-  if (label) label.textContent = val + ' dBm';
-}
-function toggleWifiPassword() {
-  const inp = document.getElementById('f-wifi-password');
-  const btn = document.getElementById('btn-wifi-pw-toggle');
-  if (!inp || !btn) return;
-  const showing = inp.type === 'text';
-  inp.type = showing ? 'password' : 'text';
-  const icon = document.getElementById('btn-wifi-pw-icon');
-  if (showing) {
-    // now hidden — show plain eye
-    if (icon) icon.innerHTML = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
-  } else {
-    // now showing — eye with slash
-    if (icon) icon.innerHTML = '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>';
-  }
-  btn.title = showing ? 'Show password' : 'Hide password';
-}
 async function setNested(group, key, val) {
   if (isPinField(key) && !await acceptPinChange(val)) { refreshAllPins(); return; }
   if (!cfg[group]) cfg[group] = {};
@@ -983,26 +961,6 @@ function cleanupRemovedActuator(act) {
   updateHardwarePrerequisites(false);
 }
 
-async function setSensorEnabled(sensor, grpId, val) {
-  if (!val && cfg.sensors?.[sensor]?.enabled && !await dependencyWarning('sensor', sensor)) {
-    chk('en-' + grpId, true);
-    return;
-  }
-  setSensor(sensor, 'enabled', val);
-  if (!val) cleanupRemovedSensor(sensor);
-  if (val && ['tot','tit','oil_temp'].includes(sensor)) {
-    adoptExistingSpiBus(sensor);
-    refreshAllPins();
-  }
-  updateGroupEnabled('grp-' + grpId, val);
-  updateSafetyPrerequisites(true);
-  updateHardwarePrerequisites(true);
-  if (sensor === 'n1_rpm') {
-    const starterType = cfg.actuators?.starter?.type ?? 0;
-    updateStrTypeUI(starterType);
-  }
-  applyEnableDependencyTooltips();
-}
 async function setAct(act, key, val) {
   if (!cfg.actuators) cfg.actuators = {};
   if (!cfg.actuators[act]) cfg.actuators[act] = {};

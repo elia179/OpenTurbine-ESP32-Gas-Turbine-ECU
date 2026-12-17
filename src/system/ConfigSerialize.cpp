@@ -213,6 +213,11 @@ const ConfigField<float> TOOL_FLOAT_FIELDS[] = {
     CONFIG_FIELD(extraOilPct, "extra_oil_pct"),
     CONFIG_FIELD(extraScavengePct, "extra_scavenge_pct"),
     CONFIG_FIELD(extraFanPct, "extra_fan_pct"),
+    CONFIG_FIELD(toolMainFuelPct, "main_fuel_test_pct"),
+    CONFIG_FIELD(toolOilPrimePct, "oil_prime_pct"),
+    CONFIG_FIELD(toolScavPct, "oil_scav_test_pct"),
+    CONFIG_FIELD(toolFanPct, "cool_fan_test_pct"),
+    CONFIG_FIELD(toolBleedPct, "bleed_valve_test_pct"),
     CONFIG_FIELD(toolStartTestPct, "start_test_pct"),
     CONFIG_FIELD(toolFuelPump2TestPct, "fuel_pump2_test_pct"),
     CONFIG_FIELD(toolAbPumpTestPct, "ab_pump_test_pct"),
@@ -685,6 +690,8 @@ void Config::_applyDefaults() {
     toolFuelPrimeMs = 3000; toolOilPrimeMs = 5000; toolIgnTestMs = 2000; toolIgn2TestMs = 2000;
     toolGlowTestMs = 10000;
     extraStarterPct = 40; extraOilPct = 30; extraScavengePct = extraFanPct = 0;
+    toolMainFuelPct = 0;
+    toolOilPrimePct = toolScavPct = toolFanPct = toolBleedPct = 100;
     toolStartTestMs = 2000; toolStartTestPct = 30.0f; toolFuelSolTestMs = 1000;
     toolIdleTestMs = 3000; toolOilScavTestMs = 2000; toolCoolFanTestMs = 3000;
     toolAirstarterTestMs = 1000; toolBleedValveTestMs = 1000;
@@ -889,6 +896,8 @@ void Config::_fromDoc(JsonVariantConst doc, bool resolveRuleHandles) {
     extraOilPct = cooldownUseOilPump ? cooldownOilPct : 0;
     extraScavengePct = cooldownUseScavengePump ? 100 : 0;
     extraFanPct = 0;
+    toolMainFuelPct = fuelPumpMinPct;
+    toolOilPrimePct = toolScavPct = toolFanPct = toolBleedPct = 100;
     auto tl = doc["tools"];
     readConfigFields(tl, TOOL_U32_FIELDS);
     readConfigFields(tl, TOOL_FLOAT_FIELDS);
@@ -1192,6 +1201,11 @@ void Config::_fromDoc(JsonVariantConst doc, bool resolveRuleHandles) {
     extraOilPct = constrain(extraOilPct, 0.0f, 100.0f);
     extraScavengePct = constrain(extraScavengePct, 0.0f, 100.0f);
     extraFanPct = constrain(extraFanPct, 0.0f, 100.0f);
+    toolMainFuelPct = constrain(toolMainFuelPct, 0.0f, 100.0f);
+    toolOilPrimePct = constrain(toolOilPrimePct, 0.0f, 100.0f);
+    toolScavPct = constrain(toolScavPct, 0.0f, 100.0f);
+    toolFanPct = constrain(toolFanPct, 0.0f, 100.0f);
+    toolBleedPct = constrain(toolBleedPct, 0.0f, 100.0f);
     toolStartTestPct = constrain(toolStartTestPct, 0.0f, 100.0f);
     clampToolMs(toolFuelSolTestMs, 1000u, 50u);
     clampToolMs(toolIdleTestMs, 3000u, 100u);

@@ -32,7 +32,99 @@ void FlightRecorder::logAbort(const char*, const char*) {}
 static int trips=0;
 static void trip(){++trips;}
 static void close(float a,float b){assert(std::fabs(a-b)<.001f);}
+float Config::fuelPumpMinPct = 10;
+float Config::throttleIdleMaxPct = 20;
+float Config::limpMaxThrottlePct = 15;
+bool Config::safetyHoldCheckBattery = false;
+
+static void checkStartFeedback() {
+    using namespace FeedbackRequirements;
+    auto& ed = EngineData::instance();
+    ed.mode = SysMode::STANDBY;
+    auto check = [&](bool& required, volatile bool& healthy, Sensor sensor) {
+        required = true;
+        healthy = false;
+        assert(requiredStartFailureMask(ed, 100) == sensor);
+        assert(eligibleStartOverride(ed, 100) == sensor);
+        healthy = true;
+        assert(requiredStartFailureMask(ed, 100) == NONE);
+        required = false;
+    };
+    HardwareConfig::startupSeqLen = 2;
+    strcpy(HardwareConfig::startupSeq[0], "SafetyHold");
+    strcpy(HardwareConfig::startupSeq[1], "FuelPumpIdle");
+    HardwareConfig::hasN1Rpm = HardwareConfig::hasN2Rpm = true;
+    HardwareConfig::hasP1 = HardwareConfig::hasP2 = true;
+    HardwareConfig::hasOilPress = HardwareConfig::hasOilTemp = true;
+    HardwareConfig::hasFlame = HardwareConfig::hasFuelPress = true;
+    HardwareConfig::hasBattVoltage = HardwareConfig::hasTot = true;
+    Config::egtSource = 1;
+    HardwareConfig::hasTorque = true;
+    Config::torqueTripLimit = 100;
+    check(Config::torqueTripEnabled, ed.torqueHealthy, TORQUE);
+    check(Config::safetyHoldCheckN1, ed.n1Healthy, N1);
+    check(Config::safetyHoldCheckN2, ed.n2Healthy, N2);
+    check(Config::safetyHoldCheckP1, ed.p1Healthy, P1);
+    check(Config::safetyHoldCheckP2, ed.p2Healthy, P2);
+    check(Config::safetyHoldCheckOil, ed.oilHealthy, OIL_PRESSURE);
+    check(Config::safetyHoldCheckEgt, ed.totHealthy, EGT);
+    check(Config::safetyHoldCheckBattery, ed.battHealthy, BATTERY);
+    check(Config::safetyHoldCheckFlame, ed.flameHealthy, FLAME);
+    check(HardwareConfig::safetyOilTempHigh, ed.oilTempHealthy, OIL_TEMP);
+    check(HardwareConfig::safetyFuelPressLow, ed.fuelPressHealthy, FUEL_PRESSURE);
+    check(HardwareConfig::hasThrottleInput, ed.throttleInputValid, THROTTLE);
+    check(HardwareConfig::hasIdleInput, ed.idleInputValid, IDLE);
+    HardwareConfig::hasIdleInput = true;
+    ed.idleInputValid = false;
+    Config::safetyHoldCheckEgt = true;
+    ed.totHealthy = false;
+    assert(requiredStartFailureMask(ed,100) == (IDLE | EGT));
+    assert(eligibleStartOverride(ed,100) == NONE);
+    Config::safetyHoldCheckEgt = false;
+    HardwareConfig::hasDynamicIdle = true;
+    for (int i : {2,3}) {
+        Config::idleSource = i;
+        ed.p1Healthy = i != 2;
+        ed.p2Healthy = i != 3;
+        assert(eligibleStartOverride(ed,100) == NONE);
+        Config::safetyHoldCheckEgt = true;
+        assert(eligibleStartOverride(ed,100) == NONE);
+        Config::safetyHoldCheckEgt = false;
+    }
+    HardwareConfig::hasDynamicIdle = false;
+    Config::idleSource = 0;
+    HardwareConfig::hasIdleInput = false;
+    HardwareConfig::startupSeqLen = 0;
+    HardwareConfig::hasN1Rpm = HardwareConfig::hasN2Rpm = false;
+    HardwareConfig::hasP1 = HardwareConfig::hasP2 = false;
+    HardwareConfig::hasOilPress = HardwareConfig::hasOilTemp = false;
+    HardwareConfig::hasFlame = HardwareConfig::hasFuelPress = false;
+    HardwareConfig::hasBattVoltage = HardwareConfig::hasTot = false;
+    HardwareConfig::hasTorque = false;
+    Config::torqueTripLimit = 0;
+}
+
+#include "../../src/engine/sequencer/blocks/TempConfirm.h"
+#include "../../src/engine/sequencer/blocks/FlameConfirm.h"
+HardwareConfig::SeqWaitInput HardwareConfig::startupWaitInputs[HardwareConfig::MAX_SEQ_BLOCKS] = {};
 int main(){
+ {
+    auto& d=EngineData::instance();
+    d.mode=SysMode::STARTUP; d.limpMode=true;
+    d.totHealthy=d.flameHealthy=false;
+    HardwareConfig::startupSeqLen=1; d.seqBlockIdx=0;
+    TempConfirm temp; FlameConfirm flame;
+    temp.timeoutMs=flame.timeoutMs=100;
+    for (IBlock* b : {static_cast<IBlock*>(&temp),static_cast<IBlock*>(&flame)}) {
+        d.limpOverrideSensor=b==&temp ? FeedbackRequirements::EGT : FeedbackRequirements::FLAME;
+        strcpy(HardwareConfig::startupSeq[0],b->name());
+        b->onEnter(); assert(b->tick()==BlockResult::Running);
+        fakeMillisClock()+=101; assert(b->tick()==BlockResult::WaitAbort);
+    }
+    d.limpMode=false; d.limpOverrideSensor=0; d.faultDescription[0]=0;
+    HardwareConfig::startupSeqLen=0;
+ }
+ checkStartFeedback();
  auto& ed=EngineData::instance();SafetyMonitor monitor;
  HardwareConfig::hasTot=true;HardwareConfig::hasThrottle=true;
  HardwareConfig::safetyOvertemp=true;Config::totLimit=700;Config::egtSource=1;
@@ -143,6 +235,12 @@ int main(){
    ed.automaticLimpLatched=false;ed.limpMode=false;Config::oilSafetyModes=modes;
    reset();monitor.check();fakeMillisClock()=650;monitor.check();
    assert(ed.automaticLimpLatched==(modes!=2));assert(trips==0);
+   if (ed.automaticLimpLatched) {
+       assert(ed.runningFeedbackLost);
+       ed.oilHealthy=true; ed.oilPressure=5; fakeMillisClock()+=100; monitor.check();
+       assert(!ed.runningFeedbackLost && ed.automaticLimpLatched && ed.limpMode);
+       ed.oilHealthy=false; fakeMillisClock()+=100; monitor.check(); assert(ed.runningFeedbackLost);
+   }
  }
  ed.automaticLimpLatched=false;ed.limpMode=false;ed.oilHealthy=true;
  HardwareConfig::safetyLowOil=false;HardwareConfig::safetyFuelPressLow=true;
@@ -278,13 +376,22 @@ int main(){
  fakeMillisClock() = 2000;
  assert(finalChecks.tick() == BlockResult::Fault);
  finalChecks.minBattery = NAN;
+ ed.totSampleMs = millis();
  finalChecks.onEnter();
  assert(finalChecks.tick() == BlockResult::Running);
  fakeMillisClock() = 2500;
  assert(finalChecks.tick() == BlockResult::Complete);
  finalChecks.onEnter();
- ed.battHealthy = false;
+ ed.limpMode = true;
+ ed.limpOverrideSensor = FeedbackRequirements::EGT;
  fakeMillisClock() = 3500;
+ assert(finalChecks.tick() == BlockResult::Fault); // stale despite healthy flag
+ ed.limpMode = false;
+ ed.limpOverrideSensor = 0;
+ finalChecks.onEnter();
+ ed.battHealthy = false;
+ fakeMillisClock() = 4500;
+ ed.totSampleMs = millis();
  assert(finalChecks.tick() == BlockResult::Fault);
  std::cout<<"Final startup ranges, inclusive bounds, stable timer reset, timeout, open bound and sensor health passed.\n";
  auto& ignition = HardwareConfig::channelRegistry.outputs[0];

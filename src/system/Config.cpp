@@ -199,6 +199,11 @@ float Config::extraStarterPct = 40.0f;
 float Config::extraOilPct = 30.0f;
 float Config::extraScavengePct = 0.0f;
 float Config::extraFanPct = 0.0f;
+float Config::toolMainFuelPct = 0.0f;
+float Config::toolOilPrimePct = 100.0f;
+float Config::toolScavPct = 100.0f;
+float Config::toolFanPct = 100.0f;
+float Config::toolBleedPct = 100.0f;
 float    Config::toolStartTestPct   = 30.0f;
 uint32_t Config::toolFuelSolTestMs  = 1000;
 uint32_t Config::toolIdleTestMs     = 3000;
@@ -750,6 +755,7 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
         }) ||
         !validNumberFields(tools, 0.0f, 100.0f, {
             "extra_starter_pct", "extra_oil_pct", "extra_scavenge_pct", "extra_fan_pct",
+            "main_fuel_test_pct", "oil_prime_pct", "oil_scav_test_pct", "cool_fan_test_pct", "bleed_valve_test_pct",
             "start_test_pct", "fuel_pump2_test_pct", "ab_pump_test_pct", "prop_pitch_test_pct"
         }) ||
         !validIntFields(tools, 50, 60000, {

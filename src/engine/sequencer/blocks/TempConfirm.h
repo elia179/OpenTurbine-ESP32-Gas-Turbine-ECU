@@ -32,15 +32,10 @@ public:
         // Bench mode: immediately simulate EGT above threshold - no sensor, no wait.
         if (ed.benchMode) {
             clearWaitReason();
-            Serial.println("[TempConfirm] BENCH: simulating EGT threshold met");
+            Serial.printf("[BENCH] %s simulated\n", name());
             return BlockResult::Complete;
         }
-        if (FeedbackRequirements::bypassUnhealthyStartupCheck(
-                ed, FeedbackRequirements::EGT, Config::primaryEgtHealthy(ed))) {
-            clearWaitReason();
-            Serial.println("[TempConfirm] REDUCED POWER: unavailable EGT confirmation skipped");
-            return BlockResult::Complete;
-        }
+
         if ((millis() - _entryMs) > timeoutMs) {
             clearWaitReason();
             return startupWaitTimeout(name(), "Temperature threshold not confirmed", timeoutMs);
@@ -49,6 +44,12 @@ public:
         // configurable minimum spacing, but can never manufacture multiple
         // confirmations from one held sensor value.
         unsigned long now = millis();
+        if (!Config::primaryEgtHealthy(ed) || now - (Config::effectiveEgtSource() == 2 ? ed.titSampleMs : ed.totSampleMs) > 1000UL) {
+            _count = 0;
+            describeMissingSignal(timeoutMs, now - _entryMs);
+            return BlockResult::Running;
+        }
+        clearWaitReason();
         const uint32_t sampleSeq = Config::effectiveEgtSource() == 2
             ? ed.titSampleSeq : ed.totSampleSeq;
         if (sampleSeq != 0 && sampleSeq != _lastSampleSeq &&

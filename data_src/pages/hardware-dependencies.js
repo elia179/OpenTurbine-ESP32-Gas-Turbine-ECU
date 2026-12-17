@@ -148,13 +148,11 @@ function updateHardwarePrerequisites(markDirty) {
   }
 }
 
-function setThrType(t) { setAct('throttle','type',t); updateThrTypeUI(t); }
 function updateThrTypeUI(t) {
   document.getElementById('grp-thr-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-thr-ledc').style.display  = t === 1 ? '' : 'none';
   document.getElementById('grp-thr-onoff').style.display = t === 2 ? '' : 'none';
 }
-function setStrType(t) { setAct('starter','type',t); updateStrTypeUI(t); }
 function updateStrTypeUI(t) {
   document.getElementById('grp-str-servo').style.display  = t === 0 ? '' : 'none';
   document.getElementById('grp-str-ledc').style.display   = t === 1 ? '' : 'none';
@@ -186,80 +184,40 @@ function updateOilTempChipUI(chip) {
   document.getElementById('grp-oiltemp-mosi').style.display   = chip === 'max31856' ? '' : 'none';
   document.getElementById('grp-oiltemp-tctype').style.display = chip === 'max31856' ? '' : 'none';
 }
-function setPropPitchType(t) { setAct('prop_pitch','type',t); updatePropPitchTypeUI(t); }
 function updatePropPitchTypeUI(t) {
   document.getElementById('grp-pp-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-pp-pwm').style.display   = t === 1 ? '' : 'none';
   document.getElementById('grp-pp-onoff').style.display = t === 2 ? '' : 'none';
 }
-function setBleedType(t) { setAct('bleed_valve','type',t); updateBleedTypeUI(t); }
 function updateBleedTypeUI(t) {
   document.getElementById('grp-bleed-servo').style.display  = t === 0 ? '' : 'none';
   document.getElementById('grp-bleed-pwm').style.display    = t === 1 ? '' : 'none';
   document.getElementById('grp-bleed-onoff').style.display  = t === 2 ? '' : 'none';
 }
-function setFp2Type(t) { setAct('fuel_pump2','type',t); updateFp2TypeUI(t); }
 function updateFp2TypeUI(t) {
   document.getElementById('grp-fp2-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-fp2-pwm').style.display   = t === 1 ? '' : 'none';
   document.getElementById('grp-fp2-onoff').style.display = t === 2 ? '' : 'none';
 }
-function setOpType(t) { setAct('oil_pump','type',t); updateOpTypeUI(t); }
 function updateOpTypeUI(t) {
   document.getElementById('grp-op-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-op-pwm').style.display   = t === 1 ? '' : 'none';
   document.getElementById('grp-op-onoff').style.display = t === 2 ? '' : 'none';
 }
-function setOscavType(t) { setAct('oil_scavenge_pump','type',t); updateOscavTypeUI(t); }
 function updateOscavTypeUI(t) {
   document.getElementById('grp-oscav-servo').style.display  = t === 0 ? '' : 'none';
   document.getElementById('grp-oscav-pwm').style.display    = t === 1 ? '' : 'none';
   document.getElementById('grp-oscav-onoff').style.display  = t === 2 ? '' : 'none';
 }
-function setAbpType(t) { setAct('ab_pump','type',t); updateAbpTypeUI(t); }
 function updateAbpTypeUI(t) {
   document.getElementById('grp-abp-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-abp-pwm').style.display   = t === 1 ? '' : 'none';
   document.getElementById('grp-abp-onoff').style.display = t === 2 ? '' : 'none';
 }
-function setFanType(t) { setAct('cool_fan','type',t); updateFanTypeUI(t); }
 function updateFanTypeUI(t) {
   document.getElementById('grp-fan-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-fan-pwm').style.display   = t === 1 ? '' : 'none';
   document.getElementById('grp-fan-onoff').style.display = t === 2 ? '' : 'none';
-}
-function setGlowCurrentEnabled(en) {
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.glow_plug) cfg.actuators.glow_plug = {};
-  cfg.actuators.glow_plug.has_current = en;   // independent of glow type (plain/wet)
-  const row = (registryRoot().outputs || []).find(c => registryCoreActuatorKey(c) === 'glow_plug');
-  if (row) row.has_current = !!en;
-  setOptionalGroupVisible('grp-glowcurrent', en);
-  refreshAllPins(); dirty();
-}
-function setGlowType(type) {
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.glow_plug) cfg.actuators.glow_plug = {};
-  // Plain(0) or Wet(2). Current sensing is the separate "Enable current
-  // sensing" checkbox (has_current), not a glow type.
-  cfg.actuators.glow_plug.type = (Number(type) === 2) ? 2 : 0;
-  setOptionalGroupVisible('grp-wetglow', cfg.actuators.glow_plug.type === 2);
-  refreshAllPins(); dirty();
-}
-function setGlowOutputType(type) {
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.glow_plug) cfg.actuators.glow_plug = {};
-  cfg.actuators.glow_plug.output_type = Math.max(0, Math.min(1, Number(type) || 0));
-  dirty();
-}
-function setOilPumpCurrentEnabled(en) {
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.oil_pump) cfg.actuators.oil_pump = {};
-  cfg.actuators.oil_pump.has_current = en;
-  const row = (registryRoot().outputs || []).find(c => registryCoreActuatorKey(c) === 'oil_pump');
-  if (row) row.has_current = !!en;
-  setOptionalGroupVisible('grp-oilpumpcurrent', en);
-  refreshAllPins(); dirty();
 }
 // Write an oil-pump inline current sensor field into actuators.oil_pump
 // field: 'pin' | 'mv_a' | 'zero_v' | 'max_a'
@@ -286,30 +244,11 @@ function setIgniterCurrentEnabled(en) {
   refreshAllPins(); dirty();
 }
 
-function setIgniterMode(mode) {
-  setAct('igniter','pwm',  mode === 'pwm');
-  setAct('igniter','coil', mode === 'coil');
-  // Auto-enable/disable the igniter 1 current sensor alongside the car coil mode
-  setIgniterCurrentEnabled(mode === 'coil');
-  updateIgniterModeUI(mode);
-}
 function updateIgniterModeUI(mode) {
   document.getElementById('grp-ign-relay').style.display    = mode === 'relay' ? '' : 'none';
   document.getElementById('grp-ign-pwm').style.display      = mode === 'pwm'   ? '' : 'none';
   document.getElementById('grp-ign-coil').style.display     = mode === 'coil'  ? '' : 'none';
   document.getElementById('grp-ign-coil-cur').style.display = mode === 'coil'  ? '' : 'none';
-}
-function setIgniter2Mode(mode) {
-  setAct('igniter2','pwm',  mode === 'pwm');
-  setAct('igniter2','coil', mode === 'coil');
-  // Auto-enable/disable the secondary igniter current sensor (stored under actuators.igniter2)
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.igniter2) cfg.actuators.igniter2 = {};
-  cfg.actuators.igniter2.has_current = (mode === 'coil');
-  const row = (registryRoot().outputs || []).find(c => registryCoreActuatorKey(c) === 'igniter2');
-  if (row) row.has_current = mode === 'coil';
-  refreshAllPins(); dirty();
-  updateIgniter2ModeUI(mode);
 }
 function updateIgniter2ModeUI(mode) {
   document.getElementById('grp-ign2-relay').style.display    = mode === 'relay' ? '' : 'none';

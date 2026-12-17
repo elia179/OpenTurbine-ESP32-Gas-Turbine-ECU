@@ -1,6 +1,7 @@
 #pragma once
 #include "IBlock.h"
 #include "SequenceIgnition.h"
+#include "../../hal/actuators/WetGlowControl.h"
 #include "../EngineData.h"
 #include "../../system/FlightRecorder.h"
 #include "../../system/HardwareConfig.h"
@@ -148,7 +149,8 @@ public:
                     else { _enter(_idx); }
                     break;
                 }
-                FlightRecorder::logBlockExit(_blocks[_idx]->name(), "abort");
+                FlightRecorder::logBlockExit(_blocks[_idx]->name(), r == BlockResult::WaitAbort ? "wait_abort" : "abort",
+                    _afterburner ? EngineData::instance().abSeqWaitReason : EngineData::instance().seqWaitReason);
                 _cancelStarterTransition();
                 if (!RulesEngine::inactiveControllerBlock(_blocks[_idx]->name())) _blocks[_idx]->onExit();
                 if (_generation != operation) return;
@@ -170,7 +172,8 @@ public:
                     else { _enter(_idx); }
                     break;
                 }
-                FlightRecorder::logBlockExit(_blocks[_idx]->name(), "fault");
+                FlightRecorder::logBlockExit(_blocks[_idx]->name(), r == BlockResult::WaitFault ? "wait_fault" : "fault",
+                    _afterburner ? EngineData::instance().abSeqWaitReason : EngineData::instance().seqWaitReason);
                 _cancelStarterTransition();
                 _recordFaultBlock(_blocks[_idx]->name());
                 if (!RulesEngine::inactiveControllerBlock(_blocks[_idx]->name())) _blocks[_idx]->onExit();
@@ -240,9 +243,34 @@ private:
         // Update sequence progress fields for web UI
         char* current = _afterburner ? ed.abCurrentBlock : ed.currentBlock;
         const size_t currentSize = _afterburner ? sizeof(ed.abCurrentBlock) : sizeof(ed.currentBlock);
-        strncpy(current, display, currentSize - 1); current[currentSize - 1] = '\0';
-        if (_afterburner) ed.abSeqBlockIdx = (uint8_t)i; else ed.seqBlockIdx = (uint8_t)i;
-        FlightRecorder::logBlockEnter(bname);
+        // Hardware checks the active key for ImmediateCut. Never let a custom label impersonate it.
+        const char* active = strncmp(bname, "custom_", 7) == 0 ? bname : display;
+        strncpy(current, active, currentSize - 1); current[currentSize - 1] = '\0';
+        if (_afterburner) {
+            ed.abSeqBlockIdx = (uint8_t)i;
+        } else {
+            ed.seqBlockIdx = (uint8_t)i;
+            ed.seqStepStartedMs = millis();
+        }
+        // SetOutput stores its primary command in the first entry slot.
+        // Keep the execution key intact. Only the recorded label changes.
+        const char* command = nullptr;
+        if (_enterActions && !strcmp(bname, "SetOutput") && _enterActions[i][0].enabled) {
+            const auto& a = _enterActions[i][0];
+            const auto* c = HardwareConfig::channelRegistry.find(a.targetId, ChannelRegistry::Output);
+            const auto part = WetGlowControl::component(a.targetId);
+            const char* label = c && c->name[0] ? c->name :
+                part == WetGlowControl::HeaterOnly ? "Heater" :
+                part == WetGlowControl::FuelOnly ? "Pilot fuel" : a.targetId;
+            if (*label) {
+                if (c && ChannelRegistry::driverIsProportionalOutput(c->driver))
+                    snprintf(display, sizeof(display), "%s %.4g%%", label, a.value * 100.0);
+                else
+                    snprintf(display, sizeof(display), "%s %s", label, RelayDemand::requested(a.value) ? "ON" : "OFF");
+                command = display;
+            }
+        }
+        FlightRecorder::logBlockEnter(bname, command);
         IBlock::setAfterburnerContext(_afterburner);
         if (!RulesEngine::inactiveControllerBlock(bname)) _blocks[i]->onEnter();
         if (_generation != operation || !_running) return;

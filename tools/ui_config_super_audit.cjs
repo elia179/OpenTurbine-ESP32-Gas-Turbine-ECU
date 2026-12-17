@@ -197,9 +197,8 @@ async function sectionVisible(page, title) {
     await page.request.post(`${base}/__sim/data`, { data: { mode: 'STANDBY', extra_cooldown_active: false, stop_switch_active: false } });
     await page.goto(`${base}/tools.html`);
     await page.waitForFunction(() => !!hwCfg?.actuators && toolsTelemetryAvailable && engineMode === 'STANDBY');
-    await page.locator('#btn-test-settings').click();
     for (const key of ['fuel_prime_ms', 'oil_prime_ms', 'ign_test_ms', 'start_test_ms', 'fuel_sol_test_ms']) {
-      assert.equal(await page.locator(`.test-setting[data-key="${key}"]`).count(), 0,
+      assert.equal(await page.locator(`.tool-edit[data-duration="${key}"]`).count(), 0,
         `${key} should be absent when its tool actuator is not fitted`);
     }
 
@@ -215,23 +214,21 @@ async function sectionVisible(page, title) {
     await page.request.post(`${base}/__sim/data`, { data: { mode: 'STANDBY', extra_cooldown_active: false, stop_switch_active: false } });
     await page.goto(`${base}/tools.html`);
     await page.waitForFunction(() => !!hwCfg?.actuators && toolsTelemetryAvailable && engineMode === 'STANDBY');
-    await page.locator('#btn-test-settings').click();
     for (const key of ['fuel_prime_ms', 'oil_prime_ms', 'start_test_ms', 'fuel_sol_test_ms']) {
-      assert.ok(await page.locator(`.test-setting[data-key="${key}"]`).count() > 0,
+      assert.ok(await page.locator(`.tool-edit[data-duration="${key}"]`).count() > 0,
         `${key} should appear when its tool actuator is fitted`);
     }
     // Igniter tool timings are per-output: with only Igniter 2 fitted, the
     // Igniter 1 duration stays ghosted and the Igniter 2 duration unlocks.
-    assert.equal(await page.locator('.test-setting[data-key="ign_test_ms"]').count(), 0,
+    assert.equal(await page.locator('.tool-edit[data-duration="ign_test_ms"]').count(), 0,
       'Igniter 1 timing must stay absent when only Igniter 2 is fitted');
-    assert.ok(await page.locator('.test-setting[data-key="ign2_test_ms"]').count() > 0,
+    assert.ok(await page.locator('.tool-edit[data-duration="ign2_test_ms"]').count() > 0,
       'Igniter 2 timing should appear when Igniter 2 is fitted');
     await patchHardware(page, { actuators: { igniter: { enabled: true } } });
     await page.request.post(`${base}/__sim/data`, { data: { mode: 'STANDBY', extra_cooldown_active: false, stop_switch_active: false } });
     await page.goto(`${base}/tools.html`);
     await page.waitForFunction(() => !!hwCfg?.actuators && toolsTelemetryAvailable && engineMode === 'STANDBY');
-    await page.locator('#btn-test-settings').click();
-    assert.ok(await page.locator('.test-setting[data-key="ign_test_ms"]').count() > 0,
+    assert.ok(await page.locator('.tool-edit[data-duration="ign_test_ms"]').count() > 0,
       'Igniter 1 timing should appear when Igniter 1 is fitted');
     results.push('Tools > Test settings follows per-output actuator availability, including the igniter 1/2 split');
 

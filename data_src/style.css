@@ -1958,7 +1958,6 @@ label:has(> #cfg-restore-file) { max-width:100%; }
   }
   .run-expand-btn { order: 1; }
   #tools-page-head { align-items: flex-start !important; }
-  #btn-test-settings { flex: 0 0 auto; max-width: 55%; }
 }
 .run-stat  { display: flex; flex-direction: column; gap: 0.05rem; }
 .run-stat-label { font-size: 0.6rem; color: var(--dim); text-transform: uppercase; letter-spacing: 0.07em; font-family: var(--font-ui); }

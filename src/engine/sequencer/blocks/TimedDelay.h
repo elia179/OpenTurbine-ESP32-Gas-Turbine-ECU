@@ -13,6 +13,7 @@ public:
 
     void onEnter() override {
         _entryMs = millis();
+        describeDelay(dwellMs);
     }
 
     BlockResult tick() override {
@@ -20,7 +21,7 @@ public:
         return BlockResult::Running;
     }
 
-    void onExit() override {}
+    void onExit() override { clearWaitReason(); }
 
 private:
     unsigned long _entryMs = 0;

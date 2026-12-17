@@ -23,8 +23,10 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     page.on('pageerror',error=>errors.push({url:page.url(),message:error.message,stack:error.stack}));
     page.on('dialog',async dialog=>{alerts.push(dialog.message());await dialog.dismiss();});
     const drainPolling = () => page.evaluate(async () => {
+      if(typeof _telemetryPauseDepth !== 'undefined') _telemetryPauseDepth++;
       window.dispatchEvent(new Event('ot:navigation-prepare'));
-      await Promise.all([window.OTWaitForTelemetryIdle?.(1600),window.OTWaitForPageTelemetryIdle?.(1600)]);
+      const idle=await Promise.all([window.OTWaitForTelemetryIdle?.(4000),window.OTWaitForPageTelemetryIdle?.(4000)]);
+      if(idle.includes(false)) throw new Error('Pending telemetry before calibration navigation');
     });
     const open = async route => { await drainPolling(); await page.goto(base+route); };
     const reload = async () => { await drainPolling(); await page.reload(); };
@@ -39,6 +41,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
       await page.waitForFunction(({kind,raw,healthy})=>live[kind+'_raw']===raw && live[kind+'_healthy']===healthy,{kind,raw,healthy});
     };
     const setup=async(channel,kind,raw,healthy=true)=>{
+      await drainPolling();
       externalAdcId=channel.driver===9?channel.id:null;
       await page.request.post(base+'/__sim/reset');
       assert.ok((await page.request.patch(base+'/api/hardware',{data:{channel_registry:{inputs:[channel],outputs:[],bindings:[]}}})).ok());
@@ -148,6 +151,31 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     channel=(await state()).hardware.channel_registry.inputs[0];
     assert.equal(channel.loadcell_zero,1000);close(channel.loadcell_n_per_count,-4.4482216153/500);
     assert.equal(channel.calibration_points,undefined);
+    for (const sensor of [analog,tla,nau,thrustHx]) {
+      const curve = sensor===analog || sensor===tla;
+      const sign = sensor===tla || sensor===nau ? -1 : 1;
+      const sample=i=>2000+sign*300*i;
+      await setup(sensor,'thrust',sample(0));
+      await capture('thrust');
+      for(let i=1;i<=4;i++) {
+        await stimulus('thrust',sample(i));
+        await page.fill('#thrust-lc-known',String(i*10));
+        await page.getByText('Add intermediate load',{exact:true}).click();
+        assert.equal(await page.evaluate(()=>_loadCellCal.thrust.points.length),i);
+      }
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await stimulus('thrust',sample(3));
+      await save('thrust',55,'N');
+      await page.locator('#ot-dialog-confirm').click();
+      assert.equal(await page.evaluate(()=>_loadCellCal.thrust.points.length),4);
+      await stimulus('thrust',sample(5));
+      await save('thrust',55,'N');await saved('thrust');
+      await reload();
+      await page.waitForFunction(()=>typeof cfg!=='undefined' && calibrationConnected() && !!_loadCellCal.thrust.mode);
+      const c=await page.evaluate(()=>cfg.hardware.channel_registry.inputs[0]);
+      if(curve) assert.deepEqual(c.calibration_points,[0,10,20,30,40,55].map((value,i)=>({raw:sample(i),value})).sort((a,b)=>a.raw-b.raw));
+      else close(sensor===nau?c.loadcell_n_per_count:c.hx711_scale,sign*575/(55*300));
+    }
     // Match the reported zero/200 N procedure with a signed, nonzero tare.
     // Verify the persisted line at intermediate loads and after reloading,
     // rather than checking only the reference point that defines its scale.

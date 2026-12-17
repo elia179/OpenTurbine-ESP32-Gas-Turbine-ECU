@@ -19,7 +19,7 @@ const {chromium,firefox,webkit}=require('playwright');
    await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',stop_switch_active:false,extra_cooldown_active:false}});
    for (const [file,trigger,title,firstFocus] of [
     ['index','#btn-start','Start Engine?','Cancel'],
-    ['tools','#btn-test-settings','Tool settings','Close']
+
    ]) {
     await p.goto(base+'/'+file+'.html');
     const opener=p.locator(trigger);
@@ -37,6 +37,13 @@ const {chromium,firefox,webkit}=require('playwright');
     await dialog.waitFor({state:'hidden'});
     assert.equal(await opener.evaluate(button=>document.activeElement===button),true);
    }
+   await p.goto(base+'/tools.html');
+   const edit=p.locator('#edit-OIL_PRIME');
+   await p.locator('#edit-OIL_PRIME:enabled').waitFor();
+   await edit.focus();await p.keyboard.press('Enter');
+   await p.locator('#test-editor input').first().waitFor();
+   await p.keyboard.press('Escape');
+   assert.ok(await edit.evaluate(b=>document.activeElement===b));
    console.log(`${name} ${packed?'compressed':'source'}: save recap, confirmations, START, and Tool settings retain keyboard focus and cancel with Escape`);
    await p.close();
   }}finally{await browser.close();}

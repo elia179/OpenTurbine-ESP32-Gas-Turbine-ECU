@@ -3864,6 +3864,7 @@ function renderLoadCellWizard(kind, channel) {
   if (state.id !== channel.id || state.mode !== mode) state.zero = null;
   state.id = channel.id;
   state.mode = mode;
+  if (state.zero == null) state.points = [];
   const torque = state.torque = kind === 'torque' || channel.role === 'torque';
   box.innerHTML = `<div class="wizard">
     <div class="wizard-title">${kind.startsWith('bridge-') ? '' : escapeHtmlText(channel.name || (torque?'Torque':'Thrust')) + ' · '}${torque?'Torque':'Thrust'} ${mode==='analog'?'Sensor (Analog)':'Load Cell ('+(mode==='hx'?'HX711':'NAU7802')+')'}</div>
@@ -3873,7 +3874,8 @@ function renderLoadCellWizard(kind, channel) {
       <label>Unit <select id="${kind}-lc-unit" title="Choose the unit used for the known calibration load; it is converted to newtons internally."><option value="N">N</option><option value="kg">kg mass</option><option value="g">grams</option><option value="kgf">kgf</option><option value="lbf">lbf</option></select></label>
       ${torque?`<label>Lever arm (m) <input id="${kind}-lc-arm" type="number" min="0.000001" max="100" step="0.001" value="${mode==='hx'?'':Number(channel.lever_arm_m??1)}" title="Enter the perpendicular distance from the shaft centre to the calibration force." style="width:7rem"></label>`:''}
     </div>
-    <div class="wiz-buttons"><button onclick="captureLoadCellZero('${kind}')">Capture zero</button><button onclick="saveLoadCellKnown('${kind}')">Capture known load &amp; save</button></div>
+    <div class="wiz-buttons"><button onclick="captureLoadCellZero('${kind}')">Capture zero</button>${torque?'':`<button onclick="saveLoadCellKnown('${kind}',true)">Add intermediate load</button>`}<button onclick="saveLoadCellKnown('${kind}')">Capture known load &amp; save</button></div>
+    ${torque?'':`<div class="wizard-steps">Optional: add up to four increasing loads, then capture the largest and save. ${mode==='analog'?'Saves a curve through all points.':'Fits one scale through zero using all loads.'} Capture zero again to reset.</div><div id="${kind}-loads">${loadList(state.points)}</div>`}
     <div id="${kind}-lc-status" role="status" style="font-size:.75rem;color:var(--dim);margin-top:.4rem"></div>
   </div>`;
 }
@@ -3891,11 +3893,14 @@ function loadCellRaw(kind) {
   if (healthy !== true) return NaN;
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= -8388608 && raw <= 8388607 ? raw : NaN;
 }
+function loadList(loads) { return loads.map(p=>+p.value.toPrecision(6)+' N').join(' → '); }
 function captureLoadCellZero(kind) {
   const state = _loadCellCal[kind];
   if (state.saving) return;
   const raw = loadCellRaw(kind);
   const status = document.getElementById(kind+'-lc-status');
+  state.points = [];
+  setText(kind+'-loads','');
   if (!Number.isFinite(raw) || !Number.isInteger(calibrationFrameBoot)) {
     state.zero = null;
     status.textContent = 'Capture failed. Capture zero again before saving.';
@@ -3912,7 +3917,7 @@ function loadToNewtons(value, unit) {
   if (unit === 'lbf') return value * 4.4482216153;
   return value;
 }
-async function saveLoadCellKnown(kind) {
+async function saveLoadCellKnown(kind, add=false) {
   const state = _loadCellCal[kind];
   if (state.saving) return;
   const {zero,boot,id,mode,torque} = state;
@@ -3927,11 +3932,27 @@ async function saveLoadCellKnown(kind) {
   if (!Number.isFinite(raw) || raw === zero) { alert('No changed live sensor reading. Apply the known load and try again.'); return; }
   if (!(entered > 0) || !Number.isFinite(entered)) { alert('Enter a finite positive known load.'); return; }
   const forceN = loadToNewtons(entered, document.getElementById(kind+'-lc-unit').value);
-  const nPerCount = forceN / (raw - zero);
+  const loads = [...state.points, {raw,value:forceN}];
+  const previous = state.points.at(-1);
+  if (!Number.isFinite(forceN) || (previous && (forceN <= previous.value ||
+      (raw-previous.raw)*(previous.raw-zero)<=0))) {
+    alert('Increase the load and wait for a steady reading in the same direction.'); return;
+  }
+  if (add) {
+    if (loads.length > 4) return alert('Capture the final load and save.');
+    state.points = loads;
+    setText(kind+'-loads',loadList(loads));
+    setText(kind+'-lc-status','Apply the next load.');
+    document.getElementById(kind+'-lc-known').value='';
+    return;
+  }
+  // Fit a slope with the measured unloaded reading held fixed.
+  const nPerCount = previous ? loads.reduce((s,p)=>s+(p.raw-zero)*p.value,0) /
+    loads.reduce((s,p)=>s+(p.raw-zero)**2,0) : forceN / (raw - zero);
   if (!Number.isFinite(nPerCount) || nPerCount === 0) { alert('The computed calibration scale is invalid. Check the known load.'); return; }
   let fields, summary;
   if (mode === 'analog') {
-    const points = [0,4095].map(v=>({raw:v,value:(v-zero)*nPerCount}));
+    const points = previous ? [{raw:zero,value:0},...loads].sort((a,b)=>a.raw-b.raw) : [0,4095].map(v=>({raw:v,value:(v-zero)*nPerCount}));
     if (points.some(p=>!Number.isFinite(p.value) || Math.abs(p.value)>3.4e38)) {
       alert('The computed sensor range is too large. Check the known load and units.'); return;
     }
@@ -3965,7 +3986,9 @@ async function saveLoadCellKnown(kind) {
       _capture:{ecu_id:calibrationHardwareEcu,boot_count:boot}}}, () => {
       const ch = cfg.hardware?.channel_registry?.inputs?.find(input => input.id === id);
       if (ch) Object.assign(ch, fields);
-      document.getElementById(kind+'-lc-status').textContent = summary;
+      setText(kind+'-lc-status',previous ? 'Saved: '+(loads.length+1)+' points including zero.' : summary);
+      setText(kind+'-loads','');
+      state.points = [];
       state.zero = null;
     });
   } finally {

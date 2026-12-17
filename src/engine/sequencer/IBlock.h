@@ -29,6 +29,13 @@ public:
     virtual bool controllerConflict() const { return false; }
 
 protected:
+    static void describeMissingSignal(unsigned long timeoutMs, unsigned long elapsed) {
+        char text[72];
+        snprintf(text, sizeof(text), "Signal unavailable - timeout in %lu s",
+                 elapsed >= timeoutMs ? 0UL : 1UL + (timeoutMs - elapsed - 1UL) / 1000UL);
+        setWaitReason(text);
+    }
+
     static void setWaitReason(const char* reason) {
         auto& ed = EngineData::instance();
         char* target = _afterburnerContext ? ed.abSeqWaitReason : ed.seqWaitReason;
@@ -36,6 +43,19 @@ protected:
         strncpy(target, reason, size - 1);
         target[size - 1] = '\0';
     }
+    static void describeCooling(float target, unsigned long timeout, bool inclusive) {
+        char text[76];
+        snprintf(text, sizeof(text), "EGT %s %.1f C | Timeout %.2f s",
+                 inclusive ? "<=" : "<", target, timeout / 1000.0);
+        setWaitReason(text);
+    }
+
+    static void describeDelay(unsigned long ms) {
+        char text[40];
+        snprintf(text, sizeof(text), "%.9g s delay", ms / 1000.0);
+        setWaitReason(text);
+    }
+
     static void clearWaitReason() {
         auto& ed = EngineData::instance();
         (_afterburnerContext ? ed.abSeqWaitReason : ed.seqWaitReason)[0] = '\0';

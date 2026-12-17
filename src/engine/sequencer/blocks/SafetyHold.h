@@ -61,10 +61,11 @@ public:
                            FeedbackRequirements::Sensor sensor, const char* label) {
             if (!enabled) return;
             any = true;
-            if (FeedbackRequirements::bypassUnhealthyStartupCheck(ed, sensor,
-                                                                   installed && healthy))
-                return;
-            if ((!installed || !passed) && !failed) failed = label;
+            if (sensor == FeedbackRequirements::N1) healthy &= now - ed.n1SampleMs <= 500UL;
+            if (sensor == FeedbackRequirements::N2) healthy &= now - ed.n2SampleMs <= 500UL;
+            if (sensor == FeedbackRequirements::EGT)
+                healthy &= now - (Config::effectiveEgtSource() == 2 ? ed.titSampleMs : ed.totSampleMs) <= 1000UL;
+            if ((!installed || !healthy || !passed) && !failed) failed = label;
         };
         const auto within = [](float value, float lower, float upper) {
             return isfinite(value) && (isnan(lower) || value >= lower) &&

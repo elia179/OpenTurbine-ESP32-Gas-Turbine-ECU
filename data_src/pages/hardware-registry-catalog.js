@@ -378,10 +378,6 @@ function registryPresetDescription(direction, preset) {
   const purpose = preset.purpose || registryDerivedPurpose(direction, preset);
   return REGISTRY_PRESET_HELP[direction]?.[purpose] || REGISTRY_PRESET_HELP[direction]?.generic || '';
 }
-function registryRoleOptions(direction, selected) {
-  const roles = direction === 'input' ? REGISTRY_INPUT_ROLES : REGISTRY_OUTPUT_ROLES;
-  return roles.map(([v,label]) => `<option value="${v}"${String(selected||'generic')===v?' selected':''}>${label}</option>`).join('');
-}
 function registrySlug(s) {
   return String(s||'channel').toLowerCase().replace(/[^a-z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,19) || 'channel';
 }
@@ -910,37 +906,6 @@ const REGISTRY_CORE_OUTPUT_BINDING_KEYS = new Set([
   'primary_igniter','primary_secondary_igniter','primary_ab_valve','primary_glow_plug','primary_ab_pump',
   'primary_prop_pitch','primary_air_starter'
 ]);
-function registryIsCoreManagedInput(c) {
-  const purpose = registryDerivedPurpose('input', c);
-  const keyMap = {
-    n1_speed:'n1_rpm', n2_speed:'n2_rpm', tot:'tot', tit:'tit', oil_pressure:'oil_press',
-    oil_temperature:'oil_temp', fuel_pressure:'fuel_press', p1_pressure:'p1', p2_pressure:'p2',
-    flame:'flame', fuel_flow:'fuel_flow', torque:'torque', battery_voltage:'batt_voltage',
-    throttle:'throttle_input', idle:'idle_input'
-  };
-  const runtimeSensor = cfg.sensors?.[keyMap[purpose]];
-  if (!runtimeSensor?.enabled) return false;
-  if (purpose === 'torque' && registryLoadCellIsHx711(c)) {
-    return !!(runtimeSensor.hx711 && Number(runtimeSensor.dt_pin) === Number(c.pin) &&
-      Number(runtimeSensor.clk_pin) === Number(c.hx711_clk));
-  }
-  if (Number(c?.temp_interface || 0) > 0) {
-    return Number(runtimeSensor.clk) === Number(c.spi_clk) && Number(runtimeSensor.cs) === Number(c.spi_cs) &&
-      Number(runtimeSensor.miso) === Number(c.spi_miso);
-  }
-  return Number(runtimeSensor.pin) === Number(c?.pin);
-}
-function registryIsCoreManagedOutput(c) {
-  const purpose = registryDerivedPurpose('output',c);
-  const keyMap = {
-    main_fuel:'throttle', fuel_shutoff:'fuel_sol', starter:'starter', starter_enable:'starter_en',
-    oil_pump:'oil_pump', scavenge_pump:'oil_scavenge_pump', cooling_fan:'cool_fan',
-    fuel_pump:'fuel_pump2', igniter:'igniter', ab_igniter:'igniter2', glow_plug:'glow_plug',
-    ab_pump:'ab_pump', prop_pitch:'prop_pitch', air_starter:'airstarter_sol'
-  };
-  const runtimeActuator = cfg.actuators?.[keyMap[purpose]];
-  return !!(runtimeActuator?.enabled && Number(runtimeActuator.pin) === Number(c?.pin));
-}
 function ensureActuatorObject(key) {
   if (!cfg.actuators) cfg.actuators = {};
   if (!cfg.actuators[key]) cfg.actuators[key] = {};
@@ -958,18 +923,6 @@ function setCoreActuatorCurrentEnabled(actKey, enabled) {
   if (enabled && actKey === 'glow_plug' && act.current_ready_a === undefined) act.current_ready_a = 3;
   if (!enabled) act.current_pin = -1;
   refreshAllPins(); dirty(); updateSaveButton(); renderRegistryInventory();
-}
-function setCoreIgniterMode(actKey, mode) {
-  const act = ensureActuatorObject(actKey);
-  act.pwm = mode === 'pwm';
-  act.coil = mode === 'coil';
-  if (mode === 'coil') {
-    act.has_current = true;
-    if (act.coil_sat_a === undefined) act.coil_sat_a = 8;
-    if (act.current_mv_a === undefined) act.current_mv_a = 100;
-    if (act.current_zero_v === undefined) act.current_zero_v = 1.65;
-  }
-  dirty(); refreshAllPins(); updateSaveButton(); renderRegistryInventory();
 }
 function ensureRegistryIgnitionProfileDefaults(c, actKey) {
   const act = actKey ? ensureActuatorObject(actKey) : {};

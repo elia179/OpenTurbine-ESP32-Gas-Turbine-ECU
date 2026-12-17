@@ -604,9 +604,11 @@ void SessionLogger::startSession() {
     _captureMask = Config::sessionLogMask;
     _capturedGlowRelay = HardwareConfig::glowPlugOutputType == 1;
     _captureIntervalMs = Config::sessionLogIntervalMs > 0 ? Config::sessionLogIntervalMs : 500;
+    _currentPath[0] = 0;
+    _droppedRows = 0;
     if (!_prepareCaptureLayout()) {
         _healthy = false;
-        _errorCode = 1;
+        _errorCode = 8;
         return;
     }
     _releaseCaptureStorage();
@@ -621,8 +623,9 @@ void SessionLogger::startSession() {
         if (_rowStorage) { _allocatedBytes = bytes; _externalStorage = true; break; }
     }
     if (!_rowStorage) {
-        _rowStorage = static_cast<uint8_t*>(heap_caps_malloc(SESSION_QUEUE_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-        if (_rowStorage) _allocatedBytes = SESSION_QUEUE_BYTES;
+        _rowStorage = SessionMemory::allocateInternal(SESSION_QUEUE_BYTES, _allocatedBytes, [](size_t bytes) {
+            return static_cast<uint8_t*>(heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+        });
     }
     if (!_rowStorage) {
         _startPending = false;
@@ -634,12 +637,10 @@ void SessionLogger::startSession() {
     portENTER_CRITICAL(&_rowMux);
     _rowRing.attach(_rowStorage, _allocatedBytes, _captureLayout.hasScaledFields() ? 0 : _captureLayout.bytes());
     portEXIT_CRITICAL(&_rowMux);
-    _currentPath[0] = '\0';
     _rowCount = 0;
-    _droppedRows = 0;
     _healthy = true;
     _errorCode = 0;
-    _lastMs = 0;
+    _lastMs = millis() - _captureIntervalMs; // first tick, even on a short abort
     _startPending = true;
     _endPending = false;
     _acceptRows = true;

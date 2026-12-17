@@ -32,12 +32,12 @@ const {chromium,firefox,webkit}=require('playwright');
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${engine}/${width} overflow`);
    }
    await group.screenshot({path:`artifacts/v256-tools/${engine}-${packaged?'packaged':'source'}.png`});
-   await p.locator('#btn-test-settings').click();
+   await p.locator('#edit-GLOW_ONLY_TEST').click();
    const duration=p.locator('.test-setting[data-key="glow_test_ms"]');
    assert.equal(await duration.count(),1,'One shared duration setting, without duplicate keys');
-   assert.match(await duration.locator('xpath=ancestor::div[contains(@class,"test-setting-row")]').innerText(),/combined and individual.*Shared cutoff/s);
-   await duration.fill('1.5');await p.locator('#test-settings-modal button',{hasText:'Save settings'}).click();
-   await p.locator('#test-settings-modal').waitFor({state:'hidden'});
+   assert.match(await duration.locator('xpath=ancestor::div[contains(@class,"test-setting-row")]').innerText(),/Shared by the combined, Glow only, and Pilot-fuel only tests/s);
+   await duration.fill('1.5');await p.locator('#test-editor button',{hasText:'Save'}).click();
+   await p.locator('#test-editor').waitFor({state:'hidden'});
    assert.equal((await(await p.request.get(base+'/api/config')).json()).tools.glow_test_ms,1500);
    await p.reload();await p.waitForFunction(()=>document.querySelector('#btn-WET_GLOW_FUEL_TEST')?.disabled===false);
    await group.locator('summary').click();

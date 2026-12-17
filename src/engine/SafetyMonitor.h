@@ -417,7 +417,7 @@ public:
         // abandon an already fuel-capped engine. Keep the complete mask for
         // diagnostics and latch ECU-imposed limp until STANDBY. Critical
         // control-path loss is handled separately and still shuts down.
-        if (m == SysMode::RUNNING && !ed.automaticLimpLatched) {
+        if (m == SysMode::RUNNING) {
             const bool n1Blind = HardwareConfig::hasN1Rpm &&
                 FeedbackRequirements::n1ForProtectionOrControl() && !ed.n1Healthy;
             const bool n2Blind = HardwareConfig::hasN2Rpm &&
@@ -442,7 +442,8 @@ public:
                     !ed.registryOutputCurrentHealthy[i]) protectionBlind = true;
             }
             const bool feedbackBlind = n1Blind || n2Blind || protectionBlind;
-            if (_confirmed(feedbackBlind, millis(), FEEDBACK_LOSS_CONFIRM_MS,
+            ed.runningFeedbackLost = feedbackBlind;
+            if (!ed.automaticLimpLatched && _confirmed(feedbackBlind, millis(), FEEDBACK_LOSS_CONFIRM_MS,
                            _feedbackBlindSinceMs)) {
                 ed.automaticLimpLatched = true;
                 ed.limpMode = true;
@@ -452,7 +453,8 @@ public:
                 strncpy(ed.lastEvent, reason, sizeof(ed.lastEvent) - 1);
                 ed.lastEvent[sizeof(ed.lastEvent) - 1] = '\0';
             }
-        } else if (m != SysMode::RUNNING || ed.automaticLimpLatched) {
+        } else {
+            ed.runningFeedbackLost = false;
             _feedbackBlindSinceMs = 0;
         }
         if (HardwareConfig::hasN1Rpm && Config::underspeedEnabled && minRpm > 0.0f && m == SysMode::STARTUP && ed.n1Healthy) {

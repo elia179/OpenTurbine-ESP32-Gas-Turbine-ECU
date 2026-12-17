@@ -3,6 +3,7 @@
 #include "../EngineData.h"
 #include "../../system/Config.h"
 #include "../../system/HardwareConfig.h"
+#include "../../system/FeedbackRequirements.h"
 #include <Arduino.h>
 
 // Closed-loop idle floor using one explicitly selected feedback source.
@@ -75,10 +76,28 @@ public:
         if (dt <= 0.0f) dt = 0.001f;
         else if (dt > 0.05f) dt = 0.05f;
 
+        // An explicitly accepted reduced-power start can retain the idle
+        // demand actually set by the sequence. Never invent fuel at a cut.
+        const auto channel = source == 0 ? FeedbackRequirements::N1 :
+                             source == 1 ? FeedbackRequirements::N2 :
+                             source == 2 ? FeedbackRequirements::P1 : FeedbackRequirements::P2;
+        const bool authorized = ed.limpMode && ed.mode == SysMode::RUNNING &&
+                                FeedbackRequirements::isOverridden(ed, channel);
+        if (authorized && source < 2 && now - (source ? ed.n2SampleMs : ed.n1SampleMs) > 500UL)
+            healthy = false;
         if (!installed || !healthy) {
             ed.dynamicIdleFloorDemand = 0.0f;
             ed.automaticIdleMappingDemand = -1.0f;
-            setState(ed, "Feedback lost");
+            const float idle = ed.sequencerIdleDemand;
+            const float ceiling = min(Config::throttleIdleMaxPct, Config::limpMaxThrottlePct) / 100.0f;
+            if (authorized && installed && idle > 0 && idle >= Config::fuelPumpMinPct / 100.0f &&
+                idle <= ceiling) {
+                ed.dynamicIdleFloorDemand = idle;
+                ed.automaticIdleMappingDemand = idle;
+                setState(ed, "Sequence idle");
+            } else {
+                setState(ed, "Feedback lost");
+            }
             _idleFloor = 0.0f;
             _integrator = 0.0f;
             _wasEngaged = false;

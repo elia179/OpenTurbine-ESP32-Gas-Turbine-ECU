@@ -564,11 +564,6 @@ function registryConfiguredSequenceBlockSet() {
   });
   return names;
 }
-function registrySequenceHasAny(blocks) {
-  if (!Array.isArray(blocks) || !blocks.length) return false;
-  const configured = registryConfiguredSequenceBlockSet();
-  return blocks.some(block => configured.has(block));
-}
 function registryInputSequenceBlocksForPurpose(purpose) {
   const map = {
     n1_speed: ['StarterSpin','Spool','SafetyHold','RPMDrop','Cooldown','FinalStop','ABCheckReady'],

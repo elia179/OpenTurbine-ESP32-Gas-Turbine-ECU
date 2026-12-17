@@ -78,6 +78,7 @@ bool HardwareConfig::idleInputRcPwm = {};
 bool HardwareConfig::throttleInputRcPwm = {};
 float Config::fuelPumpMinPct = 0;
 float Config::throttleIdleMaxPct = 50;
+float Config::limpMaxThrottlePct = 50;
 float Config::fuelIdleFixedPct = 0;
 float Config::idleIGain = 0;
 float Config::idleIMax = 0;
@@ -92,8 +93,10 @@ int Config::idleMaxRaw = 4095;
 int Config::throttleMinRaw = 0;
 int Config::throttleMaxRaw = 4095;
 
-void FlightRecorder::logBlockEnter(const char*) {}
-void FlightRecorder::logBlockExit(const char*,const char*) {}
+static std::string loggedCommand;
+void FlightRecorder::logBlockEnter(const char*, const char* command) { loggedCommand = command ? command : ""; }
+const char* HardwareConfig::customBlockLabel(const char*) { return nullptr; }
+void FlightRecorder::logBlockExit(const char*,const char*,const char*) {}
 static int sequenceFaults=0;
 static void sequenceFault(const char*,BlockResult) { sequenceFaults++; }
 class WriteBlock : public IBlock {
@@ -373,6 +376,29 @@ static void testSequenceWarnings() {
 }
 
 int main() {
+    {
+        struct Output : IBlock {
+            const char* name() override { return "SetOutput"; }
+            BlockResult tick() override { return BlockResult::Complete; }
+        } block;
+        IBlock* steps[]={&block};
+        auto& reg=HardwareConfig::channelRegistry;
+        reg.outputCount=1;
+        auto& c=reg.outputs[0];
+        strcpy(c.id,"lamp"); strcpy(c.name,"Ignition"); c.driver=ChannelRegistry::Relay;
+        HardwareConfig::SeqSideAction actions[1][HardwareConfig::MAX_SEQ_SIDE_ACTIONS]={};
+        auto& a=actions[0][0]; a.enabled=true; a.actuator=RulesEngine::IGNITER; strcpy(a.targetId,c.id);
+        SequenceEngine seq;
+        auto check=[&](float value,const char* expected){
+            a.value=value;seq.startSequence(steps,1,actions);seq.tick();assert(loggedCommand==expected);
+        };
+        check(1,"Ignition ON");check(0,"Ignition OFF");
+        strcpy(c.name,"Fuel Pump");c.driver=ChannelRegistry::Pwm;
+        check(.255f,"Fuel Pump 25.5%");
+        strcpy(a.targetId,"@wet_glow_heat");check(1,"Heater ON");
+        strcpy(a.targetId,"@wet_glow_fuel");check(0,"Pilot fuel OFF");
+        reg.outputCount=0;c={};
+    }
     testSequenceWarnings();
     testOutputCurrentSensor();
     testSpiTemperatureCondition();
@@ -446,6 +472,38 @@ int main() {
     ed.n1Healthy = false;
     automaticIdle.tick(); RulesEngine::evaluate(); near(ed.mainFuelMappingMinimum,.1f);
     assert(ed.automaticIdleMappingDemand < 0);
+    ed.limpMode = true;
+    ed.sequencerIdleDemand = .28f;
+    ed.limpOverrideSensor = FeedbackRequirements::N2;
+    automaticIdle.tick(); assert(ed.automaticIdleMappingDemand < 0);
+    HardwareConfig::hasN2Rpm = HardwareConfig::hasP1 = HardwareConfig::hasP2 = true;
+    ed.n2Healthy = ed.p1Healthy = ed.p2Healthy = false;
+    const FeedbackRequirements::Sensor channels[] = {
+        FeedbackRequirements::N1, FeedbackRequirements::N2,
+        FeedbackRequirements::P1, FeedbackRequirements::P2
+    };
+    for (int source = 0; source < 4; ++source) {
+        automaticIdle.source = source;
+        ed.limpOverrideSensor = channels[source];
+        automaticIdle.tick();
+        RulesEngine::evaluate();
+        near(ed.mainFuelMappingMinimum,.28f);
+    }
+    HardwareConfig::hasN2Rpm = HardwareConfig::hasP1 = HardwareConfig::hasP2 = false;
+    automaticIdle.source = 0;
+    ed.limpOverrideSensor = FeedbackRequirements::N1;
+    ed.n1Healthy = true;
+    ed.n1SampleMs = millis() - 501;
+    automaticIdle.tick(); near(ed.dynamicIdleFloorDemand,.28f);
+    ed.n1SampleMs = millis();
+    automaticIdle.tick(); near(ed.dynamicIdleFloorDemand,.2f);
+    ed.n1Healthy = false;
+    ed.sequencerIdleDemand = .6f;
+    automaticIdle.tick(); assert(ed.automaticIdleMappingDemand < 0);
+    ed.sequencerIdleDemand = 0;
+    automaticIdle.tick(); assert(ed.automaticIdleMappingDemand < 0);
+    ed.limpOverrideSensor = 0;
+    ed.limpMode = false;
     Config::fuelPumpMinPct = 0;
     HardwareConfig::hasN1Rpm = ed.dynamicIdleEnabled = false;
     running.kind = 3; running.safeDemand = 0; running.useIdleAsMappingMinimum = false;

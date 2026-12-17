@@ -23,7 +23,8 @@ static float      s_runMaxN2                        = 0.0f;
 float             FlightRecorder::_runMaxTot       = 0.0f;
 float             FlightRecorder::_runMaxTit       = 0.0f;
 float             FlightRecorder::_runMinOil       = 9999.0f;
-uint32_t          FlightRecorder::_runStartSec     = 0;
+std::atomic<uint32_t> FlightRecorder::_lastRunSeconds{0};
+uint32_t          FlightRecorder::_runStartMs = 0;
 bool              FlightRecorder::_runActive       = false;
 static bool       s_runN1Seen = false, s_runN2Seen = false;
 static bool       s_runTotSeen = false, s_runTitSeen = false, s_runOilSeen = false;
@@ -196,6 +197,7 @@ void FlightRecorder::logBoot() {
 }
 
 void FlightRecorder::logStartAttempt() {
+    _lastRunSeconds.store(0, std::memory_order_relaxed);
     char buf[256];
     int n = snprintf(buf, sizeof(buf), "{\"t\":%lu,\"ev\":\"START_ATTEMPT\"", _uptimeSec());
     n = appendFittedSensorFields(buf, sizeof(buf), n);
@@ -203,25 +205,42 @@ void FlightRecorder::logStartAttempt() {
     _append(buf);
 }
 
-void FlightRecorder::logBlockEnter(const char* blockName) {
-    char safeBlock[48];
-    char display[40];RulesEngine::blockDisplayName(blockName,display,sizeof(display));
-    jsonSafeCopy(safeBlock, sizeof(safeBlock), display);
-    char buf[96];
-    snprintf(buf, sizeof(buf), "{\"t\":%lu,\"ev\":\"BLOCK_ENTER\",\"block\":\"%s\"}",
-        _uptimeSec(), safeBlock);
+// Keep the stored key stable and capture the label as it was during this run.
+static int beginStepEvent(char* buf, size_t size, unsigned long seconds, const char* event, const char* key, const char* command = nullptr) {
+    char display[40], safe[48];
+    const char* label = command ? command : HardwareConfig::customBlockLabel(key);
+    if (!label) RulesEngine::blockDisplayName(key, display, sizeof(display));
+    jsonSafeCopy(safe, sizeof(safe), label ? key : display);
+    int n = snprintf(buf, size, "{\"t\":%lu,\"ev\":\"%s\",\"block\":\"%s\"", seconds, event, safe);
+    if (label) {
+        char escaped[64];
+        size_t used = 0;
+        for (; *label && used + 2 < sizeof(escaped); ++label) {
+            if (*label == '"' || *label == '\\') escaped[used++] = '\\';
+            escaped[used++] = (unsigned char)*label < 32 ? ' ' : *label;
+        }
+        escaped[used] = 0;
+        n = appendFormat(buf, size, n, ",\"label\":\"%s\"", escaped);
+    }
+    return n;
+}
+
+void FlightRecorder::logBlockEnter(const char* blockName, const char* command) {
+    char buf[164];
+    int n = beginStepEvent(buf, sizeof(buf), _uptimeSec(), "BLOCK_ENTER", blockName, command);
+    appendFormat(buf, sizeof(buf), n, "}");
     _append(buf);
 }
 
-void FlightRecorder::logBlockExit(const char* blockName, const char* result) {
-    char safeBlock[48];
-    char safeResult[40];
-    char display[40];RulesEngine::blockDisplayName(blockName,display,sizeof(display));
-    jsonSafeCopy(safeBlock, sizeof(safeBlock), display);
+void FlightRecorder::logBlockExit(const char* blockName, const char* result, const char* detail) {
+    char buf[320], safeResult[40], safeDetail[80];
+    int n = beginStepEvent(buf, sizeof(buf), _uptimeSec(), "BLOCK_EXIT", blockName);
     jsonSafeCopy(safeResult, sizeof(safeResult), result);
-    char buf[96];
-    snprintf(buf, sizeof(buf), "{\"t\":%lu,\"ev\":\"BLOCK_EXIT\",\"block\":\"%s\",\"res\":\"%s\"}",
-        _uptimeSec(), safeBlock, safeResult);
+    if (detail && *detail) {
+        jsonSafeCopy(safeDetail, sizeof(safeDetail), detail);
+        n = appendFormat(buf, sizeof(buf), n, ",\"detail\":\"%s\"", safeDetail);
+    }
+    appendFormat(buf, sizeof(buf), n, ",\"res\":\"%s\"}", safeResult);
     _append(buf);
 }
 
@@ -233,7 +252,7 @@ void FlightRecorder::logRunningEntry() {
     _runMaxTit   = 0.0f;
     _runMinOil   = 9999.0f;
     s_runN1Seen = s_runN2Seen = s_runTotSeen = s_runTitSeen = s_runOilSeen = false;
-    _runStartSec = _uptimeSec();
+    _runStartMs = millis();
     _runActive = true;
 
     char buf[256];
@@ -263,7 +282,8 @@ void FlightRecorder::logRunSummary() {
     // Skip if logRunningEntry() was never called this boot (engine faulted before RUNNING)
     if (!_runActive) return;
 
-    uint32_t runS = _uptimeSec() - _runStartSec;
+    uint32_t runS = uint32_t(millis() - _runStartMs) / 1000;
+    _lastRunSeconds.store(runS, std::memory_order_relaxed);
     char buf[220];
     int n = snprintf(buf, sizeof(buf),
         "{\"t\":%lu,\"ev\":\"RUN_SUMMARY\",\"runS\":%lu",
@@ -281,7 +301,6 @@ void FlightRecorder::logRunSummary() {
         n = appendFormat(buf, sizeof(buf), n, ",\"minOil\":%.2f", _runMinOil);
     appendFormat(buf, sizeof(buf), n, "}");
     _append(buf);
-    _runStartSec = 0;   // prevent duplicate summary if shutdown handlers chain
     _runActive = false;
 }
 
@@ -302,15 +321,10 @@ void FlightRecorder::logFaultShutdown(const char* code) {
 }
 
 void FlightRecorder::logAbort(const char* blockName, const char* reason) {
-    char safeBlock[48];
-    char safeReason[64];
-    char display[40];RulesEngine::blockDisplayName(blockName,display,sizeof(display));
-    jsonSafeCopy(safeBlock, sizeof(safeBlock), display);
+    char buf[240], safeReason[64];
+    int n = beginStepEvent(buf, sizeof(buf), _uptimeSec(), "ABORT", blockName);
     jsonSafeCopy(safeReason, sizeof(safeReason), reason);
-    char buf[128];
-    snprintf(buf, sizeof(buf),
-        "{\"t\":%lu,\"ev\":\"ABORT\",\"block\":\"%s\",\"reason\":\"%s\"}",
-        _uptimeSec(), safeBlock, safeReason);
+    appendFormat(buf, sizeof(buf), n, ",\"reason\":\"%s\"}", safeReason);
     _append(buf);
 }
 

@@ -14,21 +14,25 @@ public:
 
     const char* name() override { return "WaitTOTCool"; }
 
-    void onEnter() override { _entryMs = millis(); }
+    void onEnter() override {
+        _entryMs = millis();
+        _lostFeedback = false;
+        describeCooling(targetTot, timeoutMs, true);
+    }
 
     BlockResult tick() override {
         auto& ed = EngineData::instance();
-        if (FeedbackRequirements::bypassUnhealthyStartupCheck(
-                ed, FeedbackRequirements::EGT, Config::primaryEgtHealthy(ed))) {
-            clearWaitReason();
-            Serial.println("[WaitTOTCool] REDUCED POWER: unavailable EGT check skipped");
-            return BlockResult::Complete;
-        }
+
         if (!Config::primaryEgtHealthy(ed)) {
+            _lostFeedback = true;
             setWaitReason("Selected EGT feedback unavailable");
             if ((millis() - _entryMs) > timeoutMs)
                 return ed.mode == SysMode::STARTUP ? BlockResult::Abort : BlockResult::TimeoutContinue;
             return BlockResult::Running;
+        }
+        if (_lostFeedback) {
+            _lostFeedback = false;
+            describeCooling(targetTot, timeoutMs, true);
         }
         if (Config::primaryEgtC(ed) <= targetTot) return BlockResult::Complete;
         if ((millis() - _entryMs) > timeoutMs)
@@ -39,5 +43,6 @@ public:
     void onExit() override { clearWaitReason(); }
 
 private:
+    bool _lostFeedback = false;
     unsigned long _entryMs = 0;
 };

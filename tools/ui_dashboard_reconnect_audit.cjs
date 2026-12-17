@@ -78,9 +78,19 @@ const {chromium} = require('playwright');
             stop_switch_configured:true,stop_switch_healthy:false,stop_switch_active:false};
           renderStartChecks();
           const feedback=rows().slice(1,5);
+          _lastData = {...saved, mode:'STANDBY', has_tot:true, egt_source:1,
+            start_feedback:4100, limited_start_allowed:false, bench_mode:false};
+          renderStartChecks();
+          if (!checks.textContent.includes('Idle input') || !document.getElementById('btn-confirm-start').disabled)
+            throw Error('A second failed input must be visible and prevent normal START');
+          _lastData = {..._lastData, start_feedback:1, limited_start_allowed:true,
+            limited_start_sensor:'N1 speed', limp_throttle_cap:35};
+          renderStartChecks();
+          if (!checks.textContent.includes('35%') || document.getElementById('btn-confirm-start').disabled)
+            throw Error('Eligible reduced power start must show the configured fuel cap');
           _lastData = saved;
           renderStartChecks();
-          applyData({mode:'STANDBY',limited_start_allowed:true,limited_start_sensor:'TOT'});
+          applyData({mode:'STANDBY',start_feedback:4,limited_start_allowed:true,limited_start_sensor:'TOT'});
           await confirmStart();
           const reconfirm = {
             updated:document.getElementById('btn-confirm-start').textContent === 'Start Reduced Power',
@@ -97,7 +107,7 @@ const {chromium} = require('playwright');
       assert.equal(controls.countShown,true);
       assert.deepEqual(controls.feedback,['0 RPM · OK','Unavailable','FAULT','Unavailable']);
       assert.deepEqual(controls.reconfirm,{updated:true,notice:true,requests:1});
-      assert.deepEqual(controls.requests,[['/api/stop','POST'],['/api/start-limited?ecu_id=0123456789ab','POST']]);
+      assert.deepEqual(controls.requests,[['/api/stop','POST'],['/api/start-limited?ecu_id=0123456789ab&feedback=4','POST']]);
       await page.setViewportSize({width:667,height:320});
       await page.evaluate(() => showStartConfirm());
       const confirm = page.locator('#btn-confirm-start');

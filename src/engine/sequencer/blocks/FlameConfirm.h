@@ -32,15 +32,10 @@ public:
         // Bench mode: immediately simulate a successful flame confirm — no sensor, no wait
         if (ed.benchMode) {
             clearWaitReason();
-            Serial.println("[FlameConfirm] BENCH: simulating flame confirm");
+            Serial.printf("[BENCH] %s simulated\n", name());
             return BlockResult::Complete;
         }
-        if (FeedbackRequirements::bypassUnhealthyStartupCheck(
-                ed, FeedbackRequirements::FLAME, ed.flameHealthy)) {
-            clearWaitReason();
-            Serial.println("[FlameConfirm] REDUCED POWER: unavailable flame confirmation skipped");
-            return BlockResult::Complete;
-        }
+
 
         if ((millis() - _entryMs) > timeoutMs) {
             clearWaitReason();
@@ -48,6 +43,12 @@ public:
         }
 
         unsigned long now = millis();
+        if (!ed.flameHealthy) {
+            _count = 0;
+            describeMissingSignal(timeoutMs, now - _entryMs);
+            return BlockResult::Running;
+        }
+        clearWaitReason();
         if (ed.flameSampleSeq != 0 && ed.flameSampleSeq != _lastSampleSeq &&
             now - _lastCheck >= checkIntervalMs) {
             _lastCheck = now;

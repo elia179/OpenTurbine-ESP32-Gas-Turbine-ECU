@@ -30,7 +30,7 @@ namespace FeedbackRequirements {
         return (ed.limpOverrideSensor & (uint32_t)sensor) != 0;
     }
 
-    // Reduced-power START is an explicit, one-sensor operator override.  It may
+    // Reduced-power START is an explicit, operator override.  It may
     // release only the startup check that consumes that unavailable feedback;
     // a healthy reading (including a healthy value below its threshold) remains
     // authoritative, and manual Reduced-Power Mode by itself bypasses nothing.
@@ -207,12 +207,9 @@ namespace FeedbackRequirements {
         return requiredStartFailureMask(ed, now) == NONE;
     }
 
-    inline uint32_t eligibleSingleStartOverride(const EngineData& ed, uint32_t now) {
+    inline uint32_t eligibleStartOverride(const EngineData& ed, uint32_t now) {
         const uint32_t failed = requiredStartFailureMask(ed, now);
-        if (failed == NONE || (failed & (failed - 1UL)) != 0) return NONE;
-        // A closed-loop oil pump cannot be commanded predictably without its
-        // feedback. Other single feedback failures have explicit open-loop or
-        // check-only fallbacks in their startup consumers.
+        if (failed & (failed - 1UL)) return NONE;
         if (failed == OIL_PRESSURE && HardwareConfig::hasOilLoop) return NONE;
         return failed;
     }

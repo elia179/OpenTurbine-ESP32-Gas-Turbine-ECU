@@ -19,6 +19,18 @@ int main() {
     static_assert(!SessionMemory::supportedExternalSize(1024 * 1024));
     static_assert(!SessionMemory::supportedExternalSize(4 * 1024 * 1024));
     static_assert(!SessionMemory::supportedExternalSize(8 * 1024 * 1024));
+    {
+        unsigned char buffer[1];
+        size_t actual = 0;
+        for (size_t limit : {14080u, 7040u, 3520u, 1760u, 0u}) {
+            int calls = 0;
+            auto* p = SessionMemory::allocateInternal(14080, actual, [&](size_t bytes) {
+                ++calls;
+                return bytes <= limit ? buffer : nullptr;
+            });
+            assert(actual == limit && p == (limit ? buffer : nullptr) && calls <= 4);
+        }
+    }
     const size_t minimum = 16 * 1024;
     assert(SessionMemory::externalBudget(0,0,minimum)==0);
     assert(SessionMemory::externalBudget(SessionMemory::EXTERNAL_RESERVE,1024*1024,minimum)==0);

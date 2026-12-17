@@ -2836,6 +2836,14 @@ HardwareConfig::SeqSideAction HardwareConfig::abShutExitActions[MAX_SEQ_BLOCKS][
 HardwareConfig::CustomBlockDef HardwareConfig::customBlocks[MAX_CUSTOM_BLOCKS] = {};
 int HardwareConfig::customBlockCount = 0;
 
+const char* HardwareConfig::customBlockLabel(const char* key) {
+    if (!key || strncmp(key, "custom_", 7)) return nullptr;
+    const int index = customBlockIndexByKey(key);
+    if (index < 0) return nullptr;
+    const char* label = customBlocks[index].label;
+    return label[0] && strcmp(label, key) ? label : "Custom step";
+}
+
 // ── Load ──────────────────────────────────────────────────────
 static void inhibitStartForHardwareConfigFailure(const char* reason, bool storageFault = false) {
     auto& ed = EngineData::instance();

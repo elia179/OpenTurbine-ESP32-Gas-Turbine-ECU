@@ -2,6 +2,19 @@
 #include <stddef.h>
 
 namespace SessionMemory {
+// Keep the normal budget when possible. A fragmented heap can still retain
+// the most recent samples without allocating or resizing in the control loop.
+template<class Allocate>
+inline unsigned char* allocateInternal(size_t budget, size_t& actual, Allocate allocate) {
+    actual = 0;
+    for (size_t bytes = budget; bytes >= 1024; bytes /= 2) {
+        if (auto* storage = allocate(bytes)) {
+            actual = bytes;
+            return storage;
+        }
+    }
+    return nullptr;
+}
 // PSRAM is supported only on the 2 MiB variant. Other capacities retain
 // internal-RAM logging. Leave external headroom and cap capture at 1 MiB.
 static constexpr size_t SUPPORTED_EXTERNAL_BYTES = 2 * 1024 * 1024;

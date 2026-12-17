@@ -1360,28 +1360,6 @@ function _checkProfileIdWarn() {
   const id = (cfg.profile_id || 'OpenTurbine').trim() || 'OpenTurbine';
   warn.style.display = new TextEncoder().encode(id).length > 32 ? '' : 'none';
 }
-function setWifiTxPower(raw) {
-  const val = Math.max(2, Math.min(20, Number(raw) || 8));
-  set('wifi_tx_power_dbm', val);
-  const label = document.getElementById('f-wifi-tx-power-val');
-  if (label) label.textContent = val + ' dBm';
-}
-function toggleWifiPassword() {
-  const inp = document.getElementById('f-wifi-password');
-  const btn = document.getElementById('btn-wifi-pw-toggle');
-  if (!inp || !btn) return;
-  const showing = inp.type === 'text';
-  inp.type = showing ? 'password' : 'text';
-  const icon = document.getElementById('btn-wifi-pw-icon');
-  if (showing) {
-    // now hidden — show plain eye
-    if (icon) icon.innerHTML = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
-  } else {
-    // now showing — eye with slash
-    if (icon) icon.innerHTML = '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>';
-  }
-  btn.title = showing ? 'Show password' : 'Hide password';
-}
 async function setNested(group, key, val) {
   if (isPinField(key) && !await acceptPinChange(val)) { refreshAllPins(); return; }
   if (!cfg[group]) cfg[group] = {};
@@ -1647,26 +1625,6 @@ function cleanupRemovedActuator(act) {
   updateHardwarePrerequisites(false);
 }
 
-async function setSensorEnabled(sensor, grpId, val) {
-  if (!val && cfg.sensors?.[sensor]?.enabled && !await dependencyWarning('sensor', sensor)) {
-    chk('en-' + grpId, true);
-    return;
-  }
-  setSensor(sensor, 'enabled', val);
-  if (!val) cleanupRemovedSensor(sensor);
-  if (val && ['tot','tit','oil_temp'].includes(sensor)) {
-    adoptExistingSpiBus(sensor);
-    refreshAllPins();
-  }
-  updateGroupEnabled('grp-' + grpId, val);
-  updateSafetyPrerequisites(true);
-  updateHardwarePrerequisites(true);
-  if (sensor === 'n1_rpm') {
-    const starterType = cfg.actuators?.starter?.type ?? 0;
-    updateStrTypeUI(starterType);
-  }
-  applyEnableDependencyTooltips();
-}
 async function setAct(act, key, val) {
   if (!cfg.actuators) cfg.actuators = {};
   if (!cfg.actuators[act]) cfg.actuators[act] = {};
@@ -2129,10 +2087,6 @@ const REGISTRY_PRESET_HELP = {
 function registryPresetDescription(direction, preset) {
   const purpose = preset.purpose || registryDerivedPurpose(direction, preset);
   return REGISTRY_PRESET_HELP[direction]?.[purpose] || REGISTRY_PRESET_HELP[direction]?.generic || '';
-}
-function registryRoleOptions(direction, selected) {
-  const roles = direction === 'input' ? REGISTRY_INPUT_ROLES : REGISTRY_OUTPUT_ROLES;
-  return roles.map(([v,label]) => `<option value="${v}"${String(selected||'generic')===v?' selected':''}>${label}</option>`).join('');
 }
 function registrySlug(s) {
   return String(s||'channel').toLowerCase().replace(/[^a-z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,19) || 'channel';
@@ -2662,37 +2616,6 @@ const REGISTRY_CORE_OUTPUT_BINDING_KEYS = new Set([
   'primary_igniter','primary_secondary_igniter','primary_ab_valve','primary_glow_plug','primary_ab_pump',
   'primary_prop_pitch','primary_air_starter'
 ]);
-function registryIsCoreManagedInput(c) {
-  const purpose = registryDerivedPurpose('input', c);
-  const keyMap = {
-    n1_speed:'n1_rpm', n2_speed:'n2_rpm', tot:'tot', tit:'tit', oil_pressure:'oil_press',
-    oil_temperature:'oil_temp', fuel_pressure:'fuel_press', p1_pressure:'p1', p2_pressure:'p2',
-    flame:'flame', fuel_flow:'fuel_flow', torque:'torque', battery_voltage:'batt_voltage',
-    throttle:'throttle_input', idle:'idle_input'
-  };
-  const runtimeSensor = cfg.sensors?.[keyMap[purpose]];
-  if (!runtimeSensor?.enabled) return false;
-  if (purpose === 'torque' && registryLoadCellIsHx711(c)) {
-    return !!(runtimeSensor.hx711 && Number(runtimeSensor.dt_pin) === Number(c.pin) &&
-      Number(runtimeSensor.clk_pin) === Number(c.hx711_clk));
-  }
-  if (Number(c?.temp_interface || 0) > 0) {
-    return Number(runtimeSensor.clk) === Number(c.spi_clk) && Number(runtimeSensor.cs) === Number(c.spi_cs) &&
-      Number(runtimeSensor.miso) === Number(c.spi_miso);
-  }
-  return Number(runtimeSensor.pin) === Number(c?.pin);
-}
-function registryIsCoreManagedOutput(c) {
-  const purpose = registryDerivedPurpose('output',c);
-  const keyMap = {
-    main_fuel:'throttle', fuel_shutoff:'fuel_sol', starter:'starter', starter_enable:'starter_en',
-    oil_pump:'oil_pump', scavenge_pump:'oil_scavenge_pump', cooling_fan:'cool_fan',
-    fuel_pump:'fuel_pump2', igniter:'igniter', ab_igniter:'igniter2', glow_plug:'glow_plug',
-    ab_pump:'ab_pump', prop_pitch:'prop_pitch', air_starter:'airstarter_sol'
-  };
-  const runtimeActuator = cfg.actuators?.[keyMap[purpose]];
-  return !!(runtimeActuator?.enabled && Number(runtimeActuator.pin) === Number(c?.pin));
-}
 function ensureActuatorObject(key) {
   if (!cfg.actuators) cfg.actuators = {};
   if (!cfg.actuators[key]) cfg.actuators[key] = {};
@@ -2710,18 +2633,6 @@ function setCoreActuatorCurrentEnabled(actKey, enabled) {
   if (enabled && actKey === 'glow_plug' && act.current_ready_a === undefined) act.current_ready_a = 3;
   if (!enabled) act.current_pin = -1;
   refreshAllPins(); dirty(); updateSaveButton(); renderRegistryInventory();
-}
-function setCoreIgniterMode(actKey, mode) {
-  const act = ensureActuatorObject(actKey);
-  act.pwm = mode === 'pwm';
-  act.coil = mode === 'coil';
-  if (mode === 'coil') {
-    act.has_current = true;
-    if (act.coil_sat_a === undefined) act.coil_sat_a = 8;
-    if (act.current_mv_a === undefined) act.current_mv_a = 100;
-    if (act.current_zero_v === undefined) act.current_zero_v = 1.65;
-  }
-  dirty(); refreshAllPins(); updateSaveButton(); renderRegistryInventory();
 }
 function ensureRegistryIgnitionProfileDefaults(c, actKey) {
   const act = actKey ? ensureActuatorObject(actKey) : {};
@@ -3686,11 +3597,6 @@ function registryConfiguredSequenceBlockSet() {
     (block?.steps || []).forEach(step => { if (step?.block) names.add(String(step.block)); });
   });
   return names;
-}
-function registrySequenceHasAny(blocks) {
-  if (!Array.isArray(blocks) || !blocks.length) return false;
-  const configured = registryConfiguredSequenceBlockSet();
-  return blocks.some(block => configured.has(block));
 }
 function registryInputSequenceBlocksForPurpose(purpose) {
   const map = {
@@ -5981,19 +5887,6 @@ function confirmRegistryRemoveChannel() {
   renderRegistryInventory(); dirty(); updateSaveButton();
 }
 
-async function setActEnabled(act, grpId, val) {
-  if (!val && cfg.actuators?.[act]?.enabled && !await dependencyWarning('actuator', act)) {
-    chk('en-' + grpId, true);
-    return;
-  }
-  await setAct(act, 'enabled', val);
-  if (!val) cleanupRemovedActuator(act);
-  updateGroupEnabled('grp-' + grpId, val);
-  updateHardwarePrerequisites(true);
-  applyEnableDependencyTooltips();
-  if (_hideUnselActive) applyActuatorVisibility();
-}
-
 // Source: data_src/pages/hardware-dependencies.js
 function setBuzzerEnabled(val) {
   if (!cfg.buzzer) cfg.buzzer = {};
@@ -6145,13 +6038,11 @@ function updateHardwarePrerequisites(markDirty) {
   }
 }
 
-function setThrType(t) { setAct('throttle','type',t); updateThrTypeUI(t); }
 function updateThrTypeUI(t) {
   document.getElementById('grp-thr-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-thr-ledc').style.display  = t === 1 ? '' : 'none';
   document.getElementById('grp-thr-onoff').style.display = t === 2 ? '' : 'none';
 }
-function setStrType(t) { setAct('starter','type',t); updateStrTypeUI(t); }
 function updateStrTypeUI(t) {
   document.getElementById('grp-str-servo').style.display  = t === 0 ? '' : 'none';
   document.getElementById('grp-str-ledc').style.display   = t === 1 ? '' : 'none';
@@ -6183,80 +6074,40 @@ function updateOilTempChipUI(chip) {
   document.getElementById('grp-oiltemp-mosi').style.display   = chip === 'max31856' ? '' : 'none';
   document.getElementById('grp-oiltemp-tctype').style.display = chip === 'max31856' ? '' : 'none';
 }
-function setPropPitchType(t) { setAct('prop_pitch','type',t); updatePropPitchTypeUI(t); }
 function updatePropPitchTypeUI(t) {
   document.getElementById('grp-pp-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-pp-pwm').style.display   = t === 1 ? '' : 'none';
   document.getElementById('grp-pp-onoff').style.display = t === 2 ? '' : 'none';
 }
-function setBleedType(t) { setAct('bleed_valve','type',t); updateBleedTypeUI(t); }
 function updateBleedTypeUI(t) {
   document.getElementById('grp-bleed-servo').style.display  = t === 0 ? '' : 'none';
   document.getElementById('grp-bleed-pwm').style.display    = t === 1 ? '' : 'none';
   document.getElementById('grp-bleed-onoff').style.display  = t === 2 ? '' : 'none';
 }
-function setFp2Type(t) { setAct('fuel_pump2','type',t); updateFp2TypeUI(t); }
 function updateFp2TypeUI(t) {
   document.getElementById('grp-fp2-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-fp2-pwm').style.display   = t === 1 ? '' : 'none';
   document.getElementById('grp-fp2-onoff').style.display = t === 2 ? '' : 'none';
 }
-function setOpType(t) { setAct('oil_pump','type',t); updateOpTypeUI(t); }
 function updateOpTypeUI(t) {
   document.getElementById('grp-op-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-op-pwm').style.display   = t === 1 ? '' : 'none';
   document.getElementById('grp-op-onoff').style.display = t === 2 ? '' : 'none';
 }
-function setOscavType(t) { setAct('oil_scavenge_pump','type',t); updateOscavTypeUI(t); }
 function updateOscavTypeUI(t) {
   document.getElementById('grp-oscav-servo').style.display  = t === 0 ? '' : 'none';
   document.getElementById('grp-oscav-pwm').style.display    = t === 1 ? '' : 'none';
   document.getElementById('grp-oscav-onoff').style.display  = t === 2 ? '' : 'none';
 }
-function setAbpType(t) { setAct('ab_pump','type',t); updateAbpTypeUI(t); }
 function updateAbpTypeUI(t) {
   document.getElementById('grp-abp-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-abp-pwm').style.display   = t === 1 ? '' : 'none';
   document.getElementById('grp-abp-onoff').style.display = t === 2 ? '' : 'none';
 }
-function setFanType(t) { setAct('cool_fan','type',t); updateFanTypeUI(t); }
 function updateFanTypeUI(t) {
   document.getElementById('grp-fan-servo').style.display = t === 0 ? '' : 'none';
   document.getElementById('grp-fan-pwm').style.display   = t === 1 ? '' : 'none';
   document.getElementById('grp-fan-onoff').style.display = t === 2 ? '' : 'none';
-}
-function setGlowCurrentEnabled(en) {
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.glow_plug) cfg.actuators.glow_plug = {};
-  cfg.actuators.glow_plug.has_current = en;   // independent of glow type (plain/wet)
-  const row = (registryRoot().outputs || []).find(c => registryCoreActuatorKey(c) === 'glow_plug');
-  if (row) row.has_current = !!en;
-  setOptionalGroupVisible('grp-glowcurrent', en);
-  refreshAllPins(); dirty();
-}
-function setGlowType(type) {
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.glow_plug) cfg.actuators.glow_plug = {};
-  // Plain(0) or Wet(2). Current sensing is the separate "Enable current
-  // sensing" checkbox (has_current), not a glow type.
-  cfg.actuators.glow_plug.type = (Number(type) === 2) ? 2 : 0;
-  setOptionalGroupVisible('grp-wetglow', cfg.actuators.glow_plug.type === 2);
-  refreshAllPins(); dirty();
-}
-function setGlowOutputType(type) {
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.glow_plug) cfg.actuators.glow_plug = {};
-  cfg.actuators.glow_plug.output_type = Math.max(0, Math.min(1, Number(type) || 0));
-  dirty();
-}
-function setOilPumpCurrentEnabled(en) {
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.oil_pump) cfg.actuators.oil_pump = {};
-  cfg.actuators.oil_pump.has_current = en;
-  const row = (registryRoot().outputs || []).find(c => registryCoreActuatorKey(c) === 'oil_pump');
-  if (row) row.has_current = !!en;
-  setOptionalGroupVisible('grp-oilpumpcurrent', en);
-  refreshAllPins(); dirty();
 }
 // Write an oil-pump inline current sensor field into actuators.oil_pump
 // field: 'pin' | 'mv_a' | 'zero_v' | 'max_a'
@@ -6283,30 +6134,11 @@ function setIgniterCurrentEnabled(en) {
   refreshAllPins(); dirty();
 }
 
-function setIgniterMode(mode) {
-  setAct('igniter','pwm',  mode === 'pwm');
-  setAct('igniter','coil', mode === 'coil');
-  // Auto-enable/disable the igniter 1 current sensor alongside the car coil mode
-  setIgniterCurrentEnabled(mode === 'coil');
-  updateIgniterModeUI(mode);
-}
 function updateIgniterModeUI(mode) {
   document.getElementById('grp-ign-relay').style.display    = mode === 'relay' ? '' : 'none';
   document.getElementById('grp-ign-pwm').style.display      = mode === 'pwm'   ? '' : 'none';
   document.getElementById('grp-ign-coil').style.display     = mode === 'coil'  ? '' : 'none';
   document.getElementById('grp-ign-coil-cur').style.display = mode === 'coil'  ? '' : 'none';
-}
-function setIgniter2Mode(mode) {
-  setAct('igniter2','pwm',  mode === 'pwm');
-  setAct('igniter2','coil', mode === 'coil');
-  // Auto-enable/disable the secondary igniter current sensor (stored under actuators.igniter2)
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.igniter2) cfg.actuators.igniter2 = {};
-  cfg.actuators.igniter2.has_current = (mode === 'coil');
-  const row = (registryRoot().outputs || []).find(c => registryCoreActuatorKey(c) === 'igniter2');
-  if (row) row.has_current = mode === 'coil';
-  refreshAllPins(); dirty();
-  updateIgniter2ModeUI(mode);
 }
 function updateIgniter2ModeUI(mode) {
   document.getElementById('grp-ign2-relay').style.display    = mode === 'relay' ? '' : 'none';
@@ -6548,14 +6380,6 @@ function abThresholdRaw() {
 }
 function abThresholdToDisplay(raw, rcPwm) {
   return rcPwm ? Math.round(raw * 100 / 4095) : raw;
-}
-function setAbInputThresholdDisplay(val) {
-  const abt = ensureAbTrig();
-  const rcPwm = !!abt.input_rc_pwm;
-  abt.input_threshold = rcPwm
-    ? Math.max(0, Math.min(4095, Math.round(Math.max(0, Math.min(100, val)) * 4095 / 100)))
-    : Math.max(0, Math.min(4095, Math.round(val)));
-  dirty();
 }
 function setAbWorkflowThreshold(val) {
   const abt = ensureAbTrig();

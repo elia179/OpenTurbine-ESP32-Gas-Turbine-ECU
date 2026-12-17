@@ -118,7 +118,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     </div>
   </div>
   <div id="limited-run-banner" class="error-banner" style="display:none">
-    REDUCED-POWER MODE — one sensor is overridden; fuel is capped and afterburner is disabled.
+    REDUCED-POWER MODE — fuel is capped and afterburner is disabled.
   </div>
 
   <!-- Surge warning (shown only when surge is detected) -->
@@ -146,7 +146,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <section id="run-summary-card" style="display:none;margin-bottom:1rem">
     <div class="card" style="padding:.75rem 1rem;border-color:var(--border)">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.5rem">
-        <div class="label" id="run-summary-title">Last Run Summary</div>
+        <a class="label" id="run-summary-title" href="/log.html#latest" title="View latest run in Log">Last Run Summary</a>
         <button onclick="dismissRunSummary()" style="background:none;border:none;color:var(--dim);cursor:pointer;font-size:1.1rem;padding:0;line-height:1" title="Dismiss">×</button>
       </div>
       <div id="run-summary-stats" style="display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;font-size:.83rem;margin-bottom:.5rem"></div>
@@ -676,8 +676,10 @@ async function showStartConfirm() {
 }
 
 function startConfirmationOptions(data) {
-  const limited = data?.mode === 'STANDBY' && data.limited_start_allowed === true;
-  return {limited, bench:!!data?.bench_mode, sensor:limited ? data.limited_start_sensor : null};
+  const bench = !!data?.bench_mode;
+  const limited = !bench && data?.mode === 'STANDBY' && data.limited_start_allowed === true;
+  const failures = bench ? 0 : Number(data?.start_feedback || 0);
+  return {limited, bench, failures, sensor:limited ? data.limited_start_sensor : null};
 }
 
 let displayedStartOptions;
@@ -685,12 +687,18 @@ let displayedStartEcu;
 function renderStartChecks(changed = false) {
   const d = _lastData || {};
   const options = displayedStartOptions = startConfirmationOptions(d);
-  const {limited, bench, sensor} = options;
+  const {limited, bench, sensor, failures} = options;
+  const blocked = failures && !limited;
+  const names = ['N1','N2',selectedEgtKey(d)?.toUpperCase() || 'EGT','P1','P2','Torque',
+    'Oil pressure','Oil temperature','Fuel pressure','Battery','Flame','Throttle input','Idle input','Glow current'];
+  const missing = names.filter((_,i)=>failures & (1 << i));
   const text = document.getElementById('start-confirm-text');
   if (text) {
     text.textContent = bench
       ? 'BENCH MODE is active. The sequence can continue after failed checks. Configured output actions still run. Use only for dry bench testing with fuel disabled.'
       : 'This will begin the startup sequence. Make sure the area is clear and the engine is ready to run.';
+    if (blocked) text.textContent = 'Check required feedback before starting.';
+    if (limited) text.textContent = 'Start with reduced power? Check the unavailable feedback and fuel limit below.';
     text.style.color = bench ? 'var(--red)' : '';
     text.style.fontWeight = bench ? '700' : '';
   }
@@ -717,14 +725,22 @@ function renderStartChecks(changed = false) {
     ? sequenceCount + ' block' + (sequenceCount === 1 ? '' : 's') : 'ECU will check on START']);
   const normalButton = document.getElementById('btn-confirm-start');
   if (normalButton) {
-    normalButton.disabled = false;
-    normalButton.textContent = limited ? 'Start Reduced Power' : 'Confirm Start';
+    normalButton.disabled = !!blocked;
+    normalButton.textContent = blocked ? 'Start unavailable' : limited ? 'Start Reduced Power' : 'Confirm Start';
     normalButton.classList.toggle('limited-start-confirm', limited);
   }
-  const limitedNote = limited
+  const cap = Number.isFinite(d.limp_throttle_cap) ? ' of '+d.limp_throttle_cap+'%' : '';
+  const limitedNote = blocked
+    ? '<div class="start-confirm-checks-note" style="color:var(--yellow)">Missing or stale: ' +
+      escapeHtmlText(missing.join(', ')) + '. ' + (missing.length > 1
+        ? 'Restore feedback. Reduced power supports one failed input.'
+        : 'Check the input and start interlocks, then reopen START.') + '</div>'
+    : limited
     ? '<div class="start-confirm-checks-note" style="color:var(--yellow)"><strong>' +
       escapeHtmlText(String(sensor || 'Required sensor')) +
-      ' feedback is unavailable.</strong> Reduced-power start keeps the configured fuel cap, disables afterburner, and bypasses only startup confirmation that depends on this unavailable sensor. Actuator actions, timers, and every unrelated interlock remain active.</div>'
+      ' feedback is unavailable.</strong> ' +
+      (failures & 4096 ? 'Idle starts at the pump minimum. ' : '') +
+      'The fuel cap' + cap + ' applies. The afterburner is disabled. Temperature and flame waits still time out. Final checks must pass. Every unrelated interlock remains active.</div>'
     : '';
   box.innerHTML = '<div class="start-confirm-checks-title">Live ECU start checks</div>' +
     rows.map(([name, value]) => `<div class="start-confirm-checks-row"><span>${escapeHtmlText(name)}</span><span>${value}</span></div>`).join('') +
@@ -738,7 +754,7 @@ function confirmStart() {
     alert('The connected ECU changed. Review the dashboard and open START again.');
     return;
   }
-  const {limited, bench, sensor} = startConfirmationOptions(_lastData);
+  const {limited, bench, sensor, failures} = startConfirmationOptions(_lastData);
   const dashboardStart = document.getElementById('btn-start');
   const mode = (_lastData && _lastData.mode) || 'unknown';
   if (_telemetryStale || !_lastData || mode !== 'STANDBY' || (dashboardStart?.disabled && !limited)) {
@@ -747,16 +763,17 @@ function confirmStart() {
     alert('START is no longer available: ' + reason + '.\n\nReview the live dashboard state and try again.');
     return;
   }
-  if (limited !== displayedStartOptions?.limited || bench !== displayedStartOptions?.bench ||
+  if (failures !== displayedStartOptions?.failures ||
+      limited !== displayedStartOptions?.limited || bench !== displayedStartOptions?.bench ||
       sensor !== displayedStartOptions?.sensor) {
     renderStartChecks(true);
     return;
   }
   const ecu = displayedStartEcu;
   cancelStart();
-  return _doStart(limited, ecu);
+  return _doStart(limited, ecu, failures);
 }
-async function _doStart(limited = false, ecu = _dashboardSnapshotEcu) {
+async function _doStart(limited = false, ecu = _dashboardSnapshotEcu, failures = 0) {
   if (_dashboardStartPending) return;
   _dashboardStartPending = limited ? 'Starting reduced power...' : 'Starting...';
   const btn = document.getElementById('btn-start');
@@ -765,7 +782,7 @@ async function _doStart(limited = false, ecu = _dashboardSnapshotEcu) {
     btn.disabled = true;
   }
   try {
-    await sendCmd(limited ? '/api/start-limited' : '/api/start', ecu);
+    await sendCmd(limited ? '/api/start-limited' : '/api/start', ecu, failures);
   } finally {
     _dashboardStartPending = '';
     requestTelemetryNow();

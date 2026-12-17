@@ -896,7 +896,7 @@ static const char* _startPreflightRejectReason(bool allowEligibleSensorOverride 
         const uint32_t now = millis();
         if (!FeedbackRequirements::allRequiredStartFeedbackHealthy(ed, now) &&
             !(allowEligibleSensorOverride &&
-              FeedbackRequirements::eligibleSingleStartOverride(ed, now) != FeedbackRequirements::NONE))
+              FeedbackRequirements::eligibleStartOverride(ed, now) != FeedbackRequirements::NONE))
             return "Feedback used by configured control, safety, or startup logic is unhealthy or stale";
     }
     if (const char* feature = HardwareCapabilities::enabledFeatureRejectReason()) {
@@ -1023,8 +1023,8 @@ static bool _commitWebAssetGeneration() {
 static const char* _limitedStartRejectReason() {
     const auto& ed = EngineData::instance();
     if (const char* reject = _startPreflightRejectReason(true)) return reject;
-    if (FeedbackRequirements::eligibleSingleStartOverride(ed, millis()) == FeedbackRequirements::NONE)
-        return "Reduced-power restart requires exactly one eligible failed sensor";
+    if (FeedbackRequirements::eligibleStartOverride(ed, millis()) == FeedbackRequirements::NONE)
+        return "No supported reduced-power fallback";
     return nullptr;
 }
 
@@ -1044,6 +1044,8 @@ static void __attribute__((noinline)) _handleStartRequest(
     const uint32_t requestId = CommandQueue::nextRequestId();
     CommandQueue::beginResult(requestId);
     OTPacket packet{reducedPower ? OTCommand::START_LIMITED : OTCommand::START};
+    // Keep the reviewed input attached to the request through the core handoff.
+    if (reducedPower) packet.iParam = req->arg("feedback").toInt();
     packet.requestId = requestId;
     if (!CommandQueue::push(packet)) {
         sendJsonReply(req, 503, "{\"ok\":false,\"error\":\"Command queue full\"}");
@@ -2408,6 +2410,8 @@ static size_t _buildCompactTelemetry(char* buf, size_t len, JsonDocument& doc) {
     setFlag(f3, 0, ed.stopSwitchConfigured);
     setFlag(f3, 1, ed.stopSwitchHealthy);
     setFlag(f3, 2, ed.throttleFeedbackInhibited);
+    setFlag(f3, 3, ed.automaticLimpLatched);
+    setFlag(f3, 4, ed.runningFeedbackLost);
     doc["f"] = f; doc["g"] = f2; doc["h"] = f3;
 
     uint32_t inputOnMask = 0;
@@ -2463,11 +2467,15 @@ static size_t _buildCompactTelemetry(char* buf, size_t len, JsonDocument& doc) {
     auto sq = doc["sq"].to<JsonArray>();
     sq.add((int)ed.seqBlockIdx);
     sq.add((int)ed.seqBlockTotal);
+    if (ed.currentBlock[0]) sq.add(uint32_t(millis() - ed.seqStepStartedMs) / 100 / 10.0);
+    doc["rs"] = FlightRecorder::lastRunSeconds();
     doc["u"] = ed.uptimeMs / 1000;
     doc["bc"] = ed.bootCount;
     doc["rr"] = ed.resetReason;
     if (PcbPowerStage::resetRequired()) doc["pbr"] = true;
-    const uint32_t eligible = FeedbackRequirements::eligibleSingleStartOverride(ed, millis());
+    if (ed.mode == SysMode::STANDBY || ed.limpOverrideSensor)
+        doc["sf"] = FeedbackRequirements::requiredStartFailureMask(ed, millis());
+    const uint32_t eligible = FeedbackRequirements::eligibleStartOverride(ed, millis());
     doc["lg"] = SessionLogger::droppedRows();
     doc["lq"] = SessionLogger::queuedRows();
     doc["lc"] = SessionLogger::errorCode();
@@ -2483,13 +2491,14 @@ static size_t _buildCompactTelemetry(char* buf, size_t len, JsonDocument& doc) {
     };
     hashText(ed.lastEvent); hashText(ed.faultDescription); hashText(ed.currentBlock);
     hashText(ed.seqWaitReason); hashText(ed.seqLastResult); hashText(ed.seqFaultBlock);
-    hashText(ed.limpMode ? "Reduced-power mode" : ed.idleControllerState);
+    hashText(ed.idleControllerState);
     hashText(ed.abInhibitReason); hashText(ed.abFaultReason);
     hashText(ed.abCurrentBlock); hashText(ed.abSeqWaitReason);
     hashText(ed.throttleCommandOwner); hashText(ed.propPitchCommandOwner);
     hashText(ed.oilCommandOwner); hashText(ed.governorControllerState);
     hashText(eligible != FeedbackRequirements::NONE
         ? FeedbackRequirements::sensorName(eligible) : "");
+    textRevision ^= ed.limpOverrideSensor;
     hashText(SessionLogger::currentPath());
     doc["tr"] = textRevision;
 
@@ -2510,22 +2519,26 @@ static size_t _buildTelemetryText(char* buf, size_t len, JsonDocument& doc) {
     doc["last_event"] = ed.lastEvent;
     doc["fault_description"] = ed.faultDescription;
     doc["current_block"] = ed.currentBlock;
+    doc["block_label"] = HardwareConfig::customBlockLabel(ed.currentBlock);
     doc["seq_wait_reason"] = ed.seqWaitReason[0] ? ed.seqWaitReason : nullptr;
     doc["seq_last_result"] = ed.seqLastResult[0] ? ed.seqLastResult : nullptr;
     doc["seq_fault_block"] = ed.seqFaultBlock[0] ? ed.seqFaultBlock : nullptr;
-    doc["idle_controller_state"] = ed.limpMode ? "Reduced-power mode" : ed.idleControllerState;
+    doc["idle_controller_state"] = ed.idleControllerState;
     doc["ab_inhibit_reason"] = ed.abInhibitReason;
     doc["ab_fault_reason"] = ed.abFaultReason;
     doc["ab_current_block"] = ed.abCurrentBlock;
+    doc["ab_block_label"] = HardwareConfig::customBlockLabel(ed.abCurrentBlock);
     doc["ab_seq_wait_reason"] = ed.abSeqWaitReason[0] ? ed.abSeqWaitReason : nullptr;
     doc["throttle_command_owner"] = ed.throttleCommandOwner;
     doc["prop_pitch_command_owner"] = ed.propPitchCommandOwner;
     doc["oil_command_owner"] = ed.oilCommandOwner;
     doc["governor_controller_state"] = ed.limpMode
         ? "Reduced-power mode" : ed.governorControllerState;
-    const uint32_t eligible = FeedbackRequirements::eligibleSingleStartOverride(ed, millis());
+    const uint32_t eligible = FeedbackRequirements::eligibleStartOverride(ed, millis());
     doc["limited_start_sensor"] = eligible != FeedbackRequirements::NONE
         ? FeedbackRequirements::sensorName(eligible) : nullptr;
+    doc["limp_override_sensor"] = ed.limpOverrideSensor ?
+        FeedbackRequirements::sensorName(ed.limpOverrideSensor) : nullptr;
     doc["session_log_path"] = SessionLogger::currentPath();
     return _serializeJsonBounded(doc, buf, len);
 }
@@ -2642,8 +2655,7 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
     doc["idle_target"]           = idlePressureSource ? Config::idleTargetPressure
                                                        : Config::idleTargetRpm;
     doc["idle_target_unit"]      = idlePressureSource ? "bar" : "rpm";
-    doc["idle_controller_state"] = ed.limpMode ? "Reduced-power mode" :
-                                                   ed.idleControllerState;
+    doc["idle_controller_state"] = ed.idleControllerState;
     doc["throttle_command_owner"] = ed.throttleCommandOwner;
     doc["prop_pitch_command_owner"] = ed.propPitchCommandOwner;
     doc["oil_command_owner"] = ed.oilCommandOwner;
@@ -2749,10 +2761,14 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
     doc["ab_pump_demand"]        = (float)(int)(ed.abPumpDemand * 1000) / 1000.0f;
     // ── Sequence progress + fault ─────────────────────────────────────────
     doc["current_block"]         = ed.currentBlock;
+    doc["block_label"] = HardwareConfig::customBlockLabel(ed.currentBlock);
     doc["seq_block_idx"]         = (int)ed.seqBlockIdx;
     doc["seq_block_total"]       = (int)ed.seqBlockTotal;
+    if (ed.currentBlock[0]) doc["seq_elapsed_s"] = uint32_t(millis() - ed.seqStepStartedMs) / 100 / 10.0;
+    doc["last_run_seconds"] = FlightRecorder::lastRunSeconds();
     doc["seq_wait_reason"]       = ed.seqWaitReason[0] ? ed.seqWaitReason : nullptr;
     doc["ab_current_block"]      = ed.abCurrentBlock;
+    doc["ab_block_label"] = HardwareConfig::customBlockLabel(ed.abCurrentBlock);
     doc["ab_seq_block_idx"]      = (int)ed.abSeqBlockIdx;
     doc["ab_seq_block_total"]    = (int)ed.abSeqBlockTotal;
     doc["ab_seq_wait_reason"]    = ed.abSeqWaitReason[0] ? ed.abSeqWaitReason : nullptr;
@@ -2770,10 +2786,14 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
     doc["limp_override_sensor"]  =
         ed.limpOverrideSensor != FeedbackRequirements::NONE
             ? FeedbackRequirements::sensorName(ed.limpOverrideSensor) : nullptr;
+    doc["auto_limp"] = ed.automaticLimpLatched;
+    doc["feedback_lost"] = ed.runningFeedbackLost;
+    if (ed.mode == SysMode::STANDBY || ed.limpOverrideSensor)
+        doc["start_feedback"] = FeedbackRequirements::requiredStartFailureMask(ed, millis());
     doc["limited_start_allowed"] = _limitedStartRejectReason() == nullptr;
     {
         const uint32_t eligible =
-            FeedbackRequirements::eligibleSingleStartOverride(ed, millis());
+            FeedbackRequirements::eligibleStartOverride(ed, millis());
         doc["limited_start_sensor"] =
             eligible != FeedbackRequirements::NONE
                 ? FeedbackRequirements::sensorName(eligible) : nullptr;
@@ -4903,7 +4923,7 @@ void WebServer::_setupRoutes() {
         _sendOwnedJson(req, g_webTxBuf, n);
     });
 
-    // Explicitly accepts one eligible failed sensor and runs the normal
+    // Explicitly accepts eligible feedback loss and runs the normal
     // sequence with every unrelated interlock active and the reduced-power
     // fuel cap enforced in both STARTUP and RUNNING.
     _server.on("/api/start-limited", HTTP_POST, [](AsyncWebServerRequest* req) {

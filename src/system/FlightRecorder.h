@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include "../engine/EngineData.h"
 #include <stdint.h>
 #include <freertos/FreeRTOS.h>
@@ -34,9 +35,10 @@ public:
 
     // Log specific events
     static void logBoot();
+    static uint32_t lastRunSeconds() { return _lastRunSeconds.load(std::memory_order_relaxed); }
     static void logStartAttempt();
-    static void logBlockEnter(const char* blockName);
-    static void logBlockExit(const char* blockName, const char* result);
+    static void logBlockEnter(const char* blockName, const char* command = nullptr);
+    static void logBlockExit(const char* blockName, const char* result, const char* detail = nullptr);
     static void logRunningEntry();
     static void logFault(const char* code);
     static void logNormalShutdown();
@@ -87,6 +89,7 @@ private:
     static float    _runMaxTot;
     static float    _runMaxTit;
     static float    _runMinOil;
-    static uint32_t _runStartSec;
+    static std::atomic<uint32_t> _lastRunSeconds;
+    static uint32_t _runStartMs;
     static bool _runActive;
 };

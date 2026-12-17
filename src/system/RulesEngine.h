@@ -57,6 +57,10 @@ public:
     }
 
     static void blockDisplayName(const char* key, char* out, size_t size) {
+        if (const char* label = HardwareConfig::customBlockLabel(key)) {
+            strlcpy(out, label, size);
+            return;
+        }
         bool on=false;
         const uint16_t id=ControllerActivation::blockId(key,&on);
         const int8_t index=id?controllerIndex(id):-1;

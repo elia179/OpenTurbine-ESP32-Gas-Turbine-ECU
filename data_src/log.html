@@ -8,7 +8,25 @@
 <style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}</style>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
 document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
-</head>
+<style>
+.run-line{display:grid;grid-template-columns:4em 1fr auto;gap:.7rem;align-items:center;padding:.85rem 1rem;border-bottom:1px solid var(--border);font-size:.85rem;overflow-wrap:anywhere}
+.run-line time,.run-line small,.run-detail summary{color:var(--dim);font-size:.78rem}
+.run-line small{display:block;margin-top:.25rem}
+.run-line .ok{color:var(--green)}
+.run-line .warn{color:var(--yellow)}
+.run-line:has(.warn){background:color-mix(in srgb,var(--yellow) 5%,transparent)}
+.run-detail summary{padding:.8rem 1rem;cursor:pointer}
+.log-table td{overflow-wrap:anywhere}
+@media(max-width:600px){
+.run-line{grid-template-columns:3em 1fr;gap:.25rem .6rem}
+.run-line span:not(.ev-badge){grid-column:2}
+.run-line span:empty{display:none}
+.log-table thead{display:none}
+.log-table tr{display:grid;grid-template-columns:4rem 1fr;border-bottom:1px solid var(--border)}
+.log-table tr td{border:0}
+.log-table td:last-child{grid-column:1/-1}
+}
+</style></head>
 <body>
 <nav>
   <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
@@ -61,7 +79,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       <table class="log-table">
         <thead>
           <tr>
-            <th style="width:4.5rem">Time (s)</th>
+            <th style="width:4.5rem">Uptime (s)</th>
             <th style="width:9rem">Event</th>
             <th>Details</th>
           </tr>
@@ -247,7 +265,7 @@ function showTab(tab) {
 function renderPersistenceHealth(d) {
   const el = document.getElementById('persistence-health');
   if (!el) return;
-  const sessionErrors = ['OK','capture buffer unavailable','file open failed','CSV header failed','RAM backlog/dropped rows','storage reserve reached','file write failed','run identity failed'];
+  const sessionErrors = ['OK','insufficient RAM for capture','file open failed','CSV header failed','RAM backlog/dropped rows','storage reserve reached','file write failed','run identity failed','invalid capture fields'];
   const eventErrors = ['OK','recorder mutex unavailable','event file open failed','event write failed','event log clear failed'];
   const sessionCode = Number(d.session_logger_error || 0);
   const eventCode = Number(d.event_recorder_error || 0);
@@ -301,13 +319,14 @@ function evClass(ev) {
   return '';
 }
 
-function evBadge(ev) {
-  const cls = evClass(ev);
+function evBadge(ev,entry) {
+  const exit = ev === 'BLOCK_EXIT' && entry?.res;
+  const cls = exit && entry.res !== 'ok' ? 'ev-startup' : evClass(ev);
   const labels = {BLOCK_ENTER:'Step started', BLOCK_EXIT:'Step completed', SNAP:'Sensor snapshot',
     START_ATTEMPT:'Start requested', RUNNING_ENTRY:'Running', RUN_SUMMARY:'Run summary',
     NORMAL_SHUTDOWN:'Normal shutdown', FAULT_SHUTDOWN:'Fault shutdown', ABORT:'Startup aborted',
     CONFIG_CHANGE:'Configuration change', BOOT:'ECU started'};
-  return `<span class="ev-badge ${cls}" title="${escapeHtmlText(ev || '')}">${escapeHtmlText(labels[ev] || readableLogName(ev || '?'))}</span>`;
+  return `<span class="ev-badge ${cls}" title="${escapeHtmlText(ev || '')}">${escapeHtmlText(exit ? stepResult(entry) : labels[ev] || readableLogName(ev || '?'))}</span>`;
 }
 
 function readableLogName(value) {
@@ -315,13 +334,49 @@ function readableLogName(value) {
     .toLowerCase().replace(/^./, c => c.toUpperCase());
 }
 function logBlockName(value) {
-  const labels = {FuelPumpIdle:'Set Main Fuel for Idle', ModifiedIdle:'Set Main Fuel for Raised Idle',
-    Spool:'Accelerate to Idle', TimedDelay:'Timed Delay', OilPrime:'Build Oil Pressure',
-    StarterSpin:'Set Starter', ThrottleSet:'Set Main Fuel Demand', SetOutput:'Set Output',
-    TempConfirm:'Wait for Temperature Threshold', FlameConfirm:'Wait for Flame Signal',
-    SafetyHold:'Final Startup Checks', ImmediateCut:'Immediate Fuel and Ignition Cut',
-    RPMDrop:'Wait for Rotor to Slow', CooldownSpin:'Cooldown', FinalStop:'Wait for Complete Stop'};
-  return labels[value] || readableLogName(value);
+  return /^custom_/.test(value) ? 'Custom step' : sequenceBlockLabel(value);
+}
+
+function stepResult(e) {
+  const wait = e.res === 'wait_abort' || e.res === 'wait_fault';
+  if (wait && e.detail?.includes(' | Target ')) return 'Timed out';
+  return {ok:'Completed', abort:'Aborted', fault:'Fault', wait_abort:'Wait aborted',
+    wait_fault:'Wait failed', timeout_continue:'Timed out · continued', bench_mode_skip:'Skipped in bench mode'}[e.res]
+    || readableLogName(e.res || 'Step ended');
+}
+
+function eventRow(e) {
+  return `<tr><td>${escapeHtmlText(e.t ?? '—')}</td><td>${evBadge(e.ev,e)}</td><td>${formatDetails(e)}</td></tr>`;
+}
+
+function runTimeline(run) {
+  const rows = [], pending = new Map();
+  for (const e of run.events) {
+    if (e.ev === 'SNAP' || e.ev === 'RUN_SUMMARY') continue;
+    if (e.ev === 'BLOCK_EXIT' && pending.has(e.block)) {
+      pending.get(e.block).exit = e;
+      pending.delete(e.block);
+    } else {
+      const row = {event:e};
+      rows.push(row);
+      if (e.ev === 'BLOCK_ENTER') pending.set(e.block,row);
+    }
+  }
+  return rows.map(({event:e,exit})=>{
+    const elapsed = Math.floor(e.t - run.tStart);
+    const time = elapsed >= 0 ? Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0') : '—';
+    const end = exit || (e.ev === 'BLOCK_EXIT' ? e : null);
+    let result = '', tone = '';
+    if (end) {
+      result = stepResult(end);
+      tone = end.res === 'ok' ? 'ok' : 'warn';
+      if (exit && exit.t > e.t) result += ' · '+fmtDuration(exit.t-e.t);
+    }
+    const title = e.ev === 'BLOCK_ENTER' || e.ev === 'BLOCK_EXIT'
+      ? escapeHtmlText(e.label || logBlockName(e.block)) : evBadge(e.ev,e);
+    const detail = end?.detail || e.desc || e.code;
+    return `<div class="run-line"><time>${time}</time><div><b>${title}</b>${detail?`<small>${escapeHtmlText(detail)}</small>`:''}</div><span class="${tone}">${escapeHtmlText(result)}</span></div>`;
+  }).join('');
 }
 
 // escapeHtmlText() is shared from app.js (loaded above this inline script).
@@ -337,12 +392,12 @@ function formatDetails(entry) {
            `${escapeHtmlText(entry.old)} (normal max ${escapeHtmlText(entry.new)}) — value kept as loaded</span>`;
   }
   return Object.entries(entry)
-    .filter(([k]) => k !== 't' && k !== 'ev')
+    .filter(([k]) => !['t','ev','label','res'].includes(k))
     .map(([k, v]) => {
-      const labels = {block:'Step', res:'Result', n1:'N1 (RPM)', n1Rpm:'N1 (RPM)', n2:'N2 (RPM)', n2Rpm:'N2 (RPM)',
+      const labels = {block:'Step', oilP:'Oil pump (%)', abP:'Afterburner pump (%)', prop:'Propeller pitch (%)', bc:'Boot', maxTot:'Peak TOT (°C)', maxTit:'Peak TIT (°C)', minOil:'Lowest oil pressure (bar)', n1:'N1 (RPM)', n1Rpm:'N1 (RPM)', n2:'N2 (RPM)', n2Rpm:'N2 (RPM)',
         thr:'Fuel demand (%)', runS:'Running time (s)', maxN1:'Peak N1 (RPM)', maxN2:'Peak N2 (RPM)',
         tot:'TOT (°C)', totDegC:'TOT (°C)', tit:'TIT (°C)', titDegC:'TIT (°C)', oil:'Oil pressure (bar)', oilBar:'Oil pressure (bar)'};
-      const shown = k === 'block' ? logBlockName(v) : k === 'res' && v === 'ok' ? 'Completed' : v;
+      const shown = k === 'block' ? entry.label || logBlockName(v) : k === 'reason' ? readableLogName(v) : v;
       return `<span style="color:var(--dim)" title="${escapeHtmlText(k)}">${escapeHtmlText(labels[k] || readableLogName(k))}:</span> <span title="${escapeHtmlText(v)}">${escapeHtmlText(shown)}</span>`;
     })
     .join('&ensp;');
@@ -394,7 +449,10 @@ function parseRuns(events) {
   });
 
   for (const e of events) {
-    if (e.ev === 'START_ATTEMPT') {
+    if (e.ev === 'BOOT') {
+      if (cur) runs.push(cur);
+      cur = null;
+    } else if (e.ev === 'START_ATTEMPT') {
       if (cur) { runs.push(cur); }   // close unclosed run
       cur = openRun(e);
     } else if (e.ev === 'RUNNING_ENTRY' && !cur) {
@@ -425,7 +483,7 @@ function parseRuns(events) {
       } else if (e.ev === 'FAULT_SHUTDOWN') {
         cur.outcome = 'FAULT'; cur.outCode = e.code || ''; cur.tEnd = e.t; runs.push(cur); cur = null;
       } else if (e.ev === 'ABORT') {
-        cur.outcome = 'ABORT'; cur.outCode = e.block || ''; cur.tEnd = e.t; runs.push(cur); cur = null;
+        cur.outcome = 'ABORT'; cur.outCode = e.label || logBlockName(e.block); cur.tEnd = e.t; runs.push(cur); cur = null;
       }
     }
   }
@@ -449,12 +507,12 @@ function renderSummary(runs, eventCount = 0) {
                      ? fmtDuration(r.runS)
                      : r.tEnd !== null
                      ? fmtDuration(r.tEnd - r.tStart)
-                     : r.outcome === 'IN_PROGRESS' ? 'in progress' : '—';
+                     : '—';
     const n1Str  = r.peakN1  > 0 ? fmtInt(r.peakN1)  + ' RPM' : '—';
     const n2Str  = r.peakN2  > 0 ? fmtInt(r.peakN2)  + ' RPM' : '—';
     const totStr = r.peakTOT > 0 ? toDispTemp(r.peakTOT).toFixed(1) + ' ' + dispTempUnit() : '—';
     const titStr = r.peakTIT > 0 ? toDispTemp(r.peakTIT).toFixed(1) + ' ' + dispTempUnit() : '—';
-    const tStr   = r.tStart  !== undefined ? r.tStart + 's'                         : '—';
+
 
     let outClass, outLabel;
     switch (r.outcome) {
@@ -477,68 +535,41 @@ function renderSummary(runs, eventCount = 0) {
         outLabel = '✗ Fault: ' + faultDetail;
         break;
       }
-      case 'ABORT':           outClass = 'abort';   outLabel = '⚠ Abort: ' + logBlockName(r.outCode || '?'); break;
-      default:                outClass = 'running'; outLabel = '▶ In progress'; break;
+      case 'ABORT':           outClass = 'abort';   outLabel = '⚠ Abort: ' + r.outCode; break;
+      default:                outClass = 'running'; outLabel = 'End not recorded'; break;
     }
 
-    const evRows = r.events.map(e => {
-      const faultBlock = (e.ev === 'FAULT_SHUTDOWN' || e.ev === 'ABORT') && e.block
-        ? `<span style="font-size:.67rem;color:var(--dim);margin-left:.35rem" title="${escapeHtmlText(e.block)}">${escapeHtmlText(logBlockName(e.block))}</span>` : '';
-      return `<tr>
-        <td style="color:var(--dim);padding:.3rem .6rem">${e.t !== undefined ? e.t : '—'}</td>
-        <td style="padding:.3rem .6rem">${evBadge(e.ev)}${faultBlock}</td>
-        <td style="font-size:.68rem;color:var(--text);padding:.3rem .6rem">${formatDetails(e)}</td>
-      </tr>`;
-    }).join('');
+    const stats = [
+      ['Started after boot',fmtDuration(r.tStart)], [r.runS !== null ? 'Running time' : 'Duration',dur],
+      ['Peak N1',n1Str], ['Peak N2',n2Str], ['Peak TOT',totStr], ['Peak TIT',titStr]
+    ].filter(([,v])=>v !== '—').map(([label,v])=>
+      `<div class="run-stat"><div class="run-stat-label">${label}</div><div class="run-stat-val">${escapeHtmlText(v)}</div></div>`).join('');
 
     return `<div class="run-card">
       <div class="run-header" onclick="toggleRun(${i})">
         <div class="run-num">Run #${r.num}</div>
         <div class="run-outcome ${outClass}">${escapeHtmlText(outLabel)}</div>
-        <div class="run-stats">
-          <div class="run-stat">
-            <div class="run-stat-label">Started after boot</div>
-            <div class="run-stat-val">${tStr}</div>
-          </div>
-          <div class="run-stat">
-            <div class="run-stat-label">Duration</div>
-            <div class="run-stat-val">${dur}</div>
-          </div>
-          <div class="run-stat">
-            <div class="run-stat-label">Peak N1</div>
-            <div class="run-stat-val">${n1Str}</div>
-          </div>
-          <div class="run-stat">
-            <div class="run-stat-label">Peak N2</div>
-            <div class="run-stat-val">${n2Str}</div>
-          </div>
-          <div class="run-stat">
-            <div class="run-stat-label">Peak TOT</div>
-            <div class="run-stat-val">${totStr}</div>
-          </div>
-          <div class="run-stat">
-            <div class="run-stat-label">Peak TIT</div>
-            <div class="run-stat-val">${titStr}</div>
-          </div>
-          <div class="run-stat">
-            <div class="run-stat-label">Events</div>
-            <div class="run-stat-val">${r.events.length}</div>
-          </div>
-        </div>
+        <div class="run-stats">${stats}</div>
         <button type="button" class="run-expand-btn" id="run-exp-${i}" aria-expanded="false" aria-controls="run-det-${i}" aria-label="Run #${r.num} details">Details ▾</button>
       </div>
       <div class="run-detail" id="run-det-${i}">
-        <table class="log-table" style="font-size:.72rem">
+        ${runTimeline(r)}
+        <details><summary>Sensor snapshots and event details (${r.events.length})</summary>
+        <table class="log-table">
           <thead><tr>
-            <th style="width:4.5rem">Time (s)</th>
+            <th style="width:4.5rem">Uptime (s)</th>
             <th style="width:9rem">Event</th>
             <th>Details</th>
           </tr></thead>
-          <tbody>${evRows}</tbody>
-        </table>
+          <tbody>${r.events.map(eventRow).join('')}</tbody>
+        </table></details>
       </div>
     </div>`;
   }).join('');
+  if (runs[0].tEnd != null && location.hash === '#latest') {
+    toggleRun(0);
+    c.scrollIntoView();
+  }
 }
 
 function toggleRun(i) {
@@ -559,15 +590,7 @@ function renderEvents(events) {
     tbody.innerHTML = '<tr><td colspan="3" class="empty-msg">No events are stored yet. START, sequence steps, RUNNING entry, shutdowns and faults are recorded automatically.</td></tr>';
     return;
   }
-  tbody.innerHTML = [...events].reverse().map(e => {
-    const faultBlock = (e.ev === 'FAULT_SHUTDOWN' || e.ev === 'ABORT') && e.block
-      ? `<span style="font-size:.67rem;color:var(--dim);margin-left:.35rem" title="${escapeHtmlText(e.block)}">${escapeHtmlText(logBlockName(e.block))}</span>` : '';
-    return `<tr>
-      <td style="color:var(--dim)">${e.t !== undefined ? e.t : '—'}</td>
-      <td>${evBadge(e.ev)}${faultBlock}</td>
-      <td style="font-size:.7rem;color:var(--text)">${formatDetails(e)}</td>
-    </tr>`;
-  }).join('');
+  tbody.innerHTML = [...events].reverse().map(eventRow).join('');
 }
 
 // ── Load ──────────────────────────────────────────────────────

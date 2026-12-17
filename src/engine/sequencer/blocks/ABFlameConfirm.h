@@ -32,7 +32,7 @@ public:
         _startMs     = millis();
         clearWaitReason();
         _onSampleSeen = false;
-        Serial.printf("[AB] FlameConfirm: mode=%d timeout=%d ms\n", flameMode, flameTimeoutMs);
+        Serial.printf("[AB] Flame mode=%d timeout=%d ms\n", flameMode, flameTimeoutMs);
     }
 
     BlockResult tick() override {
@@ -47,7 +47,7 @@ public:
                 clearWaitReason();
                 ed.abEvidenceValid = true;
                 ed.abConfirmedMs = now;
-                Serial.println("[AB] FlameConfirm: BENCH - simulating AB flame confirmed");
+                Serial.printf("[BENCH] %s simulated\n", name());
                 return BlockResult::Complete;
             }
             return BlockResult::Running;
@@ -75,7 +75,7 @@ public:
                     clearWaitReason();
                     ed.abEvidenceValid = true;
                     ed.abConfirmedMs = now;
-                    Serial.println("[AB] FlameConfirm: sensor detected flame");
+                    Serial.println("[AB] Flame detected");
                     return BlockResult::Complete;
                 }
                 break;
@@ -101,7 +101,7 @@ public:
                     clearWaitReason();
                     ed.abEvidenceValid = true;
                     ed.abConfirmedMs = now;
-                    Serial.printf("[AB] FlameConfirm: EGT rose %.1f C - confirmed\n",
+                    Serial.printf("[AB] Flame confirmed: +%.1f C\n",
                                   (double)rise);
                     return BlockResult::Complete;
                 }
@@ -118,7 +118,7 @@ public:
                     clearWaitReason();
                     ed.abEvidenceValid = true;
                     ed.abConfirmedMs = now;
-                    Serial.printf("[AB] FlameConfirm: timed - assuming lit after %d ms\n",
+                    Serial.printf("[AB] Timed: assuming lit at %d ms\n",
                                   assumeIgnitedMs);
                     return BlockResult::Complete;
                 }

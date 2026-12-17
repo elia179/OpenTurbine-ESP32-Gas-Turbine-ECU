@@ -33,6 +33,7 @@ public:
 
     void onEnter() override {
         _entryMs       = millis();
+        describeCooling(totTarget, timeoutMs, false);
         _lastTickMs    = _entryMs;
         _oilFeedbackLostMs = 0;
         _oilWarnLogged = false;
@@ -122,6 +123,7 @@ public:
     }
 
     void onExit() override {
+        clearWaitReason();
         auto& ed = EngineData::instance();
         if (_ownsStarter) {
             ed.starterDemand = 0.0f;

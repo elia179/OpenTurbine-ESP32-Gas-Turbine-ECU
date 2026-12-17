@@ -10,6 +10,20 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
+## [2.7.15] — 2026-12-17
+
+- Calibrate thrust with zero and up to five known loads. Analog transmitters use a curve. HX711 and NAU7802 use a best-fit scale through the captured zero.
+- Show the configured delay and a counter in tenths of a second below each active startup or shutdown step. Use ECU running time for the dashboard summary even after changing pages.
+- Edit duration and proportional demand directly on each Tools card. Relay tests show duration only. STOP now uses the dedicated ECU stop route.
+- Missing temperature or flame feedback no longer completes a confirmation. The dashboard counts down to timeout. Final checks require valid readings.
+- Reduced-power START requires the reviewed input to match at execution. Update firmware and web files together. API clients must pass the reviewed start_feedback value as the feedback query parameter on POST /api/start-limited.
+- Keep reduced power until Standby and show a recovery note when feedback returns. Only one eligible input may be overridden. Show missing startup feedback and the fuel cap for eligible reduced-power starts. Automatic Idle can retain a valid sequence idle demand when its approved RPM or pressure feedback is unavailable.
+- Show custom step names, live sensor readings and targets on the dashboard.
+- Open the latest run in Log by selecting the dashboard run summary, including zero-second faults.
+- Session CSV capture retries with a smaller buffer if RAM is fragmented. The dashboard identifies recording failures separately from engine faults.
+- Set Output entries retain the device name and requested ON/OFF state or percentage from the run. These entries describe commands. They do not confirm physical movement.
+- Group step starts and results into a run timeline with elapsed times, wait outcomes and expandable sensor records. Keep runs separate across ECU restarts.
+
 ## [2.7.14] — 2026-12-16
 
 - Choose fitted outputs and levels for Extra Cooldown in Tools settings independently of automatic shutdown.

@@ -15,13 +15,15 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 .tool-component-tests .tool-footer{flex-wrap:wrap;gap:.5rem}
 .tool-component-tests .tool-desc{flex:1 1 100%}
 .tool-component-tests .tool-time{margin-right:auto}
-.test-settings-card{width:min(840px,96vw);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);border:1px solid var(--border);border-radius:13px}
-.test-settings-head,.test-settings-foot{flex:0 0 auto;padding:1rem}
-.test-settings-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;border-bottom:1px solid color-mix(in srgb,var(--accent) 26%,var(--border));border-top:3px solid var(--accent);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 10%,transparent),transparent 100%)}.test-settings-title{font-size:.9rem;color:var(--accent)}.test-settings-subtitle{margin-top:.2rem;font-size:.72rem;color:var(--dim);line-height:1.45}.test-settings-head button{min-height:34px;padding:.25rem .65rem}
-.test-settings-scroll{min-height:0;overflow-y:auto;padding:0 1rem;scrollbar-width:thin;scrollbar-color:var(--border-light) transparent}
-.test-settings-scroll::-webkit-scrollbar{width:8px}.test-settings-scroll::-webkit-scrollbar-track{background:transparent}.test-settings-scroll::-webkit-scrollbar-thumb{background:var(--border-light);border:2px solid var(--surface);border-radius:999px}
-.test-settings-foot{border-top:1px solid var(--border)}.test-settings-section{padding:.9rem 0}.test-settings-section+.test-settings-section{border-top:1px solid var(--border)}.test-settings-section-head{margin-bottom:.65rem;padding-left:.6rem;border-left:2px solid var(--accent)}.test-settings-section-head b{display:block;font-size:.76rem;color:var(--accent)}.test-settings-section-head span{display:block;margin-top:.12rem;color:var(--dim);font-size:.68rem;line-height:1.4}.test-confirm-row,.test-setting-row{padding:.8rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}.test-confirm-row{display:flex;align-items:center;justify-content:space-between;gap:1rem}.test-confirm-row label{display:block;cursor:pointer}.test-confirm-row b,.test-setting-name{display:block;font-size:.72rem;color:var(--text)}.test-confirm-row span,.test-setting-help{display:block;margin-top:.15rem;color:var(--dim);font-size:.67rem;line-height:1.4}.test-confirm-row input{width:22px;height:22px;accent-color:var(--accent)}.test-setting-list{display:grid;gap:.65rem}.test-setting-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-top:.6rem}.test-setting-field{display:flex;flex-direction:column;gap:.3rem;color:var(--dim);font-size:.65rem;text-transform:uppercase;letter-spacing:.05em}.test-setting-field input{width:100%;min-height:42px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.35rem .55rem;font-family:var(--font-mono)}
-@media(max-width:600px){.test-settings-card{width:100%;max-height:94vh}.test-settings-head,.test-settings-foot{padding:.75rem}.test-settings-scroll{padding:0 .75rem}.test-setting-fields{grid-template-columns:1fr}.test-confirm-row{align-items:flex-start}}
+.tool-footer .tool-time[hidden],.tool-footer button[hidden]{display:none!important}
+.tool-edit{background:none;border:0;padding:0;min-height:32px;text-align:left;color:inherit;font:inherit;letter-spacing:inherit;text-transform:none}
+.tool-edit::after{content:" ▾";color:var(--accent)}
+.tool-edit[aria-expanded=true]::after{content:" ▴"}
+#test-editor{border-top:1px solid var(--border);margin-top:.7rem;padding-top:.7rem}
+#test-settings-status{font-size:.76rem;color:var(--yellow)}
+.test-setting-row+.test-setting-row{margin-top:.4rem}
+.test-confirm-row,.test-setting-row{padding:.8rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}.test-confirm-row{display:flex;align-items:center;justify-content:space-between;gap:1rem}.test-confirm-row label{display:block;cursor:pointer}.test-confirm-row b,.test-setting-name{display:block;font-size:.72rem;color:var(--text)}.test-confirm-row span,.test-setting-help{display:block;margin-top:.15rem;color:var(--dim);font-size:.67rem;line-height:1.4}.test-confirm-row input{width:22px;height:22px;accent-color:var(--accent)}.test-setting-list{display:grid;gap:.65rem}.test-setting-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-top:.6rem}.test-setting-field{display:flex;flex-direction:column;gap:.3rem;color:var(--dim);font-size:.65rem;text-transform:uppercase;letter-spacing:.05em}.test-setting-field input{width:100%;min-height:42px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.35rem .55rem;font-family:var(--font-mono)}
+
 </style>
 </head>
 <body data-page="tools">
@@ -42,23 +44,11 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       <h1 class="page-title">Tools</h1>
       <p class="page-subtitle">STANDBY/FAULT commissioning, actuator tests, and developer controls.</p>
     </div>
-    <div class="page-heading-actions">
-      <button id="btn-test-settings" onclick="openTestSettings()" title="Edit actuator-test durations, output levels, and the shared safety confirmation preference." disabled>Tool settings</button>
-    </div>
   </div>
   <div id="tools-status-row" style="display:flex;align-items:center;gap:.75rem;margin-bottom:1.1rem">
     <span style="font-size:.78rem;color:var(--dim)">Engine:</span>
     <span id="mode-badge" class="mode-badge" style="font-size:.78rem;padding:.2rem .8rem">—</span>
     <span id="lock-warn" style="font-size:.75rem;color:var(--red);display:none">Stop engine before using actuator tools</span>
-  </div>
-
-  <div id="test-settings-modal" role="dialog" aria-modal="true" aria-labelledby="test-settings-title" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:1000;align-items:center;justify-content:center;padding:1rem" onclick="if(event.target===this)closeTestSettings()" onkeydown="if(event.key==='Escape')closeTestSettings()">
-    <div class="test-settings-card">
-      <div class="test-settings-head"><div><b id="test-settings-title" class="test-settings-title">Tool settings</b><div class="test-settings-subtitle">Set safe limits for manual hardware tests.</div></div><button onclick="closeTestSettings()">Close</button></div>
-      <div class="test-settings-scroll"><div id="test-settings-body"></div></div>
-      <div class="test-settings-foot"><div style="display:flex;gap:.6rem;justify-content:flex-end"><button onclick="closeTestSettings()">Cancel</button><button id="btn-save-test-settings" class="primary" onclick="saveTestSettings()">Save settings</button></div>
-      <div id="test-settings-status" role="status" style="font-size:.75rem;color:var(--dim);margin-top:.4rem"></div></div>
-    </div>
   </div>
 
   <div id="tool-area"></div>
@@ -72,14 +62,14 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 // visibleIf(hw) -> optional predicate on the hardware section; tool hidden when it returns false
 const TOOLS = [
   { id:'FUEL_PRIME',          name:'Main Fuel Prime',   durationMs:3000, configKey:'tools.fuel_prime_ms',    desc:'Briefly opens the main fuel shutoff to prime the main fuel line.', visibleIf: hw => !!hw?.actuators?.fuel_sol?.enabled },
-  { id:'OIL_PRIME',           name:'Oil Prime',          durationMs:5000, configKey:'tools.oil_prime_ms',     desc:'Runs oil pump at 100% - primes oil circuit. This is a direct bench command, not the controller minimum duty.', visibleIf: hw => !!hw?.actuators?.oil_pump?.enabled },
+  { id:'OIL_PRIME',           name:'Oil Prime',          durationMs:5000, configKey:'tools.oil_prime_ms',     desc:'Runs the oil pump.', visibleIf: hw => !!hw?.actuators?.oil_pump?.enabled },
   { id:'IGN_TEST',            name:'Igniter 1 Test',     durationMs:2000, configKey:'tools.ign_test_ms',      desc:'Fires igniter 1 - verify spark visually.', visibleIf: hw => !!hw?.actuators?.igniter?.enabled },
   { id:'IGN2_TEST',           name:'AB Igniter Test',    durationMs:2000, configKey:'tools.ign2_test_ms',     desc:'Fires the afterburner / secondary igniter output — verify spark visually.', visibleIf: hw => !!hw?.actuators?.igniter2?.enabled },
   { id:'START_TEST',          name:'Starter Test',       durationMs:2000, configKey:'tools.start_test_ms',    desc:'Spins starter at configured demand - verify motor turns.', visibleIf: hw => !!hw?.actuators?.starter?.enabled },
   { id:'PULSED_STARTER_ASSIST_TEST', name:'Pulsed Starter Assist Test', durationMs:500, desc:'Runs one configured assist pulse in STANDBY. Use it to verify starter direction and pulse output before allowing the startup sequence to use the feature.',
     visibleIf: hw => !!(cfgData?.starter_control?.pulsed_assist_enabled && hw?.actuators?.starter?.enabled && Number(hw?.actuators?.starter?.type ?? 0) !== 2 && hw?.sensors?.n1_rpm?.enabled) },
   { id:'FUEL_SOL_TEST',       name:'Solenoid Click',     durationMs:1000, configKey:'tools.fuel_sol_test_ms', desc:'Brief solenoid pulse - audible click to confirm valve.', visibleIf: hw => !!hw?.actuators?.fuel_sol?.enabled },
-  { id:'IDLE_TEST',           name:'Minimum Fuel Output Test', durationMs:3000, configKey:'tools.idle_test_ms', desc:'Moves the main fuel-metering output to its calibrated minimum reliable output so you can verify the metering device.', visibleIf: hw => !!hw?.actuators?.throttle?.enabled },
+  { id:'IDLE_TEST',           name:'Main Fuel Output Test', durationMs:3000, configKey:'tools.idle_test_ms', desc:'Tests the main fuel output.', visibleIf: hw => !!hw?.actuators?.throttle?.enabled },
   // ── Conditionally visible actuator tests (shown only when hardware is fitted) ──
   { id:'STARTER_EN_TEST',  name:'Starter Enable Test', durationMs:1000, configKey:'tools.starter_en_test_ms', desc:'Drives the starter enable output for the configured duration.', visibleIf: hw => !!hw?.actuators?.starter_en?.enabled },
   { id:'OIL_SCAV_TEST',    name:'Oil Scavenge Test',   durationMs:2000, configKey:'tools.oil_scav_test_ms', desc:'Runs oil scavenge pump for configured duration.', visibleIf: hw => !!hw?.actuators?.oil_scavenge_pump?.enabled },
@@ -146,7 +136,25 @@ function extraCooldownDescription(){
 }
 function extraCooldownAvailable(){return coolingOutputs().some(o=>o.pct>0);}
 
-const TEST_OUTPUT_KEYS={START_TEST:'start_test_pct',FUEL_PUMP2_TEST:'fuel_pump2_test_pct',AB_PUMP_TEST:'ab_pump_test_pct',PROP_PITCH_TEST:'prop_pitch_test_pct'};
+const TEST_LEVELS = {
+  START_TEST:['starter','start_test_pct',30,'starter'],
+  IDLE_TEST:['throttle','main_fuel_test_pct',0,'main fuel metering'],
+  OIL_PRIME:['oil_pump','oil_prime_pct',100,'oil pump'],
+  OIL_SCAV_TEST:['oil_scavenge_pump','oil_scav_test_pct',100,'oil scavenge pump'],
+  COOL_FAN_TEST:['cool_fan','cool_fan_test_pct',100,'cooling fan'],
+  BLEED_VALVE_TEST:['bleed_valve','bleed_valve_test_pct',100,'bleed valve'],
+  FUEL_PUMP2_TEST:['fuel_pump2','fuel_pump2_test_pct',30,'secondary/auxiliary fuel pump'],
+  AB_PUMP_TEST:['ab_pump','ab_pump_test_pct',30,'afterburner fuel pump'],
+  PROP_PITCH_TEST:['prop_pitch','prop_pitch_test_pct',50,'prop pitch']
+};
+function testLevel(id) {
+  const spec = TEST_LEVELS[id];
+  if (!spec) return {};
+  const [device,key,initial,name] = spec;
+  const relay = Number(hwCfg?.actuators?.[device]?.type) === 2;
+  const fallback = id === 'IDLE_TEST' ? cfgData?.throttle?.fuel_pump_min_pct : initial;
+  return {key:relay ? null : key, value:Number(cfgData?.tools?.[key] ?? fallback ?? initial), name};
+}
 const CORE_REGISTRY_OUTPUT_IDS=new Set(["main_fuel_output", "main_fuel", "main_starter", "starter", "starter_main", "starter_enable", "oil_pump_main", "oil_pump", "cooling_fan_main", "cooling_fan", "oil_scavenge_main", "scavenge_pump", "bleed_valve_main", "bleed_valve", "igniter", "ab_igniter", "igniter2_main", "main_fuel_shutoff", "fuel_shutoff", "ab_solenoid", "air_starter", "fuel_pump", "ab_pump", "prop_pitch", "glow_plug"]);
 const CORE_REGISTRY_PURPOSE_BINDINGS={"main_fuel": "main_fuel_output", "fuel_shutoff": "main_fuel_shutoff", "starter": "main_starter", "starter_enable": "starter_enable_output", "oil_pump": "primary_oil_pump", "scavenge_pump": "primary_scavenge_pump", "cooling_fan": "primary_cooling_fan", "bleed_valve": "primary_bleed_valve", "fuel_pump": "primary_aux_fuel_pump", "igniter": "primary_igniter", "ab_igniter": "primary_secondary_igniter", "ab_valve": "primary_ab_valve", "glow_plug": "primary_glow_plug", "ab_pump": "primary_ab_pump", "prop_pitch": "primary_prop_pitch", "air_starter": "primary_air_starter"};
 const CORE_REGISTRY_BINDING_KEYS=new Set(Object.values(CORE_REGISTRY_PURPOSE_BINDINGS));
@@ -211,7 +219,7 @@ function syncRegistryOutputTools(){
       cmd:'REGISTRY_OUTPUT_TEST',
       name:displayName+' Test',
       durationMs,configKey:'tools.'+durationKey,
-      desc:'Bench-test '+displayName+(ignition?' using its Hardware ignition behavior':relay?' at ON':' at 50%')+' for '+durationMs/1000+' s.',
+      desc:'Bench-test '+displayName+(ignition?' using its Hardware ignition behavior':relay?' at ON':'')+' for '+durationMs/1000+' s.',
       registryOutput:true,
       relayOutput:relay,
       testDemandPct:relay?100:50,
@@ -221,52 +229,61 @@ function syncRegistryOutputTools(){
     });
   });
 }
-function openTestSettings(){
+function editTitle(id,name,key=""){
+  return `<button class="tool-edit" data-duration="${key}" id="edit-${id}" aria-expanded="false" onclick="openTestSettings('${id}')">${name}</button>`;
+}
+function openTestSettings(id){
+  const button=document.getElementById('edit-'+id);
+  if(!button||button.disabled)return;
+  const previous=document.getElementById('test-editor');
+  if(previous){
+    if(previous.dataset.dirty){document.getElementById('test-settings-status').textContent='Save or cancel your changes first.';previous.scrollIntoView({block:'nearest'});return;}
+    closeTestSettings();
+    if(previous.dataset.id===id)return;
+  }
   if(activeTick||toolRequestPending||!toolsTelemetryAvailable){alert('Wait for the current test and a connected ECU before editing test settings.');return;}
   if (!toolConfigLoaded || toolSettingsSaving) return;
   if(engineMode!=='STANDBY'&&engineMode!=='FAULT'){alert('Bench-test settings can only be changed in STANDBY or FAULT.');return;}
-  const body=document.getElementById('test-settings-body');
-  let alwaysConfirm=true;
-  try{alwaysConfirm=localStorage.getItem(TOOL_CONFIRMATION_SKIP_KEY)!=='1';}catch(_){}
-  const section=(title,desc,content)=>`<section class="test-settings-section"><div class="test-settings-section-head"><b>${title}</b><span>${desc}</span></div>${content}</section>`;
-  let html=section('Test safety','Confirmation behavior for every manual actuator test.',`<div class="test-confirm-row"><label for="tool-always-confirm"><b>Confirm before starting a test</b><span>Ask for confirmation before connected hardware can be energized. This preference is stored in this browser.</span></label><input id="tool-always-confirm" type="checkbox" ${alwaysConfirm?'checked':''}></div>`);
+  let html='';
+  if(id==='EXTRA_COOLDOWN'){
   const cooling=coolingOutputs();
-  if(cooling.length)html+=section('Extra Cooldown','Manual timer only. Automatic shutdown is unchanged.',cooling.map(({name,key,pct,initial,relay})=>
-    `<div class="test-confirm-row test-setting-row"><label class="test-setting-name"><input type="checkbox" ${pct?'checked':''} onchange="this.closest('.test-setting-row').querySelector('.test-setting').disabled=!this.checked"> ${name}</label><label class="test-setting-field">${relay?'Relay':'Output (%)'}<input class="test-setting" data-key="${key}" data-kind="cool" type="${relay?'hidden':'number'}" min="0.01" max="100" step="any" value="${relay?100:pct||initial}" ${pct?'':'disabled'}></label></div>`).join(''));
-  const visibleTimed=TOOLS.filter(t=>!t.parentTool&&t.durationMs>0&&(!t.visibleIf||t.visibleIf(hwCfg)));
-  const groups=[
-    ['Prime tests','Maximum run time for manually priming fluid systems.',t=>/PRIME/.test(t.id)],
-    ['Starter tests','Output level and automatic cutoff for starter hardware.',t=>/START/.test(t.id)],
-    ['Ignition tests','Automatic cutoff for igniter hardware.',t=>/IGN/.test(t.id)],
-    ['Other timed tests','Limits for other fitted hardware tests.',()=>true],
-  ];
-  const used=new Set();
-  groups.forEach(([title,desc,matches])=>{
-    let rows='';
-    visibleTimed.forEach(t=>{
-      if(used.has(t.id)||!matches(t))return;
-      used.add(t.id);
-    const durationKey=t.configKey?.split('.')[1]; if(!durationKey||used.has(durationKey))return;used.add(durationKey);
+  html=cooling.map(({name,key,pct,initial,relay})=>
+    `<div class="test-confirm-row test-setting-row"><label class="test-setting-name"><input type="checkbox" ${pct?'checked':''} onchange="this.closest('.test-setting-row').querySelector('.test-setting').disabled=!this.checked"> ${name}</label><label class="test-setting-field">${relay?'Relay':'Output (%)'}<input class="test-setting" data-key="${key}" data-kind="cool" type="${relay?'hidden':'number'}" min="0.01" max="100" step="any" value="${relay?100:pct||initial}" ${pct?'':'disabled'}></label></div>`).join('');
+  }else{
+    const t=TOOLS.find(t=>t.id===id);
+    const durationKey=t.configKey?.split('.')[1];
     const ms=Number(cfgData?.tools?.[durationKey]??t.durationMs);
-    const outKey=TEST_OUTPUT_KEYS[t.id], out=outKey?Number(cfgData?.tools?.[outKey]??100):null;
-    const wetGlow=t.id==='GLOW_TEST'&&Number(hwCfg?.actuators?.glow_plug?.type)===2;
-    const settingName=durationKey==='registry_output_test_ms'?'Additional output tests':wetGlow?'Wet-glow tests (combined and individual)':t.name;
-    const help=(durationKey==='registry_output_test_ms'?'Shared automatic cutoff for additional output tests.':t.desc||'')+(wetGlow?' Shared cutoff for combined, glow-only and pilot-fuel-only tests.':'');
-      rows+=`<div class="test-setting-row"><b class="test-setting-name">${escHtml(settingName)}</b><span class="test-setting-help">${escHtml(help)}</span><div class="test-setting-fields"><label class="test-setting-field">Duration (seconds)<input class="test-setting" data-key="${durationKey}" data-kind="seconds" type="number" min="${toolDurationMinMs(durationKey)/1000}" max="60" step="0.05" value="${ms/1000}" title="How long this test command remains active (maximum 60 seconds)."></label>${outKey?`<label class="test-setting-field">Output (%)<input class="test-setting" data-key="${outKey}" data-kind="percent" type="number" min="0" max="100" step="1" value="${out}" title="Proportional output used by this test. Relay outputs ignore percentage."></label>`:''}</div></div>`;
-    });
-    if(rows)html+=section(title,desc,`<div class="test-setting-list">${rows}</div>`);
-  });
-  if(!visibleTimed.length)html+=section('Timed tests','No configurable actuator tests match the fitted hardware.','');
-  body.innerHTML=html;
-  document.getElementById('test-settings-status').textContent='';
-  document.getElementById('test-settings-modal').style.display='flex';
+    const {key:outKey,value:out}=testLevel(t.id);
+    const wetGlow=durationKey==='glow_test_ms'&&Number(hwCfg?.actuators?.glow_plug?.type)===2;
+    const help=durationKey==='registry_output_test_ms'?'Duration applies to all additional outputs.':wetGlow?'Shared by the combined, Glow only, and Pilot-fuel only tests.':'';
+    html=`<div class="test-setting-row"><span class="test-setting-help">${help}</span><div class="test-setting-fields"><label class="test-setting-field">Duration (seconds)<input class="test-setting" data-key="${durationKey}" data-kind="seconds" type="number" min="${toolDurationMinMs(durationKey)/1000}" max="60" step="0.05" value="${ms/1000}" title="How long this test command remains active (maximum 60 seconds)."></label>${outKey?`<label class="test-setting-field">Output (%)<input class="test-setting" data-key="${outKey}" data-kind="percent" type="number" min="0" max="100" step="1" value="${out}" title="Demand for this test only."></label>`:''}</div></div>`;
+  }
+  button.setAttribute('aria-expanded','true');
+  const card=button.closest('.tool-card');
+  const components=card.querySelector(':scope > .tool-component-tests');
+  (components||card).insertAdjacentHTML(components?'beforebegin':'beforeend',`
+    <div id="test-editor" onkeydown="if(event.key==='Escape')closeTestSettings()" data-id="${id}" oninput="this.dataset.dirty=1;document.getElementById('test-settings-status').textContent='Unsaved changes'">
+      <div id="test-settings-body">${html}</div>
+      <div style="display:flex;align-items:center;gap:.5rem;margin-top:.6rem">
+        <span id="test-settings-status" role="status" style="flex:1"></span>
+        <button onclick="closeTestSettings()">Cancel</button>
+        <button id="btn-save-test-settings" class="primary" onclick="saveTestSettings()">Save</button>
+      </div>
+    </div>`);
+  setAllButtons(false);
+  document.querySelector("#test-editor input:not([disabled])")?.focus({preventScroll:true});
 }
 function closeTestSettings(){
-  if (!toolSettingsSaving) document.getElementById('test-settings-modal').style.display='none';
+  const editor=document.getElementById('test-editor');
+  if(!editor||toolSettingsSaving)return;
+  document.getElementById('edit-'+editor.dataset.id).setAttribute('aria-expanded','false');
+  editor.remove();
+  document.getElementById('edit-'+editor.dataset.id).focus({preventScroll:true});
+  setAllButtons(!!activeTick);
 }
 async function saveTestSettings(){
   const status = document.getElementById('test-settings-status');
-  if (toolSettingsSaving) return;
+  if (!status||toolSettingsSaving) return;
   if(activeTick||liveData?.extra_cooldown_active||toolRequestPending||!toolsTelemetryAvailable){status.textContent='Wait for the current test and a connected ECU before saving.';return;}
   if (!toolConfigLoaded || !isStandbyLike(engineMode)) {
     status.textContent = 'Load Tool settings on the connected ECU in STANDBY or FAULT before saving.';
@@ -288,9 +305,8 @@ async function saveTestSettings(){
     const value = seconds ? Math.round(v * 1000) : v;
     if (value !== (seconds ? Math.round(original * 1000) : original)) toolsPatch[el.dataset.key] = value;
   }
-  const confirmation = document.getElementById('tool-always-confirm');
-  if (!confirmation) return;
-  const preferenceChanged = confirmation.checked !== confirmation.defaultChecked;
+  if(!Object.keys(toolsPatch).length){closeTestSettings();return;}
+  const focusId='edit-'+status.closest('#test-editor').dataset.id;
   const save = document.getElementById('btn-save-test-settings');
   const body = document.getElementById('test-settings-body');
   toolSettingsSaving = true;
@@ -313,21 +329,19 @@ async function saveTestSettings(){
         const key = t.configKey?.split('.')[1];
         if (toolsPatch[key] != null) t.durationMs = toolsPatch[key];
       });
+      const slider=document.getElementById('cooldown-slider')?.value;
+      const demands=[...document.querySelectorAll('.tool-demand input')].map(e=>[e.id,e.value]);
+      const componentsOpen=document.querySelector('.tool-component-tests')?.open;
       syncRegistryOutputTools();
       syncDynamicToolText();
       renderTools();
-    }
-    let preferenceMessage = '';
-    if (preferenceChanged) {
-      try {
-        if (confirmation.checked) localStorage.removeItem(TOOL_CONFIRMATION_SKIP_KEY);
-        else localStorage.setItem(TOOL_CONFIRMATION_SKIP_KEY,'1');
-        preferenceMessage = 'Browser preference saved';
-      } catch (_) {
-        preferenceMessage = 'Browser preference couldn’t be saved';
+      if(componentsOpen)document.querySelector('.tool-component-tests').open=true;
+      for(const [id,value] of demands)document.getElementById(id).value=value;
+      if(slider){
+        document.getElementById('cooldown-slider').value=slider;
+        document.getElementById('cooldown-slider-val').textContent=slider+' s';
       }
     }
-    document.getElementById('test-settings-modal').style.display = 'none';
     if (saved?.reboot === true) {
       toolConfigLoaded = false;
       stopToolsTelemetry();
@@ -336,14 +350,15 @@ async function saveTestSettings(){
         returnPath:'/tools.html', expectedEcu:ecu, message:'Tool settings saved. The ECU is restarting.'
       });
     } else {
-      const message = [saved && (applied ? 'Saved and applied' : window.OTSavedMessage(saved)), preferenceMessage].filter(Boolean).join('. ');
-      window.OTShowSaveNotice(document.getElementById('tools-save-feedback'), message || 'No changes to save');
+      window.OTShowSaveNotice(document.getElementById('tools-save-feedback'), applied ? 'Saved and applied' : window.OTSavedMessage(saved));
     }
   } catch (error) {
     status.textContent = error.message;
   } finally {
     toolSettingsSaving = false;
     save.disabled = body.inert = false;
+    setAllButtons(!!activeTick);
+    if(!status.isConnected)document.getElementById(focusId)?.focus({preventScroll:true});
   }
 }
 
@@ -359,7 +374,7 @@ function renderTools() {
     return `
     <div class="tool-card" id="card-${t.id}" title="${safeTitle}">
       <div class="tool-header">
-        <div class="tool-name">${safeName}</div>
+        <div class="tool-name">${t.configKey?editTitle(t.id,safeName,t.configKey.split(".")[1]):safeName}</div>
         <div class="tool-state" id="state-${t.id}">${isToggle ? 'OFF' : 'Ready'}</div>
       </div>
       ${!isToggle ? `<div class="prog-track"><div class="prog-fill" id="prog-${t.id}"></div></div>` : ''}
@@ -368,8 +383,9 @@ function renderTools() {
         ${t.registryOutput && !t.relayOutput ? `<label class="tool-time tool-demand" style="display:flex;align-items:center;gap:.35rem;white-space:nowrap">Test output
           <input id="demand-${t.id}" type="number" min="0" max="100" step="1" value="${Number(t.testDemandPct??50)}"
                  style="width:4.5rem;min-height:34px;padding:.25rem .4rem" aria-label="${safeName} test output percentage">%</label>` : ''}
-        ${!isToggle ? `<div class="tool-time" id="time-${t.id}">${Number((toolRunDurationMs(t)/1000).toFixed(2))} s</div>` : ''}
-        <button id="btn-${t.id}" onclick="runTool('${t.id}')" disabled>
+        ${!isToggle ? `<div class="tool-time" ${t.desc.includes(toolRunDurationMs(t)/1000+' s')?'hidden':''} id="time-${t.id}">${Number((toolRunDurationMs(t)/1000).toFixed(2))} s</div>` : ''}
+        ${!isToggle?`<button hidden class="danger test-stop" onclick="stopTimedTest(this)">STOP</button>`:''}
+        <button id="btn-${t.id}"  onclick="runTool('${t.id}')" disabled>
           ${isToggle ? 'Toggle' : 'Run'}
         </button>
       </div>
@@ -387,12 +403,12 @@ function renderTools() {
   if(mirrors.length)html+=`<div class="tool-card" id="linked-outputs-card"><div class="tool-header"><div class="tool-name">Linked outputs</div></div><p class="tool-desc">These outputs follow their source. Test the source output to check both; they cannot be tested independently.</p><ul class="tool-desc">${mirrors.map(c=>{const source=outputs.find(row=>row.id===c.mirror_of);return `<li>${escHtml(registryToolDisplayName(c,outputs.indexOf(c)))} → ${escHtml(source?registryToolDisplayName(source,outputs.indexOf(source)):c.mirror_of)}</li>`;}).join('')}</ul></div>`;
 
   // ── Extra Cooldown — slider-based special card ────────────
-  const cooldownDesc = extraCooldownDescription();
-  if (extraCooldownAvailable() || liveData?.extra_cooldown_active) {
+  const cooldownDesc = extraCooldownDescription() || 'Select outputs to enable cooldown.';
+  if (coolingOutputs().length || liveData?.extra_cooldown_active) {
     html += `<hr class="tool-divider">
   <div class="tool-card" id="card-EXTRA_COOLDOWN" title="${cooldownDesc}">
     <div class="tool-header">
-      <div class="tool-name">Extra Cooldown</div>
+      <div class="tool-name">${editTitle('EXTRA_COOLDOWN','Extra Cooldown')}</div>
       <div class="tool-state off" id="state-EXTRA_COOLDOWN">OFF</div>
     </div>
     <div id="cooldown-start-ui">
@@ -453,7 +469,7 @@ function renderTools() {
       <div class="tool-desc" style="color:var(--dim)">
         Unlocks Bench Mode for dry sequence runs, live configuration changes,
         and development-only safety diagnostics. Normal timed actuator checks
-        below remain available in STANDBY or FAULT with confirmation.
+        below remain available in STANDBY or FAULT.
         <b style="color:var(--red)">Never enable during engine operation.</b>
       </div>
       <button id="btn-dev-mode" onclick="toggleDevMode()" class="danger" disabled>Enable Dev Mode</button>
@@ -473,6 +489,10 @@ function renderTools() {
     </div>
   </div>`;
   document.getElementById('tool-area').insertAdjacentHTML('afterbegin', devToggleHtml);
+  document.getElementById('tool-area').onclick=e=>{
+    if(!e.target.closest('button,input,label,summary,#test-editor,a'))
+      e.target.closest('.tool-card')?.querySelector('.tool-edit')?.click();
+  };
   if (window.applyContextTooltips) window.applyContextTooltips(document.getElementById('tool-area'));
   if (liveData) applyData(liveData);
 }
@@ -486,7 +506,8 @@ async function postToolCommand(payload) {
   const timer=setTimeout(()=>controller.abort(),8000);
   let acknowledged=false;
   try {
-  const r = await fetch('/api/command', {
+  const endpoint = payload.cmd === 'STOP' ? '/api/stop' : '/api/command';
+  const r = await fetch(endpoint, {
     method: 'POST',
     body: JSON.stringify(payload),
     headers: { 'Content-Type': 'application/json' },signal:controller.signal
@@ -518,16 +539,18 @@ async function postToolCommand(payload) {
 
 async function runTool(id) {
   const tool = TOOLS.find(t => t.id === id);
-  if (!tool) return;
+  if (!tool||document.getElementById('test-editor')) return;
   if(activeTick||toolRequestPending||!toolsTelemetryAvailable)return;
 
   let skipConfirmation = false;
   try { skipConfirmation = localStorage.getItem(TOOL_CONFIRMATION_SKIP_KEY) === '1'; } catch (_) {}
   if (tool.durationMs > 0 && !skipConfirmation) {
     const runMs = toolRunDurationMs(tool);
-    const seconds = (runMs / 1000).toFixed(runMs % 1000 ? 1 : 0);
+    const demand=document.getElementById('demand-'+id);
+    const level=demand?' at '+demand.value+'%':'';
+    const seconds = (runMs / 1000).toFixed(runMs % 1000 ? 2 : 0);
     const confirmed = await OTDialog.confirm(
-      `${tool.name} will energize its temporary output sequence for ${seconds} s.\n\n${tool.desc}\n\nConfirm the engine is in a safe test state, fuel and ignition risks are controlled, and all moving hardware is clear.`,
+      `${tool.name} will energize its temporary output sequence${level} for ${seconds} s.\n\n${tool.desc}\n\nConfirm the engine is in a safe test state, fuel and ignition risks are controlled, and all moving hardware is clear.`,
       {
         title:`Run ${tool.name}?`,
         confirmText:'Energize output',
@@ -537,7 +560,7 @@ async function runTool(id) {
       }
     );
     if (!confirmed) return;
-    updateToolConfirmationReset();
+
   }
 
   // Confirmation can remain open while STOP, mode or connection changes.
@@ -561,13 +584,6 @@ async function runTool(id) {
   }).catch(e => alert('Tool command failed: ' + (e && e.message ? e.message : e)));
 }
 
-function updateToolConfirmationReset() {
-  const checkbox = document.getElementById('tool-always-confirm');
-  if (!checkbox) return;
-  try { checkbox.checked = localStorage.getItem(TOOL_CONFIRMATION_SKIP_KEY) !== '1'; }
-  catch (_) { checkbox.checked = true; }
-}
-
 // ── Extra Cooldown start / stop ───────────────────────────────
 function startCooldown() {
   const secs = parseInt(document.getElementById('cooldown-slider').value, 10) || 120;
@@ -583,6 +599,24 @@ function stopCooldown() {
 }
 
 // ── Countdown progress bar ────────────────────────────────────
+async function stopTimedTest(button){
+  const id=activeId;
+  if(!id||button!==document.querySelector('#card-'+id+' .test-stop'))return;
+  const run=toolProgressRuns.get(id);
+  button.disabled=true;
+  try{
+    await postToolCommand({cmd:'STOP'});
+    if(activeId!==id||toolProgressRuns.get(id)!==run)return;
+    clearInterval(activeTick);
+    activeTick=activeId=null;
+    document.getElementById('prog-'+id).classList.remove('running');
+    document.getElementById('prog-'+id).style.width='0%';
+    document.getElementById('time-'+id).textContent=toolRunDurationMs(TOOLS.find(t=>t.id===id))/1000+' s';
+    setState(id,'STOP requested','off');
+    setAllButtons(false);
+  }catch(e){alert(e.message);}
+  finally{button.disabled=false;}
+}
 function startProgress(tool) {
   const run=(toolProgressRuns.get(tool.id)||0)+1;
   toolProgressRuns.set(tool.id,run);
@@ -669,8 +703,8 @@ function timedToolBlockReason(tool, cooldownActive, forcedOff) {
 
 function setAllButtons(forcedOff) {
   forcedOff=forcedOff||toolRequestPending||!toolsTelemetryAvailable;
-  const settings=document.getElementById('btn-test-settings');
-  if(settings)settings.disabled=forcedOff||!toolConfigLoaded||!!activeTick||!isStandbyLike(engineMode);
+  document.querySelectorAll('.tool-edit').forEach(b=>b.disabled=forcedOff||!toolConfigLoaded||!!activeTick||!isStandbyLike(engineMode)||toolSettingsSaving||!!liveData?.extra_cooldown_active);
+  forcedOff=forcedOff||!!document.getElementById('test-editor')||toolSettingsSaving;
   const inStandby = isStandbyLike(engineMode);
   for (const [id, field] of [
     ['btn-dev-mode', 'dev_mode'],
@@ -680,7 +714,7 @@ function setAllButtons(forcedOff) {
     const button = document.getElementById(id);
     if (!button) continue;
     const reason = modeToolBlockReason(field);
-    button.disabled = !!reason;
+    button.disabled = !!reason||!!document.getElementById('test-editor');
     button.title = reason;
   }
   const ecActive = !!(liveData && liveData.extra_cooldown_active);
@@ -688,6 +722,11 @@ function setAllButtons(forcedOff) {
     const btn = document.getElementById('btn-' + t.id);
     if (!btn) return;
     const isToggle = t.durationMs === 0;
+    if(!isToggle){
+      btn.hidden=activeId===t.id;
+      btn.previousElementSibling.hidden=!btn.hidden;
+      document.getElementById('time-'+t.id).hidden=!btn.hidden&&t.desc.includes(toolRunDurationMs(t)/1000+' s');
+    }
     // FAULT counts as STANDBY for per-tool mode lists.
     const effMode = engineMode === 'FAULT' ? 'STANDBY' : engineMode;
     const modeOk = t.modes ? t.modes.includes(effMode) : (isToggle || inStandby);
@@ -955,22 +994,24 @@ function syncDynamicToolText() {
   const tools = cfgData?.tools || {};
   const act = key => hwCfg?.actuators?.[key] || {};
   const tool = id => TOOLS.find(t => t.id === id);
-  const sec = ms => (Number(ms || 0) / 1000).toFixed((Number(ms || 0) % 1000) ? 1 : 0);
+  const sec = ms => Number(ms) / 1000;
   const pctText = pct => {
     const n = Number(pct ?? 0);
-    return n >= 99.5 ? 'ON / 100%' : `${n.toFixed(n % 1 ? 1 : 0)}%`;
+    return n+'%';
   };
   const isRelay = key => key === 'glow_plug'
     ? Number(act(key).output_type ?? 0) === 1
     : Number(act(key).type ?? 1) === 2;
-  const outputText = (key, pct) => isRelay(key) ? 'ON' : pctText(pct);
   const setDesc = (id, text) => { const t = tool(id); if (t) t.desc = text; };
-
-  const starterTestMs = Number(tools.start_test_ms ?? 2000);
-  const starterDelayMs = starterEnableDelayMs();
-  setDesc('START_TEST', starterDelayMs
-    ? `Sequence: starter enable ON, wait ${sec(starterDelayMs)} s, then starter ${outputText('starter', tools.start_test_pct ?? 30)} for ${sec(starterTestMs)} s. Total ${sec(starterDelayMs + starterTestMs)} s.`
-    : `Output: starter ${outputText('starter', tools.start_test_pct ?? 30)} for ${sec(starterTestMs)} s.`);
+  for (const id of Object.keys(TEST_LEVELS)) {
+    const t = tool(id);
+    const {key,value,name} = testLevel(id);
+    const delay = id === 'START_TEST' ? starterEnableDelayMs() : 0;
+    const prefix = delay ? `Sequence: starter enable ON, wait ${sec(delay)} s, then ` : 'Output: ';
+    const level = key ? 'at '+pctText(value) : 'ON';
+    setDesc(id, `${prefix}${name} ${level} for ${sec(t.durationMs)} s.` +
+      (delay ? ` Total ${sec(t.durationMs + delay)} s.` : ''));
+  }
   const assist = cfgData?.starter_control || {};
   const assistTool = tool('PULSED_STARTER_ASSIST_TEST');
   if (assistTool) {
@@ -983,23 +1024,9 @@ function syncDynamicToolText() {
       ' It stops automatically; use it to verify direction and output before startup.';
   }
   setDesc('FUEL_SOL_TEST', `Output: main fuel shutoff OPEN for ${sec(tools.fuel_sol_test_ms ?? 1000)} s.`);
-  const minSpin = Number(cfgData?.throttle?.fuel_pump_min_pct ?? 0);
-  setDesc('IDLE_TEST', minSpin > 0
-    ? `Output: main fuel metering at its calibrated minimum reliable output (${pctText(minSpin)}) for ${sec(tools.idle_test_ms ?? 3000)} s.`
-    : `Output remains Off because the minimum reliable fuel-metering output is currently 0%. Calibrate it first if the metering device needs a nonzero starting output.`);
   setDesc('STARTER_EN_TEST', `Output: starter enable command ON for ${sec(tools.starter_en_test_ms ?? 1000)} s.`);
-  // These accessories can be configured as PWM/servo outputs, but their
-  // bench tests set a boolean → the actuator drives to FULL output. Say so
-  // instead of implying a partial-demand test.
-  const fullOut = key => isRelay(key) ? 'ON' : 'to FULL output';
-  setDesc('OIL_SCAV_TEST', `Output: oil scavenge pump ${fullOut('oil_scavenge_pump')} for ${sec(tools.oil_scav_test_ms ?? 2000)} s.`);
-  setDesc('COOL_FAN_TEST', `Output: cooling fan ${fullOut('cool_fan')} for ${sec(tools.cool_fan_test_ms ?? 3000)} s.`);
   setDesc('AIRSTARTER_TEST', `Output: air starter valve OPEN for ${sec(tools.airstarter_test_ms ?? 1000)} s.`);
-  setDesc('BLEED_VALVE_TEST', `Output: bleed valve ${fullOut('bleed_valve')} for ${sec(tools.bleed_valve_test_ms ?? 1000)} s.`);
-  setDesc('FUEL_PUMP2_TEST', `Output: secondary/auxiliary fuel pump ${outputText('fuel_pump2', tools.fuel_pump2_test_pct ?? 30)} for ${sec(tools.fuel_pump2_test_ms ?? 3000)} s.`);
   setDesc('AB_SOL_TEST', `Output: afterburner fuel valve OPEN for ${sec(tools.ab_sol_test_ms ?? 1000)} s.`);
-  setDesc('AB_PUMP_TEST', `Output: afterburner fuel pump ${outputText('ab_pump', tools.ab_pump_test_pct ?? 30)} for ${sec(tools.ab_pump_test_ms ?? 2000)} s.`);
-  setDesc('PROP_PITCH_TEST', `Output: prop pitch ${outputText('prop_pitch', tools.prop_pitch_test_pct ?? 50)} for ${sec(tools.prop_pitch_test_ms ?? 3000)} s.`);
 
   const glowTool = tool('GLOW_TEST');
   if (!glowTool) return;
@@ -1056,7 +1083,6 @@ window.OTConfigEditor.load(['/api/config', '/api/hardware']).then(([cfg, hw]) =>
 }).catch(() => {
   document.getElementById('tool-area').textContent = 'Tool settings and fitted hardware could not be loaded. Reload Tools to retry.';
 }).finally(startToolsTelemetry);
-updateToolConfirmationReset();
 }, { once:true });
 
 async function fetchJsonWithTimeout(url, ms = 8000) {

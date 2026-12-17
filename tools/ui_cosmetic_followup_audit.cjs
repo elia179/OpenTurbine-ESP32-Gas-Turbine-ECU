@@ -133,6 +133,32 @@ async function text(page, selector) {
     assert.match(logLabels.details, /N1 \(RPM\)/);
     assert.doesNotMatch(logLabels.escaped, /<img/);
     assert.match(logLabels.escaped, /&lt;img/);
+    const review = await page.evaluate(() => {
+      const step = {block:'custom_1797162484115',label:'Fuel <A> & "P2"'};
+      const events = [
+        {ev:'START_ATTEMPT',t:100},
+        {...step,ev:'BLOCK_ENTER',t:101},
+        {...step,ev:'BLOCK_EXIT',t:103,res:'ok'},
+        {...step,ev:'BLOCK_ENTER',t:104},
+        {...step,ev:'BLOCK_EXIT',t:114,res:'wait_abort',detail:'P2 0.1 bar | Target >= 0.2 bar'},
+        {...step,ev:'ABORT',t:114,reason:'startup_abort'}
+      ];
+      const root = document.createElement('div');
+      root.innerHTML = runTimeline(parseRuns(events)[0]);
+      const interrupted = parseRuns([events[0],{ev:'BOOT',t:0},{ev:'NORMAL_SHUTDOWN',t:2}]);
+      return {
+        rows:Array.from(root.children,row=>row.textContent),
+        incomplete:interrupted[0].tEnd,
+        continued:stepResult({res:'timeout_continue'}),
+        old:logBlockName(step.block)
+      };
+    });
+    assert.equal(review.rows.length,4);
+    assert.match(review.rows[1],/Fuel <A> & "P2".*Completed.*2s/);
+    assert.match(review.rows[2],/0:04.*Target >= 0.2 bar.*Timed out.*10s/);
+    assert.equal(review.incomplete,null);
+    assert.match(review.continued,/continued/);
+    assert.equal(review.old,'Custom step');
     await page.goto(`${base}/system.html`);
     await page.waitForSelector('#cfg-backup-btn', {state:'attached'});
     await page.locator('#system-backup-restore').evaluate(el => {

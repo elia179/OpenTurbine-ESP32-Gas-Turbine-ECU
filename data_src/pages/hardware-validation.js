@@ -215,14 +215,6 @@ function abThresholdRaw() {
 function abThresholdToDisplay(raw, rcPwm) {
   return rcPwm ? Math.round(raw * 100 / 4095) : raw;
 }
-function setAbInputThresholdDisplay(val) {
-  const abt = ensureAbTrig();
-  const rcPwm = !!abt.input_rc_pwm;
-  abt.input_threshold = rcPwm
-    ? Math.max(0, Math.min(4095, Math.round(Math.max(0, Math.min(100, val)) * 4095 / 100)))
-    : Math.max(0, Math.min(4095, Math.round(val)));
-  dirty();
-}
 function setAbWorkflowThreshold(val) {
   const abt = ensureAbTrig();
   const n = Number(val);

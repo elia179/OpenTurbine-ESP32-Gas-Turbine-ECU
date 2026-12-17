@@ -37,7 +37,7 @@ public:
 
         // Bench mode: skip input wait — no physical switches connected
         if (ed.benchMode) {
-            Serial.printf("[WaitForInput] BENCH: skipping ch%d wait\n", channelIdx);
+            Serial.printf("[BENCH] %s simulated\n", name());
             return BlockResult::Complete;
         }
 

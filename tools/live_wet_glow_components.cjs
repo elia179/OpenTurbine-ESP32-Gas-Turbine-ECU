@@ -9,9 +9,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  await p.goto(base+'/tools.html',{waitUntil:'domcontentloaded',timeout:45000});
  await p.waitForFunction(()=>document.querySelector('#btn-GLOW_TEST')?.disabled===false,null,{timeout:30000});
  assert.match(await p.locator('#card-GLOW_ONLY_TEST .tool-desc').textContent(),/60%/);
- await p.locator('#btn-test-settings').click();const duration=p.locator('.test-setting[data-key="glow_test_ms"]');assert.equal(await duration.count(),1);await duration.fill('2.5');
- await p.locator('#test-settings-modal button',{hasText:'Save settings'}).click();
- await p.locator('#test-settings-modal').waitFor({state:'hidden',timeout:25000});
+ await p.locator('#edit-GLOW_TEST').click();const duration=p.locator('.test-setting[data-key="glow_test_ms"]');assert.equal(await duration.count(),1);await duration.fill('2.5');
+ await p.locator('#test-editor button',{hasText:'Save'}).click();
+ await p.locator('#test-editor').waitFor({state:'hidden',timeout:25000});
  // Reconnect/read back the saved value; never repeat the write on a lost response.
  let loaded=false;
  for(let i=0;i<18&&!loaded;i++){

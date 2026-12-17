@@ -1264,16 +1264,3 @@ function confirmRegistryRemoveChannel() {
   applyEnableDependencyTooltips();
   renderRegistryInventory(); dirty(); updateSaveButton();
 }
-
-async function setActEnabled(act, grpId, val) {
-  if (!val && cfg.actuators?.[act]?.enabled && !await dependencyWarning('actuator', act)) {
-    chk('en-' + grpId, true);
-    return;
-  }
-  await setAct(act, 'enabled', val);
-  if (!val) cleanupRemovedActuator(act);
-  updateGroupEnabled('grp-' + grpId, val);
-  updateHardwarePrerequisites(true);
-  applyEnableDependencyTooltips();
-  if (_hideUnselActive) applyActuatorVisibility();
-}

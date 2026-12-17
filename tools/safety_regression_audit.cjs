@@ -299,11 +299,13 @@ expect('a failed fitted throttle input cannot fall back to an engine-owned AB re
 expect('START readiness is consumer-aware on both command paths',
   feedback.includes('requiredStartFailureMask') &&
   main.includes('FeedbackRequirements::requiredStartFailureMask') &&
-  web.includes('FeedbackRequirements::eligibleSingleStartOverride'));
-expect('sensor-fault restart override is one-sensor-only and latches reduced-power safeguards',
-  feedback.includes('(failed & (failed - 1UL)) != 0') &&
+  web.includes('FeedbackRequirements::eligibleStartOverride'));
+expect('only one failed input can be overridden and reduced power stays latched',
+  feedback.includes('if (failed & (failed - 1UL)) return NONE;') &&
   feedback.includes('bypassUnhealthyStartupCheck') &&
   !feedback.includes('startupConsumes(failed)') &&
+  web.includes('packet.iParam = req->arg("feedback").toInt()') &&
+  main.includes('!overrideSensor || overrideSensor != (uint32_t)pkt.iParam') &&
   main.includes('ed.limpOverrideSensor = limited ? overrideSensor') &&
   main.includes('ed.automaticLimpLatched = limited') &&
   !engineData.includes('limpFailureMask') &&
@@ -311,10 +313,12 @@ expect('sensor-fault restart override is one-sensor-only and latches reduced-pow
   !safety.includes('_trigger("MULTIPLE_SENSOR_FAILURE")') &&
   web.includes('Afterburner is disabled while reduced-power mode is active'));
 expect('reduced-power startup bypasses only its unavailable feedback while retaining timed actuator behavior',
-  tempConfirm.includes('bypassUnhealthyStartupCheck') &&
+  !tempConfirm.includes('bypassUnhealthyStartupCheck') &&
+  !read('src/engine/sequencer/blocks/FlameConfirm.h').includes('bypassUnhealthyStartupCheck') &&
+  tempConfirm.includes('startupWaitTimeout(') &&
   starterSpin.includes('timed crank completed without N1 feedback') &&
   read('src/engine/sequencer/blocks/Spool.h').includes('timed spool completed without N1 feedback') &&
-  read('src/engine/sequencer/blocks/SafetyHold.h').includes('bypassUnhealthyStartupCheck') &&
+  !read('src/engine/sequencer/blocks/SafetyHold.h').includes('bypassUnhealthyStartupCheck') &&
   read('src/engine/sequencer/blocks/OilPrime.h').includes('[REDUCED POWER]'));
 expect('automatic limp cannot be cleared by manual controls during a run',
   engineData.includes('manualLimpRequested') &&
@@ -945,7 +949,8 @@ expect('compact telemetry keeps live session-recorder state current',
   web.includes('setFlag(f2,30, SessionLogger::captureActive())') &&
   web.includes('doc["session_log_path"] = SessionLogger::currentPath();'));
 expect('session logger reports an unavailable queue instead of pretending to record',
-  sessionLogger.includes('heap_caps_malloc(SESSION_QUEUE_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)') &&
+  sessionLogger.includes('SessionMemory::allocateInternal(SESSION_QUEUE_BYTES, _allocatedBytes') &&
+  sessionLogger.includes('heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)') &&
   /if \(!_rowStorage\) \{[\s\S]{0,180}_healthy = false;[\s\S]{0,100}_errorCode = 1;/.test(sessionLogger));
 expect('flight recorder overflow preserves newest fault and shutdown evidence',
   flightRecorder.includes('s_drainActive') &&
@@ -1107,7 +1112,7 @@ expect('active Developer Mode accepts only narrow atomic controller tuning',
   hardware.includes('inline void applyLiveControllerTuning()'));
 expect('bench-test timing is edited only from Tools',
   !configHtml.includes("id:'bench', title:'Bench Test Timing'") &&
-  toolsHtml.includes('openTestSettings()'));
+  toolsHtml.includes('openTestSettings(id)'));
 expect('hardware loading cannot clear a platform storage-fault START lock',
   hwConfig.includes('!PcbProfileManager::faulted() && !bootState.configStorageFault') &&
   !hwConfig.includes('EngineData::instance().configStorageFault = false'));
@@ -1391,8 +1396,7 @@ expect('Sequence retains exact named input references while keeping semantic out
   sequenceHtml.includes('SEQUENCE_CORE_OUTPUT_PURPOSES') &&
   hwConfig.includes('def.exactInput ? -1'));
 expect('every main-engine shutdown entry handles an empty shutdown sequence',
-  (main.match(/if \(_shutdownCount == 0\)/g) || []).length >= 3 &&
-  main.includes('Startup abort: shutdown sequence empty - immediate all-off to STANDBY'));
+  (main.match(/if \(_shutdownCount == 0\) \{[^{}]*enterStandby\(\);[^{}]*return;\s*\}\s*g_sequencer\.startSequence\(_shutdownBlocks/g) || []).length === 3);
 expect('a standby fault cancels temporary outputs without starting shutdown actions',
   /ed\.faultLatched = true;[\s\S]*?if \(ed\.mode == SysMode::STANDBY\) \{[^}]*ed\.dryOilStopActive = false;\s*enterStandby\(\);[^}]*return;\s*\}\s*if \(ed\.mode == SysMode::FAULT\) return;/.test(
     main.slice(main.indexOf('static void enterFaultShutdown() {'), main.indexOf('static void checkPcbPowerStageFault() {'))));
@@ -1473,7 +1477,9 @@ expect('starter test countdown includes the configured starter-enable lead time'
   toolsHtml.includes('function starterEnableDelayMs()') &&
   toolsHtml.includes("tool?.id === 'START_TEST' ? starterEnableDelayMs() : 0") &&
   toolsHtml.includes('const runDurationMs = toolRunDurationMs(tool);') &&
-  toolsHtml.includes('then starter ${outputText'));
+  toolsHtml.includes("id === 'START_TEST' ? starterEnableDelayMs() : 0") &&
+  toolsHtml.includes('starter enable ON, wait ${sec(delay)} s, then') &&
+  toolsHtml.includes('sec(t.durationMs + delay)'));
 expect('starter-enable settling delay is editable, persisted, and bounded',
   hardwareCatalog.includes('function registryStarterEnableSubcard(c)') &&
   hardwareCatalog.includes("setAct('starter_en','delay_ms',+this.value)") &&
@@ -1605,7 +1611,7 @@ expect('session rollover preserves the previous RAM backlog and rejects malforme
 expect('disabled session capture does not reserve the Classic capture storage',
   !/SessionLogger::begin\(\)[\s\S]{0,300}std\.malloc/.test(sessionLogger) &&
   sessionLogger.indexOf('Config::sessionLogMask == 0 && _registryCaptureCount == 0') <
-    sessionLogger.indexOf('heap_caps_malloc(SESSION_QUEUE_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)'));
+    sessionLogger.indexOf('heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)'));
 expect('completed session capture returns its row queue memory',
   sessionLogger.includes('std::free(storage);') &&
   (sessionLogger.match(/_releaseCaptureStorage\(\);/g) || []).length >= 2);

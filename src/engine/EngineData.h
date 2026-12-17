@@ -234,7 +234,8 @@ struct EngineData {
     volatile bool     skipSafetyChecks   = false;  // DEV_MODE only
     volatile bool     standbyOilFeedActive = false; // windmill protection: oil pump running in STANDBY
     volatile bool     benchMode          = false;  // bench/debug: blocks complete on timer, safety bypassed
-    volatile uint32_t limpOverrideSensor = 0;      // one failed feedback sensor explicitly overridden for restart
+    volatile uint32_t limpOverrideSensor = 0;      // failed feedback mask explicitly overridden for restart
+    volatile bool     runningFeedbackLost = false;
     volatile bool     manualLimpRequested = false; // operator/input request; cannot clear automatic limp
     volatile bool     automaticLimpLatched = false;// ECU latch; cleared only at the STANDBY boundary
     volatile bool     dynamicIdleEnabled = true;
@@ -297,6 +298,7 @@ struct EngineData {
     }
 
     // ── Sequence progress (written by SequenceEngine) ─────────
+    uint32_t          seqStepStartedMs   = 0;
     char              currentBlock[32]   = {};     // name of active block, "" when idle
     volatile uint8_t  seqBlockIdx        = 0;      // 0-based index of current block
     volatile uint8_t  seqBlockTotal      = 0;      // total blocks in running sequence
@@ -324,7 +326,6 @@ struct EngineData {
     // Progressively ratcheted up by sequence blocks during startup:
     // 0 in OilPrime → oilArmMinBar at OilPrime exit → oilStartupMinBar in
     // StarterSpin → oilRunningMin in Spool. 0 = check disabled.
-    volatile float    oilMinBar          = 0;
 
     // ── Startup tracking ──────────────────────────────────────
     // True once FuelOpen fires this run.  CooldownSpin skips if never set
@@ -332,6 +333,7 @@ struct EngineData {
     volatile bool     fuelAdmitted       = false;
     volatile bool     combustionAttempted = false;
     volatile bool     thermallyLoaded    = false;
+    volatile float    oilMinBar          = 0;
     volatile float    startupEgtBaseline = 0.0f;
 
     // ── Relight tracking ──────────────────────────────────────
@@ -359,10 +361,10 @@ struct EngineData {
     // ── RC PWM input (written by RCInput::tick(), hardware-profile opt-in) ──
     // Active only when OT_IDLE_INPUT_RC_PWM or OT_THROTTLE_INPUT_RC_PWM is defined.
     volatile bool     rcThrottleValid       = false;   // true = fresh PWM signal
-    volatile float    rcThrottleNorm        = 0.0f;    // 0.0–1.0
     volatile bool     rcIdleValid           = false;
-    volatile float    rcIdleNorm            = 0.0f;    // 0.0–1.0
     volatile bool     mavlinkThrottleValid = false;
+    volatile float    rcThrottleNorm        = 0.0f;    // 0.0–1.0
+    volatile float    rcIdleNorm            = 0.0f;    // 0.0–1.0
     volatile float    mavlinkThrottleDemand = 0.0f;    // normalized virtual controller input
     volatile uint32_t mavlinkThrottleAgeMs = UINT32_MAX;
 

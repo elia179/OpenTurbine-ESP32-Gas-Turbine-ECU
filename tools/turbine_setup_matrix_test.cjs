@@ -744,7 +744,7 @@ const setups = [
         assert.doesNotMatch(await source.textContent(), /generic_pwm/);
       }
       await page.goto(`${base}/tools.html#${setup.id}`);
-      await page.waitForSelector('#btn-test-settings');
+      await page.waitForSelector('#card-dev-mode');
       await assertVisibleTextClean(page, `${setup.id} tools`);
       if (setup.id === 'rc_pwm_generic_rules') {
         const fanTool = page.locator('.tool-card').filter({hasText:'Telemetry Fan Test'});
@@ -822,7 +822,8 @@ const setups = [
       const saved = await api('GET', '/__sim/state');
       assert.equal(saved.hardware.profile_id, setup.id);
       assert.equal(saved.settings.profile_id, setup.id);
-      assert.equal(saved.commands.length, setup.commands.length + extraToolCommands, `${setup.id} command count`);
+      assert.equal(saved.commands.at(-1).cmd, 'STOP');
+      assert.equal(saved.commands.length, setup.commands.length + extraToolCommands + 1, `${setup.id} command count`);
       const registry = saved.hardware.channel_registry || {};
       assert.ok(Array.isArray(registry.inputs), `${setup.id} registry inputs missing`);
       assert.ok(Array.isArray(registry.outputs), `${setup.id} registry outputs missing`);

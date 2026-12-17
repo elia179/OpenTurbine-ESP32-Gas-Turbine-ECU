@@ -95,7 +95,7 @@ const SEQUENCE_BLOCK_LABELS = {
   FuelPump2On:'Secondary / Auxiliary Fuel Pump On', FuelPump2Off:'Secondary / Auxiliary Fuel Pump Off',
   GovernorHold:'Verify Power-Turbine Governor'
 };
-function sequenceBlockLabel(id) { return SEQUENCE_BLOCK_LABELS[id] || id || '—'; }
+function sequenceBlockLabel(id) { return /^custom_/.test(id) ? 'Custom step' : SEQUENCE_BLOCK_LABELS[id] || id || '—'; }
 function friendlyEventText(text) {
   const value = String(text || '');
   const match = /^(Seq|Aborted at|Shutdown fault at):\s*(.+)$/.exec(value);
@@ -1162,7 +1162,7 @@ function decodeCompactTelemetry(frame, previous) {
     glow_current_raw:v[60], igniter_current_raw:v[61], igniter2_current_raw:v[62],
     oil_pump_current_raw:v[63], last_run_flame_avg:Number(v[64])/10,
     last_run_flame_samples:v[65], min_oil:Number(v[66]) >= 0 ? Number(v[66])/100 : null,
-    total_run_seconds:v[67], run_count:v[68], start_attempt_count:v[69],
+    last_run_seconds:frame.rs, total_run_seconds:v[67], run_count:v[68], start_attempt_count:v[69],
     ab_seq_block_idx:v[70], ab_seq_block_total:v[71], ab_flame_raw:v[72],
     ri_on:frame.io, ri_ok:frame.ih, ro_on:frame.oo, di_on:frame.di,
     torque_phase_rpm:frame.pr,
@@ -1175,6 +1175,7 @@ function decodeCompactTelemetry(frame, previous) {
   if (Array.isArray(frame.sq)) {
     out.seq_block_idx = frame.sq[0];
     out.seq_block_total = frame.sq[1];
+    out.seq_elapsed_s = frame.sq[2];
   }
   const bit = (mask, index) => ((Number(mask) >>> index) & 1) !== 0;
   const bools = [
@@ -1198,6 +1199,9 @@ function decodeCompactTelemetry(frame, previous) {
     'recovery_lockout','session_logger_healthy','session_capture_active','limited_start_allowed'
   ];
   bools2.forEach((name, index) => { out[name] = bit(frame.g, index); });
+  if (frame.sf != null) out.start_feedback = frame.sf;
+  out.auto_limp = bit(frame.h,3);
+  out.feedback_lost = bit(frame.h,4);
   out.stop_switch_configured = bit(frame.h, 0);
   out.stop_switch_healthy = bit(frame.h, 1);
   out.throttle_feedback_inhibited = bit(frame.h, 2);
@@ -1403,7 +1407,7 @@ function applyData(d) {
   const feedbackInhibit = document.getElementById('throttle-feedback-inhibit-note');
   if (feedbackInhibit) {
     // Runtime limiter evidence, not an inference from fitted sensor flags:
-    // unused telemetry sensors and an explicit single-sensor override do not
+    // unused telemetry sensors and an approved feedback fallback do not
     // imply that throttle movement is being held.
     feedbackInhibit.style.display = d.throttle_feedback_inhibited === true &&
       (d.mode === 'STARTUP' || d.mode === 'RUNNING') ? '' : 'none';
@@ -1608,7 +1612,7 @@ function applyData(d) {
   // Mode badge
   const badge = document.getElementById('mode-badge');
   if (badge) {
-    badge.textContent = d.limp_override_sensor ? ((d.mode || '—') + ' · REDUCED POWER') : (d.mode || '—');
+    badge.textContent = d.limp_override_sensor || d.auto_limp ? ((d.mode || '—') + ' · REDUCED POWER') : (d.mode || '—');
     badge.className   = 'mode-badge ' + (d.mode || '');
   }
 
@@ -1619,11 +1623,12 @@ function applyData(d) {
   if (benchBanner) benchBanner.style.display = d.bench_mode ? '' : 'none';
   const limitedBanner = document.getElementById('limited-run-banner');
   if (limitedBanner) {
-    limitedBanner.style.display = d.limp_override_sensor ? '' : 'none';
-    if (d.limp_override_sensor) {
-      limitedBanner.textContent = 'REDUCED-POWER MODE — ' + d.limp_override_sensor +
-        ' is overridden; fuel is capped at ' + Number(d.limp_throttle_cap || 0).toFixed(0) +
-        '% and afterburner is disabled.';
+    const name = d.limp_override_sensor;
+    limitedBanner.style.display = name || d.auto_limp ? '' : 'none';
+    if (name || d.auto_limp) {
+      const restored = !d.feedback_lost && (name ? d.start_feedback === 0 : d.mode === 'RUNNING');
+      limitedBanner.textContent = 'REDUCED POWER · ' + (name || 'Feedback') +
+        (restored ? ' recovered. ' : ' loss. ') + 'Fuel cap ' + d.limp_throttle_cap + '% until Standby. Afterburner off.';
     }
   }
   const storageBanner = document.getElementById('config-storage-banner');
@@ -1634,8 +1639,11 @@ function applyData(d) {
     const eventDropped = Number(d.event_dropped_events || 0);
     if (sessionDropped > 0) problems.push('Session CSV dropped ' + sessionDropped + ' row' + (sessionDropped === 1 ? '' : 's') + '.');
     if (eventDropped > 0) problems.push('Event recorder dropped ' + eventDropped + ' event' + (eventDropped === 1 ? '' : 's') + '.');
-    if (d.session_logger_healthy === false || d.event_recorder_healthy === false || d.runtime_stats_healthy === false)
-      problems.push('Run logging is degraded' + (d.session_log_path ? ' (' + d.session_log_path + ')' : '') + '.');
+    if (d.session_logger_healthy === false && !sessionDropped)
+      problems.push(d.session_logger_error === 1 ? 'No session CSV. Insufficient RAM.' :
+        d.session_logger_error === 8 ? 'No session CSV. Check selected fields.' : 'Session CSV incomplete.');
+    if (d.event_recorder_healthy === false && !eventDropped) problems.push('Event log incomplete.');
+    if (d.runtime_stats_healthy === false) problems.push('Run statistics unavailable.');
     if (problems.length) problems.push('Engine control is unaffected.');
     loggingHealthBanner.style.display = problems.length ? '' : 'none';
     const text = document.getElementById('logging-health-text');
@@ -1756,9 +1764,26 @@ function applyData(d) {
     const showingAB = abSeqActive && d.ab_seq_block_total > 0;
     const inSeq = showingAB || ((d.mode === 'STARTUP' || d.mode === 'SHUTDOWN') && d.seq_block_total > 0);
     seqSection.style.display = inSeq ? '' : 'none';
+    clearInterval(_stepClock);
     if (inSeq) {
-      setText('seq-block-name', sequenceBlockLabel(showingAB ? d.ab_current_block : d.current_block));
-      setText('seq-wait-reason', (showingAB ? d.ab_seq_wait_reason : d.seq_wait_reason) || '');
+      const reason = (showingAB ? d.ab_seq_wait_reason : d.seq_wait_reason) || '';
+      const id = showingAB ? d.ab_current_block : d.current_block;
+      const delay = id === 'TimedDelay' && reason;
+      const title = delay || (showingAB ? d.ab_block_label : d.block_label) || sequenceBlockLabel(id);
+      setText('seq-block-name', title);
+      const detail = reason === title ? '' : reason;
+      const seconds = d.seq_elapsed_s;
+      if (!showingAB && Number.isFinite(seconds)) {
+        const start = performance.now();
+        const paint = () => {
+          const delta = (performance.now() - start) / 1000;
+          if (delta > 1) return clearInterval(_stepClock);
+          const time = Math.min(seconds + delta, parseFloat(delay) || Infinity);
+          setText('seq-wait-reason', time.toFixed(1) + ' s' + (detail ? ' · ' + detail : ''));
+        };
+        paint();
+        _stepClock = setInterval(paint, 100);
+      } else setText('seq-wait-reason', detail);
       const step = (showingAB ? (d.ab_seq_block_idx || 0) : (d.seq_block_idx || 0)) + 1;
       const total = (showingAB ? d.ab_seq_block_total : d.seq_block_total) || 1;
       setText('seq-step-text', step + ' / ' + total);
@@ -2569,7 +2594,7 @@ function applyData(d) {
 
 // ── Run state tracking ────────────────────────────────────────
 let _prevMode        = null;
-let _runStartMs      = null;
+let _stepClock;
 let _seqTimeline     = [];    // [{name, durationMs}] completed startup blocks
 let _seqLastBlockIdx = -1;
 let _seqBlockStart   = null;
@@ -2586,19 +2611,20 @@ function _trackRunState(d) {
       _seqTimeline     = [];
       _seqLastBlockIdx = -1;
       _seqBlockStart   = now;
-      _seqCurBlockName = sequenceBlockLabel(d.current_block);
+      _seqCurBlockName = null;
     }
     const idx = d.seq_block_idx !== undefined ? d.seq_block_idx : -1;
     if (idx > _seqLastBlockIdx) {
-      if (_seqLastBlockIdx >= 0) {
+      if (_seqLastBlockIdx >= 0 && _seqCurBlockName) {
         // Previous block just completed — record it
         _seqTimeline.push({ name: _seqCurBlockName, durationMs: now - (_seqBlockStart || now) });
-        _renderLiveTimeline();
       }
       _seqLastBlockIdx = idx;
-      _seqCurBlockName = sequenceBlockLabel(d.current_block);
+      _seqCurBlockName = null;
       _seqBlockStart   = now;
     }
+    if (idx === _seqLastBlockIdx && d.current_block)
+      _seqCurBlockName = (d.current_block === 'TimedDelay' && d.seq_wait_reason) || d.block_label || sequenceBlockLabel(d.current_block);
   }
 
   // Live timeline strip inside seq-progress section
@@ -2606,7 +2632,7 @@ function _trackRunState(d) {
   if (liveStrip) {
     if (mode === 'STARTUP' && _seqTimeline.length > 0) {
       liveStrip.style.display = 'flex';
-      _renderLiveTimeline();
+      liveStrip.innerHTML = _seqTimeline.map(_timelinePill).join('');
     } else {
       liveStrip.style.display = 'none';
     }
@@ -2615,29 +2641,18 @@ function _trackRunState(d) {
   // ── Post-run summary on transition back to idle ────────────
   const wasActive = _prevMode === 'RUNNING' || _prevMode === 'STARTUP' || _prevMode === 'SHUTDOWN';
   const nowIdle   = mode === 'STANDBY' || mode === 'FAULT';
-  if (wasActive && nowIdle && _runStartMs !== null) {
+  if (wasActive && nowIdle) {
     // Finalise timeline — push last block if we were in STARTUP
     if (_prevMode === 'STARTUP' && _seqCurBlockName) {
       _seqTimeline.push({ name: _seqCurBlockName, durationMs: now - (_seqBlockStart || now) });
     }
-    _showRunSummary(d, now - _runStartMs);
-    _runStartMs = null;
-  }
-
-  // Track engine start (STANDBY→STARTUP/RUNNING)
-  if ((_prevMode === 'STANDBY' || _prevMode === 'FAULT' || _prevMode === null)
-      && (mode === 'STARTUP' || mode === 'RUNNING')) {
-    _runStartMs = now;
+    _showRunSummary(d, d.last_run_seconds * 1000);
   }
 
   _prevMode = mode;
 }
 
-function _renderLiveTimeline() {
-  const strip = document.getElementById('seq-timeline-strip');
-  if (!strip) return;
-  strip.innerHTML = _seqTimeline.map(b => _timelinePill(b)).join('');
-}
+
 
 // Escape user-influenced strings (e.g. custom sequence block names) before
 // interpolating into innerHTML. Shared site-wide: app.js loads before every
@@ -2651,11 +2666,8 @@ function escapeHtmlText(v) {
 const _escapeHtml = escapeHtmlText;  // internal alias (pre-unification name)
 
 function _timelinePill(b) {
-  const s = (b.durationMs / 1000).toFixed(1);
-  return `<span style="font-size:.7rem;padding:.15rem .5rem;border-radius:3px;` +
-    `background:rgba(255,255,255,.06);border:1px solid var(--border);` +
-    `color:var(--dim);white-space:nowrap">${_escapeHtml(b.name)} ` +
-    `<span style="color:var(--text)">${s}s</span></span>`;
+  const duration = /^[\d.]+ s delay$/.test(b.name) ? '' : ' ' + (b.durationMs / 1000).toFixed(1) + ' s';
+  return '<span class="timeout-pill">' + _escapeHtml(b.name) + duration + '</span>';
 }
 
 function _showRunSummary(d, durationMs) {
@@ -2680,7 +2692,7 @@ function _showRunSummary(d, durationMs) {
   const durStr = mins > 0 ? mins + 'm ' + secs + 's' : secs + 's';
 
   const stats = [
-    { label: 'Duration', value: durStr },
+    { label: 'Duration', value: Number.isFinite(seconds) ? durStr : 'N/A' },
     (d.has_n1 && d.max_n1 !== undefined) ? { label: 'Peak ' + lbl('n1'),  value: fmtInt(d.max_n1) + ' RPM' } : null,
     (d.has_n2 && d.max_n2 !== undefined) ? { label: 'Peak ' + lbl('n2'),  value: fmtInt(d.max_n2) + ' RPM' } : null,
     (d.has_tot && d.max_tot !== undefined) ? { label: 'Peak ' + lbl('tot'), value: toDispTemp(Number(d.max_tot)).toFixed(0) + ' ' + dispTempUnit() } : null,
@@ -2708,13 +2720,17 @@ function _showRunSummary(d, durationMs) {
   const tlStrip   = document.getElementById('run-summary-timeline-strip');
   if (tlSection && tlStrip) {
     if (_seqTimeline.length > 0) {
-      tlStrip.innerHTML = _seqTimeline.map(b => _timelinePill(b)).join('');
+      tlStrip.innerHTML = _seqTimeline.map(_timelinePill).join('');
       tlSection.style.display = '';
     } else {
       tlSection.style.display = 'none';
     }
   }
 
+  card.style.cursor = 'pointer';
+  card.onclick = e => {
+    if (!e.target.closest('button,a')) titleEl.click();
+  };
   card.style.display = '';
 }
 
@@ -2845,12 +2861,13 @@ function formatUptime(s) {
 }
 
 // ── REST helpers ──────────────────────────────────────────────
-function sendCmd(url, expectedEcu = '') {
+function sendCmd(url, expectedEcu = '', failures = 0) {
   const stopLabel = url === '/api/stop' ? 'STOP' : url === '/api/ab-stop' ? 'Afterburner STOP' : '';
   const stopUnconfirmed = `${stopLabel} unconfirmed. Check the ECU state or use physical STOP.`;
   const startCommand = url === '/api/start' || url === '/api/start-limited';
   const startUnconfirmed = 'START unconfirmed. Check the live ECU state before trying again.';
-  const target = startCommand && expectedEcu ? url + '?ecu_id=' + encodeURIComponent(expectedEcu) : url;
+  let target = startCommand && expectedEcu ? url + '?ecu_id=' + encodeURIComponent(expectedEcu) : url;
+  if (url === '/api/start-limited') target += (expectedEcu ? '&' : '?') + 'feedback=' + failures;
   return fetch(target, {method:'POST', ...((stopLabel || startCommand) ? {signal:AbortSignal.timeout(2500)} : {})})
     .then(async r => {
       let d = {};

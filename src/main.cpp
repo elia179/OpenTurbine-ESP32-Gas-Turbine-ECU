@@ -115,6 +115,7 @@ public:
         _stepMs = 0;
         _stepDelayActive = false;
         _whileReleased = false;
+        _continued = false;
         _conditionActive = false;
         _entrySensorValid = _def && RulesEngine::sensorReading(_def->sensor, _entrySensorValue);
         clearWaitReason();
@@ -135,7 +136,6 @@ public:
                 if (benchMode) {
                     _whileReleased = true;
                 } else {
-                    setWaitReason(_def->label[0] ? _def->label : _def->key);
                     float threshold = _def->threshold;
                     if (_def->relativeToEntry) {
                         if (!_entrySensorValid) return waitFailed(false, 0);
@@ -149,15 +149,25 @@ public:
                     _conditionActive = conditionMet;
                     const bool stable = conditionMet && (now - _conditionSinceMs) >= _def->stableMs;
                     if (!stable || elapsed > timeout) {
-                        if (elapsed < timeout) return BlockResult::Running;
+                        if (elapsed < timeout) {
+                            // Refresh only the display text at 4 Hz. Evaluate the condition every tick.
+                            if (!_stepMs || now - _stepMs >= 250) {
+                                describeWait();
+                                _stepMs = now;
+                            }
+                            return BlockResult::Running;
+                        }
                         if (_def->timeoutAction != 2)
                             return waitFailed(_def->timeoutAction == 1, timeout);
+                        _continued = true;
                     }
+                    _stepMs = 0;
                     _whileReleased = true;
                     clearWaitReason();
                 }
             }
-            return tickSteps();
+            const auto result = tickSteps();
+            return _continued && result == BlockResult::Complete ? BlockResult::TimeoutContinue : result;
         }
 
         return tickSteps();
@@ -170,6 +180,15 @@ private:
         auto& ed = EngineData::instance();
         if (ed.mode != SysMode::STARTUP || _afterburnerContext)
             return fault ? BlockResult::Fault : BlockResult::Abort;
+        char detail[170];
+        describeWait(detail, sizeof(detail), timeout);
+        const auto& d = *_def;
+        snprintf(ed.faultDescription, sizeof(ed.faultDescription), "%s: %s\n%s: %s",
+                 fault ? "STARTUP_WAIT_FAULT" : "STARTUP_ABORT", name(), d.label[0] ? d.label : name(), detail);
+        return fault ? BlockResult::WaitFault : BlockResult::WaitAbort;
+    }
+
+    void describeWait(char* detail = nullptr, size_t size = 0, unsigned long timeout = 0) {
         const auto& d = *_def;
         const auto& reg = HardwareConfig::channelRegistry;
         const uint8_t idx = d.sensor - ChannelRegistry::INPUT_SENSOR_BASE;
@@ -189,24 +208,28 @@ private:
             !strcmp(role, "thrust") || d.sensor == RulesEngine::THRUST ? " N" :
             !strcmp(role, "current") || ChannelRegistry::isOutputCurrentSensor(d.sensor) ||
                 (d.sensor >= RulesEngine::GLOW_CURRENT && d.sensor <= RulesEngine::OIL_PUMP_CURRENT) ? " A" : "";
-        char detail[170];
+        float value;
+        char measured[32] = "unavailable";
+        if (RulesEngine::sensorReading(d.sensor, value) && isfinite(value))
+            snprintf(measured, sizeof(measured), "%.5g%s", customThresholdToDisplay(d.sensor, d.relativeToEntry ? value - _entrySensorValue : value), unit);
+        const char* op = d.op == 1 ? "<" : d.op == 2 ? ">=" : d.op == 3 ? "<=" : d.op == 4 ? "==" : ">";
+        char line[80];
+        snprintf(line, sizeof(line), "%s%s %s | Target %s %.5g%s",
+            sensor, d.relativeToEntry ? " change" : "", measured, op, customThresholdToDisplay(d.sensor, d.threshold), unit);
+        if (!detail) {
+            setWaitReason(line);
+            return;
+        }
         if (!timeout) {
-            snprintf(detail, sizeof(detail), "No valid %s reading at block entry. Cannot measure change.", sensor);
+            snprintf(detail, size, "No valid %s reading at block entry. Cannot measure change.", sensor);
         } else {
-            float value;
-            char measured[32] = "unavailable";
-            if (RulesEngine::sensorReading(d.sensor, value) && isfinite(value))
-                snprintf(measured, sizeof(measured), "%.5g%s", customThresholdToDisplay(d.sensor, d.relativeToEntry ? value - _entrySensorValue : value), unit);
-            const char* op = d.op == 1 ? "<" : d.op == 2 ? ">=" : d.op == 3 ? "<=" : d.op == 4 ? "==" : ">";
             char hold[32] = "";
             if (d.stableMs) snprintf(hold, sizeof(hold), " for %lu ms", (unsigned long)d.stableMs);
-            snprintf(detail, sizeof(detail), "Timed out after %.7g s. Required %s%s %s %.5g%s%s. Last %s: %s.",
+            snprintf(detail, size, "Timed out after %.7g s. Required %s%s %s %.5g%s%s. Last %s: %s.",
                 timeout / 1000.0, sensor, d.relativeToEntry ? " change" : "", op, customThresholdToDisplay(d.sensor, d.threshold), unit, hold,
                 d.relativeToEntry ? "change" : "reading", measured);
         }
-        snprintf(ed.faultDescription, sizeof(ed.faultDescription), "%s: %s\n%s: %s",
-                 fault ? "STARTUP_WAIT_FAULT" : "STARTUP_ABORT", name(), d.label[0] ? d.label : name(), detail);
-        return fault ? BlockResult::WaitFault : BlockResult::WaitAbort;
+        setWaitReason(timeout ? line : detail);
     }
 
     BlockResult tickSteps() {
@@ -216,11 +239,12 @@ private:
                 if (!_stepDelayActive) {
                     _stepMs = millis();
                     _stepDelayActive = true;
+                    describeDelay(step.delayMs);
                 }
                 if ((millis() - _stepMs) < step.delayMs) {
-                    setWaitReason(_def->label[0] ? _def->label : _def->key);
                     return BlockResult::Running;
                 }
+                clearWaitReason();
                 _stepMs = 0;
                 _stepDelayActive = false;
                 _stepIdx++;
@@ -238,6 +262,7 @@ private:
     unsigned long _stepMs = 0;
     bool _stepDelayActive = false;
     bool _whileReleased = false;
+    bool _continued = false;
     unsigned long _conditionSinceMs = 0;
     bool _conditionActive = false;
     float _entrySensorValue = 0.0f;
@@ -1683,7 +1708,6 @@ static bool          _diRawLast[HardwareConfig::MAX_DI]    = {};
 static ConditionConfirmation _oilSwitchConfirmation[HardwareConfig::MAX_DI+ChannelRegistry::MAX_INPUT_CHANNELS];
 
 // ── Run-time tracking ─────────────────────────────────────────
-static unsigned long _runStartMs            = 0;   // millis() when RUNNING entered
 static bool          _runTimingActive       = false;
 
 // ── Buzzer state machine ───────────────────────────────────────
@@ -2973,9 +2997,8 @@ static void enterRunning() {
     ed.lastRunFlameAvg = 0;
     ed.lastRunFlameSamples = 0;
     ed.minOilPressure = -1.0f;
-    _runStartMs        = millis();
+    ed.runStartMs      = millis();
     _runTimingActive   = true;
-    ed.runStartMs      = _runStartMs;   // mirror for the live hour meter in telemetry
     strncpy(ed.lastEvent, "Startup sequence complete", sizeof(ed.lastEvent) - 1);
     _buzzerPattern = 2;  // startup OK beep
     Hardware::initControllers();
@@ -3005,7 +3028,7 @@ static void enterShutdown() {
         // A zero-block sequence never completes and never calls back — the
         // ECU would sit in SHUTDOWN forever with outputs untouched (fuel
         // included). Safe-stop directly instead.
-        Serial.println("[OT] Shutdown sequence empty - immediate all-off to STANDBY");
+        Serial.println("[OT] Empty shutdown, outputs off");
         enterStandby();  // zeroes demands + Hardware::allOff()
         return;
     }
@@ -3067,7 +3090,7 @@ static void enterFaultShutdown() {
     if (_shutdownCount == 0) {
         // Same rationale as enterShutdown(): a zero-block sequence would
         // leave the ECU in SHUTDOWN forever with fuel state untouched.
-        Serial.printf("[OT] FAULT SHUTDOWN (%s): empty sequence - immediate all-off to STANDBY\n", fault);
+        Serial.printf("[OT] Fault %s: empty shutdown, outputs off\n", fault);
         enterStandby();  // zeroes demands + Hardware::allOff()
         return;
     }
@@ -3111,13 +3134,12 @@ static void enterStandby() {
     if (_runTimingActive) {
         // Bench / dev mode runs are not real engine time — don't count toward total
         if (!ed.benchMode && !ed.devMode) {
-            uint32_t elapsed = (millis() - _runStartMs) / 1000;
+            uint32_t elapsed = (millis() - ed.runStartMs) / 1000;
             Config::addRunSeconds(elapsed);     // guarded RMW
             // Runtime statistics are not engine configuration. Persist them
             // through NVS so stopping a run does not rewrite ecu_config.json.
             Config::requestRuntimeStatsSave();
         }
-        _runStartMs = 0;
         _runTimingActive = false;
         ed.runStartMs = 0;   // stop the live hour meter; persisted total now reflects this run
     }
@@ -3248,7 +3270,7 @@ static void enterAbortStandby(const char* resultBlock, BlockResult result) {
             // Keep this recovery path identical to normal/fault shutdown. An
             // empty imported sequence cannot be allowed to strand the ECU in
             // SHUTDOWN after an ignition attempt.
-            Serial.println("[OT] Startup abort: shutdown sequence empty - immediate all-off to STANDBY");
+            Serial.println("[OT] Startup aborted: empty shutdown, outputs off");
             enterStandby();
             return;
         }
@@ -3611,11 +3633,11 @@ static void handleCommand(const OTPacket& pkt) {
             uint32_t overrideSensor = FeedbackRequirements::NONE;
             if (limited && ed.mode == SysMode::STANDBY) {
                 overrideSensor =
-                    FeedbackRequirements::eligibleSingleStartOverride(ed, millis());
+                    FeedbackRequirements::eligibleStartOverride(ed, millis());
             }
-            if (limited && overrideSensor == FeedbackRequirements::NONE) {
+            if (limited && (!overrideSensor || overrideSensor != (uint32_t)pkt.iParam)) {
                 strncpy(ed.lastEvent,
-                        "REDUCED-POWER START blocked: sensor fault is not eligible",
+                        "Feedback changed. Review START again.",
                         sizeof(ed.lastEvent) - 1);
                 break;
             }
@@ -3869,7 +3891,7 @@ static void handleCommand(const OTPacket& pkt) {
                 _buzzerPattern = 3; _buzzerStep = 0;  // double chirp: sequence starting
                 ed.faultDescription[0] = '\0';  // clear previous fault/abort description
                 strncpy(ed.lastEvent,
-                        limited ? "Reduced-power restart: one sensor overridden"
+                        limited ? "Reduced-power restart"
                                 : "Start sequence initiated",
                         sizeof(ed.lastEvent) - 1);
                 Hardware::applyConfig();  // re-apply config before each start
@@ -4055,7 +4077,7 @@ static void handleCommand(const OTPacket& pkt) {
 
         case OTCommand::OIL_PRIME:
             if (HardwareConfig::hasOilPump && standbyLike && !anyToolTimerActive() && !ed.extraCooldownActive) {
-                ed.oilPumpPct  = 100.0f;
+                ed.oilPumpPct = HardwareConfig::oilPumpType == 2 ? 100.0f : Config::toolOilPrimePct;
                 _oilPrimeUntilMs = deadlineAfter(millis(), Config::toolOilPrimeMs);
             }
             break;
@@ -4099,10 +4121,8 @@ static void handleCommand(const OTPacket& pkt) {
             break;
 
         case OTCommand::IDLE_TEST:
-            // Move throttle/fuel output to the calibrated min-spin position for
-            // the configured test duration.
             if (HardwareConfig::hasThrottle && standbyLike && !anyToolTimerActive() && !ed.extraCooldownActive) {
-                ed.throttleDemand = Config::fuelPumpMinPct / 100.0f;
+                ed.throttleDemand = HardwareConfig::throttleType == 2 ? 1.0f : Config::toolMainFuelPct / 100.0f;
                 _idleTestUntilMs  = deadlineAfter(millis(), Config::toolIdleTestMs);
             }
             break;
@@ -4234,14 +4254,14 @@ static void handleCommand(const OTPacket& pkt) {
         // ── Actuator tests (STANDBY only, auto-expire via checkToolTimers) ────
         case OTCommand::OIL_SCAV_TEST:
             if (HardwareConfig::hasOilScavengePump && standbyLike && !anyToolTimerActive() && !ed.extraCooldownActive) {
-                ed.oilScavengeDemand = 1.0f;
+                ed.oilScavengeDemand = HardwareConfig::oilScavPumpType == 2 ? 1.0f : Config::toolScavPct / 100.0f;
                 _oilScavTestUntilMs = deadlineAfter(millis(), Config::toolOilScavTestMs);
             }
             break;
 
         case OTCommand::COOL_FAN_TEST:
             if (HardwareConfig::hasCoolFan && standbyLike && !anyToolTimerActive() && !ed.extraCooldownActive) {
-                ed.coolFanDemand = 1.0f;
+                ed.coolFanDemand = HardwareConfig::coolFanType == 2 ? 1.0f : Config::toolFanPct / 100.0f;
                 _coolFanTestUntilMs = deadlineAfter(millis(), Config::toolCoolFanTestMs);
             }
             break;
@@ -4255,7 +4275,7 @@ static void handleCommand(const OTPacket& pkt) {
 
         case OTCommand::BLEED_VALVE_TEST:
             if (HardwareConfig::hasBleedValve && standbyLike && !anyToolTimerActive() && !ed.extraCooldownActive) {
-                ed.bleedValveDemand = 1.0f;
+                ed.bleedValveDemand = HardwareConfig::bleedValveType == 2 ? 1.0f : Config::toolBleedPct / 100.0f;
                 _bleedValveTestUntilMs = deadlineAfter(millis(), Config::toolBleedValveTestMs);
             }
             break;
@@ -4307,7 +4327,7 @@ static void handleCommand(const OTPacket& pkt) {
         case OTCommand::PROP_PITCH_TEST:
             // Move prop pitch to mid-travel (0.5) for 3 s — verify servo range
             if (HardwareConfig::hasPropPitch && standbyLike && !anyToolTimerActive() && !ed.extraCooldownActive) {
-                ed.propPitchDemand     = constrain(Config::toolPropPitchTestPct / 100.0f, 0.0f, 1.0f);
+                ed.propPitchDemand = HardwareConfig::propPitchType == 2 ? 1.0f : Config::toolPropPitchTestPct / 100.0f;
                 _propPitchTestUntilMs = deadlineAfter(millis(), Config::toolPropPitchTestMs);
             }
             break;
@@ -4560,7 +4580,7 @@ static bool startWebTask(bool deferNetworking) {
         deferNetworking ? &_deferredNetworkTask : nullptr, 8,
         deferNetworking ? &_deferredNetworkTask : nullptr, 0);
     if (result != pdPASS)
-        Serial.println("[OT] ERROR: web task allocation failed; network controls and log draining unavailable");
+        Serial.println("[OT] Web task failed: controls and log drain offline");
     return result == pdPASS;
 }
 
@@ -4632,7 +4652,7 @@ void setup() {
         }
     }
     if (EngineData::instance().mode == SysMode::FAULT) {
-        Serial.println("[OT] FAULT: config/profile problem - START locked, web UI and tools stay available");
+        Serial.println("[OT] FAULT: config/profile locks START, web and tools available");
         // Web server still starts so user can see the error and fix config
     }
 
@@ -4651,11 +4671,11 @@ void setup() {
 
     FlightRecorder::begin();
     if (!SessionLogger::begin()) {
-        Serial.println("[OT] ERROR: session logger queue allocation failed; CSV logging unavailable");
+        Serial.println("[OT] CSV disabled: no queue memory");
     }
     const bool commandQueueReady = CommandQueue::begin();
     if (!commandQueueReady) {
-        Serial.println("[OT] FATAL: command queue allocation failed; controls unavailable");
+        Serial.println("[OT] FATAL: no command queue, controls offline");
     }
 
     // A named PCB power stage needs a healthy control loop to resume its
@@ -4788,7 +4808,7 @@ void setup() {
 
     EngineData::instance().watchdogReady = Watchdog::begin();
     if (!EngineData::instance().watchdogReady)
-        Serial.println("[OT] ERROR: control-loop watchdog initialization failed; START inhibited");
+        Serial.println("[OT] Watchdog init failed: START blocked");
 
     PcbPowerStage::begin(EngineData::instance().hardwareReady && EngineData::instance().watchdogReady &&
                          (!PcbPowerStage::active() || I2CDeviceManager::enabled()));
@@ -4870,7 +4890,7 @@ void loop() {
                 Config::applyJsonRuntimeOnly(candidate, liveApply);
             if (candidateError == DeserializationError::NoMemory) {
                 ConfigApplyGate::retryStagedCandidate(candidateLen, 250);
-                Serial.println("[OT] Config staged apply waiting for a contiguous heap block");
+                Serial.println("[OT] Config apply waiting for memory");
             }
         }
         if (candidateJson) free(candidateJson);
@@ -4887,7 +4907,7 @@ void loop() {
             // Keep the transaction queued. Continue normal ECU processing;
             // retrying never blocks the real-time loop.
         } else if (!candidateApplied) {
-            Serial.println("[OT] ERROR: configuration candidate could not be published");
+            Serial.println("[OT] ERROR: config publish failed");
         } else if (standbyPatch) {
             // Recorders and bench test commands read these settings directly.
         } else if (configMode == SysMode::STANDBY || configMode == SysMode::FAULT) {

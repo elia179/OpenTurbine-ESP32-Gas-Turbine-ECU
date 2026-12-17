@@ -4,6 +4,16 @@ for(const engine of [chromium,firefox,webkit])for(const compressed of [false,tru
 await p.request.post(base+'/__sim/reset');await p.goto(base+'/index.html');await p.waitForFunction(()=>_lastData&&document.querySelector('#throttle-demand')?.textContent!=='—');await p.evaluate(async()=>{_telemetryPauseDepth++;if(!await waitForGlobalTelemetryIdle(4000))throw new Error('Telemetry did not settle before isolated rendering checks');stopGlobalTelemetry();});
 const apply=async d=>p.evaluate(d=>applyData(d),d);
 for(const mode of ['STANDBY','STARTUP','RUNNING','SHUTDOWN','FAULT']){await apply({mode,has_throttle:true,has_oil_pump:true,oil_pct:32,oil_demand:0,fuel_pump_min_pct:10,fuel_idle_max_pct:20,oil_pump_on_pct:100,throttle_command_owner:'Main Fuel',oil_command_owner:'Oil Circuit 1',prop_pitch_command_owner:'Pitch control',throttle_feedback_inhibited:false});assert.equal(await p.locator('#throttle-startup-range-row').count(),0);assert.equal(await p.locator('#oil-startup-setting-note').count(),0);assert(await p.locator('#throttle-floor-row').isVisible());assert(!(await p.locator('#oil-target-row').isVisible()));assert.match(await p.locator('#throttle-command-details').textContent(),/Main Fuel/);}
+for(const [code,reason] of [[1,/RAM/],[8,/fields/]]){
+ await apply({session_logger_healthy:false,session_logger_error:code,session_dropped_rows:0});
+ assert.match(await p.locator('#logging-health-text').innerText(),reason);
+}
+await apply({session_logger_healthy:true,session_logger_error:0});
+for(const loss of [true,false,true]){
+ await apply({mode:'RUNNING',limp_mode:true,auto_limp:true,feedback_lost:loss,limp_override_sensor:null,limp_throttle_cap:35});
+ assert.match(await p.locator('#limited-run-banner').innerText(),loss?/loss.*35%/:/recovered.*35%/);
+}
+await apply({auto_limp:false,feedback_lost:false});
 for(const mode of ['STARTUP','RUNNING']){await apply({mode,has_tot:true,egt_source:1,tot_healthy:false,has_n1:true,n1_healthy:false,limp_mode:true,limp_override_sensor:'engine temperature',throttle_feedback_inhibited:false});assert(!(await p.locator('#throttle-feedback-inhibit-note').isVisible()));await apply({throttle_feedback_inhibited:true});assert(await p.locator('#throttle-feedback-inhibit-note').isVisible());assert.match(await p.locator('#throttle-feedback-inhibit-note').textContent(),/required feedback/);await apply({throttle_feedback_inhibited:false});assert(!(await p.locator('#throttle-feedback-inhibit-note').isVisible()));}
 await apply({mode:'STANDBY',throttle_feedback_inhibited:true});assert(!(await p.locator('#throttle-feedback-inhibit-note').isVisible()));
 assert.equal(await p.evaluate(()=>decodeCompactTelemetry({cv:2,v:Array(50).fill(0),m:2,h:4}).throttle_feedback_inhibited),true);assert.equal(await p.evaluate(()=>decodeCompactTelemetry({cv:2,v:Array(50).fill(0),m:2,h:0}).throttle_feedback_inhibited),false);
