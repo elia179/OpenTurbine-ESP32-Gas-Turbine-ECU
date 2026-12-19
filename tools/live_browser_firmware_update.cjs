@@ -18,7 +18,8 @@ const read=async path=>{for(let n=0;n<5;n++){try{const r=await fetch(base+path,{
  const image=fs.readFileSync(imagePath);assert.equal(image.readUInt32LE(32),0xABCD5432);const expectedBuild=image.subarray(176,184).toString('hex');
  const browser=await chromium.launch();let finalText;const errors=[];const chunks=[];
  const dropReply=process.argv.includes('--interrupt-reply');
- let lostReply=false;
+ const interrupt=process.argv.includes('--interrupt-chunk');
+ let lostReply=false,disconnected=false;
  try{
   const p=await browser.newPage();p.on('pageerror',e=>{errors.push(e.message);console.log('Browser error: '+e.message);});p.on('request',r=>{if(r.url().includes('/api/firmware_chunk')){chunks.push(r.url());if(chunks.length===1||chunks.length%80===0)console.log(target+': update chunk '+chunks.length);}});
   await p.addInitScript(()=>{for(const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(key,'1');});
@@ -32,6 +33,15 @@ const read=async path=>{for(let n=0;n<5;n++){try{const r=await fetch(base+path,{
     const response=await route.fetch();
     assert.equal(response.status(),202,'first chunk must be committed before dropping the reply');
     lostReply=true;
+    await route.abort('connectionclosed');
+   });
+  }
+  if(interrupt){
+   await p.route('**/api/firmware_chunk?*',async route=>{
+    const url=new URL(route.request().url());
+    if(disconnected||url.searchParams.get('offset')!=='8192')return route.continue();
+    disconnected=true;
+    await require('./interrupt_upload_helper.cjs').disconnectDuringBody(url,route.request().postDataBuffer());
     await route.abort('connectionclosed');
    });
   }
@@ -51,6 +61,13 @@ const read=async path=>{for(let n=0;n<5;n++){try{const r=await fetch(base+path,{
   }catch(error){if(n===24)throw error;}
  }
  assert(verified&&final&&final.target===target&&final.state===info.state&&!final.outputs_active);assert(chunks.length>1);
+ if(interrupt){
+  assert(disconnected);
+  const offsets=chunks.map(url=>Number(new URL(url).searchParams.get('offset')));
+  assert.equal(offsets.filter(offset=>offset===0).length,2,'expected one fresh upload');
+  assert(offsets.lastIndexOf(0)>offsets.indexOf(8192));
+  console.log('Partial firmware request discarded and whole transfer restarted once.');
+ }
  if(dropReply){
   assert(lostReply);
   const first=new URL(chunks[0]);const retry=new URL(chunks[1]);

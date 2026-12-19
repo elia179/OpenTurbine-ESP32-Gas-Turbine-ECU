@@ -119,6 +119,7 @@ function _installedIgnitionOutputs() {
   return _independentFittedOutputs().filter(row => wanted.has(String(row?.purpose || '')));
 }
 
+// OT_CONTROLLERS_ONLY_BEGIN
 function ignitionOutputOptions(path) {
   return _suggestedOutputOptions(path, ['igniter','ab_igniter','glow_plug'], 'Choose ignition output');
 }
@@ -127,6 +128,7 @@ function outputOptionsForPurpose(path, purpose, chooseLabel) {
   return _suggestedOutputOptions(path, [purpose], chooseLabel);
 }
 
+// OT_CONTROLLERS_ONLY_END
 function migrateBuiltInOutputIds() {
   const migrate = (path, legacyPath) => {
     if (getPath(cfg, path)) return;
@@ -188,6 +190,7 @@ function configuredSourceOptionLabel(key, option) {
   return names ? `${names} — ${option.l}` : option.l;
 }
 
+// OT_CONTROLLERS_ONLY_BEGIN
 function _resolveControllerChannelId(value, rows, kind, numericValue) {
   const raw = String(value || '');
   const exact = rows.find(row => String(row.id) === raw);
@@ -215,7 +218,6 @@ function _resolveControllerChannelId(value, rows, kind, numericValue) {
   return raw;
 }
 
-// OT_CONTROLLERS_ONLY_BEGIN
 function _defaultRuleForOutput(channel) {
   const inputs = simpleControlInputs();
   const relay = [4,11].includes(Number(channel.driver));
@@ -502,12 +504,14 @@ function controllerSwitchSettingsReady(rule) {
   const threshold=Number(rule.threshold),op=Number(rule.op||0);
   return Number(rule.hysteresis||0)===0 && (op===0?threshold>=0&&threshold<1:op===1&&threshold>0&&threshold<=1);
 }
+// OT_CONTROLLERS_ONLY_BEGIN
 function setControllerSwitchState(index,op) {
   const rule=cfg.rules?.[index];if(!rule)return;
   rule.threshold=.5;rule.hysteresis=0;
   updateSimpleControl(index,'op',Number(op));
 }
 
+// OT_CONTROLLERS_ONLY_END
 // Presentation only: controller configuration keeps its existing engineering units.
 function controllerInputDisplay(id) {
   const row = simpleControlInputs().find(input => String(input.id) === String(id)) ||
@@ -644,7 +648,6 @@ function refreshIdleInputSummary() {
   }
   _markDirty(); runValidation();
 }
-// OT_CONTROLLERS_ONLY_END
 function simpleControlOutputs() {
   const physical = (hwCfg?.channel_registry?.outputs || []).filter(row =>
     row && row.installed !== false && !String(row.mirror_of || ''));
@@ -663,7 +666,6 @@ function feedbackDefaultsForInput(id) {
     return {response_gain:0.005,integral_gain:0.001,deadband:1};
   return {response_gain:0.02,integral_gain:0.005,deadband:0.01};
 }
-// OT_CONTROLLERS_ONLY_BEGIN
 function updateSimpleControl(index, key, value) {
   collectConfigFields();
   const rule = cfg.rules?.[index];
@@ -815,6 +817,7 @@ function controllerSafetyToggle(key, label, available, requirement, locked = fal
   const reason = available ? (key==='hot_start' ? 'Blocks START while the engine is already hot. Does not monitor the ignition rise.' : 'Enables this fault-shutdown protection. Gradual fuel limiting has its own setting and remains independent.') : requirement;
   return `<div class="safety-local-toggle protection-enable" data-safety-key="${key}" data-safety-available="${!!available}" title="${_escHtml(reason)}"><label><span class="cfg-label">Enable ${_escHtml(label)}</span><input aria-label="Enable ${_escHtml(label)}" type="checkbox" ${checked?'checked':''} ${(available||checked)&&!locked?'':'disabled'} onchange="setSafetyEnabled('${key}',this.checked)"><b data-toggle-state>${checked?(available?'ON':'CHECK'):'OFF'}</b></label>${available?'':`<small>${_escHtml(requirement)}</small>`}</div>`;
 }
+// OT_CONTROLLERS_ONLY_BEGIN
 function updateControllerOilLoop(index, key, value) {
   const loop = hwCfg.oil_loops?.[index];
   if (!loop) return;
@@ -855,6 +858,7 @@ function removeControllerOilLoop(index) {
   hwCfg.controllers.oil_loop = !!hwCfg.oil_loops?.some(loop => loop.enabled !== false);
   markControllerHardwareDirty();
 }
+// OT_CONTROLLERS_ONLY_END
 // OT_SYSTEM_ONLY_BEGIN
 function setSystemHardware(path, value) {
   if (!_systemHardwareOriginalValues.has(path)) {
@@ -955,12 +959,14 @@ function renderSystemSetup() {
           <span class="tool-state off" id="cfg-backup-state" style="font-size:.65rem;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--border);color:var(--dim)">Ready</span>
         </div>
         <span class="cfg-desc">
-          Back up hardware, settings, sequences, and calibration in one file.
+          Back up hardware, settings, sequences, calibration and this browser’s dashboard. Engine restore leaves your dashboard unchanged.
           Restore in STANDBY or FAULT.
           <br><span style="color:var(--yellow)">The backup includes the Wi-Fi password. Review it before sharing.</span>
         </span>
         <div style="display:flex;gap:.5rem;margin-top:.6rem;flex-wrap:wrap">
           <button type="button" id="cfg-backup-btn" onclick="backupConfig()">Download backup</button>
+          <input type="file" id="dashboard-file" accept=".json" hidden onchange="restoreDashboard(this)">
+          <button type="button" onclick="document.getElementById('dashboard-file').click()">Restore dashboard only…</button>
           <label style="cursor:pointer">
             <input type="file" id="cfg-restore-file" accept=".json" style="display:none" onchange="restoreConfig(this)">
             <button type="button" id="cfg-restore-btn" onclick="document.getElementById('cfg-restore-file').click()">Upload &amp; restore…</button>

@@ -1,3 +1,7 @@
+#include "UnifiedSection.h"
+#if defined(OT_PLATFORM_ESP32S3)
+#include "../hal/actuators/PcbPowerStage.h"
+#endif
 #include "Config.h"
 #include "HardwareConfig.h"
 #include "hardware_profile.h"
@@ -1724,83 +1728,10 @@ bool Config::saveStagedJsonCandidate(size_t settingsLen,
 // Locate and validate the complete object first, then copy its exact bytes so
 // a malformed source can fall back without leaving a partial destination.
 static bool copyUnifiedObject(File& source, Print& destination, const char* section) {
-    if (!source || !section || !section[0]) return false;
-    int depth = 0;
-    bool inString = false;
-    bool escaped = false;
-    bool expectingKey = false;
-    bool capturingKey = false;
-    char key[24] = {};
-    size_t keyLen = 0;
-    bool found = false;
-    while (source.available()) {
-        const char ch = static_cast<char>(source.read());
-        if (inString) {
-            if (escaped) {
-                escaped = false;
-                if (capturingKey && keyLen + 1 < sizeof(key)) key[keyLen++] = ch;
-            } else if (ch == '\\') {
-                escaped = true;
-            } else if (ch == '"') {
-                inString = false;
-                if (capturingKey) {
-                    key[keyLen] = '\0';
-                    found = strcmp(key, section) == 0;
-                    capturingKey = false;
-                    expectingKey = false;
-                    if (found) break;
-                }
-            } else if (capturingKey && keyLen + 1 < sizeof(key)) {
-                key[keyLen++] = ch;
-            }
-            continue;
-        }
-        if (ch == '"') {
-            inString = true;
-            escaped = false;
-            capturingKey = depth == 1 && expectingKey;
-            keyLen = 0;
-        } else if (ch == '{') {
-            ++depth;
-            if (depth == 1) expectingKey = true;
-        } else if (ch == '}') {
-            --depth;
-        } else if (ch == ',' && depth == 1) {
-            expectingKey = true;
-        }
-    }
-    if (!found) return false;
-
-    int next = -1;
-    do { next = source.read(); } while (next >= 0 && isspace(next));
-    if (next != ':') return false;
-    do { next = source.read(); } while (next >= 0 && isspace(next));
-    if (next != '{') return false;
-    const size_t objectStart = source.position() - 1;
-
-    int objectDepth = 1;
-    inString = false;
-    escaped = false;
-    while (objectDepth > 0 && source.available()) {
-        const char ch = static_cast<char>(source.read());
-        if (inString) {
-            if (escaped) escaped = false;
-            else if (ch == '\\') escaped = true;
-            else if (ch == '"') inString = false;
-        } else if (ch == '"') {
-            inString = true;
-        } else if (ch == '{') {
-            ++objectDepth;
-        } else if (ch == '}') {
-            --objectDepth;
-        }
-    }
-    if (objectDepth != 0 || inString) return false;
-    const size_t objectEnd = source.position();
-    if (objectEnd <= objectStart || !source.seek(objectStart)) return false;
-
+    size_t objectStart, remaining;
+    if (!locateUnifiedSection(source, section, objectStart, remaining) ||
+        !source.seek(objectStart)) return false;
     uint8_t buffer[256];
-    size_t remaining = objectEnd - objectStart;
     while (remaining > 0) {
         const size_t wanted = min(remaining, sizeof(buffer));
         const size_t got = source.read(buffer, wanted);
@@ -1908,7 +1839,22 @@ bool Config::_saveSettingsJson(const char* settingsJson, size_t settingsLen,
 
     ok &= fw.print(",\"settings\":") == strlen(",\"settings\":");
     if (settingsJson) {
-        ok &= settingsLen > 0 && fw.write((const uint8_t*)settingsJson, settingsLen) == settingsLen;
+#if defined(OT_PLATFORM_ESP32S3)
+        if (PcbPowerStage::active() && !writeRuntimeHardware) {
+            // Give the control task time between filesystem writes. A single
+            // erase can still stall both cores, so keep the deadline enforced.
+            ok &= settingsLen > 0;
+            for (size_t offset = 0; ok && offset < settingsLen;) {
+                const size_t count = min(size_t(1024), settingsLen - offset);
+                delay(3);
+                ok = fw.write(reinterpret_cast<const uint8_t*>(settingsJson + offset), count) == count;
+                offset += count;
+            }
+        } else
+#endif
+        {
+            ok &= settingsLen > 0 && fw.write((const uint8_t*)settingsJson, settingsLen) == settingsLen;
+        }
 #if defined(OT_PLATFORM_ESP32) || defined(OT_PLATFORM_ESP32S3)
     } else if (hasStagedSettings) {
         File staged = LittleFS.open(APPLY_PATH, "r");

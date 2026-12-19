@@ -1,4 +1,5 @@
 #include "../../src/system/ConfigFileTransaction.h"
+#include "../../src/system/UnifiedSection.h"
 #include <cassert>
 #include <iostream>
 #include <map>
@@ -36,7 +37,35 @@ struct FakeFs {
 };
 }
 
+struct SectionReader {
+    const std::string& data;
+    size_t chunk, cursor = 0;
+    explicit operator bool() const { return true; }
+    size_t read(uint8_t* out, size_t capacity) {
+        size_t n = std::min(std::min(capacity, chunk), data.size() - cursor);
+        memcpy(out, data.data() + cursor, n);
+        cursor += n;
+        return n;
+    }
+};
+
 int main() {
+    const std::string payload = R"({"key":"} \" { \\","list":[{},{"settings":1}]})";
+    for (size_t pad = 0; pad < 128; ++pad) {
+        const std::string prefix = R"({"hardware":{"settings":{}} ,)" +
+            std::string(pad, ' ') + R"("settings" : )";
+        const std::string file = prefix + payload + R"(,"more":{}})";
+        for (size_t chunk : {1, 17, 128}) {
+            SectionReader reader{file, chunk};
+            size_t start, length;
+            assert(locateUnifiedSection(reader, "settings", start, length));
+            assert(start == prefix.size() && length == payload.size());
+            const std::string partial = file.substr(0, start + length - 1);
+            SectionReader truncated{partial, chunk};
+            assert(!locateUnifiedSection(truncated, "settings", start, length));
+        }
+    }
+
     using ConfigFileTransaction::isStable;
     using ConfigFileTransaction::readVersion;
     const auto initialVersion = readVersion();

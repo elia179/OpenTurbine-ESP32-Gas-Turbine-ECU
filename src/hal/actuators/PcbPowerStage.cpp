@@ -30,7 +30,7 @@ uint8_t latch=safeLatch;
 bool heartbeat=false,recoverableFault=false,driverStatusFault=false;
 char driverDiagnostic[96]={};
 uint32_t lastEdge=0,lastProgress=0,wakeAt=0,lastPoll=0;
-uint8_t setupChip=0,pollChip=0;
+uint8_t setupChip=0,pollChip=0,pollStep=0;
 char reason[96]={};
 struct Wave {mcpwm_timer_handle_t timer=nullptr; mcpwm_oper_handle_t oper=nullptr;
     mcpwm_cmpr_handle_t compare=nullptr; mcpwm_gen_handle_t gen=nullptr;
@@ -112,10 +112,14 @@ bool program(uint8_t chip, uint8_t address, uint16_t value) {
     return false;
 }
 bool verifyExpander(){uint8_t dir,pol,out;return regRead(3,dir)&&regRead(2,pol)&&regRead(1,out)&&dir==0&&pol==0&&out==latch;}
-bool verifyDriver(uint8_t chip){
+bool verifyDriver(uint8_t chip,bool statusOnly=false){
     driverChecks[chip]=DriverCheck::Unavailable;
     driverStatusFault=false;uint16_t value,status;
     if(!read(chip,0,status)||!read(chip,1,value))return false;
+    if(statusOnly && !status && !value){
+        driverChecks[chip]=DriverCheck::Responding;
+        return true;
+    }
     // Prove chip identity/configuration before interpreting fault bits. An
     // unplugged, pulled-high MISO also returns 0x7ff, not a real overcurrent.
     for(uint8_t addr=2;addr<=5;addr++){
@@ -164,7 +168,7 @@ bool acknowledgeFault(){
     checkDeadline();
     if(!recoverableFault)return false;
     recoverableFault=false;state=State::Ready;reason[0]=0;
-    auto& ed=EngineData::instance();ed.hardwareReady=true;ed.hardwareFault[0]=0;lastPoll=millis();return true;
+    auto& ed=EngineData::instance();ed.hardwareReady=true;ed.hardwareFault[0]=0;pollStep=0;lastPoll=millis();return true;
 }
 bool attach(int pin,uint32_t frequency){
     const int i=indexOf(pin);if(i<0)return false;
@@ -256,7 +260,7 @@ void begin(bool prerequisitesReady){
     if(!active())return;
     state=State::Off;recoverableFault=false;reason[0]=0;
     startupDriverUnavailable=false;
-    heartbeatTimedOut=false;
+    heartbeatTimedOut=false;pollChip=pollStep=0;
     for(auto& check:driverChecks)check=DriverCheck::NotChecked;
     for(int i=0;i<6;i++){
         // Reconfiguring an attached pin as GPIO can disconnect its MCPWM route.
@@ -326,12 +330,26 @@ void service(bool controlHealthy){
         }
         checkDeadline();if(state==State::Fault)return;
         if(++setupChip==2){state=State::Ready;ed.hardwareReady=true;ed.hardwareFault[0]=0;lastPoll=millis();}
-    }else if(lastProgress-lastPoll>=500){
-        SharedPeripheralBus::Guard guard;
-        if(!guard||!verifyExpander()){fail("power expander communication/readback failure");return;}
-        if(!verifyDriver(pollChip)){fail(driverDiagnostic,driverStatusFault);return;}
-        // Alternate at 500 ms: each driver is checked once per second.
-        pollChip^=1;lastPoll=millis();
+    }else if(pollStep || lastProgress-lastPoll>=400){
+        // Keep the status pair together. Any fault still gets a full readback
+        // immediately. Spread healthy readbacks over successive control cycles.
+        if(!pollStep){
+            lastPoll=lastProgress;
+            if(!verifyDriver(pollChip,true)){fail(driverDiagnostic,driverStatusFault);return;}
+        }else if(pollStep==1){
+            SharedPeripheralBus::Guard guard;
+            if(!guard||!verifyExpander()){fail("power expander communication/readback failure");return;}
+        }else{
+            const uint16_t expected=pollStep==2?control:pollStep==3?gateHSLocked:
+                pollStep==4?gateLS:pollStep==5?ocp:csaWithoutShunts;
+            if(!checkRegister(pollChip,pollStep,expected)){
+                driverChecks[pollChip]=DriverCheck::Unavailable;
+                fail(driverDiagnostic);return;
+            }
+        }
+        if(++pollStep>(profile()->powerUsesDrv8353s?csaControl:5)){
+            pollStep=0;pollChip^=1;
+        }
     }
     checkDeadline();if(state==State::Fault)return;
     if(state==State::Ready)for(int i=0;i<6;i++){

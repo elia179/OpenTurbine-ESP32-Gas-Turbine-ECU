@@ -853,6 +853,10 @@ window.addEventListener('ot:navigation-start', stopHardwareTelemetry);
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
   startStatusPoll();
+  if (cfg) startI2cDiscoveryPoll();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && statusPollTimer) refreshHardwareStatus();
 });
 function setConn(ok, text) {
   const dot = document.getElementById('conn');
@@ -861,7 +865,7 @@ function setConn(ok, text) {
   if (lbl) lbl.textContent = text || (ok ? 'Connected' : 'Disconnected');
 }
 async function refreshHardwareStatus() {
-  if (hardwareStatusInFlight) return;
+  if (hardwareStatusInFlight || document.hidden) return;
   hardwareStatusInFlight = true;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 1800);
@@ -953,7 +957,7 @@ async function loadHardware() {
 let i2cDiscoveryTimer = null;
 let i2cDiscoveryInFlight = false;
 async function refreshBusDeviceStatus() {
-  if (!cfg || i2cDiscoveryInFlight || _hwLoading) return;
+  if (!cfg || i2cDiscoveryInFlight || _hwLoading || document.hidden) return;
   i2cDiscoveryInFlight = true;
   try {
     const latest = await fetchHardwareJson('/api/i2c_discovery', 2);

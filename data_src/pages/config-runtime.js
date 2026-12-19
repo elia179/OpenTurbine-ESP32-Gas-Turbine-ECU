@@ -176,8 +176,16 @@ if (typeof _lastData !== 'undefined' && _lastData) window.applyData(_lastData);
 // current while this page remains open.
 pollStatusHeartbeat();
 if (CONFIG_SURFACE === 'system') {
-  setInterval(pollSystemTelemetry, 2000);
-  pollSystemTelemetry();
+  // Let the two configuration documents finish before polling diagnostics.
+  let leaving = false;
+  window.addEventListener('ot:navigation-prepare', () => { leaving = true; });
+  window.addEventListener('pageshow', () => { leaving = false; });
+  const refresh = () => {
+    if (!leaving && cfg.profile_id && hwCfg.profile_id && !_cfgSavePending && !_engineFileRestoreBusy && !_engineFileBackupBusy)
+      pollSystemTelemetry();
+  };
+  setInterval(refresh, 2000);
+  document.addEventListener('ot:config-loaded', refresh, {once:true});
 }
 }
 document.addEventListener('DOMContentLoaded', installConfigTelemetryExtension, { once:true });
@@ -277,8 +285,54 @@ async function factoryReset() {
   }
 }
 
+// Limit imports to display settings. Never transfer safety acknowledgements.
+function dashboardKeys(profile) {
+  return ['ot_dashboard_hidden_cards_v1','ot_dashboard_card_order_v1','ot_dashboard_card_views_v1',
+    'ot_units','ot_auto_scroll_controls','ot_theme',
+    `ot_dashboard_sparklines_v2:${location.host}:${profile.trim()}:display-ranges-v1`];
+}
+function dashboardBackup(profile) {
+  try { return dashboardKeys(profile).map(key => localStorage.getItem(key)); }
+  catch { return undefined; }
+}
+async function restoreDashboard(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file || _engineFileRestoreBusy || _engineFileBackupBusy) return;
+  const msg = document.getElementById('cfg-backup-msg');
+  try {
+    const values = JSON.parse(await file.text())._backup_meta?.dashboard_v1;
+    const profile = hwCfg.profile_id;
+    const keys = dashboardKeys(profile);
+    if (!Array.isArray(values) || values.length !== keys.length ||
+        !values.every((v,i) => {
+          if (v === null) return true;
+          if (typeof v !== 'string' || v.length > 32768) return false;
+          if (i === 4) return ['0','1'].includes(v);
+          if (i === 5) return /^[a-z]+$/.test(v);
+          const x = JSON.parse(v);
+          if (i < 2) return Array.isArray(x) && x.every(id=>typeof id==='string');
+          return x && typeof x==='object' && !Array.isArray(x) &&
+            (i!==3 || [undefined,'C','F'].includes(x.temp) && [undefined,'bar','psi'].includes(x.press));
+        })) throw Error('Choose a System backup with dashboard settings.');
+    if (!await OTDialog.confirm('Replace this browser’s card sizes, order, hidden cards, detail, units, scales, theme and auto-scroll? Engine settings stay unchanged.',{title:'Restore dashboard only?'})) return;
+    const previous = dashboardBackup(profile);
+    const apply = data => keys.forEach((key,i)=>data[i]===null ? localStorage.removeItem(key) : localStorage.setItem(key,data[i]));
+    try { apply(values); } catch {
+      if (previous) apply(previous);
+      throw Error('Could not save dashboard settings in this browser.');
+    }
+    msg.textContent = 'Dashboard restored. Reload any open dashboard tabs.';
+    msg.style.color = '';
+  } catch (e) {
+    msg.textContent = e.message;
+    msg.style.color = 'var(--red)';
+  }
+  msg.style.display = '';
+}
 function compactEngineFileForRestore(text) {
   const root = JSON.parse(text);
+  delete root._backup_meta;
   const registry = root?.hardware?.channel_registry;
   const defaults = {
     pulses_per_unit:1,
@@ -354,6 +408,7 @@ async function backupConfig() {
       }).catch(() => null);
       const live = ecu && sample?.ecu === ecu ? sample.value || {} : {};
       cfg._backup_meta = {
+        dashboard_v1: dashboardBackup(profileId),
         timestamp:    new Date().toISOString(),
         fw_version:   live.fw_version || 'unknown',
         profile:      (cfg.hardware || {}).profile_id || 'unknown',
@@ -1374,7 +1429,8 @@ async function startSystemOTA(input) {
     // exhaust or destabilize the Classic ESP32 network stack while flash is
     // being programmed; the bounded endpoint retains OTA state between chunks.
     const chunkSize = 4096;
-    for (let offset = 0; offset < file.size; offset += chunkSize) {
+    let restarted = false;
+    upload: for (let offset = 0; offset < file.size;) {
       const end = Math.min(offset + chunkSize, file.size);
       const final = end === file.size;
       let response;
@@ -1411,6 +1467,22 @@ async function startSystemOTA(input) {
         // Received rejections and invalid acknowledgements stop immediately.
         if (!response.ok || result?.ok === false) {
           if (final && error) return unconfirmed();
+          // A disconnect partway through a request discards the entire
+          // staging session. Never replay a final commit or join a busy ECU.
+          if (response.status === 409 && result?.error === 'Unexpected firmware chunk offset') {
+            if (!final && offset && !restarted) {
+              const info = await window.OTReadJson('/api/device_info', {withEcu:true, attempts:1, timeoutMs:3500});
+              if (info.ecu === expectedEcu && info.value?.ota_allowed === true &&
+                  info.value.outputs_active === false && !systemUpdateEcuChanged(expectedEcu)) {
+                restarted = true;
+                offset = 0;
+                fill.style.width = '0%';
+                state.textContent = 'Transfer interrupted. Restarting upload…';
+                continue upload;
+              }
+            }
+            throw new Error('Transfer interrupted. Reconnect and check the firmware version before starting the upload again.');
+          }
           throw new Error(result?.error || `HTTP ${response.status}`);
         }
         if (result?.ok !== true || (final && result.reboot !== true)) {
@@ -1424,6 +1496,7 @@ async function startSystemOTA(input) {
         if (final) return unconfirmed();
         throw error || new Error('Firmware chunk rejected');
       }
+      offset = end;
       const pct = Math.round(end / file.size * 100);
       fill.style.width = pct + '%';
       state.textContent = `Uploading ${pct}%`;

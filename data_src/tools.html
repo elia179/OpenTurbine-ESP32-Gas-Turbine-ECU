@@ -1099,7 +1099,7 @@ async function fetchJsonWithTimeout(url, ms = 8000) {
 }
 
 async function pollToolsTelemetry() {
-  if (toolsTelemetryInFlight || toolSettingsSaving) return;
+  if (toolsTelemetryInFlight || toolSettingsSaving || (document.hidden && !activeId && !toolRequestPending)) return;
   toolsTelemetryInFlight = true;
   try {
     // Hardware and configuration were loaded above. Tools only needs changing
@@ -1142,12 +1142,20 @@ function startToolsTelemetry() {
 function stopToolsTelemetry() {
   if (toolsTelemetryTimer) clearInterval(toolsTelemetryTimer);
   toolsTelemetryTimer = null;
-  toolsTelemetryInFlight = false;
 }
 function prepareToolsTelemetryNavigation() {
   if (toolsTelemetryTimer) clearInterval(toolsTelemetryTimer);
   toolsTelemetryTimer = null;
 }
+window.addEventListener('pageshow', event => {
+  if (event.persisted) {
+    setToolsConnection(false);
+    startToolsTelemetry();
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && toolsTelemetryTimer) pollToolsTelemetry();
+});
 window.addEventListener('pagehide', stopToolsTelemetry);
 window.addEventListener('ot:navigation-prepare', prepareToolsTelemetryNavigation);
 window.addEventListener('ot:navigation-start', stopToolsTelemetry);

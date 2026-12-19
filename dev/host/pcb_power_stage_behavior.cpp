@@ -127,6 +127,15 @@ int main(int argc,char** argv){
  write(37,1);Mock::driver[0][0]=1;run(1000);assert(faulted()&&recoverableFault&&Mock::regs[1]==3);
  assert(acknowledgeFault()&&ready());
  Mock::driver[1][6]&=~0x20;run(1000);assert(faulted()&&!recoverableFault&&Mock::regs[1]==3);
+ // Every routine step releases both selects. A fault in either status
+ // register still stops the outputs in the very same service call.
+ reset();PcbProfileManager::catalog()->powerUsesDrv8353s=true;Mock::csaPresent=true;
+ begin(true);run(260);assert(ready());run(395);assert(pollStep==0);
+ for(int n=1;n<=7;n++){
+   run(5);assert(ready() && pollStep==n%7 && (Mock::regs[1]&3)==3);
+ }
+ assert(pollChip==1);Mock::driver[1][1]=0x40;run(365);assert(ready());run(5);
+ assert(faulted() && recoverableFault && Mock::regs[1]==3);
  // A partially allocated timer must not make a repeated attach appear successful.
  waves[0]=Wave{};mcpwmMapped[37]=false;mcpwmFailure=true;assert(!attach(37,frequency));mcpwmFailure=false;assert(!attach(37,frequency));
  // Unsigned deadline arithmetic remains correct across millis rollover.

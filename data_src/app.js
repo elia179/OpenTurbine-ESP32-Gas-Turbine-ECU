@@ -446,7 +446,12 @@ function applyDashboardCardView(card) {
 function saveDashboardCardOrder() {
   const grid = document.getElementById('dashboard-custom-cards');
   if (!grid) return;
-  _dashboardCustomOrder = [...grid.children].map(card => card.id);
+  const order = [...grid.children].map(card => card.id);
+  // Registry cards may still be waiting for telemetry during an edit.
+  _dashboardCustomOrder?.forEach((id,index) => {
+    if (!order.includes(id)) order.splice(index,0,id);
+  });
+  _dashboardCustomOrder = order;
   try { localStorage.setItem(DASHBOARD_ORDER_PREF_KEY, JSON.stringify(_dashboardCustomOrder)); } catch (_) {}
 }
 
@@ -625,6 +630,7 @@ function persistSparklineHistory(force = false) {
 function scopeSparklineHistory(profileId) {
   const profile = String(profileId || '').trim();
   if (!profile || _sparkStorageKey) return;
+  _sensorRanges = null;
   _sparkStorageKey = `${SPARK_STORAGE_PREFIX}:${location.host}:${profile}`;
   try {
     const saved = JSON.parse(localStorage.getItem(_sparkStorageKey) || '{}');
@@ -1096,7 +1102,7 @@ function setConnectionState(ok, text) {
 }
 
 async function pollStatusHeartbeat() {
-  if (_statusHeartbeatInFlight) return;
+  if (_statusHeartbeatInFlight || document.hidden || _telemetryPauseDepth) return;
   _statusHeartbeatInFlight = true;
   try {
     const r = await fetch('/api/status', { cache:'no-store', signal:AbortSignal.timeout(2500) });
@@ -2981,6 +2987,7 @@ window.addEventListener('pageshow', (e) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
+    if (_statusHeartbeatTimer) pollStatusHeartbeat();
     if (isDashboardPage() && _lastData?.rpm_limit === undefined) loadDashboardSnapshot();
     requestTelemetryNow();
   }

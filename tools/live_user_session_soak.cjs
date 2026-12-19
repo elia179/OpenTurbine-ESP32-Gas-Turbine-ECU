@@ -7,6 +7,17 @@ const {joinFixtureWifi}=require('./fixture_wifi_helper.cjs');
 const wifiProfile = process.env.OT_WIFI_PROFILE || 'OpenTurbine';
 const { chromium, request } = require('playwright');
 
+// A flash stall can trip the PCB latch without changing the boot count.
+function assertLiveSaveHealth(before, after, purpose) {
+  const reason = after.hardware_fault || after.fault_description || after.mode;
+  if (before.mode === 'STANDBY')
+    assert.equal(after.mode, 'STANDBY', `${purpose}: left Standby during live save: ${reason}`);
+  if (before.pcb_power_stage_state === 'ready') {
+    assert.equal(after.pcb_power_stage_state, 'ready', `${purpose}: lost driver readiness: ${reason}`);
+    assert.ok(!after.pcb_reset_required, `${purpose}: PCB reset required: ${reason}`);
+  }
+}
+
 function installedBrowser() {
   const candidates = [
     process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe'),
@@ -75,6 +86,12 @@ async function json(response, label) {
   const requestPagePath = new WeakMap();
   const successfulResponseRequests = new WeakSet();
   const started = Date.now();
+  let lastWrite = null;
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/') && request.method() !== 'GET')
+      lastWrite = {path, time:Date.now()};
+  });
   let deadline = started + durationSec * 1000;
 
   function acceptExpectedRebootDisconnects(fromIndex, purpose, consoleFromIndex) {
@@ -161,7 +178,11 @@ async function json(response, label) {
     // configuration apply or low-heap window. Check status and the boot count
     // explicitly before accepting any of these drops as recovered.
     if (pathname === '/api/status' && request.method() === 'GET' && failure === 'net::ERR_EMPTY_RESPONSE') {
-      droppedStatusPolls.push(request.url());
+      const drop = {elapsed_ms:Date.now()-started, page:new URL(page.url()).pathname,
+        apply_check:new URL(request.url()).searchParams.has('apply_generation'),
+        last_write:lastWrite?.path, since_write_ms:lastWrite ? Date.now()-lastWrite.time : null};
+      console.log(label+' status drop '+JSON.stringify(drop));
+      droppedStatusPolls.push(drop);
       return;
     }
     // Classic deliberately closes completed HTTP responses to keep its small
@@ -608,11 +629,12 @@ async function json(response, label) {
     throw new Error(`boot counter did not change and settle after the expected ${purpose} reboot`);
   }
 
-  async function proveSaveWithoutReboot(expectedBootCount, purpose) {
+  async function proveSaveWithoutReboot(expectedBootCount, purpose, before) {
     const end = Date.now() + 7000;
     let last;
     while (Date.now() < end) {
       last = await telemetrySafe(`${purpose} no-reboot settling`);
+      assertLiveSaveHealth(before, last, purpose);
       assert.equal(Number(last.boot_count), Number(expectedBootCount),
         `${purpose} unexpectedly rebooted the ECU (boot ${expectedBootCount} -> ${last.boot_count})`);
       await page.waitForTimeout(750);
@@ -640,7 +662,7 @@ async function json(response, label) {
     const editedBootCount = rampEdited
       ? (classicStandbySaveReboots
           ? await waitForExpectedReboot(initialTelemetry.boot_count, 'Classic controller save')
-          : await proveSaveWithoutReboot(initialTelemetry.boot_count, 'controller save'))
+          : await proveSaveWithoutReboot(initialTelemetry.boot_count, 'controller save', initialTelemetry))
       : Number(initialTelemetry.boot_count);
     if (rampEdited && classicStandbySaveReboots)
       acceptExpectedRebootDisconnects(editRebootFailureIndex, 'controller save', editRebootConsoleIndex);
@@ -672,7 +694,7 @@ async function json(response, label) {
       await saveRamp(originalRamp, 'restore', editedRamp);
       cleanupBootCount = classicStandbySaveReboots
         ? await waitForExpectedReboot(soakBootCount, 'Classic cleanup controller save')
-        : await proveSaveWithoutReboot(soakBootCount, 'cleanup controller save');
+        : await proveSaveWithoutReboot(soakBootCount, 'cleanup controller save', beforeCleanup);
       if (classicStandbySaveReboots)
         acceptExpectedRebootDisconnects(cleanupRebootFailureIndex, 'cleanup controller save', cleanupRebootConsoleIndex);
     }
@@ -690,8 +712,7 @@ async function json(response, label) {
     await page.screenshot({ path: path.join(outDir, `${label.toLowerCase()}-final-dashboard.png`), fullPage: true });
     assert.deepEqual(failures, [], failures.join('\n'));
     const unexpectedConflicts = conflictResponses.filter(item =>
-      !/^PATCH http:\/\/192\.168\.4\.1\/api\/config$/.test(item) &&
-      !/^PATCH http:\/\/[^/]+\/api\/config$/.test(item));
+      !/^PATCH http:\/\/[^/]+\/api\/config(?:\?ecu_id=[a-f0-9]{12})?$/.test(item));
     assert.deepEqual(unexpectedConflicts, [], `ordinary browsing received unexpected configuration conflicts:\n${unexpectedConflicts.join('\n')}`);
     if (conflictResponses.length) {
       // saveRamp() only returns after the UI's idempotent retry was acknowledged
@@ -741,7 +762,7 @@ async function json(response, label) {
       navigations, saves, dashboard_warning_checks: dashboardWarningChecks, original_ramp_ms: originalRamp, restored,
       soak_boot_count: soakBootCount, final_boot_count: finalTelemetry.boot_count,
       heap_samples: heapSamples, failures, httpErrors, recovered_get_resets: recoveredGetResets.length,
-      recovered_status_polls: droppedStatusPolls.length,
+      recovered_status_polls: droppedStatusPolls.length, status_drops: droppedStatusPolls,
       recovered_config_reads: recoveredConfigReadBackpressure.length,
       recovered_log_reads: recoveredLogReadBackpressure.length
     }, null, 2));

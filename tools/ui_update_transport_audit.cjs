@@ -102,6 +102,20 @@ const {waitForEditorBaseline}=require('./save_controls_helper.cjs');
      };
      await startSystemOTA({files:[new File(['image'],'firmware.bin')],value:'chosen'});
      if(finalAttempts!==2||document.getElementById('ota-state').textContent!=='Unconfirmed')throw Error('a rejected retry cannot prove the original final chunk failed');
+     for (const ready of [true,false]) {
+      const sent=[];
+      window.fetch=async url=>{
+       const u=new URL(url,location.origin);
+       const headers={'X-OpenTurbine-ECU':ecu};
+       if(u.pathname==='/api/device_info')return new Response(JSON.stringify({ota_allowed:ready,outputs_active:false}),{headers});
+       const offset=Number(u.searchParams.get('offset'));
+       sent.push(offset);
+       return offset===4096 ? new Response('{"ok":false,"error":"Unexpected firmware chunk offset"}',{status:409,headers})
+        : new Response('{"ok":true}',{headers});
+      };
+      await startSystemOTA({files:[new File([new Uint8Array(9000)],'firmware.bin')],value:'chosen'});
+      if(JSON.stringify(sent)!==(ready?'[0,4096,0,4096]':'[0,4096]')||overlays.length)throw Error('Incorrect upload restart '+sent);
+     }
      const offsets=[];window.fetch=async url=>{
       const query=new URL(url,location.origin).searchParams;
       if(query.get('ecu_id')!==ecu)throw Error('Firmware request changed its ECU');

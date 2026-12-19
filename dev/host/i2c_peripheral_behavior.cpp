@@ -56,6 +56,39 @@ int main() {
     assert(I2CDeviceManager::writeOutput(output,1));
     assert(Wire.tca[3] == 0xFD && Wire.tca[1] == 2 && Wire.tca[2] == 0);
     tick(10); assert(read(0,1));
+    // A mixed inventory must not jump to the first input when an 8-bit
+    // counter wraps. Check the actual published samples across multiple wraps.
+    r.inputCount=5;
+    r.inputs[2]=input; r.inputs[2].deviceChannel=2;
+    r.inputs[4]=input; r.inputs[4].deviceChannel=3;
+    I2CDeviceManager::begin(true,21,22,-1,100000,r);
+    tick(10);
+    int last=-1;
+    for(unsigned n=0;n<600;n++){
+        tick(2);
+        int updated=-1;
+        for(int j=0;j<3;j++){
+            float v; int32_t raw; uint32_t seq,at;
+            assert(I2CDeviceManager::input(j*2,v,raw,seq,at));
+            if(at==millis()){assert(updated==-1);updated=j;}
+        }
+        assert(updated>=0 && (last<0 || updated==(last+1)%3));
+        last=updated;
+    }
+    r.inputCount=1;
+    // An ACK on a changing latch is not proof of output direction. A
+    // blinking indicator sharing the expander must not defer verification.
+    fakeMillisClock() += 300;
+    assert(I2CDeviceManager::writeOutput(output,1));
+    Wire.tca[3]=255;
+    for(unsigned n=0;n<4;n++){
+        fakeMillisClock() += 60;
+        assert(I2CDeviceManager::writeOutput(output,n&1));
+    }
+    fakeMillisClock() += 60;
+    assert(!I2CDeviceManager::writeOutput(output,0));
+    assert(!I2CDeviceManager::channelAvailable(output));
+    assert(I2CDeviceManager::writeOutput(output,1));
     // Peripheral resets without vanishing from the bus: the old code happily
     // ACKed every relay write while the output stayed an input indefinitely.
     Wire.tca[3] = 255; Wire.tca[1] = 255;
@@ -82,6 +115,50 @@ int main() {
     // A selected-channel change can expose an old latched result. Every
     // published value must carry its own ID, including alternating channels.
     for(unsigned i=0; i<40; ++i) { tick(2); read(0,1500); read(1,2000); }
+    // Eight inputs at 100 Hz with a retained conversion on each mux switch.
+    // Each input must deliver its own sample within two passes per channel.
+    {
+        ChannelRegistry full;
+        full.inputCount=8;
+        for(unsigned j=0;j<8;++j){
+            full.inputs[j]=r.inputs[0];full.inputs[j].deviceChannel=j;
+        }
+        Wire=FakeWire{}; Wire.tlaPresent=true;
+        I2CDeviceManager::begin(true,21,22,-1,100000,full);
+        unsigned seen=0;
+        for(unsigned n=0;n<40;++n){
+            fakeMillisClock()+=10;
+            I2CDeviceManager::tick(false);
+            for(unsigned j=0;j<8;++j){
+                float v; int32_t raw; uint32_t seq,at;
+                if(I2CDeviceManager::input(j,v,raw,seq,at) && at==millis()){
+                    assert(raw==Wire.tlaSamples[j]);
+                    if(n>=24)seen|=1U<<j;
+                }
+            }
+        }
+        assert(seen==255);
+        // Keep returning channel 0 for channel 2. A separate digital input
+        // still needs service even when every ADC retry is rejected.
+        full.inputCount=2;
+        full.inputs[0].deviceChannel=2;
+        full.inputs[1].driver=ChannelRegistry::I2cDigital;
+        full.inputs[1].i2cAddress=0x20;
+        full.inputs[1].deviceChannel=0;
+        Wire=FakeWire{}; Wire.tlaPresent=Wire.tcaPresent=true;
+        I2CDeviceManager::begin(true,21,22,-1,100000,full);
+        unsigned digitalSamples=0;
+        for(unsigned n=0;n<40;++n){
+            Wire.tlaPreviousChannel=0; Wire.tlaStale=true;
+            tick(2);
+            float v; int32_t raw; uint32_t seq,at;
+            assert(!I2CDeviceManager::input(0,v,raw,seq,at));
+            if(I2CDeviceManager::input(1,v,raw,seq,at) && at==millis()) ++digitalSamples;
+        }
+        assert(digitalSamples>=12);
+        Wire=FakeWire{}; Wire.tlaPresent=true;
+        I2CDeviceManager::begin(true,21,22,-1,100000,r);
+    }
     // Discovery remains bounded but must keep publishing assigned inputs
     // throughout the 17-address sweep instead of pausing them for 34 ms.
     r.inputCount=1;tick(20);I2CDeviceManager::requestScan();

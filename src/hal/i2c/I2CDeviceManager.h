@@ -36,6 +36,7 @@ public:
                       const ChannelRegistry& registry) {
         _enabled = enabled && sda >= 0 && scl >= 0 && sda != scl;
         _registry = &registry;
+        _serviceIndex = 0;
         _tcaConfigured = 0;
         _scanInputTurn=false;
         _tlaConfigured = _tlaCalibrated = 0;
@@ -129,32 +130,8 @@ public:
     }
 
     static bool writeOutput(const ChannelRegistry::Channel& c, float demand) {
-        if (!_enabled || c.driver != ChannelRegistry::I2cRelay ||
-            c.deviceChannel >= 8 || !_present(c.i2cAddress, Tca9554)) return false;
-        SharedPeripheralBus::Guard guard;if(!guard)return false;
-        if (!_ensureTcaConfiguration(c.i2cAddress)) return false;
-        const uint8_t bit = (uint8_t)(1U << c.deviceChannel);
-        const bool on = RelayDemand::physicalLevel(demand, c.inverted);
-        uint8_t& latch = _tcaLatch[c.i2cAddress - 0x20];
-        uint8_t nextLatch = latch;
-        if (on) nextLatch |= bit; else nextLatch &= (uint8_t)~bit;
-        // Configuration/readback heartbeat above also verifies device presence
-        // while discovery is disabled. Write only changed demands.
-        const uint8_t deviceIndex = c.i2cAddress - 0x20;
-        const uint16_t nowTick = (uint16_t)(millis() >> 4);
-        if (nextLatch == latch) return true;
-        const bool ok = _writeReg(c.i2cAddress, 0x01, nextLatch);
-        if (ok) {
-            latch = nextLatch;
-            _tcaVerifiedTick[deviceIndex] = nowTick;
-            // A successful heartbeat inside the 500 ms grace period fully
-            // recovers the device. Leaving lossSinceMs armed here would make a
-            // later, unrelated bus glitch fail immediately instead of receiving
-            // its own recheck window.
-            _record(c.i2cAddress, Tca9554, true);
-        }
-        if (!ok) _markMissing(c.i2cAddress, Tca9554);
-        return ok;
+        return c.driver == ChannelRegistry::I2cRelay &&
+               _writeTcaLevel(c.i2cAddress, c.deviceChannel, RelayDemand::physicalLevel(demand, c.inverted));
     }
 
     static bool writeIndicator(bool fault, bool on) {
@@ -165,12 +142,9 @@ public:
         if(!PcbProfileManager::active() || !p) return false;
         int index=fault?p->faultLedDeviceIndex:p->statusLedDeviceIndex;
         if(index<0 || index>=p->deviceCount) return false;
-        ChannelRegistry::Channel c;
-        c.driver=ChannelRegistry::I2cRelay;
-        c.i2cAddress=p->devices[index].address;
-        c.deviceChannel=fault?p->faultLedChannel:p->statusLedChannel;
-        c.inverted=!(fault?p->faultLedActiveHigh:p->statusLedActiveHigh);
-        return writeOutput(c,on?1.0f:0.0f);
+        const bool activeHigh = fault ? p->faultLedActiveHigh : p->statusLedActiveHigh;
+        return _writeTcaLevel(p->devices[index].address,
+                              fault ? p->faultLedChannel : p->statusLedChannel, on == activeHigh);
 #endif
     }
 
@@ -201,6 +175,33 @@ public:
     }
 
 private:
+    static bool _writeTcaLevel(uint8_t address, uint8_t channel, bool on) {
+        if (!_enabled || address < 0x20 || address > 0x27 ||
+            channel >= 8 || !_present(address, Tca9554)) return false;
+        SharedPeripheralBus::Guard guard;if(!guard)return false;
+        if (!_ensureTcaConfiguration(address)) return false;
+        const uint8_t bit = (uint8_t)(1U << channel);
+        uint8_t& latch = _tcaLatch[address - 0x20];
+        uint8_t nextLatch = latch;
+        if (on) nextLatch |= bit; else nextLatch &= (uint8_t)~bit;
+        // Configuration/readback heartbeat above also verifies device presence
+        // while discovery is disabled. Write only changed demands.
+        if (nextLatch == latch) return true;
+        const bool ok = _writeReg(address, 0x01, nextLatch);
+        if (ok) {
+            latch = nextLatch;
+            // Only direction/polarity/latch verification may advance the
+            // heartbeat. Frequent writes would otherwise mask device resets.
+            // A successful heartbeat inside the 500 ms grace period fully
+            // recovers the device. Leaving lossSinceMs armed here would make a
+            // later, unrelated bus glitch fail immediately instead of receiving
+            // its own recheck window.
+            _record(address, Tca9554, true);
+        }
+        if (!ok) _markMissing(address, Tca9554);
+        return ok;
+    }
+
     inline static bool _enabled = false;
     inline static bool _scanRequested = false;
     inline static const ChannelRegistry* _registry = nullptr;
@@ -698,7 +699,10 @@ private:
         // so a large mixed registry does not unnecessarily reduce I2C sample
         // rate, while still performing at most one device transaction here.
         for (uint8_t attempt = 0; attempt < _registry->inputCount; ++attempt) {
-            i = _serviceIndex++ % _registry->inputCount;
+            // Wrap at the inventory boundary. An overflowing byte counter
+            // skips the tail of lists whose size does not divide 256.
+            if (_serviceIndex >= _registry->inputCount) _serviceIndex = 0;
+            i = _serviceIndex++;
             const auto& candidate = _registry->inputs[i];
             if (candidate.installed &&
                 candidate.driver >= ChannelRegistry::I2cDigital) {
@@ -739,7 +743,13 @@ private:
                     // too, because a reset removes appended channel IDs.
                     _valid[i] = false;
                     _tlaConfigured &= (uint8_t)~(1U << (c.i2cAddress - 0x10));
-                    if (_tlaPendingRegistryIndex != i) _tlaPendingMs = millis();
+                    if (_tlaPendingRegistryIndex != i) {
+                        _tlaPendingMs = millis();
+                        // The mux is still on this channel. Retry once on the
+                        // next service turn instead of skipping a full scan.
+                        // A second mismatch must let other devices run.
+                        _serviceIndex = i;
+                    }
                     _tlaPendingRegistryIndex = i;
                     _markMissing(c.i2cAddress, Tla2528);
                     return;

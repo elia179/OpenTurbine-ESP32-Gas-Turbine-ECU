@@ -480,17 +480,19 @@ public:
     static constexpr int MAX_CUSTOM_STEPS = 8;
     struct SeqSideAction {
         bool    enabled = false;
-        uint8_t actuator = 255;
+        // Disabled slots match clearSeqSideActions' zero fill and live in BSS.
+        // Readers explicitly assign enabled targets (255 for unresolved).
+        uint8_t actuator = 0;
         char    targetId[20] = {}; // stable output identity; survives a temporarily missing device
         uint16_t transitionMs = 0; // ordinary starter change time (0-60 s); 0 = immediate
         float   value = 0.0f;  // 0.0-1.0 demand; relays use any intentional nonzero as ON
     };
     struct CustomBlockStep {
         uint8_t type = 0;      // 0 = set actuator, 1 = delay
-        uint8_t actuator = 255;  // RulesEngine::Actuator when type == 0; 255 = unresolved
+        uint8_t actuator = 0;  // Set explicitly when parsed, including 255 for unresolved
         char    targetId[20] = {}; // stable output identity; never silently retargeted
-        float   value = 0.0f;  // 0.0-1.0 actuator demand
         bool    valueIsPercent = false; // preserves unresolved variable-output display values
+        float   value = 0.0f;  // 0.0-1.0 actuator demand
         uint32_t delayMs = 0;  // when type == 1
     };
     struct CustomBlockDef {
@@ -499,10 +501,10 @@ public:
         char     label[32] = {};
         char     desc[96] = {};
         uint8_t  type = 0;           // 0 = action, 1 = wait, 2 = while
-        uint32_t durationMs = 1000;  // wait type
-        uint32_t timeoutMs = 10000;  // while type; runtime always applies a finite fallback
+        uint32_t durationMs = 0;  // Disabled slots stay in BSS. Reader supplies wait defaults.
+        uint32_t timeoutMs = 0;  // while type; runtime always applies a finite fallback
         uint8_t  timeoutAction = 0;  // 0 = abort, 1 = fault, 2 = continue
-        uint8_t  sensor = 255;
+        uint8_t  sensor = 0;
         char     sensorId[22] = {}; // stable ID, including legacy names and @output current
         uint8_t  op = 0;
         float    threshold = 0.0f;
@@ -518,9 +520,9 @@ public:
     struct SeqWaitInput {
         uint8_t channel = 0;
         bool active = true;
-        uint32_t timeoutMs = 30000;
         bool configured = false; // absent in an older engine file: use legacy shared settings
         uint8_t timeoutAction = 0; // 0 abort, 1 fault, 2 continue (general input only)
+        uint32_t timeoutMs = 30000;
     };
     static char  startupSeq[MAX_SEQ_BLOCKS][24];
     static int   startupSeqLen;

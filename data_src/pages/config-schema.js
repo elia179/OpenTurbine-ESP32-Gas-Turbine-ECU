@@ -326,6 +326,7 @@ function _formatValue(el, rawVal) {
   return rawVal !== '' && rawVal !== undefined ? String(rawVal) : '(empty)';
 }
 
+// OT_CONTROLLERS_ONLY_BEGIN
 function _controllerHardwareChanges() {
   const changes = [];
   const current = hwCfg || {};
@@ -480,6 +481,7 @@ function _controllerRuleChanges() {
   });
   return changes;
 }
+// OT_CONTROLLERS_ONLY_END
 
 function _buildChanges() {
   const changes = [];
@@ -501,6 +503,7 @@ function _buildChanges() {
         inactiveReason: inactive ? _fieldInactiveReason(wrap) : '',
       });
     });
+// OT_CONTROLLERS_ONLY_BEGIN
   for (const [key,label] of [['input_id','Idle Input Channel'],['input_low','Idle Input Low'],['input_high','Idle Input High']]) {
     if (!Number(cfg?.dynamic_idle?.fuel_mode || 0)) continue;
     const fieldKey = {input_id:'fi_input',input_low:'fi_low',input_high:'fi_high'}[key];
@@ -517,6 +520,8 @@ function _buildChanges() {
   }
   if (_controllerRulesDirty) changes.push(..._controllerRuleChanges());
   if (_controllerHardwareDirty) changes.push(..._controllerHardwareChanges());
+// OT_CONTROLLERS_ONLY_END
+// OT_SYSTEM_ONLY_BEGIN
   if (_systemHardwareDirty) {
     for (const path of _systemHardwareChangedPaths) {
       const original = _systemHardwareOriginalValues.get(path);
@@ -538,6 +543,7 @@ function _buildChanges() {
         was:display(original), now:display(current), inactive:false});
     }
   }
+// OT_SYSTEM_ONLY_END
   return changes;
 }
 
@@ -577,8 +583,10 @@ function _clearChangedBorders() {
 let _cfgSavePending = false;
 
 function _markDirty() {
+// OT_CONTROLLERS_ONLY_BEGIN
   if (_controllerRulesDirty) _controllerRulesDirty = _controllerRuleChanges().length > 0;
   if (_controllerHardwareDirty) _controllerHardwareDirty = _controllerHardwareChanges().length > 0;
+// OT_CONTROLLERS_ONLY_END
   _cfgDirty = _buildChanges().length > 0;
   const btn  = document.getElementById('btn-save');
   const discard = document.getElementById('btn-discard');
@@ -597,9 +605,11 @@ function _clearDirty() {
   _systemHardwareDirty = false;
   _systemHardwareChangedPaths.clear();
   _systemHardwareOriginalValues.clear();
+// OT_CONTROLLERS_ONLY_BEGIN
   _controllerRulesSnap = JSON.parse(JSON.stringify(cfg?.rules || []));
   _controllerHardwareSnap = JSON.parse(JSON.stringify({controllers:hwCfg?.controllers || {},
     safety:hwCfg?.safety || {}, oil_loops:hwCfg?.oil_loops || []}));
+// OT_CONTROLLERS_ONLY_END
   const btn = document.getElementById('btn-save');
   const discard = document.getElementById('btn-discard');
   const bar = document.querySelector('.save-bar');

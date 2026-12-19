@@ -270,160 +270,6 @@ function _formatValue(el, rawVal) {
   return rawVal !== '' && rawVal !== undefined ? String(rawVal) : '(empty)';
 }
 
-function _controllerHardwareChanges() {
-  const changes = [];
-  const current = hwCfg || {};
-  const labels = {
-    controllers:{dynamic_idle:'Automatic Idle', governor:'N2 governor', oil_loop:'Oil-pressure controller'},
-    safety:{overspeed:'N1 overspeed shutdown', n2_overspeed:'N2 overspeed shutdown',
-      overtemp:'Engine overtemperature shutdown', low_oil:'Low oil pressure shutdown',
-      oil_zero:'No oil pressure shutdown', flameout:'Combustion loss shutdown',
-      hot_start:'Hot-start protection', oil_temp_high:'High oil temperature shutdown',
-      fuel_press_low:'Low fuel pressure shutdown', batt_low:'Low supply voltage shutdown',
-      surge:'Surge detection shutdown'}
-  };
-  for (const section of ['controllers', 'safety']) {
-    const before = _controllerHardwareSnap[section] || {};
-    const after = current[section] || {};
-    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-      if (!!before[key] === !!after[key]) continue;
-      changes.push({key:`__${section}_${key}`, label:labels[section][key] ||
-        `${section === 'safety' ? 'Safety' : 'Controller'} / ${key.replace(/_/g, ' ')}`,
-      was:before[key] ? 'On' : 'Off', now:after[key] ? 'On' : 'Off', inactive:false});
-    }
-  }
-  const oldLoops = _controllerHardwareSnap.oil_loops || [];
-  const newLoops = current.oil_loops || [];
-  const loopLabels = {enabled:'Enabled', pressure_input:'Pressure input', pump_output:'Pump output',
-    target_source:'Target source', target_bar:'Target pressure', target_high_bar:'High target pressure',
-    speed_min_rpm:'Minimum speed', speed_max_rpm:'Maximum speed'};
-  const nameForLoop = loop => {
-    const outputs = hwCfg?.channel_registry?.outputs || [];
-    const output = outputs.find(row => String(row.id) === String(loop.pump_output));
-    return output?.name || loop.pump_output || loop.id || 'Oil pump';
-  };
-  const display = value => value === undefined || value === null || value === '' ? '(none)'
-    : typeof value === 'boolean' ? (value ? 'On' : 'Off') : String(value);
-  const loopIdentity = (loop, index) => String(loop?.id || `#${index}`);
-  const oldById = new Map(oldLoops.map((loop, index) => [loopIdentity(loop, index), loop]));
-  const newById = new Map(newLoops.map((loop, index) => [loopIdentity(loop, index), loop]));
-  for (const id of new Set([...oldById.keys(), ...newById.keys()])) {
-    const before = oldById.get(id), after = newById.get(id);
-    const index = Math.max(0, newLoops.findIndex((loop, i) => loopIdentity(loop, i) === id),
-      oldLoops.findIndex((loop, i) => loopIdentity(loop, i) === id));
-    if (!before || !after) {
-      changes.push({key:`__oil_loop_${index}`, label:`Oil-pressure controller ${index + 1}`,
-        was:before ? `Removed: ${nameForLoop(before)}` : '(none)',
-        now:after ? `Added: ${nameForLoop(after)}` : '(none)', inactive:false});
-      continue;
-    }
-    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-      if (key==='controller_id'||JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
-      changes.push({key:`__oil_loop_${index}_${key}`,
-        label:`Oil-pressure controller ${index + 1} / ${loopLabels[key] || key.replace(/_/g, ' ')}`,
-        was:display(before[key]), now:display(after[key]), inactive:false});
-    }
-  }
-  return changes;
-}
-
-function _controllerRuleChanges() {
-  const changes = [];
-  const normalize=rule=>{
-    const next={...rule,enabled:rule.enabled!==false};
-    if (!next.use_idle_as_mapping_minimum) delete next.use_idle_as_mapping_minimum;
-    if (!next.use_idle_rpm_as_target_minimum) delete next.use_idle_rpm_as_target_minimum;
-    if(!window.OTControllerTiming?.scheduled(rule))return next;
-    next.activate_events=OTControllerTiming.starts(rule);delete next.activate_event;return next;
-  };
-  const beforeRules = _controllerRulesSnap.map(normalize);
-  const afterRules = (cfg.rules || []).map(normalize);
-  const fieldLabels = {activate_events:'Activate when',activate_event:'Activate when',deactivate_events:'Deactivate when',name:'Name', enabled:'Enabled', kind:'Control method', source:'Input',
-    target:'Output', op:'Direction', threshold:'Switch point', hysteresis:'Hysteresis', confirm_ms:'Condition confirmation time',
-    on_value:'On output', off_value:'Off output', input_min:'Input low', input_max:'Input high',
-    output_min:'Output low', output_max:'Output high', mode_mask:'Operating states',
-    use_idle_as_mapping_minimum:'Use idle fuel',
-    use_idle_rpm_as_target_minimum:'Use idle RPM',
-    target_source_type:'Target selection', target_source:'Target input', target_fixed:'Fixed target',
-    target_low:'Low target', target_high:'High target', target_input_min:'Target input low',
-    target_input_max:'Target input high', response_gain:'Immediate response',
-    integral_gain:'Correction rate', deadband:'Target deadband'};
-  const nameFor = (id, direction) => {
-    const rows = hwCfg?.channel_registry?.[direction] || [];
-    return rows.find(row => String(row.id) === String(id))?.name || id || '(none)';
-  };
-  const format = (key, value, rule={}) => {
-    const events=window.OTControllerTiming?.events||['Sequencer block','Entering Startup','Entering Running','Entering Shutdown','Entering Standby'];
-    if(key==='activate_event')return events[Number(value)]||'Existing operating-state selection';
-    if(key==='activate_events'||key==='deactivate_events')return events.filter((_,i)=>Number(value)&(1<<i)).join(' or ')||'(none)';
-    if (key === 'confirm_ms') return `${Number(value||0)} ms`;
-    if (key === 'enabled') return value !== false ? 'On' : 'Off';
-    if (key === 'use_idle_as_mapping_minimum') return value === true ? 'On' : 'Off';
-    if (key === 'use_idle_rpm_as_target_minimum') return value === true ? 'On' : 'Off';
-    if (key === 'kind') return [controllerSwitchInput(rule.source)?'Switch state':'On / Off with hysteresis', 'Map input to output',
-      'Hold a feedback target', 'Fixed output'][Number(value)] || String(value);
-    if (key === 'op') return controllerSwitchInput(rule.source)?(Number(value)===1?'Switch is OFF':'Switch is ON'):(Number(value)===1?'Input is below threshold':'Input is above threshold');
-    if (key === 'target_source_type') return ['Fixed value', 'Input switch', 'Variable input'][Number(value)] || String(value);
-    if (key === 'mode_mask') return [[1,'Standby'],[2,'Startup'],[4,'Running'],[8,'Shutdown']]
-      .filter(([bit]) => Number(value) & bit).map(([,label]) => label).join(', ') || '(none)';
-    if (key === 'source' || key === 'target_source') return nameFor(value, 'inputs');
-    if (key === 'target') return value === 'request_fault' ? 'Request Fault Shutdown' : value === 'request_shutdown' ? 'Request Normal Shutdown' : nameFor(value, 'outputs');
-    if(['on_value','off_value'].includes(key)&&(['request_shutdown','request_fault'].includes(String(rule.target))||[4,11].includes(Number(hwCfg?.channel_registry?.outputs?.find(row=>String(row.id)===String(rule.target))?.driver))))
-      return Number(value)>=.5?'ON':'OFF';
-    if (['response_gain','integral_gain'].includes(key)) {
-      const meta=controllerInputDisplay(rule.source);
-      return `${Number((Number(value)*100/meta.scale).toFixed(4))}% / ${meta.unit||'unit'}${key==='integral_gain'?' / s':''}`;
-    }
-    if (['on_value','off_value','output_min','output_max'].includes(key))
-      return `${Number((Number(value) * 100).toFixed(4))}%`;
-    const source=controllerFieldInput(rule,key);
-    if(source.id && value!==undefined && value!==null) {
-      const meta=controllerInputDisplay(source.id);
-      return `${Number(controllerValueToDisplay(value,source.id,source.delta).toFixed(4))}${meta.unit?' '+meta.unit:''}`;
-    }
-    return value === undefined || value === null || value === '' ? '(none)' : String(value);
-  };
-  const matchedOld = new Set();
-  const matched = afterRules.map(after => {
-    const oldIndex = beforeRules.findIndex((before, i) => !matchedOld.has(i) &&
-      (before.controller_id&&after.controller_id?Number(before.controller_id)===Number(after.controller_id):String(before.target || '') === String(after.target || '')));
-    if (oldIndex >= 0) matchedOld.add(oldIndex);
-    return oldIndex;
-  });
-  matched.forEach((oldIndex, index) => {
-    if (oldIndex >= 0 || !beforeRules[index] || matchedOld.has(index) ||
-        String(beforeRules[index].name || '') !== String(afterRules[index].name || '')) return;
-    matched[index] = index;
-    matchedOld.add(index);
-  });
-  afterRules.forEach((after, index) => {
-    const before = beforeRules[matched[index]];
-    const ruleName = after?.name || before?.name || `Controller ${index + 1}`;
-    if (!before) {
-      changes.push({key:`__simple_control_${index}`, label:`New controller / ${ruleName}`,
-        was:'Not present', now:'Created', inactive:false});
-      return;
-    }
-    const switchRule=Number(after.kind||0)===0&&controllerSwitchInput(after.source);
-    if(switchRule&&['op','threshold','hysteresis'].some(key=>JSON.stringify(before[key])!==JSON.stringify(after[key]))){
-      const condition=rule=>controllerSwitchInput(rule.source)&&controllerSwitchSettingsReady(rule)?format('op',rule.op,rule):`${Number(rule.op||0)===1?'Below':'Above'} ${rule.threshold??0}, hysteresis ${rule.hysteresis??0}`;
-      changes.push({key:`__simple_control_${index}_condition`,label:`Controller / ${ruleName} / Switch condition`,was:condition(before),now:condition(after),inactive:false});
-    }
-    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-      if (key==='controller_id'||JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
-      if(switchRule&&['op','threshold','hysteresis'].includes(key))continue;
-      changes.push({key:`__simple_control_${index}_${key}`,
-        label:`Controller / ${ruleName} / ${fieldLabels[key] || key.replace(/_/g, ' ')}`,
-        was:format(key, before[key],before), now:format(key, after[key],after), inactive:false});
-    }
-  });
-  beforeRules.forEach((before, index) => {
-    if (matchedOld.has(index)) return;
-    changes.push({key:`__simple_control_removed_${index}`, label:`Deleted controller / ${before.name || `Controller ${index + 1}`}`,
-      was:'Present', now:'Deleted', inactive:false});
-  });
-  return changes;
-}
 
 function _buildChanges() {
   const changes = [];
@@ -445,22 +291,7 @@ function _buildChanges() {
         inactiveReason: inactive ? _fieldInactiveReason(wrap) : '',
       });
     });
-  for (const [key,label] of [['input_id','Idle Input Channel'],['input_low','Idle Input Low'],['input_high','Idle Input High']]) {
-    if (!Number(cfg?.dynamic_idle?.fuel_mode || 0)) continue;
-    const fieldKey = {input_id:'fi_input',input_low:'fi_low',input_high:'fi_high'}[key];
-    const el = document.getElementById('cf-'+fieldKey);
-    const unchangedRange = el && key!=='input_id' && String(cfg?.dynamic_idle?.input_id||'')===_idleInputSnap.input_id && OTFieldValueEqual(el,el.value,_fieldSnap[el.id]);
-    const current = unchangedRange ? _idleInputSnap[key] : el ? (key === 'input_id' ? el.value : _fieldFromDisplay({key:fieldKey},Number(el.value))) : cfg?.dynamic_idle?.[key] ?? (key === 'input_id' ? '' : key === 'input_low' ? 0 : 1);
-    if (String(current) === String(_idleInputSnap[key])) continue;
-    const display = (value,id) => {
-      if (key === 'input_id') return value ? controllerChannelName(simpleControlInputs().find(row=>row.id===value)) || `Missing input: ${value}` : 'Automatic: configured Idle Input';
-      const meta = controllerInputDisplay(id);
-      return `${Number(controllerValueToDisplay(value,id).toFixed(4))}${meta.unit ? ' '+meta.unit : ''}`;
-    };
-    changes.push({key:'fi_'+key,label:'Idle / '+label,was:display(_idleInputSnap[key],_idleInputSnap.input_id),now:display(current,cfg?.dynamic_idle?.input_id),inactive:false});
-  }
-  if (_controllerRulesDirty) changes.push(..._controllerRuleChanges());
-  if (_controllerHardwareDirty) changes.push(..._controllerHardwareChanges());
+// OT_SYSTEM_ONLY_BEGIN
   if (_systemHardwareDirty) {
     for (const path of _systemHardwareChangedPaths) {
       const original = _systemHardwareOriginalValues.get(path);
@@ -482,6 +313,7 @@ function _buildChanges() {
         was:display(original), now:display(current), inactive:false});
     }
   }
+// OT_SYSTEM_ONLY_END
   return changes;
 }
 
@@ -521,8 +353,6 @@ function _clearChangedBorders() {
 let _cfgSavePending = false;
 
 function _markDirty() {
-  if (_controllerRulesDirty) _controllerRulesDirty = _controllerRuleChanges().length > 0;
-  if (_controllerHardwareDirty) _controllerHardwareDirty = _controllerHardwareChanges().length > 0;
   _cfgDirty = _buildChanges().length > 0;
   const btn  = document.getElementById('btn-save');
   const discard = document.getElementById('btn-discard');
@@ -541,9 +371,6 @@ function _clearDirty() {
   _systemHardwareDirty = false;
   _systemHardwareChangedPaths.clear();
   _systemHardwareOriginalValues.clear();
-  _controllerRulesSnap = JSON.parse(JSON.stringify(cfg?.rules || []));
-  _controllerHardwareSnap = JSON.parse(JSON.stringify({controllers:hwCfg?.controllers || {},
-    safety:hwCfg?.safety || {}, oil_loops:hwCfg?.oil_loops || []}));
   const btn = document.getElementById('btn-save');
   const discard = document.getElementById('btn-discard');
   const bar = document.querySelector('.save-bar');
@@ -686,14 +513,6 @@ function _installedIgnitionOutputs() {
   return _independentFittedOutputs().filter(row => wanted.has(String(row?.purpose || '')));
 }
 
-function ignitionOutputOptions(path) {
-  return _suggestedOutputOptions(path, ['igniter','ab_igniter','glow_plug'], 'Choose ignition output');
-}
-
-function outputOptionsForPurpose(path, purpose, chooseLabel) {
-  return _suggestedOutputOptions(path, [purpose], chooseLabel);
-}
-
 function migrateBuiltInOutputIds() {
   const migrate = (path, legacyPath) => {
     if (getPath(cfg, path)) return;
@@ -755,33 +574,6 @@ function configuredSourceOptionLabel(key, option) {
   return names ? `${names} — ${option.l}` : option.l;
 }
 
-function _resolveControllerChannelId(value, rows, kind, numericValue) {
-  const raw = String(value || '');
-  const exact = rows.find(row => String(row.id) === raw);
-  if (exact) return exact.id;
-  if (kind === 'input' && raw.startsWith('@')) return raw;
-  const inputAliases = {oil_temp:'oil_temperature',tot:'tot',n1_rpm:'n1_speed',oil_press:'oil_pressure',tit:'tit',batt_v:'battery_voltage',n2_rpm:'n2_speed',fuel_press:'fuel_pressure',fuel_flow:'fuel_flow',p1:'p1',p2:'p2',torque:'torque',flame:'flame',throttle_input:'throttle',idle_input:'idle',ab_flame:'ab_flame',ab_input:'ab_input',start_switch:'start_switch',stop_switch:'stop_switch',thrust:'thrust'};
-  const outputAliases = {cool_fan:'cooling_fan',bleed_valve:'bleed_valve',fuel_pump2:'fuel_pump',oil_scavenge:'oil_scavenge',throttle:'main_fuel',main_fuel:'main_fuel',starter:'starter',starter_enable:'starter_enable',oil_pump:'oil_pump',fuel_sol:'fuel_shutoff',igniter:'igniter',igniter2:'ab_igniter',ab_sol:'ab_fuel',ab_pump:'ab_pump',air_starter:'air_starter',glow_plug:'glow_plug',prop_pitch:'prop_pitch'};
-  const aliases = kind === 'input' ? inputAliases : outputAliases;
-  const purpose = aliases[raw] || raw;
-  const purposeMatches = rows.filter(row => String(row.purpose) === purpose || String(row.role) === purpose);
-  if (purposeMatches.length === 1) return purposeMatches[0].id;
-  const n = Number(numericValue);
-  if (Number.isFinite(n)) {
-    if (kind === 'output' && n >= 64 && rows[n - 64]) return rows[n - 64].id;
-    if (kind === 'input' && n >= 80) {
-      const input = hwCfg?.channel_registry?.inputs?.[n - 80];
-      if (input && rows.some(row => row.id === input.id)) return input.id;
-    }
-    const legacy = kind === 'input'
-      ? ['oil_temperature','tot','n1_speed','oil_pressure','tit','battery_voltage','n2_speed','di0','di1','di2','di3','fuel_pressure','fuel_flow','p1','p2','torque','flame','throttle','idle','ab_flame','glow_current','igniter_current','igniter2_current','oil_pump_current','ab_input','start_switch','stop_switch','thrust'][n]
-      : ['cooling_fan','bleed_valve','fuel_pump','oil_scavenge','main_fuel','starter','starter_enable','oil_pump','fuel_shutoff','igniter','ab_igniter','ab_fuel','ab_pump','','','air_starter','glow_plug','prop_pitch'][n];
-    const legacyMatches = rows.filter(row => String(row.purpose) === legacy || String(row.role) === legacy);
-    if (legacyMatches.length === 1) return legacyMatches[0].id;
-  }
-  return raw;
-}
-
 function simpleControlInputs() {
   const rows=(hwCfg?.channel_registry?.inputs || []).filter(row => row && row.installed !== false);
   const phaseSpeed = window.OTPhaseSpeedInput(hwCfg);
@@ -801,12 +593,6 @@ function controllerSwitchSettingsReady(rule) {
   const threshold=Number(rule.threshold),op=Number(rule.op||0);
   return Number(rule.hysteresis||0)===0 && (op===0?threshold>=0&&threshold<1:op===1&&threshold>0&&threshold<=1);
 }
-function setControllerSwitchState(index,op) {
-  const rule=cfg.rules?.[index];if(!rule)return;
-  rule.threshold=.5;rule.hysteresis=0;
-  updateSimpleControl(index,'op',Number(op));
-}
-
 // Presentation only: controller configuration keeps its existing engineering units.
 function controllerInputDisplay(id) {
   const row = simpleControlInputs().find(input => String(input.id) === String(id)) ||
@@ -858,24 +644,6 @@ function automaticIdleRequirements() {
   if (!controllerInputs(purpose).length) missing.push(`a fitted ${name} input`);
   return missing.length ? `Automatic Idle needs ${missing.join(' and ')}. Configure it in Hardware before saving.` : '';
 }
-function simpleControlOutputs() {
-  const physical = (hwCfg?.channel_registry?.outputs || []).filter(row =>
-    row && row.installed !== false && !String(row.mirror_of || ''));
-  return physical.concat([{
-    id:'request_shutdown', name:'Request Normal Shutdown', purpose:'request_shutdown',
-    role:'safety_action', driver:4, installed:true, virtual:true
-  },{id:'request_fault',name:'Request Fault Shutdown',purpose:'request_fault',role:'safety_action',driver:4,installed:true,virtual:true}]);
-}
-function feedbackDefaultsForInput(id) {
-  const row = simpleControlInputs().find(input => String(input.id) === String(id));
-  const purpose = String(row?.purpose || '');
-  if (purpose === 'n1_speed' || purpose === 'n2_speed' || purpose === 'shaft_speed')
-    return {response_gain:0.00001,integral_gain:0.000001,deadband:100};
-  if (purpose.includes('pressure')) return {response_gain:0.1,integral_gain:0.02,deadband:0.05};
-  if (purpose.includes('temperature') || purpose === 'tot' || purpose === 'tit')
-    return {response_gain:0.005,integral_gain:0.001,deadband:1};
-  return {response_gain:0.02,integral_gain:0.005,deadband:0.01};
-}
 function controllerInputs(purpose) {
   const rows = (hwCfg?.channel_registry?.inputs || []).filter(row => registryChannelInstalled(row) && String(row.purpose || '') === purpose);
   const phaseSpeed = window.OTPhaseSpeedInput(hwCfg);
@@ -909,46 +677,6 @@ function controllerSafetyToggle(key, label, available, requirement, locked = fal
   const checked = !!hwCfg?.safety?.[key];
   const reason = available ? (key==='hot_start' ? 'Blocks START while the engine is already hot. Does not monitor the ignition rise.' : 'Enables this fault-shutdown protection. Gradual fuel limiting has its own setting and remains independent.') : requirement;
   return `<div class="safety-local-toggle protection-enable" data-safety-key="${key}" data-safety-available="${!!available}" title="${_escHtml(reason)}"><label><span class="cfg-label">Enable ${_escHtml(label)}</span><input aria-label="Enable ${_escHtml(label)}" type="checkbox" ${checked?'checked':''} ${(available||checked)&&!locked?'':'disabled'} onchange="setSafetyEnabled('${key}',this.checked)"><b data-toggle-state>${checked?(available?'ON':'CHECK'):'OFF'}</b></label>${available?'':`<small>${_escHtml(requirement)}</small>`}</div>`;
-}
-function updateControllerOilLoop(index, key, value) {
-  const loop = hwCfg.oil_loops?.[index];
-  if (!loop) return;
-  if (key === 'enabled') {
-    hwCfg.controllers ||= {};
-    // An old master-off flag means every saved loop is inactive. Enabling
-    // one card must not unexpectedly enable the other saved controllers.
-    if (hwCfg.controllers.oil_loop === false)
-      hwCfg.oil_loops.forEach(row => { row.enabled = false; });
-  }
-  loop[key] = value;
-  if (key === 'enabled') hwCfg.controllers.oil_loop = hwCfg.oil_loops.some(row => row.enabled !== false);
-  markControllerHardwareDirty();
-}
-function addControllerOilLoop(pumpOutputId = '', pressureInputId = '') {
-  hwCfg.oil_loops ||= [];
-  const used = new Set(hwCfg.oil_loops.map(loop => String(loop.pump_output || '')));
-  const pressures = controllerInputs('oil_pressure');
-  const pressure = pressures.find(row => String(row.id) === String(pressureInputId)) ||
-    (pressures.length === 1 ? pressures[0] : null);
-  const pump = controllerOutputs('oil_pump').find(row =>
-    !used.has(String(row.id || '')) && (!pumpOutputId || String(row.id) === String(pumpOutputId)));
-  const maxLoops = Math.max(1, Number(hwCfg?._capabilities?.max_oil_loops || 6));
-  if (!pressure || !pump || hwCfg.oil_loops.length >= maxLoops) return;
-  const usedIds = new Set(hwCfg.oil_loops.map(loop=>String(loop.id || '')));
-  let nextId = 1; while (usedIds.has(`oil${nextId}`)) nextId++;
-  hwCfg.oil_loops.push({enabled:true,id:`oil${nextId}`,pressure_input:pressure.id,pump_output:pump.id,
-    target_source:0,target_bar:2.5,target_high_bar:2.5,speed_min_rpm:0,speed_max_rpm:20000,
-    deadband_bar:.2,response_gain:1.8,failsafe_delay_ms:1500,failsafe_demand:.6,min_demand:.18,max_demand:1,
-    low_pressure_bar:1,low_pressure_confirm_ms:500,low_pressure_response:2,feedback_loss_response:2,immediate_pump_run_s:10});
-  hwCfg.controllers ||= {};
-  hwCfg.controllers.oil_loop = true;
-  markControllerHardwareDirty();
-}
-function removeControllerOilLoop(index) {
-  hwCfg.oil_loops?.splice(index, 1);
-  hwCfg.controllers ||= {};
-  hwCfg.controllers.oil_loop = !!hwCfg.oil_loops?.some(loop => loop.enabled !== false);
-  markControllerHardwareDirty();
 }
 // OT_SYSTEM_ONLY_BEGIN
 function setSystemHardware(path, value) {
@@ -1050,12 +778,14 @@ function renderSystemSetup() {
           <span class="tool-state off" id="cfg-backup-state" style="font-size:.65rem;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--border);color:var(--dim)">Ready</span>
         </div>
         <span class="cfg-desc">
-          Back up hardware, settings, sequences, and calibration in one file.
+          Back up hardware, settings, sequences, calibration and this browser’s dashboard. Engine restore leaves your dashboard unchanged.
           Restore in STANDBY or FAULT.
           <br><span style="color:var(--yellow)">The backup includes the Wi-Fi password. Review it before sharing.</span>
         </span>
         <div style="display:flex;gap:.5rem;margin-top:.6rem;flex-wrap:wrap">
           <button type="button" id="cfg-backup-btn" onclick="backupConfig()">Download backup</button>
+          <input type="file" id="dashboard-file" accept=".json" hidden onchange="restoreDashboard(this)">
+          <button type="button" onclick="document.getElementById('dashboard-file').click()">Restore dashboard only…</button>
           <label style="cursor:pointer">
             <input type="file" id="cfg-restore-file" accept=".json" style="display:none" onchange="restoreConfig(this)">
             <button type="button" id="cfg-restore-btn" onclick="document.getElementById('cfg-restore-file').click()">Upload &amp; restore…</button>
@@ -2699,8 +2429,16 @@ if (typeof _lastData !== 'undefined' && _lastData) window.applyData(_lastData);
 // current while this page remains open.
 pollStatusHeartbeat();
 if (CONFIG_SURFACE === 'system') {
-  setInterval(pollSystemTelemetry, 2000);
-  pollSystemTelemetry();
+  // Let the two configuration documents finish before polling diagnostics.
+  let leaving = false;
+  window.addEventListener('ot:navigation-prepare', () => { leaving = true; });
+  window.addEventListener('pageshow', () => { leaving = false; });
+  const refresh = () => {
+    if (!leaving && cfg.profile_id && hwCfg.profile_id && !_cfgSavePending && !_engineFileRestoreBusy && !_engineFileBackupBusy)
+      pollSystemTelemetry();
+  };
+  setInterval(refresh, 2000);
+  document.addEventListener('ot:config-loaded', refresh, {once:true});
 }
 }
 document.addEventListener('DOMContentLoaded', installConfigTelemetryExtension, { once:true });
@@ -2800,8 +2538,54 @@ async function factoryReset() {
   }
 }
 
+// Limit imports to display settings. Never transfer safety acknowledgements.
+function dashboardKeys(profile) {
+  return ['ot_dashboard_hidden_cards_v1','ot_dashboard_card_order_v1','ot_dashboard_card_views_v1',
+    'ot_units','ot_auto_scroll_controls','ot_theme',
+    `ot_dashboard_sparklines_v2:${location.host}:${profile.trim()}:display-ranges-v1`];
+}
+function dashboardBackup(profile) {
+  try { return dashboardKeys(profile).map(key => localStorage.getItem(key)); }
+  catch { return undefined; }
+}
+async function restoreDashboard(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file || _engineFileRestoreBusy || _engineFileBackupBusy) return;
+  const msg = document.getElementById('cfg-backup-msg');
+  try {
+    const values = JSON.parse(await file.text())._backup_meta?.dashboard_v1;
+    const profile = hwCfg.profile_id;
+    const keys = dashboardKeys(profile);
+    if (!Array.isArray(values) || values.length !== keys.length ||
+        !values.every((v,i) => {
+          if (v === null) return true;
+          if (typeof v !== 'string' || v.length > 32768) return false;
+          if (i === 4) return ['0','1'].includes(v);
+          if (i === 5) return /^[a-z]+$/.test(v);
+          const x = JSON.parse(v);
+          if (i < 2) return Array.isArray(x) && x.every(id=>typeof id==='string');
+          return x && typeof x==='object' && !Array.isArray(x) &&
+            (i!==3 || [undefined,'C','F'].includes(x.temp) && [undefined,'bar','psi'].includes(x.press));
+        })) throw Error('Choose a System backup with dashboard settings.');
+    if (!await OTDialog.confirm('Replace this browser’s card sizes, order, hidden cards, detail, units, scales, theme and auto-scroll? Engine settings stay unchanged.',{title:'Restore dashboard only?'})) return;
+    const previous = dashboardBackup(profile);
+    const apply = data => keys.forEach((key,i)=>data[i]===null ? localStorage.removeItem(key) : localStorage.setItem(key,data[i]));
+    try { apply(values); } catch {
+      if (previous) apply(previous);
+      throw Error('Could not save dashboard settings in this browser.');
+    }
+    msg.textContent = 'Dashboard restored. Reload any open dashboard tabs.';
+    msg.style.color = '';
+  } catch (e) {
+    msg.textContent = e.message;
+    msg.style.color = 'var(--red)';
+  }
+  msg.style.display = '';
+}
 function compactEngineFileForRestore(text) {
   const root = JSON.parse(text);
+  delete root._backup_meta;
   const registry = root?.hardware?.channel_registry;
   const defaults = {
     pulses_per_unit:1,
@@ -2877,6 +2661,7 @@ async function backupConfig() {
       }).catch(() => null);
       const live = ecu && sample?.ecu === ecu ? sample.value || {} : {};
       cfg._backup_meta = {
+        dashboard_v1: dashboardBackup(profileId),
         timestamp:    new Date().toISOString(),
         fw_version:   live.fw_version || 'unknown',
         profile:      (cfg.hardware || {}).profile_id || 'unknown',
@@ -3897,7 +3682,8 @@ async function startSystemOTA(input) {
     // exhaust or destabilize the Classic ESP32 network stack while flash is
     // being programmed; the bounded endpoint retains OTA state between chunks.
     const chunkSize = 4096;
-    for (let offset = 0; offset < file.size; offset += chunkSize) {
+    let restarted = false;
+    upload: for (let offset = 0; offset < file.size;) {
       const end = Math.min(offset + chunkSize, file.size);
       const final = end === file.size;
       let response;
@@ -3934,6 +3720,22 @@ async function startSystemOTA(input) {
         // Received rejections and invalid acknowledgements stop immediately.
         if (!response.ok || result?.ok === false) {
           if (final && error) return unconfirmed();
+          // A disconnect partway through a request discards the entire
+          // staging session. Never replay a final commit or join a busy ECU.
+          if (response.status === 409 && result?.error === 'Unexpected firmware chunk offset') {
+            if (!final && offset && !restarted) {
+              const info = await window.OTReadJson('/api/device_info', {withEcu:true, attempts:1, timeoutMs:3500});
+              if (info.ecu === expectedEcu && info.value?.ota_allowed === true &&
+                  info.value.outputs_active === false && !systemUpdateEcuChanged(expectedEcu)) {
+                restarted = true;
+                offset = 0;
+                fill.style.width = '0%';
+                state.textContent = 'Transfer interrupted. Restarting upload…';
+                continue upload;
+              }
+            }
+            throw new Error('Transfer interrupted. Reconnect and check the firmware version before starting the upload again.');
+          }
           throw new Error(result?.error || `HTTP ${response.status}`);
         }
         if (result?.ok !== true || (final && result.reboot !== true)) {
@@ -3947,6 +3749,7 @@ async function startSystemOTA(input) {
         if (final) return unconfirmed();
         throw error || new Error('Firmware chunk rejected');
       }
+      offset = end;
       const pct = Math.round(end / file.size * 100);
       fill.style.width = pct + '%';
       state.textContent = `Uploading ${pct}%`;

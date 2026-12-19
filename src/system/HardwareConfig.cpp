@@ -1048,6 +1048,7 @@ void readCustomBlocks(const JsonDocument& doc) {
         if (item.isNull()) continue;
 
         HardwareConfig::CustomBlockDef def{};
+        def.sensor = 255; // unresolved until a condition supplies a valid source
         def.enabled = true;
         strncpy(def.key, key, sizeof(def.key) - 1);
         def.key[sizeof(def.key) - 1] = '\0';
@@ -3684,7 +3685,7 @@ size_t HardwareConfig::toJson(char* buf, size_t len, bool redactPassword) {
     JsonDocument doc;
     toJson(doc, redactPassword);
     const size_t required = measureJson(doc);
-    if (!buf || len == 0 || required >= len) {
+    if (doc.overflowed() || !buf || len == 0 || required >= len) {
         if (buf && len) buf[0] = '\0';
         return len;  // explicit overflow sentinel for bounded-buffer callers
     }

@@ -273,7 +273,8 @@ expect('I2C device addresses match the supported chip families',
   channelRegistry.includes('c.i2cAddress == 0x2A') &&
   hardwareRegistryView.includes('Choose a compatible detected I2C device'));
 expect('successful I2C input and output transactions fully reset the 500 ms loss window',
-  i2cManager.includes('_record(c.i2cAddress, Tca9554, true)') &&
+  i2cManager.includes('_writeTcaLevel(c.i2cAddress, c.deviceChannel, RelayDemand::physicalLevel(demand, c.inverted))') &&
+  /if \(ok\) \{\s*latch = nextLatch;[^}]*_record\(address, Tca9554, true\)/.test(i2cManager) &&
   i2cManager.includes('_record(c.i2cAddress, _typeForDriver(c.driver), true)') &&
   !i2cManager.includes('if (d) { d->present = true; d->lastSeenMs = _sampleMs[i]; }'));
 expect('relay-style igniters expose and retain only simple on-off behavior',

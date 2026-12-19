@@ -78,6 +78,11 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
       assert.equal(await page.locator('#assets-btn').isDisabled(),false);
       assert.equal(await page.locator('#reboot-overlay.show').count(),0,'a staging acknowledgement does not confirm a commit');
       await page.unroute('**/api/web_asset_chunk?*', resumedAssets);
+      await page.evaluate(()=>{
+        localStorage.setItem('ot_dashboard_card_order_v1','["p2-card","p1-card"]');
+        localStorage.setItem('ot_dashboard_card_views_v1','{"p2-card":{"size":"wide","detail":"minimal"}}');
+        localStorage.setItem('ot_units','{"press":"psi"}');
+      });
       for(const fault of ['network','json']) {
         const badTelemetry=route=>fault==='network'?route.abort('failed'):route.fulfill({status:200,contentType:'application/json',body:'not JSON'});
         await page.route('**/api/status',badTelemetry);
@@ -93,6 +98,22 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
         assert.deepEqual(saved.hardware,original.hardware);
         assert.deepEqual(saved.settings,original.settings);
         assert.equal(saved._backup_meta.fw_version,'unknown');
+        if(fault==='network'){
+          await page.evaluate(()=>{
+            localStorage.removeItem('ot_dashboard_card_order_v1');
+            localStorage.removeItem('ot_dashboard_card_views_v1');
+            localStorage.removeItem('ot_units');
+            window.originalConfirm=OTDialog.confirm;
+            OTDialog.confirm=async()=>true;
+          });
+          await page.locator('#dashboard-file').setInputFiles(await (await downloaded).path());
+          await page.waitForFunction(()=>document.querySelector('#cfg-backup-msg').textContent.includes('Dashboard restored'));
+          assert.deepEqual(await page.evaluate(()=>{
+            OTDialog.confirm=window.originalConfirm;
+            return ['ot_dashboard_card_order_v1','ot_dashboard_card_views_v1','ot_units'].map(k=>JSON.parse(localStorage.getItem(k)));
+          }),[['p2-card','p1-card'],{'p2-card':{size:'wide',detail:'minimal'}},{press:'psi'}]);
+          assert.equal(requests,0);
+        }
         await page.unroute('**/api/status',badTelemetry);
       }
       const noEngineFile=route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"busy"}'});

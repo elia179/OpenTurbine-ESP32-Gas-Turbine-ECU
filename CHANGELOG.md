@@ -10,6 +10,15 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
+## [2.7.16] — 2026-12-18
+
+- Retain customized dashboard card sizes, order and visibility through updates, including when device cards load later.
+- Improve update recovery and reduce background polling on hidden pages.
+- Reduce configuration storage and transfer overhead while preserving complete engine files.
+- Spread routine V2 driver readback across control cycles and pace settings writes. The hardware heartbeat deadline remains enforced.
+- Correct I2C input scheduling, bounded ADC channel retries and periodic expander verification.
+- V2 bench comparison passed 16 consecutive settings saves. Final offline I2C changes have native regression coverage; further physical timing qualification remains open.
+
 ## [2.7.15] — 2026-12-17
 
 - Calibrate thrust with zero and up to five known loads. Analog transmitters use a curve. HX711 and NAU7802 use a best-fit scale through the captured zero.

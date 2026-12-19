@@ -44,6 +44,17 @@ function assertSettingsPreserved(actual, original) {
     for (const [key, value] of Object.entries(ruleDefaults))
       if (Object.hasOwn(actual.rules?.[index] || {}, key) && !Object.hasOwn(rule, key)) rule[key] = value;
   }
+  // Legacy files inherit manual tool levels from shutdown and throttle.
+  const shutdown = original.sequence.shutdown;
+  const levels = {
+    extra_starter_pct: shutdown.cooldown_use_starter ? shutdown.cooldown_starter_pct : 0,
+    extra_oil_pct: shutdown.cooldown_use_oil ? shutdown.cooldown_oil_pct : 0,
+    extra_scavenge_pct: shutdown.cooldown_use_scavenge ? 100 : 0,
+    extra_fan_pct: 0, main_fuel_test_pct: original.throttle.fuel_pump_min_pct,
+    oil_prime_pct: 100, oil_scav_test_pct: 100, cool_fan_test_pct: 100, bleed_valve_test_pct: 100
+  };
+  for (const [key, value] of Object.entries(levels))
+    if (Object.hasOwn(actual.tools, key) && !Object.hasOwn(expected.tools, key)) expected.tools[key] = value;
   // Runtime counters are merged from independent NVS storage on boot.
   // Compare them monotonically while requiring every user setting to match.
   for (const [key, value] of Object.entries(expected.stats || {})) {
@@ -163,6 +174,12 @@ async function restoreDescription(value) {
     assert.equal(afterDescription.restart_pending,false,'Description-only save scheduled a restart');
     let saved = await fetchJson('/api/ecu_config');
     assert.equal(saved.hardware.profile_desc,temporaryDescription);
+    // The first hardware serialization on quad PSRAM adds the build target.
+    if (!Object.hasOwn(original.hardware,'firmware_target') && Object.hasOwn(saved.hardware,'firmware_target')) {
+      const info = await fetchJson('/api/device_info');
+      assert.equal(info.target,'esp32s3n8r2');
+      original.hardware.firmware_target = info.target;
+    }
     assert.deepEqual({...saved.hardware,profile_desc:originalDescription},original.hardware,
       'System save changed unrelated Hardware, including oil-loop IDs or registry bindings');
     assertSettingsPreserved(saved.settings, original.settings);

@@ -1,4 +1,5 @@
 #include "LargeReadBudget.h"
+#include "../UnifiedSection.h"
 #include "StreamedJsonResponse.h"
 #include "JsonSnapshot.h"
 #include "JsonWorkspaceAllocator.h"
@@ -1243,83 +1244,8 @@ static bool _loadUnifiedConfigSection(const char* section, JsonDocument& out) {
 // are already stored contiguously in LittleFS.
 static bool _locateUnifiedConfigSection(const char* section,
                                         size_t& objectStart, size_t& objectLen) {
-    objectStart = 0;
-    objectLen = 0;
     File source = LittleFS.open(Config::PATH, "r");
-    if (!source) return false;
-    int depth = 0;
-    bool inString = false;
-    bool escaped = false;
-    bool expectingKey = false;
-    bool capturingKey = false;
-    char key[24] = {};
-    size_t keyLen = 0;
-    bool found = false;
-    while (source.available()) {
-        const char ch = static_cast<char>(source.read());
-        if (inString) {
-            if (escaped) {
-                escaped = false;
-                if (capturingKey && keyLen + 1 < sizeof(key)) key[keyLen++] = ch;
-            } else if (ch == '\\') {
-                escaped = true;
-            } else if (ch == '"') {
-                inString = false;
-                if (capturingKey) {
-                    key[keyLen] = '\0';
-                    found = strcmp(key, section) == 0;
-                    capturingKey = false;
-                    expectingKey = false;
-                    if (found) break;
-                }
-            } else if (capturingKey && keyLen + 1 < sizeof(key)) {
-                key[keyLen++] = ch;
-            }
-            continue;
-        }
-        if (ch == '"') {
-            inString = true;
-            escaped = false;
-            capturingKey = depth == 1 && expectingKey;
-            keyLen = 0;
-        } else if (ch == '{') {
-            ++depth;
-            if (depth == 1) expectingKey = true;
-        } else if (ch == '}') {
-            --depth;
-        } else if (ch == ',' && depth == 1) {
-            expectingKey = true;
-        }
-    }
-    if (!found) { source.close(); return false; }
-    int next = -1;
-    do { next = source.read(); } while (next >= 0 && isspace(next));
-    if (next != ':') { source.close(); return false; }
-    do { next = source.read(); } while (next >= 0 && isspace(next));
-    if (next != '{') { source.close(); return false; }
-    objectStart = source.position() - 1;
-    int objectDepth = 1;
-    inString = false;
-    escaped = false;
-    while (objectDepth > 0 && source.available()) {
-        const char ch = static_cast<char>(source.read());
-        if (inString) {
-            if (escaped) escaped = false;
-            else if (ch == '\\') escaped = true;
-            else if (ch == '"') inString = false;
-        } else if (ch == '"') {
-            inString = true;
-        } else if (ch == '{') {
-            ++objectDepth;
-        } else if (ch == '}') {
-            --objectDepth;
-        }
-    }
-    const size_t objectEnd = source.position();
-    source.close();
-    if (objectDepth != 0 || inString || objectEnd <= objectStart) return false;
-    objectLen = objectEnd - objectStart;
-    return true;
+    return locateUnifiedSection(source, section, objectStart, objectLen);
 }
 
 // Keep only offsets and a version in the response. Retaining a LittleFS
@@ -4029,17 +3955,19 @@ void WebServer::_setupRoutes() {
             sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"missing appearance field\"}");
             return;
         }
+        // Validate both fields before changing either. Re-selecting the active
+        // appearance must not queue a full flash transaction on the PCB.
+        const char* theme = Config::uiTheme;
+        bool accents = Config::dashboardAccents;
         if (req->hasParam("t")) {
-            String t = req->getParam("t")->value();
+            const String& t = req->getParam("t")->value();
             static const char* const VALID[] = { "carbon", "ember", "slate", "midnight", "contrast", "daylight" };
-            bool ok = false;
-            for (const char* v : VALID) if (t == v) { ok = true; break; }
-            if (!ok) {
+            theme = nullptr;
+            for (const char* v : VALID) if (t == v) { theme = v; break; }
+            if (!theme) {
                 sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"unknown theme\"}");
                 return;
             }
-            strncpy(Config::uiTheme, t.c_str(), sizeof(Config::uiTheme) - 1);
-            Config::uiTheme[sizeof(Config::uiTheme) - 1] = '\0';
         }
         if (req->hasParam("a")) {
             String a = req->getParam("a")->value();
@@ -4047,8 +3975,14 @@ void WebServer::_setupRoutes() {
                 sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"unknown dashboard accent value\"}");
                 return;
             }
-            Config::dashboardAccents = a == "1";
+            accents = a == "1";
         }
+        if (!strcmp(theme, Config::uiTheme) && accents == Config::dashboardAccents) {
+            sendJsonReply(req, 200, "{\"ok\":true,\"unchanged\":true}");
+            return;
+        }
+        if (theme != Config::uiTheme) strlcpy(Config::uiTheme, theme, sizeof(Config::uiTheme));
+        Config::dashboardAccents = accents;
         Config::requestSave();
         sendJsonReply(req, 200, "{\"ok\":true,\"persist\":\"deferred_until_safe\"}");
     });
@@ -4805,6 +4739,9 @@ void WebServer::_setupRoutes() {
         // retaining that pool for the response lifetime fragments heap across
         // repeated Hardware-page visits. Very large legal sequences retain the
         // chunked fallback below.
+        // Compact telemetry owns a separate JSON pool between polls. The
+        // AsyncTCP task has already copied its response before this handler.
+        _releaseLiveTelemetryWorkspace();
         size_t n = HardwareConfig::toJson(g_webTxBuf, sizeof(g_webTxBuf), true);
         if (n < sizeof(g_webTxBuf)) {
             _sendLargeReadJson(req, g_webTxBuf, n);

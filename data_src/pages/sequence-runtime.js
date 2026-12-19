@@ -53,8 +53,11 @@ function setSeqConnectionState(ok, text) {
 function startStatusPoll() {
   if (statusPollTimer) return;
   refreshEngineStatus();
-  statusPollTimer = setInterval(refreshEngineStatus, 2000);
+  statusPollTimer = setInterval(() => { if (!document.hidden) refreshEngineStatus(); }, 2000);
 }
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && statusPollTimer) refreshEngineStatus();
+});
 function stopStatusPoll() {
   if (!statusPollTimer) return;
   clearInterval(statusPollTimer);

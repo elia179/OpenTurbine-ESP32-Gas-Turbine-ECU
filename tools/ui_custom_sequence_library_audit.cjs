@@ -197,6 +197,39 @@ const {chromium, firefox, webkit} = require('playwright');
         await page.getByRole('button',{name:'Edit Updated spare wait',exact:true}).waitFor();
         assert.equal(await page.getByRole('button',{name:'Edit Shared wait',exact:true}).count(),0);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1));
+        const defs = Object.fromEntries(Array.from({length:8},(_,i)=>['custom_limit_'+i,{
+          label:'Delay group '+i, type:'action',
+          steps:Array.from({length:8},(_,j)=>({type:'delay_ms',val:100*(8*i+j+1)}))
+        }]));
+        const list = [...Object.keys(defs),...Object.keys(defs).reverse()];
+        await page.request.patch(base+'/api/hardware',{data:{custom_blocks:defs,has_afterburner:true,
+          startup_seq:list,shutdown_seq:list,ab_seq:list,ab_shut_seq:list}});
+        await page.reload();
+        await page.waitForFunction(()=>!document.querySelector('main').inert && customBlocks.custom_limit_7);
+        const errors = await page.evaluate(()=>{
+          const blocks=hwCfg.custom_blocks;
+          const valid=validateCustomBlockLimits();
+          blocks.custom_extra=blocks.custom_limit_0;
+          const extra=validateCustomBlockLimits();
+          delete blocks.custom_extra;
+          blocks.custom_limit_7.steps.push({type:'delay_ms',val:900});
+          const steps=validateCustomBlockLimits();
+          blocks.custom_limit_7.steps.pop();
+          blocks.custom_limit_7.steps[7].val=6500;
+          markSequenceDirty();
+          return {valid,extra,steps};
+        });
+        assert.deepEqual(errors.valid,[]);
+        assert.match(errors.extra.join(),/9\/8/);
+        assert.match(errors.steps.join(),/9\/8 steps/);
+        await page.getByRole('button',{name:'Save',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('#save-status').textContent.includes('Saved'));
+        await page.reload();
+        await page.waitForFunction(()=>!document.querySelector('main').inert && customBlocks.custom_limit_7);
+        defs.custom_limit_7.steps[7].val=6500;
+        assert.deepEqual(await page.evaluate(()=>hwCfg.custom_blocks),defs);
+        for(const key of ['startup_seq','shutdown_seq','ab_seq','ab_shut_seq'])
+          assert.deepEqual(await page.evaluate(k=>hwCfg[k],key),list,key);
         await page.close();
       }
       console.log(engine.name(), 'custom block edit, delete, placement alignment and save survived reload on source and packaged pages');

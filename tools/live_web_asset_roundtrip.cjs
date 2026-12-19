@@ -1,7 +1,7 @@
 // Bench-only browser check of the complete twelve-file web asset upload.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const http = require('node:http');
+const {disconnectDuringBody} = require('./interrupt_upload_helper.cjs');
 const path = require('node:path');
 const {chromium, request} = require('playwright');
 const {joinFixtureWifi} = require('./fixture_wifi_helper.cjs');
@@ -18,25 +18,6 @@ const files = names.map(name => path.join(assetDir, name));
 const interruptChunk = process.argv.includes('--interrupt-chunk');
 const expectEcuGuard = process.argv.includes('--expect-ecu-guard');
 
-async function disconnectDuringBody(url, body) {
-  await new Promise((resolve, reject) => {
-    const partial = http.request(url, {
-      method:'POST',
-      headers:{'Content-Type':'application/octet-stream','Content-Length':body.length},
-    });
-    partial.once('error', error => {
-      if (error.code === 'ECONNRESET') resolve();
-      else reject(error);
-    });
-    partial.once('response', response => {
-      response.resume();
-      reject(new Error(`ECU rejected interrupted test chunk (HTTP ${response.statusCode})`));
-    });
-    partial.setTimeout(5000, () => partial.destroy(new Error('Timed out sending partial test chunk')));
-    partial.write(body.subarray(0, 2048), () => setTimeout(() => partial.destroy(), 350));
-  });
-}
-
 async function snapshot() {
   const api = await request.newContext({baseURL:base, extraHTTPHeaders:{Connection:'close'}});
   try {
@@ -50,6 +31,10 @@ async function snapshot() {
 
 (async () => {
   const before = await snapshot();
+  let layoutState, cardOrder;
+  const readOrder = page => page.evaluate(() => Array.from(
+    document.querySelector('#dashboard-custom-cards').children, card => card.id
+  ).filter(id => !id.startsWith('registry-')));
   assert.ok(['STANDBY','FAULT'].includes(before.info.state), 'ECU must be stopped');
   assert.equal(before.info.outputs_active, false);
   const candidates = [
@@ -67,6 +52,20 @@ async function snapshot() {
   const interruptions = [];
   try {
     const page = await browser.newPage();
+    if (process.argv.includes('--check-layout')) {
+      await page.addInitScript(() => {
+        for (const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1','ot_gs_dismissed'])
+          localStorage.setItem(key,'1');
+      });
+      await page.goto(base+'/index.html');
+      await page.locator('#dashboard-card-edit-btn').click();
+      await page.locator('#dashboard-controls-card [data-dashboard-setting=size]').selectOption('wide');
+      await page.locator('#dashboard-controls-card .dashboard-drag-handle').focus();
+      await page.keyboard.press('ArrowDown');
+      cardOrder = await readOrder(page);
+      assert(cardOrder.length > 5);
+      layoutState = await page.context().storageState();
+    }
     page.on('response', response => {
       const url = new URL(response.url());
       if (url.pathname !== '/api/web_asset_chunk') return;
@@ -152,6 +151,16 @@ async function snapshot() {
   assert.deepEqual(after.cfg, before.cfg, 'web asset update must preserve the complete engine file');
   const html = await (await fetch(`${base}/hardware.html`)).text();
   assert.match(html, /Electrical output endpoints/);
+  if (layoutState) {
+    const client = await chromium.launch({headless:true, ...(executablePath ? {executablePath} : {})});
+    try {
+      const dashboard = await client.newPage({storageState:layoutState});
+      await dashboard.goto(base+'/index.html');
+      await dashboard.waitForSelector('#dashboard-custom-cards #dashboard-controls-card[data-dashboard-size=wide]');
+      assert.deepEqual(await readOrder(dashboard),cardOrder);
+      console.log('Updated dashboard loaded the previous card size and placement.');
+    } finally { await client.close(); }
+  }
   const recovery = interruptChunk ? ', resumed after a mid-chunk disconnect' : '';
   console.log(`Browser web asset update passed: 12 files, ${chunks} acknowledged chunks${recovery}, complete engine file retained exactly, ${after.info.state}, outputs inactive.`);
 })().catch(error => {console.error(error.stack || error); process.exit(1);});

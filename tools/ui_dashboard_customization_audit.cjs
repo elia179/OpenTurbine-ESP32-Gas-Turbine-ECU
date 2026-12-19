@@ -111,6 +111,14 @@ const {chromium} = require('playwright');
       assert.equal(await page.locator('#registry-output-card-aux_output .output-current').isVisible(),false);
       assert.equal(await page.locator('#registry-output-card-aux_output .value').textContent(),'30.0%');
       await page.reload();
+      await page.waitForSelector('#dashboard-custom-cards #registry-card-aux',{state:'attached'});
+      await page.evaluate(()=>{
+        const card=document.querySelector('#registry-card-aux');
+        card.remove();
+        saveDashboardCardOrder();
+        document.querySelector('#dashboard-custom-cards').append(card);
+        activateDashboardCustomLayout(false);
+      });
       await page.waitForSelector('#p1-card[data-dashboard-detail="minimal"]');
       assert.equal(await page.locator('#p2-card').getAttribute('data-dashboard-size'),'wide');
       assert.deepEqual(await page.evaluate(() => [...document.querySelector('#dashboard-custom-cards').children].map(c => c.id)),order);
