@@ -242,7 +242,7 @@ const {chromium,firefox,webkit}=require('playwright');
     updateSimpleControl(index,'name','Renamed fault action');
     if(!document.querySelector(`[data-controller-rule="${index}"]`).open)throw Error('Editing collapsed controller');
     const activation=document.querySelector(`[data-controller-rule="${index}"] [aria-label^="Activate:"]`);
-    const nested=!!activation?.closest('details:not([data-controller-card])');
+    const nested=activation?.closest('details')!==document.querySelector(`[data-controller-rule="${index}"]`);
     const safety=document.querySelector('[data-protection="egt"]');if(!safety)throw Error('Missing safety fixture');safety.open=true;
     renderForm(true);
     return {available:assertAvailable,nested,visible:!!activation,safety:document.querySelector('[data-protection="egt"]').open};

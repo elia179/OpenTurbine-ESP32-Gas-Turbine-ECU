@@ -28,7 +28,8 @@ async function patchHardware(page, patch) {
 
 async function gotoHardware(page) {
   await page.goto(`${base}/hardware.html`);
-  await page.waitForSelector('#hardware-profile-section', { state: 'attached' });
+  // The static profile section exists before the async pin database is applied.
+  await page.waitForFunction(() => !_hwLoading && !!_loadedHardwareCfg.platform);
 }
 
 async function hasOption(page, selector, value) {
