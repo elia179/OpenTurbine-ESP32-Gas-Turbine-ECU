@@ -10,6 +10,15 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
+## [2.8.0] — 2026-12-24
+
+- Add up to five internal variables with configurable ranges, initial values and reset points. Share targets between controllers and sequences without adding a second controller for the same pump.
+- Choose a number or a variable in supported fields. Review mixed units before saving and open the linked settings directly.
+- Show selected variables on the dashboard with automatic units when their uses agree. Keep the dashboard layout steady as readings and advisory states change.
+- Support up to 32 blocks per sequence and improve summaries and phone layouts for long steps.
+- Reorder custom sequence steps and ESC calibration pulses with a drag handle or the arrow keys.
+- Export your engine file before updating. Older firmware cannot use variable links or longer sequences.
+
 ## [2.7.16] — 2026-12-18
 
 - Retain customized dashboard card sizes, order and visibility through updates, including when device cards load later.

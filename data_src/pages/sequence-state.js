@@ -153,10 +153,12 @@ function actionAllowed(action) {
 }
 function actionDisplayValue(action, value) {
   const meta = sideActionMeta(action);
+  if (meta?.variable) return Number((meta.variable.minimum+Number(value||0)*(meta.variable.maximum-meta.variable.minimum)).toPrecision(7));
   return meta?.mode === 'pct' ? Math.round((Number(value) || 0) * 100) : ((Number(value) || 0) >= 0.5 ? 1 : 0);
 }
 function actionStoredValue(action, raw) {
   const meta = sideActionMeta(action);
+  if (meta?.variable) return Math.max(0,Math.min(1,(Number(raw)-meta.variable.minimum)/(meta.variable.maximum-meta.variable.minimum)));
   return meta?.mode === 'pct' ? Math.max(0, Math.min(1, (Number(raw) || 0) / 100)) : (Number(raw) ? 1 : 0);
 }
 
@@ -185,6 +187,14 @@ function revealSequenceDeepLink() {
   const id = decodeURIComponent(String(location.hash || '').replace(/^#/, ''));
   if (!id) return;
   document.getElementById('sequence-link-notice')?.remove();
+  const slot=/^slot-(startup|shutdown|afterburner|ab-shut)-(\d+)$/.exec(id);
+  if(slot){
+    switchTab(slot[1]==='ab-shut'?'afterburner':slot[1]);
+    const card=document.querySelector('#list-'+slot[1]+' [data-idx="'+slot[2]+'"]');
+    card?.querySelector('.block-params')?.classList.add('open');
+    card?.scrollIntoView({block:'center'});
+    return;
+  }
   const stepMatch = /^step-(startup|shutdown|afterburner|ab-shut)-(.+)$/.exec(id);
   if (stepMatch) {
     const tab = stepMatch[1] === 'ab-shut' ? 'afterburner' : stepMatch[1];
@@ -357,7 +367,7 @@ document.addEventListener('keydown',event=>{
 });
 function placeControllerBlock(name,tab,index=(hwCfg[seqKey(tab)]||[]).length){
   if(!['startup','shutdown','afterburner','ab-shut'].includes(tab)||!pendingControllerBlocks().some(b=>b.key===name))return;
-  if((hwCfg[seqKey(tab)]||[]).length>=16){OTDialog.alert('This sequence is full. Remove an unneeded block first.');return;}
+  if((hwCfg[seqKey(tab)]||[]).length>=32){OTDialog.alert('32 blocks used. Add a start or end action to an existing block, or remove a block.');return;}
   const length=(hwCfg[seqKey(tab)]||[]).length;
   if(!Number.isInteger(index)||index<0||index>length)return;
   // Links in disabled AB paths cannot run. Bring them back to the pool and
@@ -484,7 +494,8 @@ function setConfigVal(key, val) {
     }
   }
   for (const card of document.querySelectorAll('.block-card')) {
-    if (card.dataset.block === 'TimedDelay') continue; // duration is per card
+    const {block,tab,idx}=card.dataset;
+    if (block === 'TimedDelay' || hwCfg[waitInputSeqKey(tab)]?.[idx]?.param_variables?.some(Boolean)) continue;
     const def = BLOCKS[card.dataset.block] || customBlocks[card.dataset.block];
     const condition = card.querySelector('.block-cond');
     if (condition && def?.condition) condition.textContent = def.condition(flattenHw());
@@ -608,9 +619,11 @@ function render(tab, idleRaw, openKeys = new Set()) {
   list.innerHTML = '';
   seq.forEach((bname, idx) => {
     const card = buildCard(bname, idx, tab);
+    linkStepFields(card,tab,idx,bname);
     if (openKeys.has(`${bname}:${idx}`)) card.querySelector('.block-params')?.classList.add('open');
     list.appendChild(card);
   });
+  window.OTVariableLinks?.(list,hwCfg.variables,true);
   refreshStarterRampPreviews(tab);
   const ownership=window.OTControllerTiming?.plan(cfg.rules,hwCfg,tab)||[];
   for(const issue of ownership){
@@ -673,12 +686,7 @@ function buildFinalStateCard(tab, seq, idleRaw) {
   const byKey=key=>acts.find(a=>a.key===key);
   const output=target=>acts.find(a=>a.target===target);
   const primary=purpose=>output(registryOutputPurpose(purpose)?.id);
-  const valueText=(meta,value)=>{
-    if(typeof value==='string')return value;
-    if(meta.mode==='pct')return `${Math.round(value*100)}%`;
-    return (['fuel_sol','airstarter_sol','ab_sol','bleed_valve','drain_valve'].includes(meta.key)||['fuel_shutoff','air_starter','ab_valve','bleed_valve','drain_valve'].includes(meta.purpose))
-      ? value>=.5?'open':'closed' : value>=.5?'on':'off';
-  };
+  const valueText=(meta,value)=>typeof value==='string'?value:sequenceActionValue(meta,value).toLowerCase();
   const write=(meta,value)=>{
     if(!meta)return;
     if(meta.group) for(const [target,row] of commands){

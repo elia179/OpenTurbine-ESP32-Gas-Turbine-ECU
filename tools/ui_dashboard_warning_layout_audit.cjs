@@ -35,6 +35,7 @@ const banners=['dev-banner','empty-seq-banner','bench-banner','logging-health-ba
    await page.request.post(base+'/__sim/reset');await page.request.post(base+'/__sim/data',{data:healthy});
    await page.goto(base+'/index.html');
    await ready();
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Tablet dashboard overflows horizontally');
    const slot=page.locator('#dashboard-warnings-card');
    const feed=async patch=>{
     await page.request.post(base+'/__sim/data',{data:{...healthy,...patch}});

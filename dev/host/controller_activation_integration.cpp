@@ -25,6 +25,14 @@ ChannelRegistry& registry = HardwareConfig::channelRegistry;
 ChannelRegistry registry;
 ChannelRegistry& HardwareConfig::channelRegistry = registry;
 #endif
+HardwareConfig::SeqSideAction HardwareConfig::startupEnterActions[MAX_SEQ_BLOCKS][MAX_SEQ_SIDE_ACTIONS] = {};
+HardwareConfig::SeqWaitInput HardwareConfig::startupWaitInputs[MAX_SEQ_BLOCKS] = {};
+HardwareConfig::SeqSideAction HardwareConfig::shutdownEnterActions[MAX_SEQ_BLOCKS][MAX_SEQ_SIDE_ACTIONS] = {};
+HardwareConfig::SeqWaitInput HardwareConfig::shutdownWaitInputs[MAX_SEQ_BLOCKS] = {};
+HardwareConfig::SeqSideAction HardwareConfig::abEnterActions[MAX_SEQ_BLOCKS][MAX_SEQ_SIDE_ACTIONS] = {};
+HardwareConfig::SeqWaitInput HardwareConfig::abWaitInputs[MAX_SEQ_BLOCKS] = {};
+HardwareConfig::SeqSideAction HardwareConfig::abShutEnterActions[MAX_SEQ_BLOCKS][MAX_SEQ_SIDE_ACTIONS] = {};
+HardwareConfig::SeqWaitInput HardwareConfig::abShutWaitInputs[MAX_SEQ_BLOCKS] = {};
 HardwareConfig::DiChannel HardwareConfig::diCh[HardwareConfig::MAX_DI] = {};
 Config::Rule Config::rules[Config::MAX_RULES] = {};
 int Config::ruleCount = 0;
@@ -375,7 +383,124 @@ static void testSequenceWarnings() {
     std::cout << "Sequence blockers displace advisories. Startup fuel recognizes fitted metering and shutoff commands.\n";
 }
 
+static void testInternalVariables() {
+    JsonDocument doc;
+    assert(!deserializeJson(doc, R"({"variables":[{"id":"$pressure","name":"Oil target","minimum":1,"maximum":6,"initial":4},{"id":"$switch","name":"Switch","minimum":0,"maximum":1,"initial":0,"reset_modes":13},{"id":"$retain","name":"Retain","minimum":0,"maximum":100,"initial":10,"reset_modes":0}]})"));
+    auto& variables = HardwareConfig::variables;
+    assert(variables.load(doc["variables"]));
+    const auto handle = variables.resolve("$pressure");
+    assert(handle == ControlVariables::Base);
+    float value = 0;
+    assert(RulesEngine::sensorReading(handle,value));
+    near(value,4);
+    assert(RulesEngine::applyActuatorDemand(handle,.36f));
+    assert(RulesEngine::sensorConditionMet(handle,RulesEngine::LT,3));
+    near(variables.read(handle),2.8f);
+    RulesEngine::releaseOwnedTargets();
+    near(variables.read(handle),2.8f);
+    JsonDocument saved; variables.save(saved.to<JsonObject>());
+    assert(saved["variables"][0]["initial"].as<float>()==4);
+    assert(saved["variables"][0]["value"].isNull());
+    assert(saved["variables"][0]["reset_modes"].as<uint8_t>() == 2);
+    assert(saved["variables"][1]["reset_modes"].as<uint8_t>() == 13);
+    assert(saved["variables"][2]["reset_modes"].as<uint8_t>() == 0);
+    variables.resetForMode(SysMode::STARTUP);
+    near(variables.read(handle),4);
+    const auto selector = variables.resolve("$switch");
+    assert(variables.writeDemand(selector,.3f));
+    near(variables.read(selector),.3f);
+    assert(variables.writeDemand(selector,.7f));
+    near(variables.read(selector),.7f);
+    auto& ed = EngineData::instance();
+    const auto priorMode = ed.mode;
+    ed.mode = SysMode::RUNNING;
+    Config::ruleCount = 1;
+    auto& rule = Config::rules[0];
+    rule = {};
+    rule.enabled = true;
+    rule.kind = 0;
+    rule.sensor = selector;
+    rule.actuator = handle;
+    rule.threshold = .5f;
+    rule.onValue = .6f; // 4 bar
+    rule.offValue = .36f; // 2.8 bar
+    rule.modeMask = 1u << uint8_t(SysMode::RUNNING);
+    RulesEngine::evaluate();
+    near(variables.read(handle),4);
+    RulesEngine::releaseOwnedTargets();
+    assert(variables.writeDemand(selector,0));
+    RulesEngine::evaluate();
+    near(variables.read(handle),2.8f);
+    RulesEngine::releaseOwnedTargets();
+    Config::ruleCount = 0;
+    rule = {};
+    // Real mode-entry path: defaults preserve startup reset, explicit masks
+    // are independent, and a repeated mode tick must not overwrite commands.
+    const auto retain = variables.resolve("$retain");
+    strcpy(HardwareConfig::idleLinks[2],"$retain");
+    near(HardwareConfig::idleTarget(2,12),10);
+    assert(variables.writeDemand(retain,.34f));
+    near(HardwareConfig::idleTarget(2,12),34);
+    HardwareConfig::idleLinks[2][0]=0;
+    near(HardwareConfig::idleTarget(2,12),12);
+    rule.enabled=true; rule.kind=1; rule.sensor=selector; rule.actuator=handle;
+    rule.modeMask=1u<<uint8_t(SysMode::RUNNING);
+    rule.inputMin=0;rule.inputMax=1;rule.outputMin=0;rule.outputMax=1;
+    rule.bind(Config::Rule::Low,"$retain");
+    Config::ruleCount=1;
+    RulesEngine::evaluate(); near(variables.read(handle),2.7f);
+    RulesEngine::releaseOwnedTargets();
+    assert(variables.writeDemand(retain,.6f));
+    RulesEngine::evaluate(); near(variables.read(handle),4);
+    RulesEngine::releaseOwnedTargets();
+    assert(variables.writeDemand(retain,.1f));
+    Config::ruleCount=0;rule={};
+    auto enter = [&](SysMode mode) { ed.mode = mode; RulesEngine::modeEntered(mode); };
+    enter(SysMode::STANDBY);
+    assert(variables.writeDemand(handle,.36f));
+    assert(variables.writeDemand(selector,1));
+    assert(variables.writeDemand(retain,.75f));
+    RulesEngine::prepareStart();
+    near(variables.read(handle),2.8f); // preparation is not a transition
+    enter(SysMode::STARTUP);
+    near(variables.read(handle),4);
+    near(variables.read(selector),1);
+    near(variables.read(retain),75);
+    assert(variables.writeDemand(handle,.36f));
+    enter(SysMode::STARTUP);
+    near(variables.read(handle),2.8f);
+    enter(SysMode::RUNNING);
+    near(variables.read(handle),2.8f);
+    near(variables.read(selector),0);
+    assert(variables.writeDemand(selector,1));
+    ed.faultLatched = true;
+    enter(SysMode::SHUTDOWN);
+    near(variables.read(selector),0); // fault-driven shutdown is still a transition
+    assert(variables.writeDemand(selector,1));
+    enter(SysMode::SHUTDOWN);
+    near(variables.read(selector),1);
+    enter(SysMode::FAULT);
+    near(variables.read(selector),1);
+    ed.faultLatched = false;
+    enter(SysMode::STANDBY);
+    near(variables.read(selector),0);
+    near(variables.read(retain),75);
+    enter(priorMode);
+    RulesEngine::resetLatches();
+    variables.resetForMode(SysMode::STARTUP);
+    assert(!variables.writeDemand(handle,NAN));
+    assert(variables.resolve("pressure")<0);
+    doc["variables"][0]["reset_modes"] = 16;
+    assert(!variables.load(doc["variables"]));
+    doc["variables"][0].remove("reset_modes");
+    doc["variables"][0]["maximum"]=0;
+    assert(!variables.load(doc["variables"]));
+    near(variables.read(handle),4);
+    variables.clear();
+    assert(!RulesEngine::sensorReading(handle,value));
+}
 int main() {
+    testInternalVariables();
     {
         struct Output : IBlock {
             const char* name() override { return "SetOutput"; }
@@ -387,7 +512,7 @@ int main() {
         auto& c=reg.outputs[0];
         strcpy(c.id,"lamp"); strcpy(c.name,"Ignition"); c.driver=ChannelRegistry::Relay;
         HardwareConfig::SeqSideAction actions[1][HardwareConfig::MAX_SEQ_SIDE_ACTIONS]={};
-        auto& a=actions[0][0]; a.enabled=true; a.actuator=RulesEngine::IGNITER; strcpy(a.targetId,c.id);
+        auto& a=actions[0][0]; a.enabled=true; a.actuator=RulesEngine::IGNITER; a.setTarget(c.id);
         SequenceEngine seq;
         auto check=[&](float value,const char* expected){
             a.value=value;seq.startSequence(steps,1,actions);seq.tick();assert(loggedCommand==expected);
@@ -395,8 +520,8 @@ int main() {
         check(1,"Ignition ON");check(0,"Ignition OFF");
         strcpy(c.name,"Fuel Pump");c.driver=ChannelRegistry::Pwm;
         check(.255f,"Fuel Pump 25.5%");
-        strcpy(a.targetId,"@wet_glow_heat");check(1,"Heater ON");
-        strcpy(a.targetId,"@wet_glow_fuel");check(0,"Pilot fuel OFF");
+        a.setTarget("@wet_glow_heat");check(1,"Heater ON");
+        a.setTarget("@wet_glow_fuel");check(0,"Pilot fuel OFF");
         reg.outputCount=0;c={};
     }
     testSequenceWarnings();

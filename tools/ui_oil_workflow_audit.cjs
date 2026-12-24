@@ -28,6 +28,7 @@ const {chromium,firefox,webkit}=require('playwright');
    };
    p.on('request',capturePump);
    for(const id of ['oil-press','fuelpress']){
+    const start=pumpRequests.length;
     const panel=p.locator('#'+id+'-cal-row .calibration-pump-controls');
     const mode=panel.getByRole('checkbox',{name:'Use pump for calibration'});
     await mode.check();
@@ -40,10 +41,13 @@ const {chromium,firefox,webkit}=require('playwright');
     else await panel.getByRole('button',{name:'Stop pump'}).click();
     await p.waitForFunction(()=>!pressurePumpSession);
     if (id==='oil-press') await panel.locator('select').waitFor({state:'hidden'});
+    // Slow browsers can cross the one-second demand refresh before Stop.
+    const commands=pumpRequests.slice(start).map(({pump_id,fParam})=>[pump_id,fParam]);
+    assert.ok(commands.length>=2,id+' must send a demand and a stop');
+    assert.deepEqual(commands.pop(),['oil_pump',0]);
+    for(const command of commands)assert.deepEqual(command,['oil_pump',.1]);
    }
    p.off('request',capturePump);
-   assert.deepEqual(pumpRequests.map(({pump_id,fParam})=>[pump_id,fParam]),
-    [['oil_pump',.1],['oil_pump',0],['oil_pump',.1],['oil_pump',0]]);
    const fuelPanel=p.locator('#fuelpress-cal-row .calibration-pump-controls');
    await fuelPanel.getByRole('button',{name:'Run pump'}).click();
    await p.locator('#ot-dialog-confirm').click();

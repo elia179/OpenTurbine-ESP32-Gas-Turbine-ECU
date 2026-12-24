@@ -14,6 +14,7 @@ function activeOilPressureLoops() {
 function oilPressureControlOwnsProtection() {
   return hwCfg.controllers?.oil_loop===true && controllerOutputs('oil_pump').length>0 && controllerInputs('oil_pressure').length>0;
 }
+// OT_CONTROLLERS_ONLY_BEGIN
 function oilWarningCentiBar(value) {
   // Hardware stores these settings as integer centibar after float32 parsing.
   // Match that representation, including values typed between UI step points.
@@ -23,10 +24,13 @@ function oilPressureTargetWarnings() {
   return activeOilPressureLoops().flatMap(({loop,index,pump})=>{
     if (!(Number(loop.low_pressure_response ?? 2)>0)) return [];
     const target = oilWarningCentiBar(loop.target_bar ?? 2.5);
-    const minimumCenti = Number(loop.target_source || 0)===0 ? target : Math.min(target,oilWarningCentiBar(loop.target_high_bar ?? target/100));
+    const variable = (hwCfg.variables || []).find(v=>v.id===loop.target_variable);
+    const minimumCenti = Number(loop.target_source)===4 && variable ? oilWarningCentiBar(variable.minimum) :
+      Number(loop.target_source || 0)===0 ? target : Math.min(target,oilWarningCentiBar(loop.target_high_bar ?? target/100));
     const minimum = minimumCenti/100, limit = oilWarningCentiBar(loop.low_pressure_bar ?? 1)/100;
     if (!(limit>0 && minimum<limit)) return [];
-    return [{index, msg:controllerChannelName(pump)+' running pressure target ('+minimum+' bar) is below its enabled low-pressure limit ('+limit+' bar).',
+    const targetDescription = Number(loop.target_source)===4 && variable ? ' pressure variable can reach '+minimum+' bar, below' : ' running pressure target ('+minimum+' bar) is below';
+    return [{index, msg:controllerChannelName(pump)+targetDescription+' its enabled low-pressure limit ('+limit+' bar).',
       links:[{url:'/controllers.html#oil-loop-controller-'+index,label:'Open '+controllerChannelName(pump)+' pressure target'},
              {url:'/controllers.html#oil-loop-protection-'+index,label:'Open '+controllerChannelName(pump)+' low-pressure protection'}]}];
   });
@@ -66,6 +70,10 @@ const INLINE_WARNING_DESTINATIONS = {
   'warn-tit-zero':'#cf-sf_tit', 'warn-oil-zero':'/controllers.html#oil-pressure-protection'
 };
 
+// OT_CONTROLLERS_ONLY_END
+// OT_SYSTEM_ONLY_BEGIN
+const INLINE_WARNING_DESTINATIONS={'warn-n2-cluster-trip':'#cf-cl_n2'};
+// OT_SYSTEM_ONLY_END
 function runValidation() {
   // Helper: read a numeric value from a form field by SCHEMA key
   function fv(key) {
@@ -77,6 +85,8 @@ function runValidation() {
 
   // Build warnings list: { sectionTitle, message }
   const warnings = [];
+  const n2RpmLimit = fv('n2_rpm_limit') ?? cfg?.engine?.n2_rpm_limit;
+// OT_CONTROLLERS_ONLY_BEGIN
   const hasOilPressure = hasRegistryInput('oil_pressure');
 
   // Pre-ignition RPM comes from the loaded config (sequence.html param, not a config-form field)
@@ -85,7 +95,7 @@ function runValidation() {
 
   const idleTargetRpm  = fv('di_tr');          // dynamic_idle.target_rpm
   const rpmLimit       = fv('rpm_limit');
-  const n2RpmLimit     = fv('n2_rpm_limit');
+
 
   // Compute startup values from cfg (these live in sequence/hardware, not config form)
   const startupCfg  = cfg?.sequence?.startup ?? {};
@@ -194,6 +204,9 @@ function runValidation() {
       warnings.push({section:'Automatic N2 Speed Control', key:'warn-n2-governor-trip',
         msg:'⚠ Governor target plus its no-correction band reaches the hard N2 shutdown limit. Leave operating margin below the trip.'});
     }
+  }
+// OT_CONTROLLERS_ONLY_END
+  if (hwCfg.safety?.n2_overspeed && n2RpmLimit > 0) {
     const n2Warn = fv('cl_n2');
     if (hwCfg.mavlink?.enabled && hasRegistryInput('n2_speed') && n2Warn > 0 && n2Warn >= n2RpmLimit) {
       warnings.push({section:'External display references', key:'warn-n2-cluster-trip',
@@ -201,6 +214,7 @@ function runValidation() {
     }
   }
 
+// OT_CONTROLLERS_ONLY_BEGIN
   const egtSourceVal = Number((document.getElementById('cf-eg_src') || {}).value || cfg?.safety?.egt_source || 0);
   const hasTotHw = hasRegistryInput('tot');
   const hasTitHw = hasRegistryInput('tit');
@@ -257,6 +271,7 @@ function runValidation() {
 
   oilPressureTargetWarnings().forEach(w=>warnings.push({key:'warn-oil-loop-'+w.index, msg:w.msg, targetId:'oil-loop-controller-'+w.index, links:w.links}));
 
+// OT_CONTROLLERS_ONLY_END
   // Clear all existing inline warnings
   document.querySelectorAll('.cfg-inline-warn,[data-inline-warning-count]').forEach(el => el.remove());
   const warningCounts=new Map();
@@ -312,6 +327,10 @@ function hookValidation() {
 // OT_CONTROLLERS_ONLY_BEGIN
 async function validateBeforeSave(cfg) {
   const errors = [];
+  for(const v of hwCfg.variables||[]) {
+    if(v.minimum>=v.maximum||v.initial<v.minimum||v.initial>v.maximum)
+      errors.push(v.name+': maximum must exceed minimum and the initial value must be within that range.');
+  }
   const startup=cfg.sequence?.startup||{};
   if(startup.startup_egt_guard_enabled){
     const hard=startup.startup_egt_immediate_enabled?Number(startup.startup_egt_limit_c)||0:0,timed=startup.startup_egt_dwell_enabled?Number(startup.startup_egt_dwell_c)||0:0;
@@ -392,6 +411,8 @@ async function validateBeforeSave(cfg) {
       const targetType = Number(control.target_source_type || 0);
       if (targetType !== 0 && !installedInputs.has(String(control.target_source || '')))
         errors.push(`${label}: choose a fitted target-source input.`);
+      if (targetType === 3 && !(hwCfg.variables || []).some(v=>v.id===control.target_source))
+        errors.push(`${label}: choose an internal target variable.`);
       if (targetType === 2 && Number(control.target_input_min) === Number(control.target_input_max))
         errors.push(`${label}: target-source input low and high cannot be equal.`);
       if (Number(control.output_min) > Number(control.output_max))
@@ -647,6 +668,9 @@ async function saveConfig() {
   // device fields and ordinary HTML range constraints; do not force unrelated
   // engine safety acknowledgements for a Wi-Fi name or loop-rate change.
   if (CONFIG_SURFACE === 'controllers' && !await validateBeforeSave(cfg)) return;
+// OT_CONTROLLERS_ONLY_BEGIN
+  if(window.OTUnits && !await OTUnits.review(hwCfg,cfg))return;
+// OT_CONTROLLERS_ONLY_END
   if (CONFIG_SURFACE === 'system') {
     // Legacy or future-hardware values elsewhere on System must not block an
     // unrelated Appearance save. Validate only controls changed in this edit.
@@ -740,6 +764,8 @@ async function _saveControllerChanges(payload, saveMsg, confirmButton) {
     safety: JSON.parse(JSON.stringify(hwCfg.safety || {})),
     oil_loops: JSON.parse(JSON.stringify(hwCfg.oil_loops || []))
   };
+  if(JSON.stringify(hwCfg.variables || []) !== JSON.stringify(_controllerHardwareSnap.variables || []))
+    hardwarePatch.variables = JSON.parse(JSON.stringify(hwCfg.variables || []));
   if(window._otControllerCleanupReview?.length){
     const response=await fetch('/api/hardware',{cache:'no-store',signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error('Could not read the current sequence; nothing has been written');

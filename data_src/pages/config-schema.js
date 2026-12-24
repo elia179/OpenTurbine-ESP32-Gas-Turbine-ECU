@@ -327,6 +327,12 @@ function _formatValue(el, rawVal) {
 }
 
 // OT_CONTROLLERS_ONLY_BEGIN
+const VARIABLE_RESET_CHOICES = [[2,'Startup'],[4,'Running'],[8,'Shutdown'],[1,'Standby']];
+function variableResetModes(row) { return Number(row.reset_modes ?? 2) & 15; }
+function variableResetSummary(row) {
+  const modes = VARIABLE_RESET_CHOICES.filter(([bit])=>variableResetModes(row)&bit).map(([,label])=>label);
+  return modes.length ? 'Reset on '+modes.join(', ') : 'Reset on power-up only';
+}
 function _controllerHardwareChanges() {
   const changes = [];
   const current = hwCfg || {};
@@ -343,16 +349,29 @@ function _controllerHardwareChanges() {
     const before = _controllerHardwareSnap[section] || {};
     const after = current[section] || {};
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if(key.endsWith('_variable')){
+        const name=id=>(hwCfg.variables||[]).find(v=>v.id===id)?.name||'Fixed value';
+        if((before[key]||'')!==(after[key]||''))changes.push({key:'__'+key,label:key.replaceAll('_',' '),was:name(before[key]),now:name(after[key])});
+        continue;
+      }
       if (!!before[key] === !!after[key]) continue;
       changes.push({key:`__${section}_${key}`, label:labels[section][key] ||
         `${section === 'safety' ? 'Safety' : 'Controller'} / ${key.replace(/_/g, ' ')}`,
       was:before[key] ? 'On' : 'Off', now:after[key] ? 'On' : 'Off', inactive:false});
     }
   }
+  const oldVariables = new Map((_controllerHardwareSnap.variables || []).map(row=>[row.id,row]));
+  const newVariables = new Map((current.variables || []).map(row=>[row.id,row]));
+  const describeVariable = row => row ? `${row.name} · initial ${row.initial} · range ${row.minimum}–${row.maximum} · ${variableResetSummary(row)}` : '(none)';
+  for (const id of new Set([...oldVariables.keys(),...newVariables.keys()])) {
+    const before = oldVariables.get(id),after = newVariables.get(id);
+    if(JSON.stringify(before)!==JSON.stringify(after))
+      changes.push({key:'__variable_'+id,label:'Internal variable',was:describeVariable(before),now:describeVariable(after),inactive:false});
+  }
   const oldLoops = _controllerHardwareSnap.oil_loops || [];
   const newLoops = current.oil_loops || [];
   const loopLabels = {enabled:'Enabled', pressure_input:'Pressure input', pump_output:'Pump output',
-    target_source:'Target source', target_bar:'Target pressure', target_high_bar:'High target pressure',
+    target_source:'Target source', target_variable:'Pressure variable', target_bar:'Target pressure', target_high_bar:'High target pressure',
     speed_min_rpm:'Minimum speed', speed_max_rpm:'Maximum speed'};
   const nameForLoop = loop => {
     const outputs = hwCfg?.channel_registry?.outputs || [];
@@ -378,7 +397,10 @@ function _controllerHardwareChanges() {
       if (key==='controller_id'||JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
       changes.push({key:`__oil_loop_${index}_${key}`,
         label:`Oil-pressure controller ${index + 1} / ${loopLabels[key] || key.replace(/_/g, ' ')}`,
-        was:display(before[key]), now:display(after[key]), inactive:false});
+        was:key==='target_source'?['Fixed pressure','Main fuel demand','N1','N2','Internal variable'][Number(before[key])]||display(before[key]):
+          key==='target_variable'?oldVariables.get(before[key])?.name||display(before[key]):display(before[key]),
+        now:key==='target_source'?['Fixed pressure','Main fuel demand','N1','N2','Internal variable'][Number(after[key])]||display(after[key]):
+          key==='target_variable'?newVariables.get(after[key])?.name||display(after[key]):display(after[key]),inactive:false});
     }
   }
   return changes;
@@ -398,16 +420,17 @@ function _controllerRuleChanges() {
   const fieldLabels = {activate_events:'Activate when',activate_event:'Activate when',deactivate_events:'Deactivate when',name:'Name', enabled:'Enabled', kind:'Control method', source:'Input',
     target:'Output', op:'Direction', threshold:'Switch point', hysteresis:'Hysteresis', confirm_ms:'Condition confirmation time',
     on_value:'On output', off_value:'Off output', input_min:'Input low', input_max:'Input high',
-    output_min:'Output low', output_max:'Output high', mode_mask:'Operating states',
+    low_variable:'Low output source',high_variable:'High output source',output_min:'Output low', output_max:'Output high', mode_mask:'Operating states',
     use_idle_as_mapping_minimum:'Use idle fuel',
     use_idle_rpm_as_target_minimum:'Use idle RPM',
     target_source_type:'Target selection', target_source:'Target input', target_fixed:'Fixed target',
     target_low:'Low target', target_high:'High target', target_input_min:'Target input low',
     target_input_max:'Target input high', response_gain:'Immediate response',
     integral_gain:'Correction rate', deadband:'Target deadband'};
+  for(const [k,v] of Object.entries(fieldLabels))fieldLabels[k+'_variable']=v+' source';
   const nameFor = (id, direction) => {
     const rows = hwCfg?.channel_registry?.[direction] || [];
-    return rows.find(row => String(row.id) === String(id))?.name || id || '(none)';
+    return rows.find(row => String(row.id) === String(id))?.name || (hwCfg.variables||[]).find(row=>row.id===id)?.name || id || '(none)';
   };
   const format = (key, value, rule={}) => {
     const events=window.OTControllerTiming?.events||['Sequencer block','Entering Startup','Entering Running','Entering Shutdown','Entering Standby'];
@@ -415,12 +438,13 @@ function _controllerRuleChanges() {
     if(key==='activate_events'||key==='deactivate_events')return events.filter((_,i)=>Number(value)&(1<<i)).join(' or ')||'(none)';
     if (key === 'confirm_ms') return `${Number(value||0)} ms`;
     if (key === 'enabled') return value !== false ? 'On' : 'Off';
+    if(key.endsWith('_variable'))return value?nameFor(value,'inputs'):'Fixed value';
     if (key === 'use_idle_as_mapping_minimum') return value === true ? 'On' : 'Off';
     if (key === 'use_idle_rpm_as_target_minimum') return value === true ? 'On' : 'Off';
     if (key === 'kind') return [controllerSwitchInput(rule.source)?'Switch state':'On / Off with hysteresis', 'Map input to output',
       'Hold a feedback target', 'Fixed output'][Number(value)] || String(value);
     if (key === 'op') return controllerSwitchInput(rule.source)?(Number(value)===1?'Switch is OFF':'Switch is ON'):(Number(value)===1?'Input is below threshold':'Input is above threshold');
-    if (key === 'target_source_type') return ['Fixed value', 'Input switch', 'Variable input'][Number(value)] || String(value);
+    if (key === 'target_source_type') return ['Fixed value', 'Input switch', 'Variable input', 'Internal variable'][Number(value)] || String(value);
     if (key === 'mode_mask') return [[1,'Standby'],[2,'Startup'],[4,'Running'],[8,'Shutdown']]
       .filter(([bit]) => Number(value) & bit).map(([,label]) => label).join(', ') || '(none)';
     if (key === 'source' || key === 'target_source') return nameFor(value, 'inputs');
@@ -430,6 +454,10 @@ function _controllerRuleChanges() {
     if (['response_gain','integral_gain'].includes(key)) {
       const meta=controllerInputDisplay(rule.source);
       return `${Number((Number(value)*100/meta.scale).toFixed(4))}% / ${meta.unit||'unit'}${key==='integral_gain'?' / s':''}`;
+    }
+    const variable = (hwCfg.variables || []).find(row=>row.id===rule.target);
+    if (variable && ['on_value','off_value','output_min','output_max'].includes(key)) {
+      return Number((variable.minimum+Number(value)*(variable.maximum-variable.minimum)).toPrecision(7));
     }
     if (['on_value','off_value','output_min','output_max'].includes(key))
       return `${Number((Number(value) * 100).toFixed(4))}%`;
@@ -599,6 +627,9 @@ function _markDirty() {
   _refreshChangedBorders();
 }
 function _clearDirty() {
+// OT_CONTROLLERS_ONLY_BEGIN
+  window.OTUnits?.baseline(hwCfg,cfg);
+// OT_CONTROLLERS_ONLY_END
   _cfgDirty = false;
   _controllerRulesDirty = false;
   _controllerHardwareDirty = false;
@@ -608,7 +639,7 @@ function _clearDirty() {
 // OT_CONTROLLERS_ONLY_BEGIN
   _controllerRulesSnap = JSON.parse(JSON.stringify(cfg?.rules || []));
   _controllerHardwareSnap = JSON.parse(JSON.stringify({controllers:hwCfg?.controllers || {},
-    safety:hwCfg?.safety || {}, oil_loops:hwCfg?.oil_loops || []}));
+    safety:hwCfg?.safety || {}, oil_loops:hwCfg?.oil_loops || [], variables:hwCfg?.variables || []}));
 // OT_CONTROLLERS_ONLY_END
   const btn = document.getElementById('btn-save');
   const discard = document.getElementById('btn-discard');

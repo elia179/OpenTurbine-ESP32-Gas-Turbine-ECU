@@ -510,7 +510,7 @@ The Hardware card labels these values as **Pulse at 0% command** and **Pulse at 
 
 On OpenTurbine PCB power PWM outputs, **Minimum running duty** applies to a nonzero command. At 0% command, the output uses the selected **Brake** or **Coast** mode.
 
-For an ESC that learns endpoints, open **Teach ESC endpoints**. Select **High → Low**, **High → Low → Mid**, or **Mid → High → Low** according to its manual. Edit pulse widths, reorder steps, or add and remove them before starting. **Start teaching** previews the first pulse. Press **Next** to send it. After each cue from the ESC, press **Next** to send the next pulse or **Finish teaching** after the last one. Each pulse has a 60-second timeout. Waiting never advances the sequence. **End test** restores the pre-test pulse. Keep the driven mechanism and fuel disconnected during this bench test.
+For an ESC that learns endpoints, open **Teach ESC endpoints**. Select **High → Low**, **High → Low → Mid**, or **Mid → High → Low** according to its manual. Edit pulse widths or add and remove steps before starting. Drag the dotted handle to reorder steps, or focus it and use the up and down arrow keys. Custom sequence steps use the same controls. **Start teaching** previews the first pulse. Press **Next** to send it. After each cue from the ESC, press **Next** to send the next pulse or **Finish teaching** after the last one. Each pulse has a 60-second timeout. Waiting never advances the sequence. **End test** restores the pre-test pulse. Keep the driven mechanism and fuel disconnected during this bench test.
 
 Save stop/neutral and full forward as operating endpoints. The teach-only brake/reverse pulse is excluded from normal 0–100% engine commands. The pump’s minimum reliable output is a separate calibration.
 
@@ -605,6 +605,61 @@ In **System → Appearance** or **Tools → Appearance**, turn off **Automatical
 For a low-oil switch or another condition requiring an immediate fault, choose **Request Fault Shutdown** as the controller target. This records the controller name and cuts fuel, ignition and starter immediately while preserving protective oil/cooling handling. **Request Normal Shutdown** remains a separate option. Choose activation when oil pressure is expected, such as entering Running or a sequencer block after oil prime, to avoid tripping on the expected unpressurised startup condition. Controller activation fields are directly visible inside the open controller card.
 
 Event history rotates automatically. Event JSON/CSV views select the latest valid records even if older records are damaged or the recorder's count is still being initialised. When completed CSV sessions prevent new events from fitting within the filesystem reserve, the oldest eligible sessions are reclaimed. Invalid event responses show an error instead of an empty run summary. Full raw history remains available through Event NDJSON.
+
+### Internal variables
+
+Open **Controllers → Internal variables** to define up to five named values.
+The section sits above **Shutdown & Protection**. Select **Variable settings**
+under a linked field to open its definition. From Sequence this opens a new tab
+so you can keep your place. Hover over the selected value to see its initial
+value and range.
+Dashboard cards infer units from the fields that read the number. For example,
+a pressure target of 4 bar displays as about 58 psi with psi selected. A step
+that only sets the variable does not give it a unit.
+If a save introduces conflicting units, review the linked settings or choose
+**Keep both** (or **Keep all** for more than two links). The ECU passes the same number to each field. The dashboard
+leaves mixed or unknown values unitless. Seconds and milliseconds are different
+uses, as are absolute temperatures and changes in temperature.
+
+Each variable has a name, initial value, minimum and maximum. Use 0 and 1 for two-state logic.
+Values always start at their configured initial values at power-up. Under
+**Reset to initial value when**, select any combination of entering Startup,
+Running, Shutdown and Standby. Startup is selected by default. A reset occurs
+once at the selected transition, before the new mode’s sequence and controller
+commands. With all boxes cleared, the value persists between runs until power-up or configuration reload.
+Live changes do not write to flash.
+
+For a changing idle speed, create a variable with the desired RPM range and
+select it under **Idle Target (N1/N2)**. For a pressure target use bar.
+Fixed idle fuel and controller output percentages accept variables within
+0–100. A value of 34 means 34%. Use the arrow inside a numeric field to select a variable.
+Choose **Type a number** to restore the previous number. A greyed-out option
+has a range outside the field's limits. Define pressure in bar and temperature
+in degrees Celsius, even when the display uses other units.
+Controllers read linked values as they run. Sequence steps read their linked
+settings when the step starts. An output action reads its value when it executes.
+Use seconds for a Timed Delay and milliseconds for waits labelled ms. **Use idle fuel** takes precedence at minimum throttle.
+When the variable is unavailable the saved fixed value is used.
+Each sequence holds up to 32 blocks. A start or end action can also set a
+variable on an existing block without taking another block slot.
+
+For an oil pump that needs 4 bar during pre-lubrication and 2.8 bar later,
+create a number named Oil pressure target, a range covering
+both values, and an initial value of 4. Set the oil-pressure controller's
+**Pressure target set by** to **Pressure value**. In **Pressure target**,
+use the arrow to select **Oil pressure target**. In the startup
+sequence, add **Set Output** or a start/end action, select Oil pressure target,
+and enter 2.8 when the pressure should change. The collapsed Set Output card shows the configured value. The same pump controller
+retains ownership and its normal pressure and feedback-loss protections.
+The variable must be within the supported 0–20 bar range.
+
+A threshold or mapping controller can write to a variable using a switch
+or sensor as its source. Other controllers and custom wait conditions can
+read the variable. A feedback controller can use a variable directly as
+its engineering-unit target. Commands remain within its configured range.
+Controller activation and ownership rules apply to variables as well.
+Use Edit cards on the dashboard to show, position or resize individual variable cards. They are hidden by default.
+Remove references before changing a variable's range or deleting it.
 
 Open **Controllers → Output controllers → + Create controller** when a fitted output needs behavior not covered by a common turbine controller. Any fitted sensor, switch, or operator input can switch an unowned compatible output at a threshold with hysteresis, map an input range to a variable output, or hold a feedback target. Feedback targets may be fixed, selected by a switch, or mapped from another variable input.
 

@@ -372,7 +372,12 @@ body.dashboard-card-editing.dashboard-custom-layout .dashboard-drag-handle{displ
 .dashboard-custom-layout.dashboard-card-editing .dashboard-customizable-card > .label{padding-left:2rem;padding-right:2rem;min-height:2rem}
 .dashboard-arrange-hint{display:none;color:var(--dim);font-size:.7rem;margin:-.15rem 0 .65rem}
 body.dashboard-card-editing .dashboard-arrange-hint{display:block}
-.dashboard-layout-action{font-size:.7rem;min-height:30px;padding:.15rem .55rem;background:var(--surface);color:var(--dim);border:1px solid var(--border);border-radius:4px;letter-spacing:0;text-transform:none}
+.dashboard-layout-action{font-size:.7rem;min-height:44px;padding:.15rem .55rem;background:var(--surface);color:var(--dim);border:1px solid var(--border);border-radius:4px;letter-spacing:0;text-transform:none}
+@media(max-width:400px){
+  .dashboard-view-controls .unit-controls span{display:none}
+  .dashboard-view-controls .dashboard-layout-action{padding-inline:.35rem}
+  .dashboard-view-controls{gap:.25rem}
+}
 .dashboard-layout-action[hidden],#dashboard-custom-section[hidden]{display:none!important}
 body.dashboard-custom-layout .telemetry-group:not(#dashboard-custom-section),
 body.dashboard-custom-layout #di-states-wrap,
@@ -458,8 +463,12 @@ section:has(> .dashboard-user-hidden:only-child){display:none!important}
   font-family: var(--font-mono);
   margin-top: 0.3rem;
   letter-spacing: 0.02em;
+  min-height: 1.2em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.gauge-abs-label:empty { display: none; }
+.gauge-abs-label:empty { visibility: hidden; }
 /* Approach-to-limit warning shown under the gauge bar (sibling of the
    abs label, not its parent — style the warn span itself). */
 .gauge-approach-warn {
@@ -1184,7 +1193,7 @@ textarea.field-error {
 .esc-body summary { cursor: pointer; font-weight: 600; }
 .esc-body details > label { display: block; margin: .7rem 0; max-width: 24rem; }
 .esc-step { display: grid; grid-template-columns: minmax(0,1fr) 2.5rem 2.5rem; gap: .45rem; align-items: end; margin-bottom: .45rem; max-width: 24rem; }
-.esc-step button { padding: .3rem; min-height: 2rem; }
+.esc-step button { padding: .3rem; min-height: 2.5rem; }
 .esc-body p { margin: 0; }
 .esc-body .esc-note { margin: .7rem 0; color: var(--dim); font-size: .82rem; }
 .esc-body p:empty { display: none; }
@@ -1208,7 +1217,7 @@ textarea.field-error {
 
 /* ── Telemetry cards density ─────────────────────────────────── */
 .card.small     { padding: 0.7rem 1rem; }
-.telemetry .card { padding: 0.7rem 1rem; }
+.telemetry .card { min-width: 0; padding: 0.7rem 1rem; }
 
 /* ── Misc utility ────────────────────────────────────────────── */
 .oil-sub       { font-size: 0.66rem; color: var(--dim); margin-top: 0.2rem; font-family: var(--font-ui); }
@@ -1222,9 +1231,6 @@ textarea.field-error {
 .card:has(> .dashboard-card-details>summary:focus-visible),
 .gs-banner:has(> .dashboard-card-details>summary:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 .command-details.dashboard-card-details:not([open]){margin-top:0}
-details.config-group[data-group="safety"]{border-inline-start:3px solid var(--accent)}
-details.config-group[data-group="safety"]>summary{background:color-mix(in srgb,var(--accent) 7%,transparent)}
-details.config-group[data-group="safety"]>summary .group-title{color:var(--accent)}
 .calibration-pump-controls{margin-top:.45rem}
 .calibration-pump-toggle{display:inline-flex;align-items:center;gap:.5rem;min-height:36px;font-size:.85rem;cursor:pointer}
 .calibration-pump-controls [data-pump-settings]>p{margin:.35rem 0;font-size:.82rem}
@@ -1323,7 +1329,7 @@ details.config-group[data-group="safety"]>summary .group-title{color:var(--accen
 
   /* Sequence block action buttons — larger tap targets */
   .blk-btn { min-height: 36px; padding: 0.35rem 0.7rem; }
-  .cblk-mv-btn { min-height: 32px; min-width: 2rem; }
+
 
   /* Log detail: allow horizontal scroll for wide tables */
   .run-detail.open { overflow-x: auto; }
@@ -2074,7 +2080,7 @@ label:has(> #cfg-restore-file) { max-width:100%; }
 }
 
 .block-header {
-  display: flex; align-items: center; gap: 0.7rem;
+  flex-wrap:wrap;display: flex; align-items: center; gap: 0.7rem;
   padding: 0.65rem 0.85rem;
   cursor: pointer;
   user-select: none;
@@ -2090,7 +2096,7 @@ label:has(> #cfg-restore-file) { max-width:100%; }
 .badge-wait   { background: var(--blue);   color: color-mix(in srgb, var(--blue) 22%, #000); }
 .badge-check  { background: var(--green);  color: color-mix(in srgb, var(--green) 22%, #000); }
 
-.block-name { font-weight: 600; font-size: 0.88rem; flex: 1; min-width: 0; }
+.block-name { font-weight: 600; font-size: 0.88rem; flex: 1 1 9rem; min-width: 0; overflow-wrap:anywhere; }
 .block-cond {
   font-size: 0.7rem; color: var(--dim); background: var(--bg);
   padding: 0.18rem 0.55rem; border-radius: 12px; flex-shrink: 0;
@@ -2129,9 +2135,8 @@ label:has(> #cfg-restore-file) { max-width:100%; }
     gap: 0.45rem;
     padding: 0.65rem;
   }
-  .block-name {
-    min-width: 0;
-  }
+  .block-cond {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .block-actions {flex-wrap:wrap}
   .block-actions {
     flex: 1 0 100%;
     justify-content: flex-end;
@@ -2267,32 +2272,20 @@ label:has(> #cfg-restore-file) { max-width:100%; }
 .cblk-add-btn:hover { background: var(--accent); color: color-mix(in srgb, var(--accent) 22%, #000); }
 
 .cblk-step-badge { font-size: 0.61rem; font-weight: 700; letter-spacing: 0.06em; padding: 0.18rem 0.45rem; border-radius: 3px; flex-shrink: 0; white-space: nowrap; font-family: var(--font-ui); }
-.cblk-mv-btn,
-.cblk-mv-spacer {
-  width: 1.5rem;
-  min-width: 1.5rem;
-  height: 1.45rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  color: var(--dim);
-  cursor: pointer;
-  padding: 0;
-  font-size: 0.72rem;
-  line-height: 1;
-  text-align: center;
-  font-family: var(--font-ui);
-}
-.cblk-mv-spacer {
-  border-color: transparent;
-  pointer-events: none;
-}
-.cblk-mv-btn:hover { border-color: var(--accent); color: var(--accent); }
+.step-grip[hidden] { display:none; }
+.step-grip { display:inline-flex; align-items:center; justify-content:center; padding:0; width:2.5rem; min-height:2.5rem; cursor:grab; touch-action:none; }
+.step-grip:active { cursor:grabbing; color:var(--accent); }
+.step-before { box-shadow:inset 0 2px var(--accent); }
+.step-after { box-shadow:inset 0 -2px var(--accent); }
 
-.cblk-output-row { display: flex; gap: 0.4rem; align-items: center; }
+.cblk-output-row{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;border-top:1px solid var(--border);padding:.5rem 0}
+.step-head{display:flex;align-items:center;gap:.4rem;width:100%}
+.step-head .cblk-step-badge{margin-right:auto}
+.step-head button{min-width:2.5rem;min-height:2.5rem;font-size:1rem}
+.cblk-output-row .step-output{flex:1.35!important}
+.cblk-output-row>input,.cblk-output-row>select{flex:1;min-width:0}
+.cblk-output-row :is(input,select){min-height:2.4rem}
+@media(max-width:540px){.cblk-output-row .step-output{flex:0 0 100%!important}}
 .cblk-output-row select, .cblk-output-row input[type=number] { font-family: var(--font-mono); font-size: 0.82rem; padding: 0.28rem 0.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; color: var(--text); width: 100%; }
 .cblk-output-row input[type=number]:focus, .cblk-output-row select:focus { outline: none; border-color: var(--accent); }
 
@@ -2489,16 +2482,16 @@ html[data-dashboard-accents="on"] body[data-page="dashboard"] :is(
 
 /* System categories are major sections, so their accent belongs on the top
    edge. Repeated controller stages and sequencer blocks retain left rails. */
-.system-surface .system-category { border-top: 3px solid var(--accent); }
-.system-surface .system-category > summary {
+main .system-category { border-top: 3px solid var(--accent); }
+main .system-category > summary {
   border-left: 0;
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 100%);
 }
-.system-surface .system-subcard-grid > .config-group[open] > summary {
+main .system-subcard-grid > .config-group[open] > summary {
   border-top: 0;
   background: transparent;
 }
-.system-surface .system-subcard-grid > .config-group .cfg-section {
+main .system-subcard-grid > .config-group .cfg-section {
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -2607,3 +2600,17 @@ body.dashboard-awaiting-snapshot #adv-act-section {
 .oil-config-warnings p { margin:.25rem 0; }
 
 .cfg-warning-count { display:inline-flex; flex:0 0 auto; padding:.12rem .35rem; border:1px solid var(--yellow); border-radius:5px; color:var(--yellow); font-size:.66rem; line-height:1.3; white-space:nowrap; }
+
+/* Live status text uses an allocated single line. Full explanations remain in the title. */
+.dashboard-status-slot { min-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* One numeric field, with a native source picker at its trailing edge. */
+.variable-settings{display:block;color:var(--accent);font-size:.77rem;line-height:1.6;text-decoration:underline}
+.var-number{display:block;position:relative;min-width:0;width:100%;flex:1}
+.var-number.linked>input{display:none!important}
+.var-number>select{width:100%;min-width:0;text-overflow:ellipsis}
+.var-number>input::-webkit-inner-spin-button{appearance:none}
+.var-number:not(.linked)>input{appearance:textfield;width:100%;padding-right:2.6rem!important;box-sizing:border-box}
+.var-number:not(.linked)>select{position:absolute;inset:0 0 0 auto;width:2.5rem!important;height:100%;min-width:0!important;opacity:0;cursor:pointer}
+.var-number:not(.linked)::after{content:'';position:absolute;right:1rem;top:45%;width:.42rem;height:.42rem;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-50%) rotate(45deg);pointer-events:none}
+.var-number:focus-within{outline:1px solid var(--accent);border-radius:6px}

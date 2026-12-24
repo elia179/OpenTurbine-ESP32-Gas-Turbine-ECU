@@ -3498,6 +3498,10 @@ namespace Hardware {
     inline float oilLoopTargetBar(const HardwareConfig::OilLoopDef& loop,
                                   const EngineData& ed,
                                   float startupTargetOverride = 0.0f) {
+        if (loop.targetSource == 4) {
+            const float target = HardwareConfig::variables.read(loop.targetVariable);
+            return isfinite(target) ? constrain(target, 0.0f, 20.0f) : loop.targetCentiBar / 100.0f;
+        }
         if (ed.mode == SysMode::STARTUP && startupTargetOverride > 0.0f &&
             loop.pumpOutputIndex < HardwareConfig::channelRegistry.outputCount &&
             HardwareConfig::channelRegistry.ownsCoreOutput(
@@ -3710,7 +3714,11 @@ namespace Hardware {
         if (hw.hasGovernor && hw.hasN2Rpm && (mode == SysMode::RUNNING || governorHandoff))
             g_ctrlGovernor.tick();
         // Keep the last learned endpoint for controllers active during a normal shutdown.
-        if (hw.hasDynamicIdle && mode == SysMode::RUNNING) g_ctrlDynamicIdle.tick();
+        if (hw.hasDynamicIdle && mode == SysMode::RUNNING) {
+            g_ctrlDynamicIdle.targetRpm = HardwareConfig::idleTarget(0,Config::idleTargetRpm);
+            g_ctrlDynamicIdle.targetPressure = HardwareConfig::idleTarget(1,Config::idleTargetPressure);
+            g_ctrlDynamicIdle.tick();
+        }
         else if (!hw.hasDynamicIdle || mode != SysMode::SHUTDOWN || ed.faultLatched)
             ed.automaticIdleMappingDemand = -1.0f;
     }

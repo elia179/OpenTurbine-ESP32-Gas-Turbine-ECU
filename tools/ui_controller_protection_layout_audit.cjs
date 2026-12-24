@@ -25,6 +25,37 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    await page.waitForFunction(()=>Array.from(document.querySelector('style[data-ot-config-workspace]').sheet.cssRules)
     .some(rule=>rule.selectorText==='.cfg-workspace-card' && rule.style.borderRadius==='14px'));
    await page.locator('#oil-loop-protection-1').waitFor({state:'attached'});
+   const sections=page.locator('details.system-category');
+   assert.deepEqual(await sections.evaluateAll(rows=>rows.map(el=>[el.id,el.open])),[
+    ['output-controllers',true],['built-in-subsystems',true],['shared-settings',true]
+   ]);
+   const shared=page.locator('#shared-settings');
+   await shared.locator(':scope > summary').click();
+   await page.locator('#shared-settings:not([open])').waitFor({timeout:4000});
+   // WebKit retains geometry for descendants clipped by closed details.
+   assert.ok(await shared.evaluate(el=>el.offsetHeight<=el.querySelector('summary').offsetHeight+4));
+   await page.locator('#cfg-search').fill('oil');
+   await page.locator('#shared-settings[open]').waitFor();
+   await page.locator('#cfg-search').fill('');
+   await page.evaluate(()=>document.querySelectorAll('.config-group').forEach(el=>el.open=false));
+   for(const width of [320,1024]){
+    await page.setViewportSize({width,height:768});
+    const layout=await page.evaluate(async()=>{
+     // Compare settled chevrons after closing the search results.
+     await new Promise(resolve=>requestAnimationFrame(resolve));
+     await Promise.all([...document.querySelectorAll('.group-chevron')].flatMap(el=>el.getAnimations().map(anim=>anim.finished.catch(()=>{}))));
+     const summaries=[...document.querySelectorAll('.control-definition-card>summary,[data-group="safety"]>summary')].filter(s=>s.clientWidth);
+     return summaries.map(s=>{
+      const title=s.querySelector('.group-title'),arrow=s.querySelector('.group-chevron');
+      return {text:title.textContent,size:getComputedStyle(title).fontSize,right:arrow?.getBoundingClientRect().right,overflow:s.scrollWidth-s.clientWidth};
+     });
+    });
+    assert.ok(layout.some(s=>s.text==='Internal variables')&&layout.some(s=>s.text==='Shutdown & Protection'));
+    for(const s of layout){
+     assert.equal(s.size,layout[0].size,s.text);
+     assert.ok(Math.abs(s.right-layout[0].right)<2&&s.overflow<=1,JSON.stringify(layout));
+    }
+   }
    await page.evaluate(()=>document.querySelectorAll('details').forEach(el=>el.open=true));
    const controller=page.locator('[data-group="oil-loop-oil_pump"]'),protection=page.locator('#oil-loop-protection-0');
    assert.equal(await controller.getByLabel('If running pressure stays low').count(),0);

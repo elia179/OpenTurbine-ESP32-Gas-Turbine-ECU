@@ -63,11 +63,10 @@ static volatile bool     _endPending   = false;
 #if defined(OT_PLATFORM_ESP32S3)
 static constexpr size_t  SESSION_MAX_RESERVE_BYTES = 150 * 1024;
 #else
-// A full unified-config restore temporarily needs the uploaded file, its two
-// staged sections, and the atomic save candidate.  The previous 48 KiB cap was
-// exhausted by a 40-cycle hardware soak, leaving 44 KiB free and making an
-// otherwise valid restore fail. Keep the Classic's full one-eighth reserve.
-static constexpr size_t  SESSION_MAX_RESERVE_BYTES = 72 * 1024;
+// Full restores release the upload before writing the candidate and only
+// stage settings. Keep 64 KiB for recovery, leaving two more 4 KiB sectors
+// for event records on Classic with a long sequence installed.
+static constexpr size_t  SESSION_MAX_RESERVE_BYTES = 64 * 1024;
 #endif
 static constexpr size_t  SESSION_MIN_RESERVE_BYTES = 32 * 1024;
 static constexpr uint32_t SESSION_FREE_CHECK_MS = 5000;

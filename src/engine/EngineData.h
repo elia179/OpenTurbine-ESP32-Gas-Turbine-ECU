@@ -1,6 +1,7 @@
 #pragma once
 #include "Types.h"
 #include "../system/ChannelRegistry.h"
+#include "../system/ControlVariables.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <math.h>
@@ -111,6 +112,7 @@ struct EngineData {
     volatile bool     flameDetected   = false;
     volatile uint32_t flameSampleSeq  = 0;
     volatile uint32_t flameSampleMs   = 0;
+    volatile float    internalVariableValues[ControlVariables::Capacity] = {};
     volatile float    registryInputValue[ChannelRegistry::MAX_INPUT_CHANNELS] = {};
     volatile bool     registryInputHealthy[ChannelRegistry::MAX_INPUT_CHANNELS] = {};
     // Canonical sample metadata for registry-backed safety/sequence inputs.

@@ -14,8 +14,8 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
   <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
   <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" class="active" title="Calibrate fitted analog, servo, pressure, temperature, current, and flow inputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, afterburner sequences, block timings, and control rules.">Sequence</a>
+  <a href="/calibration.html" class="active" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
+  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
   <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
   <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
   <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       <span id="calibration-jump-count"></span>
     </div>
     <p id="calibration-empty" hidden>No calibration is available for the saved setup. <a href="/hardware.html">Review fitted hardware</a>.</p>
-    <small id="calibration-save-note" hidden>Save each calibration in its card. Some settings saves restart the ECU.</small>
+    <small id="calibration-save-note" hidden>Save each calibration in its card. Some calibrations require an ECU restart.</small>
   </div>
 
   <div class="sensor-row" id="thrust-cal-row" style="display:none">
@@ -883,11 +883,25 @@ document.addEventListener('DOMContentLoaded', () => {
   syncCalibrationPressureUnits();
   refreshCalibrationTemperatureLabels();
   oilCalibrationModeChanged();
+  // Put operator inputs and sensor calibration before powered output calibration.
+  const order = ['throttle','idle','adc-switch','oil-press','fuelpress','p1','p2',
+    'oiltemp','flame','ab-flame','fuelflow','battvolt','torque','thrust',
+    'glow-current','oilpump-current','igniter-current','igniter2-current','fuelpump-min'];
+  for (const key of order) {
+    const row = document.getElementById(key+'-cal-row');
+    if (row) row.parentElement.appendChild(row);
+  }
   renderNamedSensorCalibration();
   renderEscCalibration(hw);
   renderOutputCurrentCalibrations(hw);
   configureAdcVoltageControls();
   renderAdcSwitchCalibration();
+  function labelCalibration(row, name) {
+    document.querySelectorAll(`#${row}-cal-row .wizard-title`).forEach(title => {
+      const base = title.dataset.baseTitle ??= title.textContent.trim();
+      title.textContent = base.toLowerCase().startsWith(name.toLowerCase()+' ') ? base : name+' · '+base;
+    });
+  }
   // Keep fitted channel names on the calibration rows while preserving their
   // live health dots. Purpose names remain in the explanatory field labels.
   for (const [row, purpose] of [
@@ -903,7 +917,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const name = document.createElement('span');
     name.className = 'configured-channel-name'; name.textContent = channel.name;
     header.appendChild(name);
-    document.querySelectorAll(`#${row}-cal-row .wizard-title`).forEach(title => { title.textContent = channel.name + ' · ' + title.textContent; });
+    labelCalibration(row,channel.name.trim());
   }
   for (const [row,purpose] of [['fuelpump-min','main_fuel'],['glow-current','glow_plug'],['oilpump-current','oil_pump'],['igniter-current','igniter'],['igniter2-current','ab_igniter']]) {
     const channels=row==='fuelpump-min' ? (fuelMetering ? [fuelMetering] : []) :
@@ -912,7 +926,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const name=channels[0].name.trim();
     const header=document.querySelector(`#${row}-cal-row .sensor-name`);
     if(header) header.textContent=name + (row==='fuelpump-min' ? ' · Minimum Reliable Fuel-Metering Output' : ' current');
-    document.querySelectorAll(`#${row}-cal-row .wizard-title`).forEach(title=>{title.textContent=name+' · '+title.textContent;});
+    labelCalibration(row,name);
   }
   for (const [purpose, key, fallback] of [
     ['p1_pressure', 'p1', 'Pressure 1'],
@@ -1819,6 +1833,8 @@ function renderNamedSensorCalibration() {
     if (row) addPressurePumpControls(row, pumps);
   }
   addPressurePumpControls(document.getElementById('fuelflow-cal-row'), pumps, true);
+  let bridgeAnchor = document.getElementById('thrust-cal-row');
+  let sensorAnchor = document.getElementById('p2-cal-row');
   for (const [index, input] of (registry?.inputs || []).entries()) {
     const pulse = Number(input.driver) === 2;
     const flow = ['general_flow','oil_flow','scavenge_flow'].includes(input.purpose) ||
@@ -1838,7 +1854,8 @@ function renderNamedSensorCalibration() {
       const key = 'bridge-' + index;
       wizard.id = key + '-loadcell-wizard';
       row.append(heading,wizard);
-      document.getElementById('thrust-cal-row').after(row);
+      bridgeAnchor.after(row);
+      bridgeAnchor = row;
       renderLoadCellWizard(key,input);
       continue;
     }
@@ -1863,7 +1880,8 @@ function renderNamedSensorCalibration() {
           channel?.healthy === true && Number.isFinite(channel.value) ? channel.value.toFixed(0) + ' RPM' : 'N/A';
       });
     }
-    document.getElementById('p2-cal-row').after(row);
+    sensorAnchor.after(row);
+    sensorAnchor = row;
     if (pulse) addPulseFlowCapture(row, input);
     else addNamedAnalogCapture(row, input, flow ? 'flow' : pressure ? 'pressure' : '', unit);
     if (flow || pressure) addPressurePumpControls(row, pumps, flow);
@@ -2066,8 +2084,7 @@ function renderEscCalibration(hw) {
     const running = !!session;
     for (const control of [output, preset, stop, forward, field('add'), save, ...rows.querySelectorAll('input,button')])
       control.disabled = running || busy;
-    const first = rows.querySelector('button');
-    if (first) first.disabled = true;
+    if (steps.length === 1) rows.querySelector('.step-grip').disabled = true;
     next.disabled = busy || !steps.length || steps.some(step=>!pulseValid(step.us));
     cancel.disabled = busy || !running;
     next.textContent = !running ? 'Start teaching' : index < steps.length
@@ -2077,12 +2094,12 @@ function renderEscCalibration(hw) {
     rows.replaceChildren(...steps.map((step,i)=>{
       const row=document.createElement('div'); row.className='esc-step';
       row.innerHTML=`<label>${labels[step.kind]} (µs)<input type="number" min="500" max="2500" title="Pulse for this step."></label>
-        <button type="button" aria-label="Move step ${i+1} up">↑</button><button type="button" aria-label="Remove step ${i+1}">×</button>`;
+        <button type="button" class="step-grip"></button><button type="button" aria-label="Remove step ${i+1}">×</button>`;
       const input=row.querySelector('input');
-      const [up,remove]=row.querySelectorAll('button');
+      const remove=row.lastElementChild;
       input.value=step.us;
       input.oninput=()=>{step.us=input.valueAsNumber;sync();};
-      up.onclick=()=>{if(i>0){[steps[i-1],steps[i]]=[steps[i],steps[i-1]];render();}};
+      OTStepGrip(row,steps,i,render);
       remove.onclick=()=>{steps.splice(i,1);render();};
       return row;
     }));

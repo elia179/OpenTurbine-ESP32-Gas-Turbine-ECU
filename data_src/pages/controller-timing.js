@@ -1,4 +1,13 @@
 // OT_CONTROLLERS_ONLY_BEGIN
+// Keep the literal mounted so switching back never loses the typed value.
+function variableNumber(input,label,id,change,min=-1e6,max=1e6,unit='') {
+  const rows=hwCfg.variables||[];
+  if(!rows.length&&!id)return input;
+  const encode=typeof esc==='function'?esc:_escHtml;
+  const options=rows.map(v=>`<option value="${encode(v.id)}" ${id===v.id?'selected':''} ${v.minimum<min||v.maximum>max?'disabled':''}>${encode(v.name)} (${v.minimum}–${v.maximum}${unit})</option>`).join('');
+  return `<span class="var-number${id?' linked':''}">${input}<select aria-label="${encode(label)} source" onchange="${change}"><option value="">Type a number</option>${options}${id&&!rows.some(v=>v.id===id)?'<option selected disabled>Missing variable</option>':''}</select></span>`;
+}
+
 // Controller timing is shared by Controllers and Sequence. IDs, never labels
 // or array positions, link the two editors.
 window.OTControllerTiming = (() => {

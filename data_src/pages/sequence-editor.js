@@ -36,6 +36,76 @@ function sequenceBlockLabel(bname, tab, idx) {
   return meta ? `Set ${meta.label}` : 'Set Output';
 }
 
+function variableName(id) {
+  return id && hwCfg.variables?.find(v=>v.id===id)?.name;
+}
+function attachVariable(el,obj,key,label,refresh,min,max) {
+  if(!el)return;
+  if(el.parentElement.classList.contains('var-number'))el.parentElement.replaceWith(el);
+  if(!hwCfg.variables?.length&&!obj[key])return;
+  const holder=document.createElement('span');
+  holder.innerHTML=variableNumber('<input>',label,obj[key],'',min??(el.min===''?-1e6:+el.min),max??(el.max===''?1e6:+el.max));
+  const wrap=holder.firstChild;
+  el.replaceWith(wrap);
+  wrap.firstChild.replaceWith(el);
+  wrap.lastChild.onchange=function(){
+    if(this.value)obj[key]=this.value;else delete obj[key];
+    wrap.classList.toggle('linked',!!this.value);
+    refresh();
+    if(wrap.isConnected)window.OTVariableLinks?.(wrap.parentElement,hwCfg.variables,true);
+  };
+}
+// Stable per-block file positions, independent of which fields are visible.
+const stepSources={
+  OilPrime:'startup_oil_demand startup_oil_pct oil_arm_timeout_ms',
+  StarterSpin:'starter_demand ramp_pct_per_s pre_ign_rpm starter_timeout_ms pulsed_assist_pwm_pct pulsed_assist_until_rpm pulsed_assist_on_ms pulsed_assist_off_ms',
+  TempConfirm:'temp_confirm_target temp_confirm_timeout',FlameConfirm:'flame_timeout_ms',
+  Spool:'rpm_target rpm_timeout_ms',ModifiedIdle:'modified_idle_multiplier',
+  RPMDrop:'rpm_drop_threshold rpm_drop_timeout_ms',
+  CooldownSpin:'cooldown_starter_pct cooldown_oil_pct cooldown_oil_pressure_bar tot_cooldown_target cooldown_timeout_ms',
+  WaitTOTCool:'wait_tot_target wait_tot_timeout',GovernorHold:'gov_hold_timeout_ms gov_hold_band_rpm',
+  OilPumpOn:'oil_pump_on_pct',ThrottleSet:'throttle_set_pct',FuelPump2Set:'fp2_demand_pct',
+  FuelPumpRamp:'fp2_start_pct fp2_end_pct fp2_ramp_ms',FuelPulse:'fuel_pulse_ms fuel_off_ms'
+};
+function linkStepFields(card,tab,i,name){
+  if(!hwCfg.variables?.length)return;
+  const bind=(el,obj,key,label)=>attachVariable(el,obj,key,label,()=>renderFast(tab));
+  const num=sel=>card.querySelector(sel);
+  const wait=hwCfg[waitInputSeqKey(tab)][i];
+  stepSources[name]?.split(' ').forEach((key,k)=>{
+    const el=num('input[id$="-'+key+'"]'),p=BLOCKS[name]?.params?.find(p=>p.key===key);
+    if(!el||!p)return;
+    const refs=wait.param_variables||[];
+    attachVariable(el,refs,k,p.label,()=>{
+      wait.param_variables=Array.from(refs,id=>id||'');
+      while(wait.param_variables.length&&!wait.param_variables.at(-1))wait.param_variables.pop();
+      if(!wait.param_variables.length)delete wait.param_variables;
+      renderFast(tab);
+    },p.min,p.max);
+  });
+  if(name==='TimedDelay')bind(num('input[id$="-timed_delay_ms"]'),wait,'time_variable','Delay (s)');
+  if(['WaitForInput','WaitForInputOff'].includes(name))bind(num('input[onchange*="timeout_ms"]'),wait,'time_variable','Maximum wait (ms)');
+  for(const phase of ['enter','exit']){
+    const rows=hwCfg[actionKey(tab,phase)][i]||[];
+    rows.forEach((row,n)=>{
+      const main=name==='SetOutput'&&phase==='enter'&&!n;
+      const el=main?num('input[oninput*="updateSetOutput"][min]:not([step="0.1"])'):num(`input[oninput*=",'${phase}',${n},null,"]`);
+      bind(el,row,'value_variable','Output value');
+      if(main)bind(num('input[step="0.1"][oninput*="updateSetOutput"]'),row,'ramp_variable','Speed change time (s)');
+    });
+  }
+}
+function sequenceOutputSummary(tab, idx) {
+  const action = setOutputAction(tab, idx);
+  const meta = sideActionMeta(action);
+  if (!meta) return '';
+  const value = actionDisplayValue(action, action.value);
+  const command = variableName(action.value_variable)||(meta.variable ? String(value) : meta.mode === 'pct' ? value+'%' : value ? 'ON' : 'OFF');
+  if(action.ramp_variable)return command+' in '+variableName(action.ramp_variable)+' s';
+  const ramp = meta.key === 'starter' && action.transition_ms > 0;
+  return ramp ? command+' in '+seqRound(action.transition_ms/1000)+' s' : command;
+}
+
 function startupWaitChoice(name,tab,idx) {
   if(tab!=='startup'||!['WaitForInput','WaitForInputOff','FlameConfirm','TempConfirm'].includes(name)) return null;
   ensureWaitInputSlots(tab);
@@ -58,8 +128,9 @@ function buildCard(bname, idx, tab) {
   const hw = flattenHw();
   const inputWait = bname === 'WaitForInput' || bname === 'WaitForInputOff'
     ? (ensureWaitInputSlots(tab), hwCfg[waitInputSeqKey(tab)][idx]) : null;
-  const condText = bname === 'TimedDelay'
-    ? `Wait ${seqRound(timedDelayValue(tab, idx) / 1000)} s`
+  const linked=hwCfg[waitInputSeqKey(tab)]?.[idx]?.param_variables?.map(variableName).filter(Boolean);
+  const condText = linked?.length?linked.join(' · '):bname === 'SetOutput' ? sequenceOutputSummary(tab, idx) : bname === 'TimedDelay'
+    ? `Wait ${variableName(hwCfg[waitInputSeqKey(tab)]?.[idx]?.time_variable)||seqRound(timedDelayValue(tab, idx) / 1000)} s`
     : inputWait ? `Until ${sequenceDigitalInputLabel(Number(inputWait.channel))} ${bname === 'WaitForInputOff' ? 'inactive' : inputWait.active ? 'active' : 'inactive'}`
     : (def ? (def.condition ? def.condition(hw) : null) : null);
 
@@ -178,7 +249,7 @@ function buildSideActionsHtml(tab, idx) {
       const valCtrl = !selectedMeta
         ? `<input class="param-input" type="text" value="Unavailable until an output is selected" disabled>`
         : selectedMeta.mode === 'pct'
-        ? `<div style="display:flex;align-items:center;gap:.35rem"><input class="param-input" style="flex:1" type="number" min="0" max="100" step="1" value="${val}" aria-label="Output demand from 0 to 100 percent" oninput="updateSideAction('${tab}',${idx},'${phase}',${ai},null,this.value)"><span class="param-label" title="Full output range is 0 to 100 percent">%</span></div>`
+        ? `<div style="display:flex;align-items:center;gap:.35rem"><input class="param-input" style="flex:1" type="number" min="${selectedMeta.variable?.minimum??0}" max="${selectedMeta.variable?.maximum??100}" step="${selectedMeta.variable?'any':1}" value="${val}" aria-label="${selectedMeta.variable?'Variable value':'Output demand from 0 to 100 percent'}" oninput="updateSideAction('${tab}',${idx},'${phase}',${ai},null,this.value)"><span class="param-label" >${esc(selectedMeta.variable ? '' : '%')}</span></div>`
         : `<select class="param-input" onchange="updateSideAction('${tab}',${idx},'${phase}',${ai},null,this.value)">
              <option value="1" ${val ? 'selected' : ''}>ON</option>
              <option value="0" ${!val ? 'selected' : ''}>OFF</option>
@@ -186,7 +257,7 @@ function buildSideActionsHtml(tab, idx) {
       return `<div class="param-field">
         <span class="param-label">Also set</span>
         <select class="param-input" onchange="updateSideAction('${tab}',${idx},'${phase}',${ai},this.value,null)">${opts}</select>
-        <span class="param-label">${selectedMeta?.mode === 'pct' ? 'Demand (0–100%)' : 'State'}</span>
+        <span class="param-label">${selectedMeta?.variable ? 'Value' : selectedMeta?.mode === 'pct' ? 'Demand (0–100%)' : 'State'}</span>
         ${valCtrl}
         <button class="blk-btn del" type="button" onclick="removeSideAction('${tab}',${idx},'${phase}',${ai})">Remove</button>
       </div>`;
@@ -214,7 +285,7 @@ function addSideAction(tab, idx, phase) {
   const rows = hwCfg[key][idx];
   if (rows.length >= 4) return;
   const first = acts[0];
-  rows.push({ act: first.actuator, target:first.target, value: first.mode === 'pct' ? 0.5 : 1 });
+  rows.push({ act: first.actuator, target:first.target, value: first.variable ? actionStoredValue({target:first.target},first.variable.initial) : first.mode === 'pct' ? 0.5 : 1 });
   renderFast(tab);
 }
 
@@ -236,12 +307,13 @@ function updateSideAction(tab, idx, phase, actionIdx, newAct, newValue) {
     const previousDisplay = actionDisplayValue(row, row.value);
     const meta = getEnabledActuators().find(a => String(a.target || '') === String(newAct || ''));
     if (!meta) return;
+    delete row.value_variable; delete row.ramp_variable;
     row.act = meta.actuator;
     row.target = meta.target;
     // A Boolean ON and a proportional 1%/100% command are not interchangeable.
     // Preserve only transitions with the same electrical semantics; otherwise
     // reset to the de-energized value and require a deliberate new command.
-    row.value = previousMeta?.mode === meta.mode ? actionStoredValue(row, previousDisplay) : 0;
+    row.value = meta.variable ? actionStoredValue(row, meta.variable.initial) : !previousMeta?.variable && previousMeta?.mode === meta.mode ? actionStoredValue(row, previousDisplay) : 0;
     needsRender = true;
   }
   if (newValue !== null && newValue !== undefined) {
@@ -478,7 +550,7 @@ function buildParamsHtml(bname, idx, tab) {
   }
   const hasSharedParams = !!def?.params?.some(p => p.configKey && !(bname === 'TimedDelay' && p.key === 'timed_delay_ms'));
   const sharedNoteHtml = hasSharedParams
-    ? `<div style="font-size:.65rem;color:var(--dim);line-height:1.35;margin:.35rem 0 .55rem">Shared engine settings: changing a value here also changes other sequence blocks using that same setting. Timed Delay duration and output-device selections are per card.</div>`
+    ? `<div style="font-size:.65rem;color:var(--dim);line-height:1.35;margin:.35rem 0 .55rem">Typed settings are shared across matching blocks. Variable selections, timed delays and output devices apply to this card only.</div>`
     : '';
   if (!def || def.params.length === 0) {
     const settingsLinks = def?.settingsInControllers ? BLOCK_INFO[bname]?.links : null;
@@ -596,7 +668,7 @@ function buildSetOutputHtml(tab, idx) {
   let row = hwCfg[key][idx][0];
   if (!row && acts.length) {
     const first = acts[0];
-    row = {act:first.actuator, target:first.target, value:first.mode === 'pct' ? 0 : 1};
+    row = {act:first.actuator, target:first.target, value:first.variable ? actionStoredValue({target:first.target},first.variable.initial) : first.mode === 'pct' ? 0 : 1};
     hwCfg[key][idx][0] = row;
   }
   if (!row) return '<div class="block-hardware-pill">No fitted outputs</div>';
@@ -608,12 +680,12 @@ function buildSetOutputHtml(tab, idx) {
   const options = missingOption + acts.filter(item => !item.group).map(option).join('') +
     [...groups].map(group => `<optgroup label="${esc(group)}">${acts.filter(item => item.group === group).map(option).join('')}</optgroup>`).join('');
   const display = actionDisplayValue(row, row.value);
-  const demandHelp = meta?.mode === 'pct' ? '0% is off. 100% is the configured full output.'
+  const demandHelp = meta?.variable ? 'Sets the internal variable to this value.' : meta?.mode === 'pct' ? '0% is off. 100% is the configured full output.'
     : meta?.help || (meta?.ignition ? 'Turns ignition on or off. Hardware sets its output level and ramp-up time.' : 'Turns the output on or off.');
   const demand = !meta
     ? `<input class="param-input" type="text" value="Unavailable until an output is selected" disabled>`
     : meta.mode === 'pct'
-    ? `<div style="display:flex;align-items:center;gap:.35rem"><input class="param-input" type="number" min="0" max="100" step="1" value="${display}" aria-label="Output demand in percent" oninput="updateSetOutput('${tab}',${idx},null,this.value)"><span class="param-unit">%</span></div>`
+    ? `<div style="display:flex;align-items:center;gap:.35rem"><input class="param-input" type="number" min="${meta.variable?.minimum??0}" max="${meta.variable?.maximum??100}" step="${meta.variable?'any':1}" value="${display}" aria-label="${meta.variable?'Variable value':'Output demand in percent'}" oninput="updateSetOutput('${tab}',${idx},null,this.value)"><span class="param-unit">${esc(meta.variable?'':'%')}</span></div>`
     : `<select class="param-input" aria-label="Output command" onchange="updateSetOutput('${tab}',${idx},null,this.value)"><option value="1" ${display?'selected':''}>ON</option><option value="0" ${!display?'selected':''}>OFF</option></select>`;
   const starterTransition = meta?.key === 'starter' && meta.mode === 'pct'
     ? `<div class="param-field" title="Time to reach the new starter demand. Set 0 for an immediate change."><span class="param-label">Speed change time <span class="param-unit">(s)</span></span>
@@ -624,8 +696,8 @@ function buildSetOutputHtml(tab, idx) {
     ? `<p class="block-desc" style="margin:0 0 .35rem" data-starter-ramp-previous hidden></p>
        <p class="block-desc" style="margin:0 0 .55rem;color:var(--yellow)" data-starter-ramp-explanation hidden>This ramp continues from the demand the previous ramp reached. No extra wait is required.</p>` : '';
   return `${previousRamp}<div class="param-grid">
-    <div class="param-field" title="Select which fitted output this card commands."><span class="param-label">Output device</span><select class="param-input" aria-label="Output device" onchange="updateSetOutput('${tab}',${idx},this.value,null)">${options}</select></div>
-    <div class="param-field" title="${esc(demandHelp)}"><span class="param-label">${meta?.mode === 'pct' ? 'Demand (0–100%)' : 'Command'}</span>${demand}</div>
+    <div class="param-field" title="Select which fitted output this card commands."><span class="param-label">${meta?.variable?'Variable':'Output device'}</span><select class="param-input" aria-label="Output device" onchange="updateSetOutput('${tab}',${idx},this.value,null)">${options}</select></div>
+    <div class="param-field" title="${esc(demandHelp)}"><span class="param-label">${meta?.variable ? 'Value' : meta?.mode === 'pct' ? 'Demand (0–100%)' : 'Command'}</span>${demand}</div>
     ${starterTransition}
   </div>${starterTransition ? '<p class="block-desc" style="margin:.55rem 0 0" data-starter-ramp-preview></p>' : ''}`;
 }
@@ -640,9 +712,10 @@ function updateSetOutput(tab, idx, newTarget, newValue, newTransitionSeconds = n
     const previous = actionDisplayValue(row, row.value);
     const meta = getEnabledActuators().find(item => String(item.target) === String(newTarget));
     if (!meta) return;
+    delete row.value_variable; delete row.ramp_variable;
     row.act = meta.actuator;
     row.target = meta.target;
-    row.value = previousMeta?.mode === meta.mode ? actionStoredValue(row, previous) : 0;
+    row.value = meta.variable ? actionStoredValue(row, meta.variable.initial) : !previousMeta?.variable && previousMeta?.mode === meta.mode ? actionStoredValue(row, previous) : 0;
     if (meta.key !== 'starter' || meta.mode !== 'pct') delete row.transition_ms;
     else if (!Number.isFinite(Number(row.transition_ms))) row.transition_ms = 0;
     renderFast(tab);
@@ -653,6 +726,8 @@ function updateSetOutput(tab, idx, newTarget, newValue, newTransitionSeconds = n
   } else {
     row.value = actionStoredValue(row, newValue);
   }
+  const summary = document.querySelector(`#list-${tab} .block-card[data-idx="${idx}"] .block-cond`);
+  if (summary) summary.textContent = sequenceOutputSummary(tab, idx);
   markSequenceDirty('Sequence edited — save to apply');
   refreshStarterRampPreviews(tab);
 }
@@ -800,7 +875,7 @@ function addBlock(tab, selectedValue = '') {
   if(window.OTControllerTiming?.parse(bname)&&OTControllerTiming.placed(hwCfg,bname)){
     OTDialog.alert('This controller block is already placed. Remove it from its current sequence to move it.');return;
   }
-  if((hwCfg[seqKey(tab)]||[]).length>=16){OTDialog.alert('This sequence is full. Remove an unneeded block first.');return;}
+  if((hwCfg[seqKey(tab)]||[]).length>=32){OTDialog.alert('32 blocks used. Add a start or end action to an existing block, or remove a block.');return;}
 
   const key = seqKey(tab);
   if (!hwCfg[key]) hwCfg[key] = [];
@@ -819,7 +894,7 @@ function addBlock(tab, selectedValue = '') {
     const acts = getEnabledActuators();
     const first = acts.find(item => String(item.target) === presetTarget) || acts[0];
     if (first) hwCfg[actionKey(tab, 'enter')][hwCfg[key].length - 1] = [{
-      act:first.actuator, target:first.target, value:first.mode === 'pct' ? 0 : 1
+      act:first.actuator, target:first.target, value:first.variable ? actionStoredValue({target:first.target},first.variable.initial) : first.mode === 'pct' ? 0 : 1
     }];
   }
   renderFast(tab);
@@ -1051,6 +1126,7 @@ function getEnabledSensors() {
     const key = list.some(sensor => sensor.key === c.id) ? '#'+c.id : c.id;
     list.push({key, source:c.id, label:registryLabel(c, `Input ${i+1}`), unit, def:binary ? 1 : 0, step, bool:binary});
   });
+  for (const variable of hw.variables || []) list.push({key:variable.id,source:variable.id,label:variable.name,unit:"",def:variable.initial,step:.01,virtual:true,bool:false});
   return list.map(meta => ({...meta,
     label: meta.source && !meta.virtual ? registryLabel(
       (hw.channel_registry?.inputs || []).find(c => c.id === meta.source), meta.label) : meta.label
@@ -1115,6 +1191,7 @@ function getEnabledActuators() {
     const key = list.some(output => output.key === c.id) ? '#'+c.id : c.id;
     list.push({key, target:c.id, label:registryLabel(c, `Output ${i+1}`), mode:relay || ignition ? 'relay':'pct', ignition, actuator:64+i});
   });
+  (hwCfg.variables || []).forEach((variable,index)=>list.push({key:variable.id,target:variable.id,label:variable.name,group:"Internal variables",mode:"pct",actuator:104+index,variable}));
   return list.map(meta => ({
     ...meta,
     actuator: meta.actuator ?? ACT_ENUM[meta.component ? 'glow_plug' : meta.key],
@@ -1122,6 +1199,15 @@ function getEnabledActuators() {
 }
 
 // ------ Dialog open / close ---------------------------------------------------------------------------------------------------------------------------------------------------------
+let customLinks={};
+function customNumbers(def={}){
+  customLinks={};
+  for(const [id,key,label] of [['dur','time_variable','Time (ms)'],['cond-val','threshold_variable','Threshold'],['stable-ms','stable_variable','Stable time (ms)']]){
+    if(def[key])customLinks[key]=def[key];
+    attachVariable(document.getElementById('cblk-'+id),customLinks,key,label,updateCustomCondPreview);
+  }
+  updateCustomCondPreview();
+}
 function openCustomBlockDialog(tab) {
   const count = Object.keys(hwCfg.custom_blocks || {}).length;
   if (count >= MAX_CUSTOM_BLOCKS) {
@@ -1145,6 +1231,7 @@ function openCustomBlockDialog(tab) {
   document.getElementById('cblk-relative').checked = false;
   _buildCondSensorSelect(null);
   updateCustomBlockTypeUI();
+  customNumbers();
   _renderStepRows();
   document.getElementById('custom-dlg').style.display = 'flex';
 }
@@ -1170,6 +1257,7 @@ function editCustomBlock(key, tab) {
   _buildCondSensorSelect(def.condition?.source || def.condition?.sensor, def.condition?.exact_input);
   if (def.condition?.op) document.getElementById('cblk-cond-op').value = def.condition.op;
   updateCustomBlockTypeUI();
+  customNumbers(def);
   _renderStepRows();
   document.getElementById('custom-dlg').style.display = 'flex';
 }
@@ -1249,11 +1337,12 @@ function customConditionUsesSwitchState(sensors, sensor) {
 }
 
 function updateCustomCondPreview() {
+  window.OTVariableLinks?.(document.getElementById('custom-dlg'),hwCfg.variables,true);
   const sensors = getEnabledSensors();
   const sKey = document.getElementById('cblk-cond-sensor').value;
   const s    = sensors.find(s => s.key === sKey);
   const op   = document.getElementById('cblk-cond-op').value;
-  const val  = document.getElementById('cblk-cond-val').value;
+  const val  = variableName(customLinks.threshold_variable)||document.getElementById('cblk-cond-val').value;
   const prev = document.getElementById('cblk-cond-preview');
   if (s) {
     prev.style.display = '';
@@ -1290,20 +1379,14 @@ function _renderStepRows() {
     const row = document.createElement('div');
     row.className = 'cblk-output-row';
     const isDelay = step.type === 'delay_ms';
-    const upBtn   = i > 0
-      ? `<button class="cblk-mv-btn" onclick="moveStep(${i},-1)" title="Move up" aria-label="Move step up">↑</button>`
-      : '<span class="cblk-mv-spacer" aria-hidden="true"></span>';
-    const dnBtn   = i < _cblkSteps.length-1
-      ? `<button class="cblk-mv-btn" onclick="moveStep(${i},1)" title="Move down" aria-label="Move step down">↓</button>`
-      : '<span class="cblk-mv-spacer" aria-hidden="true"></span>';
     if (isDelay) {
       row.innerHTML = `
-        <div style="display:flex;gap:3px">${upBtn}${dnBtn}</div>
+        <button type="button" class="step-grip"></button>
         <span class="cblk-step-badge" style="background:rgba(0,240,160,0.1);color:var(--green);border:1px solid rgba(0,240,160,0.3)">DELAY</span>
         <input type="number" min="10" max="600000" step="50" value="${step.val??500}"
-          oninput="updateStepVal(${i},+this.value)" placeholder="ms" style="text-align:center;max-width:90px">
+          oninput="updateStepVal(${i},+this.value)" placeholder="ms" aria-label="Delay (ms)">
         <span style="font-size:.7rem;color:var(--dim);align-self:center">ms</span>
-        <button class="cblk-rm-btn" onclick="removeStep(${i})">x</button>`;
+        <button class="cblk-rm-btn" aria-label="Remove step ${i+1}" onclick="removeStep(${i})">×</button>`;
     } else {
       const act = acts.find(a => step.target ? a.target === step.target : a.key === step.act);
       const mode = act?.mode ?? 'relay';
@@ -1314,22 +1397,34 @@ function _renderStepRows() {
         `<option value="${esc(a.key)}" data-target="${esc(a.target || '')}" ${a===act?'selected':''}>${esc(a.label)}</option>`
       ).join('');
       const valCtrl = mode === 'relay'
-        ? `<select onchange="updateStepVal(${i},+this.value)" style="max-width:80px">
+        ? `<select onchange="updateStepVal(${i},+this.value)" aria-label="Output state">
              <option value="1" ${step.val?'selected':''}>ON</option>
              <option value="0" ${!step.val?'selected':''}>OFF</option>
            </select>`
-        : `<input type="number" min="0" max="100" step="5" value="${step.val??50}"
-             oninput="updateStepVal(${i},+this.value)" placeholder="%" style="text-align:center;max-width:72px">
-           <span style="font-size:.7rem;color:var(--dim);align-self:center">%</span>`;
+        : `<input type="number" min="${act?.variable?.minimum??0}" max="${act?.variable?.maximum??100}" step="${act?.variable?'any':5}" value="${act?.variable?actionDisplayValue({target:act.target},(step.val??50)/100):step.val??50}"
+             oninput="updateStepVal(${i},+this.value)" placeholder="${esc(act?.variable?'':'%')}" aria-label="Output value">
+           <span style="font-size:.7rem;color:var(--dim);align-self:center">${esc(act?.variable?'':'%')}</span>`;
       row.innerHTML = `
-        <div style="display:flex;gap:3px">${upBtn}${dnBtn}</div>
+        <button type="button" class="step-grip"></button>
         <span class="cblk-step-badge" style="background:rgba(56,200,255,0.1);color:var(--blue);border:1px solid rgba(56,200,255,0.3)">SET</span>
-        <select onchange="updateStepAct(${i},this.value)" style="flex:1;min-width:0">${actOpts}</select>
+        <span style="flex:1;min-width:0"><select aria-label="Output device" onchange="updateStepAct(${i},this.value)" style="width:100%">${actOpts}</select></span>
         ${valCtrl}
-        <button class="cblk-rm-btn" onclick="removeStep(${i})">x</button>`;
+        <button class="cblk-rm-btn" aria-label="Remove step ${i+1}" onclick="removeStep(${i})">×</button>`;
     }
+    const [moves,badge]=row.children;
+    const remove=row.lastElementChild;
+    const header=document.createElement('div');
+    header.className='step-head';
+    badge.prepend((i+1)+' · ');
+    header.append(badge,moves,remove);
+    moves.hidden=_cblkSteps.length<2;
+    row.prepend(header);
+    OTStepGrip(row,_cblkSteps,i,_renderStepRows);
+    if(!isDelay)row.children[1].className='step-output';
+    attachVariable(row.querySelector('input[type=number]'),step,'value_variable',isDelay?'Delay (ms)':'Output value',()=>{});
     container.appendChild(row);
   });
+  window.OTVariableLinks?.(container,hwCfg.variables,true);
   empty.style.display = _cblkSteps.length ? 'none' : '';
 }
 
@@ -1351,12 +1446,6 @@ function removeStep(i) {
   _cblkSteps.splice(i, 1);
   _renderStepRows();
 }
-function moveStep(i, dir) {
-  const j = i + dir;
-  if (j < 0 || j >= _cblkSteps.length) return;
-  [_cblkSteps[i], _cblkSteps[j]] = [_cblkSteps[j], _cblkSteps[i]];
-  _renderStepRows();
-}
 function updateStepAct(i, key) {
   const acts = getEnabledActuators();
   const act  = acts.find(a => a.key === key);
@@ -1364,7 +1453,9 @@ function updateStepAct(i, key) {
   _renderStepRows();
 }
 function updateStepVal(i, val) {
-  _cblkSteps[i].val = val;
+  const step = _cblkSteps[i];
+  const meta = sideActionMeta(step);
+  step.val = meta?.variable ? 100*actionStoredValue(step,val) : val;
 }
 
 // ------ Build runtime block def from raw stored def ---------------------------------------------------------------------------------
@@ -1379,19 +1470,19 @@ function buildRuntimeBlockDef(key, def) {
     const unit   = s?.unit ?? '';
     const timeoutMs = (def.timeout_ms ?? 10000) || 30000;
     const quantity = def.condition.relative_to_entry ? `Change in ${sLabel}` : sLabel;
-    const hold = def.condition.stable_ms > 0 ? ` for ${def.condition.stable_ms} ms` : '';
+    const hold = def.stable_variable||def.condition.stable_ms > 0 ? ` for ${variableName(def.stable_variable)||def.condition.stable_ms} ms` : '';
     const switchState = s?.bool && !def.condition.relative_to_entry && def.condition.op === '==' && [0,1].includes(def.condition.value);
     const comparison = switchState ? `${sLabel} is ${def.condition.value === 1 ? 'ON' : 'OFF'}` :
-      `${quantity} ${def.condition.op} ${def.condition.value}${unit ? ' '+unit : ''}`;
-    condFn = () => `${comparison}${hold} · ${timeoutMs} ms timeout`;
+      `${quantity} ${def.condition.op} ${variableName(def.threshold_variable)||def.condition.value}${unit ? ' '+unit : ''}`;
+    condFn = () => `${comparison}${hold} · ${variableName(def.time_variable)||timeoutMs} ms timeout`;
   } else if (def.type === 'wait') {
-    condFn = () => `${def.duration_ms ?? 1000} ms`;
+    condFn = () => `${variableName(def.time_variable)||(def.duration_ms??1000)} ms`;
   }
   const rawSteps = def.type === 'wait' ? [] : (def.steps || []);
   const stepLines = rawSteps.map((s, idx) => {
-    if (s.type === 'delay_ms') return `${idx+1}. DELAY ${s.val} ms`;
+    if (s.type === 'delay_ms') return `${idx+1}. DELAY ${variableName(s.value_variable)||s.val} ms`;
     const a = acts.find(a => s.target ? a.target === s.target : a.key === s.act);
-    const valStr = a?.mode === 'relay' ? (s.val ? 'ON' : 'OFF') : `${s.val}%`;
+    const valStr = variableName(s.value_variable) || (a?.variable ? actionDisplayValue({target:a.target},s.val/100) : a?.mode === 'relay' ? (s.val ? 'ON' : 'OFF') : `${s.val}%`);
     return `${idx+1}. SET ${a?.label ?? ('Missing output: ' + (s.target || s.act))} -> ${valStr}`;
   });
   const fullDesc = [def.desc, ...stepLines].filter(Boolean).join('\n');
@@ -1410,8 +1501,8 @@ function buildRuntimeBlockDef(key, def) {
 
 // ------ Confirm (add / update) ------------------------------------------------------------------------------------------------------------------------------------------------
 function confirmCustomBlock() {
-  if (!_editingKey && (hwCfg[seqKey(_customDlgTab)] || []).length >= 16) {
-    OTDialog.alert('This sequence is full. Remove an unneeded block first.');
+  if (!_editingKey && (hwCfg[seqKey(_customDlgTab)] || []).length >= 32) {
+    OTDialog.alert('32 blocks used. Add a start or end action to an existing block, or remove a block.');
     return;
   }
   const label = document.getElementById('cblk-label').value.trim();
@@ -1434,6 +1525,7 @@ function confirmCustomBlock() {
   }
 
   const rawDef = { label, type, desc };
+  if(type!=='action'&&customLinks.time_variable)rawDef.time_variable=customLinks.time_variable;
   const duration = document.getElementById('cblk-dur');
   const durationMs = duration.valueAsNumber;
   if (type !== 'action' && (!Number.isInteger(durationMs) || durationMs < Number(duration.min) || durationMs > Number(duration.max))) {
@@ -1448,6 +1540,8 @@ function confirmCustomBlock() {
     const selectedSensor = sensors.find(s => s.key === sKey);
     if (!selectedSensor) { alert('Select a fitted sensor for the condition.'); return; }
     const switchState = customConditionUsesSwitchState(sensors, selectedSensor);
+    if(!switchState&&customLinks.threshold_variable)rawDef.threshold_variable=customLinks.threshold_variable;
+    if(customLinks.stable_variable)rawDef.stable_variable=customLinks.stable_variable;
     const threshold = switchState ? Number(document.getElementById('cblk-cond-state').value) :
       document.getElementById('cblk-cond-val').valueAsNumber;
     if (!Number.isFinite(threshold)) {

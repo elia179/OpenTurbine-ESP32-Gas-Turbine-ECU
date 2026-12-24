@@ -14,7 +14,8 @@
 // ============================================================
 class WaitForInput : public IBlock {
 public:
-    int           channelIdx    = 0;
+    int8_t        channelIdx    = 0;
+    uint8_t       source       = 0;
     bool          expectedState = true;
     unsigned long timeoutMs     = 30000;
     const char* blockName       = "WaitForInput";
@@ -23,6 +24,7 @@ public:
 
     void onEnter() override {
         _entryMs = millis();
+        _limit = HardwareConfig::variables.bounded(ControlVariables::handle(source),timeoutMs,500,60000);
         if (channelIdx >= 0 && channelIdx < HardwareConfig::MAX_DI) {
             auto& hw = HardwareConfig::instance();
             const char* lbl = hw.diCh[channelIdx].label[0]
@@ -52,7 +54,7 @@ public:
             Serial.printf("[WaitForInput] ch%d condition met\n", channelIdx);
             return BlockResult::Complete;
         }
-        const unsigned long finiteTimeout = timeoutMs ? timeoutMs : 30000UL;
+        const unsigned long finiteTimeout = _limit ? _limit : 30000UL;
         if ((millis() - _entryMs) >= finiteTimeout) {
             Serial.printf("[WaitForInput] ch%d timeout after %lums\n", channelIdx, finiteTimeout);
             return startupWaitTimeout(name(), expectedState ? "Input did not become active" :
@@ -62,6 +64,7 @@ public:
     }
 
 private:
+    unsigned long _limit = 0;
     unsigned long _entryMs = 0;
 };
 

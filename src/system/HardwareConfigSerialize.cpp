@@ -15,6 +15,7 @@ void HardwareConfig::_toDoc(JsonObject doc) {
 #else
     doc["platform"]         = "esp32";
 #endif
+    variables.save(doc);
     doc["profile_id"]       = profileId;
     doc["profile_desc"]     = profileDesc;
     doc["wifi_password"]    = wifiPassword;
@@ -273,6 +274,7 @@ void HardwareConfig::_toDoc(JsonObject doc) {
 
     auto contrl = doc["controllers"].to<JsonObject>();
     contrl["oil_loop"]      = hasOilLoop;
+    for (unsigned i=0;i<3;i++) if (idleLinks[i][0]) contrl[idleLinkKeys[i]]=idleLinks[i];
     contrl["dynamic_idle"]  = hasDynamicIdle;
     contrl["governor"]      = hasGovernor;
     auto loops = doc["oil_loops"].to<JsonArray>();
@@ -289,6 +291,9 @@ void HardwareConfig::_toDoc(JsonObject doc) {
         o["pump_output"] = l.pumpOutputIndex < channelRegistry.outputCount
             ? channelRegistry.outputs[l.pumpOutputIndex].id : "";
         o["target_source"] = l.targetSource;
+        if (l.targetSource == 4) {
+            if (const auto* variable = variables.definition(l.targetVariable)) o["target_variable"] = variable->id;
+        }
         o["target_bar"] = l.targetCentiBar / 100.0f;
         o["target_high_bar"] = l.targetHighCentiBar / 100.0f;
         o["speed_min_rpm"] = (uint32_t)l.speedMinHundredRpm * 100U;
@@ -332,6 +337,7 @@ void HardwareConfig::_toDoc(JsonObject doc) {
         const auto& wait = startupWaitInputs[i];
         auto item = ssw.add<JsonObject>();
         if (wait.timeoutAction) item["timeout_action"] = wait.timeoutAction == 1 ? "fault" : "continue";
+        wait.save(item);
         item["channel"] = wait.configured ? wait.channel : Config::waitForInputChannel;
         item["active"] = !strcmp(startupSeq[i], "WaitForInputOff") ? false :
             (wait.configured ? wait.active : Config::waitForInputExpected);
@@ -353,6 +359,7 @@ void HardwareConfig::_toDoc(JsonObject doc) {
     for (int i = 0; i < shutdownSeqLen; ++i) {
         const auto& wait = shutdownWaitInputs[i];
         auto item = dsw.add<JsonObject>();
+        wait.save(item);
         item["channel"] = wait.configured ? wait.channel : Config::waitForInputChannel;
         item["active"] = !strcmp(shutdownSeq[i], "WaitForInputOff") ? false :
             (wait.configured ? wait.active : Config::waitForInputExpected);
@@ -387,6 +394,7 @@ void HardwareConfig::_toDoc(JsonObject doc) {
     for (int i = 0; i < abSeqLen; ++i) {
         const auto& wait = abWaitInputs[i];
         auto item = asw.add<JsonObject>();
+        wait.save(item);
         item["channel"] = wait.configured ? wait.channel : Config::waitForInputChannel;
         item["active"] = !strcmp(abSeq[i], "WaitForInputOff") ? false :
             (wait.configured ? wait.active : Config::waitForInputExpected);
@@ -408,6 +416,7 @@ void HardwareConfig::_toDoc(JsonObject doc) {
     for (int i = 0; i < abShutSeqLen; ++i) {
         const auto& wait = abShutWaitInputs[i];
         auto item = assw.add<JsonObject>();
+        wait.save(item);
         item["channel"] = wait.configured ? wait.channel : Config::waitForInputChannel;
         item["active"] = !strcmp(abShutSeq[i], "WaitForInputOff") ? false :
             (wait.configured ? wait.active : Config::waitForInputExpected);

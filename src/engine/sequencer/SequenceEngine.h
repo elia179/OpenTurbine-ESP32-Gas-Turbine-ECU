@@ -257,21 +257,33 @@ private:
         const char* command = nullptr;
         if (_enterActions && !strcmp(bname, "SetOutput") && _enterActions[i][0].enabled) {
             const auto& a = _enterActions[i][0];
-            const auto* c = HardwareConfig::channelRegistry.find(a.targetId, ChannelRegistry::Output);
-            const auto part = WetGlowControl::component(a.targetId);
+            const auto* c = HardwareConfig::channelRegistry.find(a.targetId(), ChannelRegistry::Output);
+            const auto part = WetGlowControl::component(a.targetId());
             const char* label = c && c->name[0] ? c->name :
                 part == WetGlowControl::HeaterOnly ? "Heater" :
-                part == WetGlowControl::FuelOnly ? "Pilot fuel" : a.targetId;
-            if (*label) {
+                part == WetGlowControl::FuelOnly ? "Pilot fuel" : a.targetId();
+            if (const auto* variable = HardwareConfig::variables.definition(a.actuator)) {
+                snprintf(display, sizeof(display), "%s %.5g", variable->name,
+                         variable->minimum + a.command() * (variable->maximum - variable->minimum));
+                command = display;
+            } else if (*label) {
                 if (c && ChannelRegistry::driverIsProportionalOutput(c->driver))
-                    snprintf(display, sizeof(display), "%s %.4g%%", label, a.value * 100.0);
+                    snprintf(display, sizeof(display), "%s %.4g%%", label, a.command() * 100.0);
                 else
-                    snprintf(display, sizeof(display), "%s %s", label, RelayDemand::requested(a.value) ? "ON" : "OFF");
+                    snprintf(display, sizeof(display), "%s %s", label, RelayDemand::requested(a.command()) ? "ON" : "OFF");
                 command = display;
             }
         }
         FlightRecorder::logBlockEnter(bname, command);
         IBlock::setAfterburnerContext(_afterburner);
+        if (prepareParameters && i<HardwareConfig::MAX_SEQ_BLOCKS) {
+            using H=HardwareConfig;
+            const auto* slots = _enterActions==H::startupEnterActions ? H::startupWaitInputs :
+                _enterActions==H::shutdownEnterActions ? H::shutdownWaitInputs :
+                _enterActions==H::abEnterActions ? H::abWaitInputs :
+                _enterActions==H::abShutEnterActions ? H::abShutWaitInputs : nullptr;
+            if (slots) prepareParameters(_blocks[i],slots[i]);
+        }
         if (!RulesEngine::inactiveControllerBlock(bname)) _blocks[i]->onEnter();
         if (_generation != operation || !_running) return;
         _applyActions(_enterActions, i);
@@ -300,6 +312,10 @@ private:
         RulesEngine::blockDisplayName(blockName ? blockName : "UNKNOWN", target, size);
     }
 
+public:
+    using EntryParameters = void (*)(IBlock*,const HardwareConfig::SeqWaitInput&);
+    inline static EntryParameters prepareParameters = nullptr;
+private:
     void _applyActions(const HardwareConfig::SeqSideAction (*actions)[HardwareConfig::MAX_SEQ_SIDE_ACTIONS], size_t i) {
         if (RulesEngine::inactiveControllerBlock(_blocks[i]->name())) return;
         if (!actions || i >= HardwareConfig::MAX_SEQ_BLOCKS) return;
@@ -307,17 +323,19 @@ private:
             const auto& a = actions[i][j];
             if (!a.enabled) continue;
             if (RulesEngine::controllerOwner(a.actuator) >= 0) { _ownershipFault(); return; }
-            if (a.actuator == RulesEngine::STARTER && a.transitionMs > 0) {
+            const auto ramp = a.rampSource ? uint16_t(lroundf(HardwareConfig::variables.bounded(
+                ControlVariables::handle(a.rampSource),a.transitionMs/1000.f,0,60)*1000)) : a.transitionMs;
+            if (a.actuator == RulesEngine::STARTER && ramp > 0) {
                 auto& ed = EngineData::instance();
                 _starterTransitionFrom = constrain(ed.starterDemand, 0.0f, 1.0f);
-                _starterTransitionTo = constrain(a.value, 0.0f, 1.0f);
+                _starterTransitionTo = constrain(a.command(), 0.0f, 1.0f);
                 _starterTransitionStartedMs = millis();
-                _starterTransitionDurationMs = a.transitionMs;
+                _starterTransitionDurationMs = ramp;
                 _starterTransitionActive = true;
                 _updateStarterTransition();
             } else {
                 if (a.actuator == RulesEngine::STARTER) _cancelStarterTransition();
-                applySequenceActuatorDemand(a.targetId, a.actuator, a.value);
+                applySequenceActuatorDemand(a.targetId(), a.actuator, a.command());
             }
         }
     }

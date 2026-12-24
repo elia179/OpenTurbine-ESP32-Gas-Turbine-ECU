@@ -25,5 +25,21 @@ await apply({mode:'RUNNING',has_oil_pump:false,oil_demand:2});assert(!(await p.l
 await apply({throttle_command_owner:'',oil_command_owner:'',prop_pitch_command_owner:''});assert.match(await p.locator('#throttle-command-details').textContent(),/Unavailable/);assert(!/Main Fuel/.test(await p.locator('#throttle-output-card').getAttribute('title')));assert.match(await p.locator('#oil-command-details').textContent(),/Unavailable/);assert.match(await p.locator('#adv-pitch').getAttribute('title'),/Unavailable/);
 await apply({has_governor:true,governor_mode:'throttle',governor_target_rpm:85000,governor_controller_state:'Off',dynamic_idle_enabled:true,idle_target:1.5,idle_target_unit:'bar'});assert.match(await p.locator('#governor-card').textContent(),/configured target/);assert.match(await p.locator('#gov-mode').getAttribute('title'),/When active/);assert.match(await p.locator('#throttle-di-wrap').textContent(),/configured target/);assert.equal(await p.locator('#throttle-di-unit').textContent(),await p.evaluate(()=>dispPressUnit()));
 for(const width of [1280,800,390]){await p.setViewportSize({width,height:960});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
+for(const width of [1280,800,390]){
+  await p.setViewportSize({width,height:960});
+  const base={mode:'RUNNING',has_throttle:true,has_oil_pump:true,has_n1:true,n1_healthy:true,rpm_limit:100000,rpm_limit_active:false,n1:60000,oil_demand:0,min_oil:null,oil_failsafe_active:false,oil_flow_warning:false,standby_oil_feed_active:false,throttle_feedback_inhibited:false};
+  const bounds=()=>p.evaluate(()=>Object.fromEntries(['n1-card','oil-card','oil-output-card','throttle-output-card'].map(id=>[id,document.getElementById(id)?.getBoundingClientRect().height||0])));
+  await apply(base);const before=await bounds();
+  const stable=async reason=>{
+    const after=await bounds();
+    // Firefox reports tiny float differences when the page shifts vertically.
+    for(const [id,height] of Object.entries(before))
+      assert(Math.abs(height-after[id])<0.01,reason+' ('+id+': '+height+' to '+after[id]+')');
+  };
+  await apply({...base,n1:95000,oil_demand:4,min_oil:3,oil_failsafe_active:true,oil_flow_warning:true,standby_oil_feed_active:true,throttle_feedback_inhibited:true});
+  await stable('Live warnings and targets must preserve card heights');
+  assert(!(await p.locator('#n1-approach-warn').isVisible()));
+  await apply({...base,n1_healthy:false});await stable('Missing readings must preserve card heights');
+}
 assert.deepEqual(errors,[]);console.log(engine.name()+' '+(compressed?'gzip':'source')+': unused startup presets absent, physical minimum visible, actual feedback hold flag and compact bit, conditional pressure target, cleared owners, configured targets and mobile passed');
 }finally{await b.close();}}})().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)});

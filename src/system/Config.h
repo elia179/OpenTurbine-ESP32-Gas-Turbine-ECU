@@ -476,9 +476,31 @@ public:
         bool useIdleAsMappingMinimum = false; // Running Main Fuel linear map
         float   inputMin;   // map source range in source units
         float   inputMax;
+        // References use stable IDs in files. Intern once per settings load,
+        // including restores where hardware is parsed after settings.
+        enum Link { Low, High, InputMin, InputMax, Threshold, Hysteresis,
+                    Confirm, Fixed, TargetLow, TargetHigh, SourceMin, SourceMax,
+                    Deadband, Response, Integral, LinkCount };
+        inline static constexpr const char* linkKeys[LinkCount] = {
+            "low_variable","high_variable","input_min_variable","input_max_variable",
+            "threshold_variable","hysteresis_variable","confirm_ms_variable",
+            "target_fixed_variable","target_low_variable","target_high_variable",
+            "target_input_min_variable","target_input_max_variable","deadband_variable",
+            "response_gain_variable","integral_gain_variable"};
+        inline static char ids[6][20] = {};
+        uint8_t links[LinkCount] = {};
+        void bind(unsigned field,const char* id) {
+            links[field]=0;
+            if (!id || !*id || strlen(id)>=20) return;
+            for (unsigned i=1;i<6;++i) {
+                if (!ids[i][0]) strcpy(ids[i],id);
+                if (!strcmp(ids[i],id)) { links[field]=i; return; }
+            }
+        }
+        const char* link(Link field) const { return ids[links[field]]; }
         float   outputMin;  // map target range, canonical 0–1
         float   outputMax;
-        uint8_t targetSourceType; // feedback: 0=fixed, 1=two-state, 2=variable map
+        uint8_t targetSourceType; // feedback: 0=fixed, 1=two-state, 2=mapped, 3=direct value
         uint8_t targetSensor;     // compact handle resolved from targetSourceId
         bool useIdleRpmAsTargetMinimum = false; // same-shaft governor target map in Running
         float   targetFixed;      // feedback engineering-unit target

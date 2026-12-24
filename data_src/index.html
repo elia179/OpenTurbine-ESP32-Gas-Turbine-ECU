@@ -14,8 +14,8 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <a href="/" class="active" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
   <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
   <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted analog, servo, pressure, temperature, current, and flow inputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, afterburner sequences, block timings, and control rules.">Sequence</a>
+  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
+  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
   <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
   <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
   <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
@@ -229,8 +229,8 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div class="card" id="oil-card" style="display:none" title="Bearing oil pressure. Pressure target is the requested pressure when an oil-pressure controller is active. See Shutdown &amp; Protection for limits and monitored phases.">
       <div class="label"><span id="lbl-oil">Oil Press</span> (<span data-unit="press">bar</span>) <span id="oil-health" class="dot"></span></div>
       <div class="value small" id="oil">—</div>
-      <div class="oil-sub" id="oil-target-row" style="display:none">pressure target: <span id="oil-demand-val">—</span> <span data-unit="press">bar</span></div>
-      <div class="oil-sub" id="oil-min-bar-row" style="display:none">run minimum: <span id="oil-min-bar-val">—</span> <span data-unit="press">bar</span></div>
+      <div class="oil-sub dashboard-status-slot" id="oil-target-row" style="visibility:hidden">pressure target: <span id="oil-demand-val">—</span> <span data-unit="press">bar</span></div>
+      <div class="oil-sub dashboard-status-slot" id="oil-min-bar-row" style="visibility:hidden">run minimum: <span id="oil-min-bar-val">—</span> <span data-unit="press">bar</span></div>
       <span id="oil-abs-label" class="gauge-abs-label">— / — bar</span>
       <span id="oil-approach-warn" class="gauge-approach-warn" style="display:none">⚠ approaching limit</span>
       <details class="command-details dashboard-card-details"><summary>Pressure settings</summary>
@@ -452,7 +452,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div class="card small" id="afterburner-card" style="display:flex;flex-direction:column">
       <div class="label">Afterburner <span id="ab-sol-state" class="ab-state-word binary-state-inactive" title="Afterburner fuel valve">VALVE CLOSED</span></div>
       <div class="ab-mode-val ab-mode-Off" id="ab-mode-val">OFF</div>
-      <div class="oil-sub" id="ab-state-reason" style="display:none;color:var(--yellow)"></div>
+      <div class="oil-sub dashboard-status-slot" id="ab-state-reason" style="visibility:hidden;color:var(--yellow)"></div>
       <div class="ab-indicators">
         <div class="ab-ind">ARM <span id="ab-arm-state" class="ab-state-word binary-state-inactive" title="Arm switch">OFF</span></div>
         <div class="ab-ind">FLAME <span id="ab-flame-state" class="ab-state-word binary-state-inactive" title="AB flame sensor">NONE</span></div>
@@ -463,7 +463,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <span data-current-of="ab_pump" hidden> · Current <b></b></span>
       </div>
       <div class="oil-sub" data-current-of="ab_valve" hidden>Valve current <b></b></div>
-      <div class="oil-sub" id="ab-fuel-offset-row" style="display:none">main fuel offset: <span id="ab-fuel-offset">—</span>%</div>
+      <div class="oil-sub dashboard-status-slot" id="ab-fuel-offset-row" style="visibility:hidden">main fuel offset: <span id="ab-fuel-offset">—</span>%</div>
       <div class="ab-controls">
         <button id="btn-ab-fire" class="ab-fire-btn" onclick="confirmAbFire()" disabled title="Manual fire is available when Hardware AB trigger source is Manual command only.">MANUAL FIRE</button>
         <button id="btn-ab-stop" class="ab-stop-btn" onclick="sendAbCmd('AB_STOP')" disabled>AB STOP</button>
@@ -478,7 +478,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       <div class="value small" id="throttle-demand">—</div>
       <div class="gauge-bar-wrap"><div class="gauge-bar" id="throttle-gauge-bar" style="width:0%"></div></div>
       <div class="oil-sub" data-current-of="main_fuel" hidden>Current <b></b></div>
-      <div class="oil-sub dashboard-card-warning" id="throttle-feedback-inhibit-note" style="display:none;color:var(--yellow)">Throttle increase held: required feedback is unavailable. Review sensor health and the enabled protections.</div>
+      <div class="oil-sub dashboard-card-warning dashboard-status-slot" id="throttle-feedback-inhibit-note" title="Throttle increase held: required feedback is unavailable. Review sensor health and enabled protections." style="visibility:hidden;color:var(--yellow)">Throttle increase held: required feedback is unavailable. Review sensor health and the enabled protections.</div>
       <div class="oil-sub operator-input-summary" id="operator-input-row" style="display:none">
         <span id="operator-throttle-wrap" style="display:none">throttle input: <span id="registry-input-value-operator_throttle">???</span>%</span>
         <span id="operator-idle-wrap" style="display:none">idle/minimum input: <span id="registry-input-value-operator_idle">???</span>%</span>
@@ -486,16 +486,16 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       <div class="oil-sub" id="throttle-floor-row" title="Minimum reliable fuel-metering output. Outside standby calibration/tools, nonzero commands below this value are forced to zero. 0 = no minimum configured.">minimum metering output: <span id="throttle-idle-floor">—</span>%
         <span id="throttle-di-wrap" style="display:none"> · automatic idle <span id="throttle-di-state">Off</span>, configured target <span id="throttle-di-rpm">—</span> <span id="throttle-di-unit">rpm</span></span>
       </div>
-      <div class="oil-sub" id="throttle-effective-note" style="display:none">base demand: <span id="throttle-base-demand">—</span>% + AB offset</div>
+      <div class="oil-sub dashboard-status-slot" id="throttle-effective-note" style="visibility:hidden">base demand: <span id="throttle-base-demand">—</span>% + AB offset</div>
       <details class="command-details dashboard-card-details"><summary>Command details</summary><div class="oil-sub" id="throttle-command-details">Owner unavailable</div></details>
     </div>
     <div class="card small" id="oil-output-card" title="Actual oil-pump PWM output. Controller Minimum Duty is a closed-loop floor, not a maximum; sequence steps such as Oil Pump On may command 100%.">
       <div class="label"><span id="lbl-oil-output">Oil Pump Output</span></div>
       <div class="value small" id="oil-pct">—</div>
       <div class="gauge-bar-wrap"><div class="gauge-bar" id="oil-output-gauge-bar" style="width:0%"></div></div>
-      <div class="oil-sub dashboard-card-warning" id="oil-failsafe-note" style="display:none;color:var(--red)">⚠ sensor failsafe</div>
-      <div class="oil-sub dashboard-card-warning" id="oil-flow-warning-note" style="display:none;color:var(--warning)">⚠ monitored oil flow low or unavailable</div>
-      <div class="oil-sub dashboard-card-warning" id="standby-oil-feed-note" style="display:none;color:var(--accent)" title="Windmilling protection is running the oil pump because a shaft is still turning while the engine is in standby.">● windmilling oil protection active</div>
+      <div class="oil-sub dashboard-card-warning dashboard-status-slot" id="oil-failsafe-note" style="visibility:hidden;color:var(--red)">⚠ sensor failsafe</div>
+      <div class="oil-sub dashboard-card-warning dashboard-status-slot" id="oil-flow-warning-note" style="visibility:hidden;color:var(--warning)">⚠ monitored oil flow low or unavailable</div>
+      <div class="oil-sub dashboard-card-warning dashboard-status-slot" id="standby-oil-feed-note" style="visibility:hidden;color:var(--accent)" title="Windmilling protection is running the oil pump because a shaft is still turning while the engine is in standby.">● windmilling oil protection active</div>
       <details class="command-details dashboard-card-details"><summary>Command details</summary><div class="oil-sub" id="oil-command-details">Owner unavailable</div></details>
     </div>
     <div class="card small" id="last-event-card" style="grid-column:1/-1" title="Most recent state transition or ECU event. Full event history with timestamps is available on the Log page.">
@@ -517,7 +517,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div class="card small" id="relight-card" style="display:none;grid-column:1/-1" title="Shows whether automatic relight is armed and how many attempts it has made. Relight uses the configured trigger, minimum N1 speed, and confirmation method.">
       <div class="label">Relight</div>
       <div class="value small" id="relight-status">—</div>
-      <div class="oil-sub" id="manual-relight-note" style="display:none;color:var(--yellow)">Throttle held above idle — relight active</div>
+      <div class="oil-sub dashboard-status-slot" id="manual-relight-note" style="visibility:hidden;color:var(--yellow)">Throttle held above idle — relight active</div>
     </div>
     <div class="card small" id="extra-cooldown-card" style="display:none" title="Manual timed standby cooldown requested from Tools. It uses the Sequencer CooldownSpin actuator settings and stops when the selected duration expires or the operator stops it.">
       <div class="label">Extra Cooldown</div>

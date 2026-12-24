@@ -6,7 +6,9 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101012">
 <title>OpenTurbine — Controllers</title>
-<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}</style>
+<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}@media(min-width:701px){.config-group[open] [data-variable-index]>.cfg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1200px){.config-group[open] [data-variable-index]>.cfg-grid{grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr))}}
+</style>
 <style>
 :root{--bg:#101012;--surface:#17171a;--surface-2:#1d1d20;--surface-3:#262629;--border:#313135;--border-light:#42424a;--text:#f5f5f7;--text-2:#cecdd4;--dim:#a0a0a8;--green:#33cf7a;--red:#ff4d5f;--yellow:#ffcf4d;--blue:#5ab8ca;--accent:#ee7620;--font-ui:system-ui,-apple-system,'Segoe UI',sans-serif;--font-mono:'SF Mono','Menlo','Consolas',monospace}
 *,*::before,*::after{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:var(--font-ui);font-size:14px;line-height:1.5}nav{overflow-x:auto;max-width:100%;height:48px;display:flex;align-items:center;padding:0 1.25rem;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}nav a{height:48px;line-height:48px;padding:0 .9rem;color:var(--dim);text-decoration:none;text-transform:uppercase;letter-spacing:.06em;font-size:.75rem;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}nav a.active{color:var(--text);border-bottom-color:var(--accent)}.conn-dot{flex-shrink:0;width:7px;height:7px;border-radius:50%;display:inline-block;margin-left:auto}.conn-dot.connected{background:var(--green);box-shadow:0 0 6px var(--green)}.conn-dot.disconnected{background:var(--red)}.conn-label{font-size:.63rem;color:var(--dim);margin-left:.4rem;text-transform:uppercase;letter-spacing:.05em}main{padding:1.5rem;max-width:var(--page-width);margin:0 auto}button{font-family:var(--font-ui);font-size:.78rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;min-height:44px;padding:.42rem 1.1rem;border-radius:6px;border:1px solid var(--border-light);background:var(--surface-3);color:var(--text-2);cursor:pointer}button:hover{color:var(--text);background:var(--surface-2)}button:disabled{opacity:.3;cursor:default}button.primary{background:var(--accent);border-color:var(--accent);color:#2b1405}.view-toggle{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--surface-2)}.view-toggle button{border:0;border-radius:0;background:transparent}.view-toggle button.active{background:var(--accent);color:#2b1405}select,input{font-family:var(--font-mono);font-size:.82rem;padding:.32rem .55rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)}input[type=checkbox]{width:auto;accent-color:var(--accent)}.cfg-section{background:var(--surface-2);border:1px solid var(--border);border-radius:9px;padding:1rem 1.2rem;margin-bottom:.85rem}.cfg-title{font-size:.68rem;font-weight:800;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin-bottom:.7rem}.cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.75rem}.cfg-field{display:flex;flex-direction:column;gap:.22rem;min-width:0}.cfg-label{font-size:.65rem;color:var(--dim);text-transform:uppercase;letter-spacing:.07em;font-weight:700}.cfg-desc{font-size:.72rem;color:var(--dim);line-height:1.45}.cfg-field input,.cfg-field select{width:100%;max-width:100%}.cfg-field input:focus,.cfg-field select:focus{outline:none;border-color:var(--accent)}.cfg-field input:disabled,.cfg-field select:disabled{opacity:.45}.error-banner{border-radius:9px;padding:.7rem 1rem;margin-bottom:.85rem;font-size:.82rem;background:color-mix(in srgb,var(--red) 8%,transparent);border:1px solid color-mix(in srgb,var(--red) 40%,transparent);color:var(--red)}.save-bar{position:sticky;bottom:0;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:1rem;display:flex;align-items:center;gap:.75rem;margin-top:1rem}.save-bar a{color:var(--dim)}.save-msg{font-size:.78rem;color:var(--dim)}.live-val{font-size:.72rem;color:var(--accent);margin-left:.5rem}.field-changed{border-color:var(--yellow)!important;box-shadow:0 0 0 1px var(--yellow)}.save-recap-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:999}.save-recap-card{width:min(720px,92vw);max-height:82vh;background:var(--surface);border:1px solid var(--border-light);border-radius:9px;overflow:hidden}.save-recap-header,.save-recap-footer{display:flex;align-items:center;gap:.7rem;padding:.85rem 1rem;border-bottom:1px solid var(--border)}.save-recap-footer{border-top:1px solid var(--border);border-bottom:0;justify-content:flex-end}.save-recap-body{padding:1rem;overflow:auto;max-height:55vh}.save-recap-subtitle{padding:.75rem 1rem;color:var(--dim);font-size:.78rem;border-bottom:1px solid var(--border)}@media(max-width:700px){main{padding:1rem}.cfg-grid{grid-template-columns:minmax(0,1fr)}.save-bar{position:static;flex-wrap:wrap}nav{overflow-x:auto}.conn-dot{margin-left:.75rem}}
@@ -20,26 +22,26 @@ main{max-width:var(--page-width);padding:1.1rem 1.5rem 5.5rem}
 .cfg-header-actions{display:flex;align-items:center;gap:.45rem;margin-left:auto;flex-wrap:wrap}.unit-controls{display:flex;align-items:center;gap:.3rem;color:var(--dim);font-size:.7rem}.unit-controls button,.compact-action{min-height:34px;padding:.28rem .65rem;font-size:.69rem}.compact-action{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:6px;background:var(--surface-3);color:var(--dim);text-decoration:none}.compact-action:hover{color:var(--text);border-color:var(--border-light)}
 .cfg-search-wrap{position:relative}.cfg-search{width:100%;height:48px;padding:.65rem 5.2rem .65rem 2.7rem!important;border-color:var(--border-light);background:var(--bg);font-family:var(--font-ui);font-size:.92rem}.cfg-search:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent)}.cfg-search-icon{position:absolute;left:.95rem;top:50%;transform:translateY(-50%);color:var(--dim);font-size:1rem;pointer-events:none}.cfg-search-key{position:absolute;right:.75rem;top:50%;transform:translateY(-50%);font:600 .68rem var(--font-mono);color:var(--dim);border:1px solid var(--border);border-radius:4px;padding:.08rem .35rem}
 .cfg-toolbar{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin-top:.7rem}.cfg-filters{display:flex;gap:.35rem;overflow:auto}.cfg-filter{min-height:34px;padding:.28rem .72rem;border-radius:999px;font-size:.68rem;white-space:nowrap;text-transform:none;letter-spacing:.01em}.cfg-filter.active{background:var(--accent);border-color:var(--accent);color:#271306}.cfg-result-count{margin-left:auto;font-size:.72rem;color:var(--dim)}
-.config-group{display:block;margin-bottom:.75rem;border:1px solid var(--border);border-radius:13px;background:var(--surface);overflow:hidden}.config-group.group-changed{border-color:var(--yellow);box-shadow:0 0 0 2px color-mix(in srgb,var(--yellow) 16%,transparent)}.config-group>summary{display:flex;align-items:center;gap:.65rem;min-height:78px;padding:.85rem 1rem;cursor:pointer;list-style:none;user-select:none}.config-group>summary::-webkit-details-marker{display:none}.config-group>summary:hover{background:color-mix(in srgb,var(--surface-3) 45%,transparent)}.group-heading{display:block;min-width:0;flex:1;overflow-wrap:anywhere}.group-title,.group-desc{display:block}.group-title{font-size:.88rem;font-weight:750}.group-desc{font-size:.72rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.group-meta{font-size:.68rem;color:var(--dim);white-space:nowrap}.group-chevron{font-size:1.15rem;color:var(--dim);transition:transform .15s}.config-group[open] .group-chevron{transform:rotate(90deg)}.group-content{padding:0 .8rem .8rem;border-top:1px solid var(--border)}
-.system-category{display:block;margin-bottom:1rem;border:1px solid var(--border-light);border-radius:14px;background:linear-gradient(145deg,var(--surface),var(--surface-2));overflow:hidden}.system-category>summary{display:flex;align-items:center;gap:.7rem;padding:1rem 1.1rem;cursor:pointer;list-style:none}.system-category>summary::-webkit-details-marker{display:none}.system-category[open]>.group-chevron{transform:rotate(90deg)}.system-category-body{padding:0 .8rem .8rem;border-top:1px solid var(--border)}.system-subcard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;padding-top:.8rem}#system-identity-access .system-subcard-grid{grid-template-columns:minmax(0,1fr)}.system-subcard-grid>.config-group{margin:0;align-self:start}.system-maintenance-card{grid-column:1/-1}.wifi-access-state{font-size:.82rem;font-weight:750;color:var(--text-2)}.wifi-access-state.open{color:var(--yellow)}.wifi-access-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.35rem}.wifi-access-actions button{min-height:36px;padding:.3rem .7rem;font-size:.68rem}.maintenance-upload{display:flex;align-items:flex-start;justify-content:space-between;gap:.8rem;flex-wrap:wrap}.maintenance-upload-copy{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.maintenance-upload>*{max-width:100%}.maintenance-upload button{white-space:normal}.maintenance-progress{height:4px;background:var(--border);border-radius:4px;overflow:hidden;margin-top:.6rem}.maintenance-progress-fill{height:100%;width:0;background:var(--accent);transition:width .15s}.maintenance-state{font-size:.65rem;color:var(--dim);border:1px solid var(--border);border-radius:999px;padding:.15rem .5rem}.maintenance-state.done{color:var(--green);border-color:var(--green)}.maintenance-state.fault{color:var(--red);border-color:var(--red)}@media(max-width:850px){.system-subcard-grid{grid-template-columns:1fr}.system-maintenance-card{grid-column:auto}}
+.config-group{display:block;margin-bottom:.75rem;border:1px solid var(--border);border-radius:13px;background:var(--surface);overflow:hidden}.config-group.group-changed{border-color:var(--yellow);box-shadow:0 0 0 2px color-mix(in srgb,var(--yellow) 16%,transparent)}.config-group>summary{display:flex;align-items:center;gap:.65rem;min-height:78px;padding:.85rem 1rem;cursor:pointer;list-style:none;user-select:none}.config-group>summary::-webkit-details-marker{display:none}.config-group>summary:hover{background:color-mix(in srgb,var(--surface-3) 45%,transparent)}.group-heading{display:block;min-width:0;flex:1;overflow-wrap:anywhere}.group-title,.group-desc{display:block}.group-title{font-size:.88rem;font-weight:750}.group-desc{font-size:.72rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.group-meta{font-size:.68rem;color:var(--dim);white-space:nowrap}.group-chevron{font-size:1.15rem;color:var(--dim);transition:transform .15s}.config-group[open]>summary>.group-chevron{transform:rotate(90deg)}.group-content{padding:0 .8rem .8rem;border-top:1px solid var(--border)}
+.system-category{display:block;margin-bottom:1rem;border:1px solid var(--border-light);border-radius:14px;background:linear-gradient(145deg,var(--surface),var(--surface-2));overflow:hidden}.system-category>summary{display:flex;align-items:center;gap:.7rem;padding:1rem 1.1rem;cursor:pointer;list-style:none}.system-category>summary::-webkit-details-marker{display:none}.system-category[open]>summary>.group-chevron{transform:rotate(90deg)}.system-category-body{padding:0 .8rem .8rem;border-top:1px solid var(--border)}.system-subcard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;padding-top:.8rem}#system-identity-access .system-subcard-grid{grid-template-columns:minmax(0,1fr)}.system-subcard-grid>.config-group{margin:0;align-self:start}.system-maintenance-card{grid-column:1/-1}.wifi-access-state{font-size:.82rem;font-weight:750;color:var(--text-2)}.wifi-access-state.open{color:var(--yellow)}.wifi-access-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.35rem}.wifi-access-actions button{min-height:36px;padding:.3rem .7rem;font-size:.68rem}.maintenance-upload{display:flex;align-items:flex-start;justify-content:space-between;gap:.8rem;flex-wrap:wrap}.maintenance-upload-copy{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.maintenance-upload>*{max-width:100%}.maintenance-upload button{white-space:normal}.maintenance-progress{height:4px;background:var(--border);border-radius:4px;overflow:hidden;margin-top:.6rem}.maintenance-progress-fill{height:100%;width:0;background:var(--accent);transition:width .15s}.maintenance-state{font-size:.65rem;color:var(--dim);border:1px solid var(--border);border-radius:999px;padding:.15rem .5rem}.maintenance-state.done{color:var(--green);border-color:var(--green)}.maintenance-state.fault{color:var(--red);border-color:var(--red)}@media(max-width:850px){.system-subcard-grid{grid-template-columns:1fr}.system-maintenance-card{grid-column:auto}}
 .cfg-section{background:transparent;border:0;border-radius:0;padding:.85rem .25rem .2rem;margin:0}.cfg-section+.cfg-section{border-top:1px solid var(--border)}.cfg-title{font-size:.72rem;color:var(--text-2);margin:0 0 .65rem;display:flex;align-items:center;gap:.45rem}.cfg-title-count{font-size:.63rem;color:var(--dim);font-weight:500;letter-spacing:0;text-transform:none}.cfg-grid{grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:.65rem}
 .cfg-field{position:relative;gap:.38rem;padding:.75rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);transition:border-color .15s,opacity .15s,transform .15s}.cfg-field:hover{border-color:var(--border-light)}.cfg-field.search-hit{border-color:color-mix(in srgb,var(--accent) 65%,var(--border));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent)}.cfg-field-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.65rem;min-width:0}.cfg-label{font-size:.68rem;color:var(--text-2);letter-spacing:.055em;min-height:1.05rem;min-width:0}.cfg-field input,.cfg-field select{min-height:42px;font-size:.86rem;background:var(--bg)}.cfg-field input[type=checkbox]{width:22px;height:22px;min-height:22px;align-self:flex-start}.cfg-help{font-size:.69rem;color:var(--dim)}.cfg-help summary{cursor:pointer;display:inline;color:var(--dim);list-style:none}.cfg-help summary::-webkit-details-marker{display:none}.cfg-help summary::before{content:'ⓘ ';color:var(--accent)}.cfg-help[open] summary{color:var(--text-2)}.cfg-desc{padding-top:.35rem;font-size:.72rem;line-height:1.45}.field-level{flex:0 0 auto;font-size:.58rem;text-transform:uppercase;letter-spacing:.05em;color:var(--blue)}.cfg-empty{padding:2.5rem 1rem;text-align:center;border:1px dashed var(--border-light);border-radius:12px;color:var(--dim)}
 .cfg-field.cfg-field-inactive{border-color:color-mix(in srgb,var(--yellow) 58%,var(--border));box-shadow:inset 3px 0 0 color-mix(in srgb,var(--yellow) 68%,transparent);background:color-mix(in srgb,var(--yellow) 4%,var(--surface-2))}.cfg-field.cfg-field-inactive:not(.inactive-editable){opacity:.62}.cfg-inactive-badge{display:none;flex:0 0 auto;padding:.08rem .36rem;border:1px solid color-mix(in srgb,var(--yellow) 55%,transparent);border-radius:999px;color:var(--yellow);font-size:.55rem;font-weight:750;letter-spacing:.055em;text-transform:uppercase}.cfg-field.cfg-field-inactive .cfg-inactive-badge{display:inline-flex}.cfg-inactive-note{display:none;color:var(--yellow);font-size:.65rem;line-height:1.35}.cfg-field.cfg-field-inactive .cfg-inactive-note{display:block}.automatic-idle-settings .cfg-inactive-note{display:none!important}.cfg-field.cfg-field-inactive.inactive-editable{opacity:1;border-color:color-mix(in srgb,var(--yellow) 82%,var(--border));box-shadow:inset 3px 0 0 var(--yellow),0 0 0 1px color-mix(in srgb,var(--yellow) 10%,transparent)}
 .cfg-explore-note{display:none;margin-top:.7rem;padding:.55rem .7rem;border:1px solid color-mix(in srgb,var(--yellow) 45%,var(--border));border-radius:8px;background:color-mix(in srgb,var(--yellow) 6%,var(--surface));color:var(--text-2);font-size:.71rem;line-height:1.45}.cfg-explore-note strong{color:var(--yellow)}.cfg-workspace.explore-active .cfg-explore-note{display:block}
 .save-bar{position:fixed;z-index:90;left:1rem;right:1rem;bottom:14px;transform:none;width:auto;max-width:calc(var(--page-width) - 3rem);margin:0 auto;padding:.65rem .8rem;border-radius:12px;box-shadow:0 16px 45px rgba(0,0,0,.45)}.save-bar .save-spacer{margin-left:auto}.save-change-count{font-size:.76rem;color:var(--text-2);font-weight:650}.save-bar:not(.is-dirty) .save-change-count{color:var(--dim)}.save-bar a{font-size:.72rem}.save-bar .save-msg:empty{display:none}.filter-hidden{display:none!important}.idle-tuning-stack{margin-top:.75rem}.system-surface .cfg-search-wrap,.system-surface .cfg-toolbar,.system-surface #dev-mode-tools-link{display:none}.system-surface .cfg-workspace-head{margin-bottom:0}.system-surface .save-bar:not(.is-dirty){display:none}
 .cfg-section.feature-unavailable{border:1px dashed color-mix(in srgb,var(--yellow) 52%,var(--border-light));border-radius:9px;margin:.6rem 0;padding:.75rem}.cfg-section.feature-unavailable>.cfg-title{cursor:pointer;margin:0}.cfg-section.feature-unavailable>.cfg-title::after{content:'Inactive with current hardware — show prerequisites and saved values';margin-left:auto;color:var(--yellow);font-size:.62rem;text-transform:none;letter-spacing:0}.cfg-section.feature-unavailable>.cfg-grid,.cfg-section.feature-unavailable>div:not(.cfg-title){display:none}.cfg-section.feature-unavailable.unavailable-open>.cfg-grid,.cfg-section.feature-unavailable.search-reveal>.cfg-grid,.config-explore .cfg-section.feature-unavailable>.cfg-grid{display:grid}.cfg-section.feature-unavailable.unavailable-open>div:not(.cfg-title):not(.cfg-grid),.cfg-section.feature-unavailable.search-reveal>div:not(.cfg-title):not(.cfg-grid),.config-explore .cfg-section.feature-unavailable>div:not(.cfg-title):not(.cfg-grid){display:block}.config-explore .cfg-section.feature-unavailable>.cfg-title{margin-bottom:.65rem}.config-explore .cfg-section.feature-unavailable>.cfg-title::after{content:'Inactive with current hardware — values are editable but will not operate yet'}
-.control-overview{margin-bottom:1rem}.control-overview-head{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:.65rem}.control-overview-head.built-in-heading{margin-top:1.35rem}.control-overview-head h2{margin:0;font-size:.95rem}.control-overview-head p{margin:.15rem 0 0;color:var(--dim);font-size:.72rem}.control-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:.8rem}.control-summary-card{border:1px solid var(--border);border-radius:11px;background:var(--surface);padding:.9rem}.control-summary-card h3{margin:0;font-size:.8rem;color:var(--text-2)}.control-path{margin:.6rem 0;font-family:var(--font-mono);font-size:.75rem;color:var(--text);line-height:1.5}.control-path .arrow{color:var(--accent);padding:0 .28rem}.control-summary-meta{font-size:.68rem;color:var(--dim)}.control-summary-card a{display:inline-block;margin-top:.55rem;color:var(--accent);font-size:.7rem}.control-layer-list{display:grid;gap:.4rem;margin-top:.7rem;padding-top:.6rem;border-top:1px solid var(--border)}.control-summary-card .control-layer{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin:0;padding:.45rem .5rem;border-radius:7px;background:var(--surface-2);color:var(--text-2);text-decoration:none}.control-summary-card .control-layer:hover{background:var(--surface-3);color:var(--text)}.control-layer span{display:grid;min-width:0}.control-layer strong{font-size:.68rem}.control-layer small{font-size:.61rem;color:var(--dim);line-height:1.35}.control-layer em{flex:0 0 auto;font-style:normal;font-size:.58rem;font-weight:750;text-transform:uppercase;letter-spacing:.04em}.control-layer em.on{color:var(--green)}.control-layer em.off{color:var(--dim)}.control-empty{padding:1rem;border:1px dashed var(--border-light);border-radius:10px;color:var(--dim);font-size:.76rem}
-.controller-definition-list{display:grid;gap:.75rem}.control-definition-card{margin:0 0 .75rem}.control-definition-card>summary{min-height:96px}.control-definition-card .control-path{display:block;margin:.35rem 0 .15rem;white-space:normal}.controller-card-body{padding:1rem;border-top:1px solid var(--border);background:color-mix(in srgb,var(--surface-2) 35%,transparent)}.controller-card-actions{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.85rem;padding-bottom:.75rem;border-bottom:1px solid var(--border)}.controller-enabled{display:flex;align-items:center;gap:.45rem;font-weight:700}.controller-local-settings{display:grid;gap:.75rem;margin-top:.75rem}.controller-option-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem;border:1px solid var(--border);border-radius:9px;background:var(--surface)}.controller-option-row label{display:flex;align-items:center;gap:.45rem;font-weight:750}.controller-option-row span{font-size:.68rem;color:var(--dim)}.controller-local-settings>.cfg-section{padding:1rem 0 0;border-top:1px solid var(--border)}.controller-local-settings>.cfg-section:first-child{margin-top:.2rem}.controller-create-wrap{margin-top:.9rem}.controller-create-card{border:1px dashed var(--accent);border-radius:11px;background:var(--surface)}.controller-create-title{padding:.85rem 1rem .2rem;color:var(--accent);font-weight:750}.controller-create-body{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;padding:.45rem 1rem 1rem}.controller-create-body>.cfg-field,.controller-create-body>.cfg-grid{flex:1 1 16rem;min-width:0;max-width:100%}.controller-create-body>button{max-width:100%;white-space:normal;overflow-wrap:anywhere}.controller-create-body .cfg-field{flex:1;margin:0}.controller-create-body button{min-height:44px}.control-definition-card .control-layer{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin:0;padding:.45rem .5rem;border-radius:7px;background:var(--surface-2);color:var(--text-2);text-decoration:none}
-.control-definition-card[data-controller-card]>summary{min-height:88px;background:var(--surface)}.control-definition-card[data-controller-card]>summary:hover{background:var(--surface-2)}.controller-summary-status{flex:0 0 auto;padding:.18rem .48rem;border:1px solid var(--border);border-radius:999px;color:var(--dim);font-size:.58rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em}.controller-summary-status.enabled{color:var(--green);border-color:color-mix(in srgb,var(--green) 42%,var(--border));background:color-mix(in srgb,var(--green) 6%,transparent)}.controller-card-body{background:var(--surface);padding:.85rem 1rem}.controller-form-section{padding:.9rem 0}.controller-form-section+.controller-form-section{border-top:1px solid var(--border)}.controller-form-heading{margin-bottom:.7rem}.controller-form-heading b{display:block;font-size:.76rem;color:var(--text)}.controller-form-heading span{display:block;margin-top:.12rem;color:var(--dim);font-size:.68rem;line-height:1.4}.controller-switch-target{padding:.75rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}.controller-switch-target>.cfg-field{padding:0;border:0;background:transparent}.controller-switch-target-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.45rem}.controller-switch-target-head b{font-size:.68rem}.controller-switch-target-head span{padding:.12rem .4rem;border:1px solid var(--border-light);border-radius:999px;color:var(--dim);font-size:.57rem;font-weight:800;letter-spacing:.05em}.controller-switch-target-head span.on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--border));background:color-mix(in srgb,var(--accent) 7%,transparent)}.controller-warning{display:flex;align-items:flex-start;gap:.55rem;margin-top:.7rem;padding:.55rem 0;border-left:3px solid var(--yellow);color:var(--yellow);font-size:.68rem;line-height:1.45}.controller-warning b{padding-left:.65rem;text-transform:uppercase;letter-spacing:.05em}.controller-warning span{color:var(--yellow)}
+.system-category>summary .group-desc{white-space:normal;display:block}.control-definition-card>summary .group-desc,[data-group="safety"]>summary .group-desc{white-space:normal;display:block}.config-group[data-group="safety"]>summary{min-height:72px}.config-group[data-group="safety"]:not([open])>summary>.group-meta{display:none}.control-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:.8rem}.control-summary-card{border:1px solid var(--border);border-radius:11px;background:var(--surface);padding:.9rem}.control-summary-card h3{margin:0;font-size:.8rem;color:var(--text-2)}.control-path{margin:.6rem 0;font-family:var(--font-mono);font-size:.75rem;color:var(--text);line-height:1.5}.control-path .arrow{color:var(--accent);padding:0 .28rem}.control-summary-meta{font-size:.68rem;color:var(--dim)}.control-summary-card a{display:inline-block;margin-top:.55rem;color:var(--accent);font-size:.7rem}.control-layer-list{display:grid;gap:.4rem;margin-top:.7rem;padding-top:.6rem;border-top:1px solid var(--border)}.control-summary-card .control-layer{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin:0;padding:.45rem .5rem;border-radius:7px;background:var(--surface-2);color:var(--text-2);text-decoration:none}.control-summary-card .control-layer:hover{background:var(--surface-3);color:var(--text)}.control-layer span{display:grid;min-width:0}.control-layer strong{font-size:.68rem}.control-layer small{font-size:.61rem;color:var(--dim);line-height:1.35}.control-layer em{flex:0 0 auto;font-style:normal;font-size:.58rem;font-weight:750;text-transform:uppercase;letter-spacing:.04em}.control-layer em.on{color:var(--green)}.control-layer em.off{color:var(--dim)}.control-empty{padding:1rem;border:1px dashed var(--border-light);border-radius:10px;color:var(--dim);font-size:.76rem}
+.controller-definition-list{display:grid;gap:.65rem;grid-template-columns:minmax(0,1fr)}.control-definition-card{margin:0}.control-definition-card>summary{min-height:72px}.control-definition-card .control-path{display:inline;margin:0;font:inherit;color:inherit;white-space:normal}.control-definition-card>summary .control-path+.group-desc{display:inline}.control-definition-card .control-path+.group-desc:before{content:" · "}.control-definition-card>summary>.group-heading{font-size:.72rem;color:var(--dim)}.control-definition-card>summary .group-title{color:var(--text)}.controller-card-body{padding:1rem;border-top:1px solid var(--border);background:color-mix(in srgb,var(--surface-2) 35%,transparent)}.controller-card-actions{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.85rem;padding-bottom:.75rem;border-bottom:1px solid var(--border)}.controller-enabled{display:flex;align-items:center;gap:.45rem;font-weight:700}.controller-local-settings{display:grid;gap:.75rem;margin-top:.75rem}.controller-option-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem;border:1px solid var(--border);border-radius:9px;background:var(--surface)}.controller-option-row label{display:flex;align-items:center;gap:.45rem;font-weight:750}.controller-option-row span{font-size:.68rem;color:var(--dim)}.controller-local-settings>.cfg-section{padding:1rem 0 0;border-top:1px solid var(--border)}.controller-local-settings>.cfg-section:first-child{margin-top:.2rem}.controller-create-card{border:1px dashed var(--accent);border-radius:11px;background:var(--surface)}.controller-create-title{padding:.85rem 1rem .2rem;color:var(--accent);font-weight:750}.controller-create-body{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;padding:.45rem 1rem 1rem}.controller-create-body>.cfg-field,.controller-create-body>.cfg-grid{flex:1 1 16rem;min-width:0;max-width:100%}.controller-create-body>button{max-width:100%;white-space:normal;overflow-wrap:anywhere}.controller-create-body .cfg-field{flex:1;margin:0}.controller-create-body button{min-height:44px}.control-definition-card .control-layer{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin:0;padding:.45rem .5rem;border-radius:7px;background:var(--surface-2);color:var(--text-2);text-decoration:none}
+.control-definition-card[data-controller-card]>summary:hover{background:var(--surface-2)}.controller-summary-status,.config-group>summary>.protection-active-count{flex:0 0 auto;padding:.18rem .48rem;border:1px solid var(--border);border-radius:999px;color:var(--dim);font-size:.58rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em}.controller-summary-status.enabled,.config-group>summary>.protection-active-count[data-active="true"]{color:var(--green);border-color:color-mix(in srgb,var(--green) 42%,var(--border));background:color-mix(in srgb,var(--green) 6%,transparent)}.controller-card-body{background:var(--surface);padding:.85rem 1rem}.controller-form-section{padding:.9rem 0}.controller-form-section+.controller-form-section{border-top:1px solid var(--border)}.controller-form-heading{margin-bottom:.7rem}.controller-form-heading b{display:block;font-size:.76rem;color:var(--text)}.controller-form-heading span{display:block;margin-top:.12rem;color:var(--dim);font-size:.68rem;line-height:1.4}.controller-switch-target{padding:.75rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}.controller-switch-target>.cfg-field{padding:0;border:0;background:transparent}.controller-switch-target-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.45rem}.controller-switch-target-head b{font-size:.68rem}.controller-switch-target-head span{padding:.12rem .4rem;border:1px solid var(--border-light);border-radius:999px;color:var(--dim);font-size:.57rem;font-weight:800;letter-spacing:.05em}.controller-switch-target-head span.on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--border));background:color-mix(in srgb,var(--accent) 7%,transparent)}.controller-warning{display:flex;align-items:flex-start;gap:.55rem;margin-top:.7rem;padding:.55rem 0;border-left:3px solid var(--yellow);color:var(--yellow);font-size:.68rem;line-height:1.45}.controller-warning b{padding-left:.65rem;text-transform:uppercase;letter-spacing:.05em}.controller-warning span{color:var(--yellow)}
 .controller-function-list{gap:.7rem}.controller-function-block{display:grid;grid-template-columns:110px minmax(0,1fr);grid-column:1/-1;min-width:0;overflow:hidden;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)}.controller-function-heading{padding:.75rem;background:color-mix(in srgb,var(--accent) 10%,var(--surface-3));border-right:1px solid color-mix(in srgb,var(--accent) 22%,var(--border))}.controller-function-heading b{display:block;color:var(--accent);font-size:.68rem;text-transform:uppercase;letter-spacing:.055em}.controller-function-heading b span{margin-right:.3rem}.controller-function-heading b span::after{content:' ·'}.controller-function-heading>span{display:block;margin-top:.18rem;color:var(--dim);font-size:.61rem;line-height:1.35}.controller-function-block>.cfg-grid{align-items:start;padding:.65rem;gap:.65rem}.controller-function-block .cfg-field{background:var(--bg)}.controller-behavior-section{padding-top:0;border-top:0!important}.loop-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:.45rem}.loop-stage-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr));margin-top:.8rem;padding-top:.75rem;border-top:1px solid var(--border)}.loop-metric{min-width:0;padding:.5rem .55rem;border:1px solid var(--border);border-radius:7px;background:var(--surface-2)}.loop-metric .cfg-desc{min-width:0;overflow-wrap:anywhere}.loop-metric-value{min-width:0;margin-top:.18rem;font:700 clamp(.68rem,1.7vw,.78rem)/1.35 var(--font-mono);color:var(--text);overflow-wrap:anywhere}
-.controller-create-title{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:54px;padding:.75rem 1rem;cursor:pointer;list-style:none}.controller-create-title::-webkit-details-marker{display:none}.controller-create-card[open] .controller-create-title{border-bottom:1px solid var(--border)}.controller-create-card[open] .controller-create-title .group-chevron{transform:rotate(90deg)}.controller-create-body{padding:1rem}
+.system-subcard-grid>.controller-create-card{border:0;border-top:1px solid var(--border);border-radius:0;background:transparent}.system-subcard-grid>.controller-create-card>summary{padding-inline:.15rem}.controller-create-title{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:54px;padding:.75rem 1rem;cursor:pointer;list-style:none}.controller-create-title::-webkit-details-marker{display:none}.controller-create-card[open] .controller-create-title{border-bottom:1px solid var(--border)}.controller-create-card[open] .controller-create-title .group-chevron{transform:rotate(90deg)}.controller-create-body{padding:1rem}
 .config-group[open]>.group-content{padding:0 1rem 1rem}.config-group[open] .cfg-section{padding:1rem .35rem .45rem}.config-group[open] .cfg-section+.cfg-section{margin-top:.35rem;padding-top:1.15rem}.config-group[open] .cfg-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:.8rem}.config-group[open] .cfg-field{padding:.85rem;gap:.45rem}
-.system-surface .system-category{border-color:color-mix(in srgb,var(--accent) 24%,var(--border));background:var(--surface);border-radius:13px}.system-surface .system-category>summary{min-height:82px;padding:.9rem 1rem;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 10%,transparent),transparent 62%);border-left:3px solid var(--accent)}.system-surface .system-category>summary .group-title{color:var(--accent)}.system-surface .system-category-body{padding:0 1rem 1rem}.system-surface .system-subcard-grid{grid-template-columns:minmax(0,1fr);gap:0;padding-top:0}.system-surface .system-subcard-grid>.config-group{border:0;border-radius:0;border-top:1px solid var(--border);background:transparent}.system-surface .system-subcard-grid>.config-group:first-child{border-top:0}.system-surface .system-subcard-grid>.config-group>summary{padding:.8rem .15rem;min-height:68px}.system-surface .system-subcard-grid>.config-group[open]>.group-content{padding:0 0 .8rem}.system-surface .system-subcard-grid>.config-group[open] .cfg-section{padding:.35rem 0 0}
+main .system-category{border-color:color-mix(in srgb,var(--accent) 24%,var(--border));background:var(--surface);border-radius:13px}main .system-category>summary{min-height:82px;padding:.9rem 1rem;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 10%,transparent),transparent 62%);border-left:3px solid var(--accent)}main .system-category>summary .group-title{color:var(--accent)}main .system-category-body{padding:0 1rem 1rem}main .system-subcard-grid{grid-template-columns:minmax(0,1fr);gap:0;padding-top:0}main .system-subcard-grid>.config-group{border:0;border-radius:0;border-top:1px solid var(--border);background:transparent}main .system-subcard-grid>.config-group:first-child{border-top:0}main .system-subcard-grid>.config-group>summary{padding:.8rem .15rem;min-height:68px}main .system-subcard-grid>.config-group[open]>.group-content{padding:0 0 .8rem}main .system-subcard-grid>.config-group[open] .cfg-section{padding:.35rem 0 0}
 .automation-states{display:flex;gap:.4rem;flex-wrap:wrap}.automation-state{display:flex;align-items:center;gap:.3rem;min-height:34px;padding:.18rem .5rem;border:1px solid var(--border);border-radius:999px;font-size:.68rem;color:var(--text-2);cursor:pointer}.automation-state:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text)}.automation-state input{margin:0}
 .idle-mapping-number{display:flex;flex-direction:column;gap:inherit}.idle-mapping-toggle{display:flex;align-items:center;gap:.45rem;min-height:32px;font-size:.73rem;cursor:pointer}.cfg-field .idle-mapping-toggle input[type=checkbox]{width:16px;height:16px;min-height:16px;margin:0;align-self:center;flex:none}.idle-mapping-field>.cfg-desc{min-height:0}.cfg-field .idle-mapping-number input:disabled{opacity:.72}
 .protection-nav{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0 .8rem}.protection-nav button{font-size:.75rem;min-height:36px;padding:.3rem .7rem}.protection-card{border-top:3px solid var(--accent)!important;scroll-margin-top:80px}.protection-card-title{color:var(--text)!important}.protection-part{--protection-accent:var(--accent);border:1px solid var(--border);border-top:3px solid var(--protection-accent)!important;margin:.7rem;padding:.8rem;background:var(--surface-2);border-radius:10px}.protection-part-trip{--protection-accent:var(--red)}.protection-part-startup{--protection-accent:var(--yellow)}.protection-part{position:relative}.protection-part::before{content:"";position:absolute;top:-3px;left:0;right:0;height:3px;background:var(--protection-accent);border-radius:10px 10px 0 0;pointer-events:none;forced-color-adjust:none}.protection-part h4{margin:0 0 .35rem;color:var(--text);font-size:.88rem}.protection-part p{margin:.35rem 0 .6rem;color:var(--dim);font-size:.76rem;line-height:1.5}.protection-part .cfg-grid{padding:.5rem 0!important;border-top:0!important}.protection-modes{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.4rem}.protection-modes [data-enabled="true"]{color:var(--green);font-weight:700}.protection-modes>span{border:1px solid var(--border);padding:.12rem .4rem;border-radius:4px;font-size:.67rem;color:var(--text-2)}.protection-dormant{opacity:.5}.protection-note{font-size:.73rem!important}.protection-card[data-state="unavailable"]{border-top-color:var(--yellow)!important}
 .protection-part-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.7rem;flex-wrap:wrap}.protection-enable{border:0;background:none;padding:.2rem 0}.protection-enable label{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;cursor:pointer}.protection-enable input[type=checkbox]{width:22px;height:22px;flex:0 0 auto;accent-color:var(--accent)}.protection-enable b{font-size:.75rem;color:var(--text)}.protection-part-head .safety-local-toggle{margin:0;max-width:100%}.protection-dashboard-note{font-size:.75rem;margin:.6rem .8rem;color:var(--dim)}.protection-dashboard-note a{color:var(--accent)}
-.safety-local-toggle.protection-enable{display:block;border:0;background:none;padding:.2rem 0;margin:0}.safety-local-toggle.protection-enable small{display:block;font-size:.7rem;color:var(--dim)}.protection-part-head .protection-enable{width:auto;max-width:100%}.startup-trip-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin-top:.75rem}.startup-trip-card{border:1px solid var(--border);border-top:3px solid var(--yellow);border-radius:9px;padding:.75rem;min-width:0}.startup-trip-card .cfg-grid{grid-template-columns:minmax(0,1fr)}.startup-trip-card>.protection-enable{margin-bottom:.65rem}.startup-trip-card .protection-enable label{justify-content:flex-end}.startup-trip-card .protection-enable .cfg-label{margin-right:auto}.protection-active-count{font-size:.75rem;font-weight:700;color:var(--dim);white-space:nowrap}.protection-active-count[data-active="true"]{color:var(--green)}@media(max-width:700px){.startup-trip-grid{grid-template-columns:minmax(0,1fr)}.config-group[data-group="safety"]>summary{flex-wrap:wrap}.config-group[data-group="safety"]>summary .group-heading{flex-basis:70%}.protection-active-count{font-size:.7rem}}
+.safety-local-toggle.protection-enable{display:block;border:0;background:none;padding:.2rem 0;margin:0}.safety-local-toggle.protection-enable small{display:block;font-size:.7rem;color:var(--dim)}.protection-part-head .protection-enable{width:auto;max-width:100%}.startup-trip-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin-top:.75rem}.startup-trip-card{border:1px solid var(--border);border-top:3px solid var(--yellow);border-radius:9px;padding:.75rem;min-width:0}.startup-trip-card .cfg-grid{grid-template-columns:minmax(0,1fr)}.startup-trip-card>.protection-enable{margin-bottom:.65rem}.startup-trip-card .protection-enable label{justify-content:flex-end}.startup-trip-card .protection-enable .cfg-label{margin-right:auto}.protection-active-count{font-size:.75rem;font-weight:700;color:var(--dim);white-space:nowrap}.protection-active-count[data-active="true"]{color:var(--green)}@media(max-width:700px){.startup-trip-grid{grid-template-columns:minmax(0,1fr)}.protection-active-count{font-size:.7rem}}
 .protection-card>summary>span:first-child{flex:1;min-width:0}.protection-card>summary>.controller-state{flex:0 0 auto;margin-left:auto}.protection-card>summary>.protection-card-chevron{flex:0 0 auto;margin-left:.25rem}.protection-local-body{padding:.75rem}.protection-local-toolbar{display:flex;justify-content:flex-end;gap:.5rem}.protection-local-body>.cfg-grid{padding:.7rem 0!important;border-top:0!important}.protection-local-body>.protection-dashboard-note{margin:.5rem 0}.dashboard-field-note{margin:.25rem 0 0;line-height:1.5;padding:.35rem .45rem;border-left:2px solid var(--accent)}
 .protection-nav[hidden],.protection-nav button[hidden]{display:none!important}.protection-local-toolbar:empty{display:none}.protection-part-head .cfg-inactive-note{max-width:32rem}.protection-part-head .protection-enable:has(.cfg-inactive-note:not(:empty)){flex-basis:100%}
 .protection-modes [data-state="check"]{color:var(--yellow);font-weight:700}
@@ -51,7 +53,7 @@ main{max-width:var(--page-width);padding:1.1rem 1.5rem 5.5rem}
 .controller-state{font-size:.66rem;color:var(--dim);white-space:nowrap}.controller-state-ok{color:var(--green)}.controller-state-warn{color:var(--yellow)}
 .system-maintenance{display:none;margin-top:1rem}.system-surface .system-maintenance{display:block}.system-maintenance-grid{display:grid;gap:.75rem}.maintenance-card{padding:1rem;border:1px solid var(--border);border-radius:11px;background:var(--surface)}.maintenance-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.55rem}.maintenance-title{font-size:.84rem;font-weight:750}.maintenance-state{font-size:.64rem;color:var(--dim);white-space:nowrap}.maintenance-desc{font-size:.72rem;line-height:1.5;color:var(--dim)}.maintenance-actions{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin-top:.8rem}.maintenance-message{display:none;margin-top:.55rem;font-size:.72rem}.maintenance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.6rem;margin-top:.7rem}.maintenance-metric{padding:.55rem .65rem;border:1px solid var(--border);border-radius:7px;background:var(--surface-2)}.maintenance-metric span{display:block;font-size:.64rem;color:var(--dim)}.maintenance-metric strong{display:block;margin-top:.18rem;font:700 .78rem var(--font-mono)}.maintenance-danger{border-color:color-mix(in srgb,var(--red) 60%,var(--border))}.maintenance-danger .maintenance-title{color:var(--red)}
 @media(max-width:650px){.controller-empty-action{align-items:stretch;flex-direction:column}.controller-function-block{grid-template-columns:minmax(0,1fr)}.controller-function-heading{border-right:0;border-bottom:1px solid color-mix(in srgb,var(--accent) 22%,var(--border))}}
-@media(max-width:700px){main{padding:.85rem .75rem 7.6rem}.cfg-workspace{position:relative;top:auto;margin:-.85rem 0 .75rem;padding:.75rem 0 .55rem;background:var(--bg)}.cfg-workspace-card{padding:.75rem;border-radius:11px}.cfg-workspace-head{margin-bottom:.6rem}.cfg-header-actions{margin-left:0;width:100%}.cfg-search{height:44px}.cfg-toolbar{flex-wrap:wrap}.cfg-filters{display:grid;grid-template-columns:1fr 1fr auto;width:100%;overflow:visible}.cfg-filter{width:100%;padding:.28rem .5rem;white-space:normal;line-height:1.2}.cfg-result-count{display:none}.config-group>summary{min-height:68px;padding:.7rem}.control-definition-card>summary{min-height:84px}.group-desc{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.group-meta{display:none}.group-content{padding:0 .55rem .55rem}.cfg-grid{grid-template-columns:minmax(0,1fr)}.controller-card-body{padding:.7rem}.controller-card-actions,.controller-create-body,.controller-option-row{align-items:stretch;flex-direction:column}.controller-card-actions button,.controller-create-body button{width:100%}.controller-warning{display:block}.controller-warning b{display:block;padding:0 .55rem .25rem}.controller-warning span{display:block;padding:0 .55rem}.system-surface .system-category-body{padding:0 .7rem .7rem}body>.save-bar{position:fixed;left:.5rem;right:.5rem;width:auto;transform:none;bottom:max(8px,env(safe-area-inset-bottom));display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.45rem;overflow:hidden}body>.save-bar:not(.is-dirty){display:none}.save-bar .save-change-count{grid-column:1/-1;min-width:0;white-space:normal}.save-bar .save-spacer,.save-bar a,.save-msg{display:none}.save-bar button{min-width:0;padding:.42rem .7rem}.save-recap-card{width:calc(100vw - 1rem);max-height:92vh}.save-recap-header,.save-recap-footer{flex-wrap:wrap}.save-recap-body{padding:.65rem;max-height:62vh;overflow-x:auto}}
+@media(max-width:700px){main{padding:.85rem .75rem 7.6rem}.cfg-workspace{position:relative;top:auto;margin:-.85rem 0 .75rem;padding:.75rem 0 .55rem;background:var(--bg)}.cfg-workspace-card{padding:.75rem;border-radius:11px}.cfg-workspace-head{margin-bottom:.6rem}.cfg-header-actions{margin-left:0;width:100%}.cfg-search{height:44px}.cfg-toolbar{flex-wrap:wrap}.cfg-filters{display:grid;grid-template-columns:1fr 1fr auto;width:100%;overflow:visible}.cfg-filter{width:100%;padding:.28rem .5rem;white-space:normal;line-height:1.2}.cfg-result-count{display:none}.config-group>summary{min-height:68px;padding:.7rem}.group-desc{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.group-meta{display:none}.group-content{padding:0 .55rem .55rem}.cfg-grid{grid-template-columns:minmax(0,1fr)}.controller-card-body{padding:.7rem}.controller-card-actions,.controller-create-body,.controller-option-row{align-items:stretch;flex-direction:column}.controller-card-actions button,.controller-create-body button{width:100%}.controller-warning{display:block}.controller-warning b{display:block;padding:0 .55rem .25rem}.controller-warning span{display:block;padding:0 .55rem}main .system-category-body{padding:0 .7rem .7rem}body>.save-bar{position:fixed;left:.5rem;right:.5rem;width:auto;transform:none;bottom:max(8px,env(safe-area-inset-bottom));display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.45rem;overflow:hidden}body>.save-bar:not(.is-dirty){display:none}.save-bar .save-change-count{grid-column:1/-1;min-width:0;white-space:normal}.save-bar .save-spacer,.save-bar a,.save-msg{display:none}.save-bar button{min-width:0;padding:.42rem .7rem}.save-recap-card{width:calc(100vw - 1rem);max-height:92vh}.save-recap-header,.save-recap-footer{flex-wrap:wrap}.save-recap-body{padding:.65rem;max-height:62vh;overflow-x:auto}}
 </style>
 <style>
 /* Editing is not a warning. Keep large sections neutral and mark changes locally. */
@@ -77,8 +79,8 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
   <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
   <a href="/controllers.html" class="active ot-nav-controllers" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted analog, servo, pressure, temperature, current, and flow inputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, afterburner sequences, block timings, and control rules.">Sequence</a>
+  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
+  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
   <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
   <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
   <a href="/system.html" class="ot-nav-system" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
@@ -151,6 +153,15 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 window.OT_CONFIG_SURFACE='controllers';
 // Source: data_src/pages/controller-timing.js
 // OT_CONTROLLERS_ONLY_BEGIN
+// Keep the literal mounted so switching back never loses the typed value.
+function variableNumber(input,label,id,change,min=-1e6,max=1e6,unit='') {
+  const rows=hwCfg.variables||[];
+  if(!rows.length&&!id)return input;
+  const encode=typeof esc==='function'?esc:_escHtml;
+  const options=rows.map(v=>`<option value="${encode(v.id)}" ${id===v.id?'selected':''} ${v.minimum<min||v.maximum>max?'disabled':''}>${encode(v.name)} (${v.minimum}–${v.maximum}${unit})</option>`).join('');
+  return `<span class="var-number${id?' linked':''}">${input}<select aria-label="${encode(label)} source" onchange="${change}"><option value="">Type a number</option>${options}${id&&!rows.some(v=>v.id===id)?'<option selected disabled>Missing variable</option>':''}</select></span>`;
+}
+
 // Controller timing is shared by Controllers and Sequence. IDs, never labels
 // or array positions, link the two editors.
 window.OTControllerTiming = (() => {
@@ -611,6 +622,12 @@ function _formatValue(el, rawVal) {
 }
 
 // OT_CONTROLLERS_ONLY_BEGIN
+const VARIABLE_RESET_CHOICES = [[2,'Startup'],[4,'Running'],[8,'Shutdown'],[1,'Standby']];
+function variableResetModes(row) { return Number(row.reset_modes ?? 2) & 15; }
+function variableResetSummary(row) {
+  const modes = VARIABLE_RESET_CHOICES.filter(([bit])=>variableResetModes(row)&bit).map(([,label])=>label);
+  return modes.length ? 'Reset on '+modes.join(', ') : 'Reset on power-up only';
+}
 function _controllerHardwareChanges() {
   const changes = [];
   const current = hwCfg || {};
@@ -627,16 +644,29 @@ function _controllerHardwareChanges() {
     const before = _controllerHardwareSnap[section] || {};
     const after = current[section] || {};
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if(key.endsWith('_variable')){
+        const name=id=>(hwCfg.variables||[]).find(v=>v.id===id)?.name||'Fixed value';
+        if((before[key]||'')!==(after[key]||''))changes.push({key:'__'+key,label:key.replaceAll('_',' '),was:name(before[key]),now:name(after[key])});
+        continue;
+      }
       if (!!before[key] === !!after[key]) continue;
       changes.push({key:`__${section}_${key}`, label:labels[section][key] ||
         `${section === 'safety' ? 'Safety' : 'Controller'} / ${key.replace(/_/g, ' ')}`,
       was:before[key] ? 'On' : 'Off', now:after[key] ? 'On' : 'Off', inactive:false});
     }
   }
+  const oldVariables = new Map((_controllerHardwareSnap.variables || []).map(row=>[row.id,row]));
+  const newVariables = new Map((current.variables || []).map(row=>[row.id,row]));
+  const describeVariable = row => row ? `${row.name} · initial ${row.initial} · range ${row.minimum}–${row.maximum} · ${variableResetSummary(row)}` : '(none)';
+  for (const id of new Set([...oldVariables.keys(),...newVariables.keys()])) {
+    const before = oldVariables.get(id),after = newVariables.get(id);
+    if(JSON.stringify(before)!==JSON.stringify(after))
+      changes.push({key:'__variable_'+id,label:'Internal variable',was:describeVariable(before),now:describeVariable(after),inactive:false});
+  }
   const oldLoops = _controllerHardwareSnap.oil_loops || [];
   const newLoops = current.oil_loops || [];
   const loopLabels = {enabled:'Enabled', pressure_input:'Pressure input', pump_output:'Pump output',
-    target_source:'Target source', target_bar:'Target pressure', target_high_bar:'High target pressure',
+    target_source:'Target source', target_variable:'Pressure variable', target_bar:'Target pressure', target_high_bar:'High target pressure',
     speed_min_rpm:'Minimum speed', speed_max_rpm:'Maximum speed'};
   const nameForLoop = loop => {
     const outputs = hwCfg?.channel_registry?.outputs || [];
@@ -662,7 +692,10 @@ function _controllerHardwareChanges() {
       if (key==='controller_id'||JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
       changes.push({key:`__oil_loop_${index}_${key}`,
         label:`Oil-pressure controller ${index + 1} / ${loopLabels[key] || key.replace(/_/g, ' ')}`,
-        was:display(before[key]), now:display(after[key]), inactive:false});
+        was:key==='target_source'?['Fixed pressure','Main fuel demand','N1','N2','Internal variable'][Number(before[key])]||display(before[key]):
+          key==='target_variable'?oldVariables.get(before[key])?.name||display(before[key]):display(before[key]),
+        now:key==='target_source'?['Fixed pressure','Main fuel demand','N1','N2','Internal variable'][Number(after[key])]||display(after[key]):
+          key==='target_variable'?newVariables.get(after[key])?.name||display(after[key]):display(after[key]),inactive:false});
     }
   }
   return changes;
@@ -682,16 +715,17 @@ function _controllerRuleChanges() {
   const fieldLabels = {activate_events:'Activate when',activate_event:'Activate when',deactivate_events:'Deactivate when',name:'Name', enabled:'Enabled', kind:'Control method', source:'Input',
     target:'Output', op:'Direction', threshold:'Switch point', hysteresis:'Hysteresis', confirm_ms:'Condition confirmation time',
     on_value:'On output', off_value:'Off output', input_min:'Input low', input_max:'Input high',
-    output_min:'Output low', output_max:'Output high', mode_mask:'Operating states',
+    low_variable:'Low output source',high_variable:'High output source',output_min:'Output low', output_max:'Output high', mode_mask:'Operating states',
     use_idle_as_mapping_minimum:'Use idle fuel',
     use_idle_rpm_as_target_minimum:'Use idle RPM',
     target_source_type:'Target selection', target_source:'Target input', target_fixed:'Fixed target',
     target_low:'Low target', target_high:'High target', target_input_min:'Target input low',
     target_input_max:'Target input high', response_gain:'Immediate response',
     integral_gain:'Correction rate', deadband:'Target deadband'};
+  for(const [k,v] of Object.entries(fieldLabels))fieldLabels[k+'_variable']=v+' source';
   const nameFor = (id, direction) => {
     const rows = hwCfg?.channel_registry?.[direction] || [];
-    return rows.find(row => String(row.id) === String(id))?.name || id || '(none)';
+    return rows.find(row => String(row.id) === String(id))?.name || (hwCfg.variables||[]).find(row=>row.id===id)?.name || id || '(none)';
   };
   const format = (key, value, rule={}) => {
     const events=window.OTControllerTiming?.events||['Sequencer block','Entering Startup','Entering Running','Entering Shutdown','Entering Standby'];
@@ -699,12 +733,13 @@ function _controllerRuleChanges() {
     if(key==='activate_events'||key==='deactivate_events')return events.filter((_,i)=>Number(value)&(1<<i)).join(' or ')||'(none)';
     if (key === 'confirm_ms') return `${Number(value||0)} ms`;
     if (key === 'enabled') return value !== false ? 'On' : 'Off';
+    if(key.endsWith('_variable'))return value?nameFor(value,'inputs'):'Fixed value';
     if (key === 'use_idle_as_mapping_minimum') return value === true ? 'On' : 'Off';
     if (key === 'use_idle_rpm_as_target_minimum') return value === true ? 'On' : 'Off';
     if (key === 'kind') return [controllerSwitchInput(rule.source)?'Switch state':'On / Off with hysteresis', 'Map input to output',
       'Hold a feedback target', 'Fixed output'][Number(value)] || String(value);
     if (key === 'op') return controllerSwitchInput(rule.source)?(Number(value)===1?'Switch is OFF':'Switch is ON'):(Number(value)===1?'Input is below threshold':'Input is above threshold');
-    if (key === 'target_source_type') return ['Fixed value', 'Input switch', 'Variable input'][Number(value)] || String(value);
+    if (key === 'target_source_type') return ['Fixed value', 'Input switch', 'Variable input', 'Internal variable'][Number(value)] || String(value);
     if (key === 'mode_mask') return [[1,'Standby'],[2,'Startup'],[4,'Running'],[8,'Shutdown']]
       .filter(([bit]) => Number(value) & bit).map(([,label]) => label).join(', ') || '(none)';
     if (key === 'source' || key === 'target_source') return nameFor(value, 'inputs');
@@ -714,6 +749,10 @@ function _controllerRuleChanges() {
     if (['response_gain','integral_gain'].includes(key)) {
       const meta=controllerInputDisplay(rule.source);
       return `${Number((Number(value)*100/meta.scale).toFixed(4))}% / ${meta.unit||'unit'}${key==='integral_gain'?' / s':''}`;
+    }
+    const variable = (hwCfg.variables || []).find(row=>row.id===rule.target);
+    if (variable && ['on_value','off_value','output_min','output_max'].includes(key)) {
+      return Number((variable.minimum+Number(value)*(variable.maximum-variable.minimum)).toPrecision(7));
     }
     if (['on_value','off_value','output_min','output_max'].includes(key))
       return `${Number((Number(value) * 100).toFixed(4))}%`;
@@ -860,6 +899,9 @@ function _markDirty() {
   _refreshChangedBorders();
 }
 function _clearDirty() {
+// OT_CONTROLLERS_ONLY_BEGIN
+  window.OTUnits?.baseline(hwCfg,cfg);
+// OT_CONTROLLERS_ONLY_END
   _cfgDirty = false;
   _controllerRulesDirty = false;
   _controllerHardwareDirty = false;
@@ -869,7 +911,7 @@ function _clearDirty() {
 // OT_CONTROLLERS_ONLY_BEGIN
   _controllerRulesSnap = JSON.parse(JSON.stringify(cfg?.rules || []));
   _controllerHardwareSnap = JSON.parse(JSON.stringify({controllers:hwCfg?.controllers || {},
-    safety:hwCfg?.safety || {}, oil_loops:hwCfg?.oil_loops || []}));
+    safety:hwCfg?.safety || {}, oil_loops:hwCfg?.oil_loops || [], variables:hwCfg?.variables || []}));
 // OT_CONTROLLERS_ONLY_END
   const btn = document.getElementById('btn-save');
   const discard = document.getElementById('btn-discard');
@@ -1012,6 +1054,8 @@ function _installedIgnitionOutputs() {
   const wanted = new Set(['igniter','ab_igniter','glow_plug']);
   return _independentFittedOutputs().filter(row => wanted.has(String(row?.purpose || '')));
 }
+
+const workspaceCategory = (title, desc, body, open=false, id='') => `<details${id?` id="${id}"`:''} class="system-category"${open?' open':''}><summary><span class="group-heading"><span class="group-title">${title}</span><span class="group-desc">${desc}</span></span><span class="group-chevron" aria-hidden="true">›</span></summary><div class="system-category-body"><div class="system-subcard-grid">${body}</div></div></details>`;
 
 // OT_CONTROLLERS_ONLY_BEGIN
 function ignitionOutputOptions(path) {
@@ -1201,13 +1245,13 @@ function renderControllerOverview() {
   // Retained definitions with removed hardware must remain removable rather
   // than disappearing from the editor while still occupying a loop slot.
   const orphanOilLoops = (hwCfg.oil_loops || []).map((loop,index)=>({loop,index})).filter(({loop})=>configuredIds.has(String(loop.pump_output)) || !outputs.some(channel=>String(channel.id)===String(loop.pump_output) && String(channel.purpose)==='oil_pump'));
-  const orphanOilCards = orphanOilLoops.map(({loop,index})=>`<details class="control-definition-card config-group" data-group="oil-orphan-${index}" data-always-visible="1"><summary><span class="group-heading"><span class="group-title">${esc(loop.id || 'Oil-pressure controller')}</span><span class="group-desc">${configuredIds.has(String(loop.pump_output))?'Pump has another output controller':`Pump output ${esc(loop.pump_output || 'not assigned')} is no longer available as an oil pump`}</span></span><span class="controller-summary-status disabled">Unavailable</span></summary><div class="controller-card-body"><p>This pressure controller has no available pump to control. Remove the unused definition to free its controller slot.</p><button type="button" class="danger" onclick="removeControllerOilLoop(${index})">Remove pressure controller</button></div></details>`).join('');
+  const orphanOilCards = orphanOilLoops.map(({loop,index})=>`<details class="control-definition-card config-group" data-group="oil-orphan-${index}" data-always-visible="1"><summary><span class="group-heading"><span class="group-title">${esc(loop.id || 'Oil-pressure controller')}</span><span class="group-desc">${configuredIds.has(String(loop.pump_output))?'Pump has another output controller':`Pump output ${esc(loop.pump_output || 'not assigned')} is no longer available as an oil pump`}</span></span><span class="controller-summary-status disabled">Unavailable</span><span class="group-chevron" aria-hidden="true">›</span></summary><div class="controller-card-body"><p>This pressure controller has no available pump to control. Remove the unused definition to free its controller slot.</p><button type="button" class="danger" onclick="removeControllerOilLoop(${index})">Remove pressure controller</button></div></details>`).join('');
   const configuredOilOutputs = new Set((hwCfg.oil_loops || []).map(loop => String(loop.pump_output || '')));
   const oilLoopCards = outputs.filter(channel => String(channel.purpose)==='oil_pump' && configuredOilOutputs.has(String(channel.id)) && !configuredIds.has(String(channel.id))).map(channel => {
     const loops = (hwCfg.oil_loops || []).filter(loop => String(loop.pump_output || '') === String(channel.id));
     const enabled = hwCfg.controllers?.oil_loop !== false ? loops.filter(loop => loop.enabled !== false).length : 0;
     const status = enabled === loops.length ? 'Enabled' : enabled ? `${enabled}/${loops.length} Enabled` : 'Disabled';
-    return `<details class="control-definition-card config-group" data-group="oil-loop-${esc(channel.id)}" data-purpose="oil_pump"><summary><span class="group-heading"><span class="group-title">${esc(controllerChannelName(channel))}</span><span class="control-path">Oil pressure feedback<span class="arrow">→</span>${esc(controllerChannelName(channel))}</span><span class="group-desc">User-configured pressure controller</span></span><span class="controller-summary-status ${enabled?'enabled':'disabled'}">${status}</span></summary><div class="controller-card-body"><div class="controller-local-settings" data-oil-loop-settings="${esc(channel.id)}"></div></div></details>`;
+    return `<details class="control-definition-card config-group" data-group="oil-loop-${esc(channel.id)}" data-purpose="oil_pump"><summary><span class="group-heading"><span class="group-title">${esc(controllerChannelName(channel))}</span><span class="control-path">Oil pressure feedback<span class="arrow">→</span>${esc(controllerChannelName(channel))}</span><span class="group-desc">User-configured pressure controller</span></span><span class="controller-summary-status ${enabled?'enabled':'disabled'}">${status}</span><span class="group-chevron" aria-hidden="true">›</span></summary><div class="controller-card-body"><div class="controller-local-settings" data-oil-loop-settings="${esc(channel.id)}"></div></div></details>`;
   }).join('');
   // The built-in AB running state owns its pump continuously while active.
   // Other transition outputs remain available to a user controller; sequence,
@@ -1224,22 +1268,33 @@ function renderControllerOverview() {
   const purposes = new Set(outputs.map(channel => String(channel.purpose || '')));
   const builtIn = (id, title, desc) => `<details class="control-definition-card config-group built-in-subsystem" data-built-in="${id}"><summary><span class="group-heading"><span class="group-title">${title}</span><span class="group-desc">${desc}</span></span><span class="group-chevron">›</span></summary><div class="controller-card-body" data-built-in-settings="${id}"></div></details>`;
   const builtIns = [
-    purposes.has('main_fuel') ? builtIn('fuel-support','Fuel-metering support','Throttle shaping, automatic idle, and reduced-power behavior') : '',
-    (purposes.has('igniter') || purposes.has('ab_igniter') || purposes.has('glow_plug')) ? builtIn('relight','Ignition and relight','Automatic and operator-requested relight behavior during RUNNING') : '',
-    purposes.has('oil_pump') ? builtIn('windmilling-oil','Windmilling oil protection','Protective oil flow while a fitted shaft rotates outside normal running') : '',
-    (purposes.has('ab_pump') || purposes.has('ab_igniter') || purposes.has('ab_fuel') || purposes.has('ab_fuel_shutoff')) ? builtIn('afterburner','Afterburner subsystem','Light-up method, flame confirmation, and lit-running fuel behavior') : ''
+    purposes.has('main_fuel') ? builtIn('fuel-support','Fuel-metering support','Throttle response, idle and reduced power') : '',
+    (purposes.has('igniter') || purposes.has('ab_igniter') || purposes.has('glow_plug')) ? builtIn('relight','Ignition and relight','Automatic and manual relight while running') : '',
+    purposes.has('oil_pump') ? builtIn('windmilling-oil','Windmilling oil protection','Oil flow while a shaft turns outside normal running') : '',
+    (purposes.has('ab_pump') || purposes.has('ab_igniter') || purposes.has('ab_fuel') || purposes.has('ab_fuel_shutoff')) ? builtIn('afterburner','Afterburner subsystem','Ignition, flame confirmation and fuel delivery') : ''
   ].join('');
   const needsSequence=(cfg.rules||[]).some(r=>r.enabled!==false&&window.OTControllerTiming?.status(r,hwCfg,cfg.rules)==='Sequence needs setup');
   const sequenceNotice=needsSequence?'<div class="controller-warning" role="status"><b>Sequence needs attention</b><span>Save controller changes, then place and save the required controller blocks. Affected controllers stay inactive until setup is complete, or disable the controller.</span><a href="/sequence.html">Open Sequence</a></div>':'';
-  root.innerHTML = `${sequenceNotice}<div class="control-overview-head"><div><h2>Output controllers</h2><p>Only one active controller per output.</p></div></div><div id="configured-controller-cards" class="controller-definition-list"></div>${oilLoopCards}${orphanOilCards}<div class="controller-create-wrap">${availableHtml}</div><div class="control-overview-head built-in-heading"><div><h2>Built-in turbine subsystems</h2><p>Optional ECU behaviors that temporarily command outputs during their defined sequence, protection, or relight state. They do not prevent a separate normal output controller.</p></div></div><div id="built-in-subsystems" class="controller-definition-list">${builtIns}</div>`;
-  const list = document.getElementById('configured-controller-cards');
-  configuredCards.forEach(card => list?.appendChild(card));
+  root.innerHTML = sequenceNotice +
+    workspaceCategory('Output controllers','Only one active controller per output.',
+      oilLoopCards + orphanOilCards + availableHtml,true,'output-controllers') +
+    workspaceCategory('Built-in turbine subsystems','These functions can request output when needed. They do not prevent a separate normal output controller.',
+      builtIns,true,'built-in-subsystems');
+  const list = root.querySelector('#output-controllers .system-subcard-grid');
+  list.id = 'configured-controller-cards';
+  list.prepend(...configuredCards);
   // Controller definitions are rendered in a temporary section so the normal
   // field builder can create them. Once moved into the overview, discard that
   // empty section instead of leaving a blank themed card in the page flow.
   document.getElementById('simple-controls')?.remove();
   root.style.display = '';
   _mountControllerLocalSettings(outputs);
+  // Keep protection inputs inside the validated settings form.
+  const form=document.getElementById('cfg-form');
+  const safety=form.querySelector('[data-group="safety"]');
+  form.insertAdjacentHTML('afterbegin',workspaceCategory('Shared settings',
+    'Manage shared values and engine protection.',renderInternalVariables(esc),true,'shared-settings'));
+  if(safety)form.querySelector('#shared-settings .system-subcard-grid').append(safety);
 }
 
 function _mountControllerLocalSettings(outputs) {
@@ -1284,7 +1339,10 @@ function _mountControllerLocalSettings(outputs) {
     const responseOptions = (selected,feedback=false) => `<option value="0"${selected===0?' selected':''}>${feedback?'Fallback only':'Disabled'}</option><option value="1"${selected===1?' selected':''}>Warning only</option><option value="2"${selected===2?' selected':''}>Normal fault shutdown</option><option value="3"${selected===3?' selected':''}>Immediate dry-oil stop</option>`;
     const options = (rows, selected) => rows.map(row => `<option value="${_escHtml(row.id)}"${String(row.id)===String(selected)?' selected':''}>${_escHtml(controllerChannelName(row))}</option>`).join('');
     const number = (key,label,value,step,min=0,max='',percent=false,baseScale=1) => `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)}${percent?' (%)':''}</span><input type="number" min="${min}"${max!==''?` max="${max}"`:''} step="${step}" value="${Number(value)}" onchange="updateControllerOilLoop(${loopIndex},'${key}',+this.value${percent?'/100':baseScale!==1?'*'+baseScale:''})"></label>`;
-    const pressure = (key,label,value,step,max=20) => `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)} (${dispPressUnit()})</span><input type="number" min="0" max="${toDispPress(max)}" step="${toDispPress(step)}" value="${Math.round(toDispPress(Number(value))*1000)/1000}" onchange="updateControllerOilLoop(${loopIndex},'${key}',fromDispPress(+this.value))"></label>`;
+    const pressure = (key,label,value,step,max=20) => {
+      const control=`<input type="number" min="0" max="${toDispPress(max)}" step="${toDispPress(step)}" value="${Math.round(toDispPress(Number(value))*1000)/1000}" onchange="updateControllerOilLoop(${loopIndex},'${key}',fromDispPress(+this.value))">`;
+      return `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)} (${dispPressUnit()})</span>${key==='target_bar'&&(source===0||source===4)?variableNumber(control,label,loop.target_variable,`updateControllerOilLoop(${loopIndex},'target_variable',this.value)`,0,20,' bar'):control}</label>`;
+    };
     const card = document.createElement('details');
     card.className = 'protection-card controller-subcard';
     card.dataset.subcard = 'Oil Pressure Control';
@@ -1292,11 +1350,11 @@ function _mountControllerLocalSettings(outputs) {
     card.innerHTML = `<summary><span><span class="protection-card-title">Oil Pressure Control</span><span class="protection-card-desc">${binary?'On/off pressure regulation':'Variable pressure regulation'}</span></span><span class="protection-card-chevron">›</span></summary><div class="controller-subcard-content"><div class="controller-card-actions"><label class="controller-enabled"><input aria-label="Oil pressure controller enabled" type="checkbox" ${hwCfg.controllers?.oil_loop !== false && loop.enabled !== false?'checked':''} onchange="updateControllerOilLoop(${loopIndex},'enabled',this.checked)"> Enabled</label></div><div class="cfg-grid">
       <label class="cfg-field"><span class="cfg-label">Pressure feedback</span><select onchange="updateControllerOilLoop(${loopIndex},'pressure_input',this.value)">${options(pressures,loop.pressure_input)}</select></label>
       <label class="cfg-field"><span class="cfg-label">Controlled pump</span><select onchange="updateControllerOilLoop(${loopIndex},'pump_output',this.value)">${options(pumps,loop.pump_output)}</select></label>
-      <label class="cfg-field"><span class="cfg-label">Pressure target set by</span><select onchange="updateControllerOilLoop(${loopIndex},'target_source',+this.value)"><option value="0"${source===0?' selected':''}>Fixed pressure</option><option value="1"${source===1?' selected':''}>Main fuel demand</option>${controllerInputs('n1_speed').length?`<option value="2"${source===2?' selected':''}>${_escHtml(controllerPurposeNames(['n1_speed']))} (N1 speed)</option>`:''}${controllerInputs('n2_speed').length?`<option value="3"${source===3?' selected':''}>${_escHtml(controllerPurposeNames(['n2_speed']))} (N2 speed)</option>`:''}</select></label>
-      ${pressure('target_bar',source===0?'Pressure target':'Low pressure target',loop.target_bar??2.5,.01)}
-      ${source!==0?pressure('target_high_bar','High pressure target',loop.target_high_bar??2.5,.01):''}
-      ${source>=2?number('speed_min_rpm','Low shaft speed (RPM)',loop.speed_min_rpm??0,100,0,1000000):''}
-      ${source>=2?number('speed_max_rpm','High shaft speed (RPM)',loop.speed_max_rpm??20000,100,0,1000000):''}
+      <label class="cfg-field"><span class="cfg-label">Pressure target set by</span><select onchange="updateControllerOilLoop(${loopIndex},'target_source',+this.value)"><option value="0"${source===0||source===4?' selected':''}>${hwCfg.variables?.length?'Pressure value':'Fixed pressure'}</option><option value="1"${source===1?' selected':''}>Main fuel demand</option>${controllerInputs('n1_speed').length?`<option value="2"${source===2?' selected':''}>${_escHtml(controllerPurposeNames(['n1_speed']))} (N1 speed)</option>`:''}${controllerInputs('n2_speed').length?`<option value="3"${source===3?' selected':''}>${_escHtml(controllerPurposeNames(['n2_speed']))} (N2 speed)</option>`:''}</select></label>
+      ${pressure('target_bar',source===0||source===4?'Pressure target':'Low pressure target',loop.target_bar??2.5,.01)}
+      ${source!==0&&source!==4?pressure('target_high_bar','High pressure target',loop.target_high_bar??2.5,.01):''}
+      ${source>=2&&source<=3?number('speed_min_rpm','Low shaft speed (RPM)',loop.speed_min_rpm??0,100,0,1000000):''}
+      ${source>=2&&source<=3?number('speed_max_rpm','High shaft speed (RPM)',loop.speed_max_rpm??20000,100,0,1000000):''}
       ${pressure('deadband_bar','Pressure deadband',loop.deadband_bar??.2,.01,5)}
       ${binary?'':number('response_gain',`Response gain (per ${dispPressUnit()})`,Number(((loop.response_gain??1.8)/toDispPress(1)).toPrecision(8)),.05/toDispPress(1),0,100/toDispPress(1),false,toDispPress(1))}
       ${binary?'':number('min_demand','Minimum pump command',Math.round(Number(loop.min_demand??.18)*100),1,0,100,true)}
@@ -1381,6 +1439,7 @@ function _mountControllerLocalSettings(outputs) {
 // OT_CONTROLLERS_ONLY_END
 function simpleControlInputs() {
   const rows=(hwCfg?.channel_registry?.inputs || []).filter(row => row && row.installed !== false);
+  for (const variable of hwCfg?.variables || []) rows.push({...variable,purpose:"variable",installed:true});
   const phaseSpeed = window.OTPhaseSpeedInput(hwCfg);
   if (phaseSpeed) rows.push(phaseSpeed);
   for (const output of hwCfg?.channel_registry?.outputs || []) {
@@ -1391,6 +1450,8 @@ function simpleControlInputs() {
   return rows;
 }
 function controllerSwitchInput(id) {
+  const variable=(hwCfg?.variables||[]).find(input=>input.id===id);
+  if(variable) return false;
   const row=(hwCfg?.channel_registry?.inputs||[]).find(input=>String(input.id)===String(id));
   return !!row && window.OTRegistryInputIsBinary(row);
 }
@@ -1411,6 +1472,7 @@ function controllerInputDisplay(id) {
   const row = simpleControlInputs().find(input => String(input.id) === String(id)) ||
     hwCfg?.channel_registry?.inputs?.find(input=>String(input.id)===String(id));
   const purpose = String(row?.purpose || '');
+  if (purpose === 'variable') return {scale:1,unit:''};
   if (['throttle','idle','ab_input'].includes(purpose)) return {scale:100,unit:'%'};
   if (purpose.includes('pressure')) return {scale:toDispPress(1),unit:dispPressUnit()};
   if (['n1_speed','n2_speed','shaft_speed'].includes(purpose)) return {scale:1,unit:'RPM'};
@@ -1465,9 +1527,11 @@ function configuredIdleSource() {
   const range = `${minimum}%–${maximum}%`;
   if (mode === 1) return {active:false,title:'Off · no idle floor',description:'Throttle can reach zero when Main Fuel Output low is 0%. Pump minimum calibration still cuts unreliable nonzero commands to zero outside Standby.'};
   if (mode === 2) {
+    const linked=hwCfg.variables?.find(v=>v.id===hwCfg.controllers?.idle_fuel_variable);
+    if(linked)return {active:true,title:linked.name,description:'Sets idle fuel in percent.'};
     const selected = Number(cfg?.dynamic_idle?.fixed_fuel_pct || 0);
     const effective = selected > 0 ? Math.max(selected,minimum) : 0;
-    return {active:effective > 0,title:`Fixed · ${effective}% fuel`,description:`${effective !== selected ? `Selected ${selected}%; raised to the reliable pump minimum. ` : ''}Sets the Running fuel floor and the minimum for active linked controllers.`};
+    return {active:effective > 0,effective,title:`Fixed · ${effective}% fuel`,description:`${effective !== selected ? `Selected ${selected}%; raised to the reliable pump minimum. ` : ''}Sets the Running fuel floor and the minimum for active linked controllers.`};
   }
   if (mode === 4 || (mode === 0 && hwCfg?.controllers?.dynamic_idle)) {
     const source = Number(cfg?.dynamic_idle?.source || 0);
@@ -1545,7 +1609,7 @@ function refreshIdleInputSummary() {
 function simpleControlOutputs() {
   const physical = (hwCfg?.channel_registry?.outputs || []).filter(row =>
     row && row.installed !== false && !String(row.mirror_of || ''));
-  return physical.concat([{
+  return physical.concat((hwCfg?.variables || []).map(variable=>({...variable,purpose:"variable",role:"generic",driver:5,installed:true})),[{
     id:'request_shutdown', name:'Request Normal Shutdown', purpose:'request_shutdown',
     role:'safety_action', driver:4, installed:true, virtual:true
   },{id:'request_fault',name:'Request Fault Shutdown',purpose:'request_fault',role:'safety_action',driver:4,installed:true,virtual:true}]);
@@ -1567,7 +1631,19 @@ function updateSimpleControl(index, key, value) {
   const previousTarget = key === 'target'
     ? simpleControlOutputs().find(row => String(row.id) === String(rule.target))
     : null;
-  rule[key] = value;
+  if(['kind','target','source','target_source','target_source_type'].includes(key)){
+    for(const k of Object.keys(rule))if(k.endsWith('_variable')&&(
+      key==='kind'||(key==='target'?['low_variable','high_variable'].includes(k):
+      key==='source'?!['low_variable','high_variable'].includes(k):k.startsWith('target_'))))delete rule[k];
+  }
+  if(key==='kind'||key==='target_source_type'){
+    rule.target_source='';
+    if(key==='kind')rule.target_source_type=0;
+  }
+  if(key==='use_idle_rpm_as_target_minimum'&&value) delete rule.target_low_variable;
+  if(key==='use_idle_as_mapping_minimum'&&value) delete rule.low_variable;
+  if(key.endsWith('_variable')&&!value) delete rule[key];
+  else rule[key] = value;
   _controllerRulesDirty = true;
   if (key === 'kind') {
     const target = simpleControlOutputs().find(row => String(row.id) === String(rule.target));
@@ -1712,6 +1788,68 @@ function controllerSafetyToggle(key, label, available, requirement, locked = fal
   return `<div class="safety-local-toggle protection-enable" data-safety-key="${key}" data-safety-available="${!!available}" title="${_escHtml(reason)}"><label><span class="cfg-label">Enable ${_escHtml(label)}</span><input aria-label="Enable ${_escHtml(label)}" type="checkbox" ${checked?'checked':''} ${(available||checked)&&!locked?'':'disabled'} onchange="setSafetyEnabled('${key}',this.checked)"><b data-toggle-state>${checked?(available?'ON':'CHECK'):'OFF'}</b></label>${available?'':`<small>${_escHtml(requirement)}</small>`}</div>`;
 }
 // OT_CONTROLLERS_ONLY_BEGIN
+function variableReferenced(id) {
+  // IDs start with $, which hardware IDs cannot contain. Exact string matches
+  // preserve references across controller/sequence edits.
+  const scan = value => value === id || (value && typeof value === 'object' &&
+    Object.values(value).some(scan));
+  const {variables, ...hardware} = hwCfg;
+  return scan(hardware) || scan(cfg.rules || []);
+}
+function renderInternalVariables(esc) {
+  const rows = hwCfg.variables || [];
+  const cards = rows.map((row,index)=>{
+    const referenced = variableReferenced(row.id);
+    const lock = referenced?'disabled':'';
+    const summary = `Initial ${row.initial} · Range ${row.minimum}–${row.maximum} · ${variableResetSummary(row)}`;
+    const resetModes = variableResetModes(row);
+    const resetChoices = VARIABLE_RESET_CHOICES.map(([bit,label])=>`<label class="automation-state"><input type="checkbox" aria-label="Reset on entering ${label}" ${resetModes&bit?'checked':''} onchange="editInternalVariable(${index},'reset_modes',this.checked?(${resetModes}|${bit}):(${resetModes}&~${bit}))"> Entering ${label}</label>`).join('');
+    return `<details class="protection-card" id="var-${esc(row.id)}" data-variable-index="${index}" data-subcard="${esc(row.id)}">
+      <summary><span><span class="protection-card-title">${esc(row.name)}</span><span class="protection-card-desc">${esc(summary)}</span></span>${referenced?'<span class="controller-summary-status enabled">In use</span>':''}<span class="protection-card-chevron">›</span></summary>
+      <div class="cfg-grid">
+        <label class="cfg-field"><span class="cfg-label">Name</span><input maxlength="23" value="${esc(row.name)}" onchange="editInternalVariable(${index},'name',this.value)"></label>
+        ${['minimum','maximum','initial'].map(key=>`<label class="cfg-field"><span class="cfg-label">${key==='initial'?'Initial value':key[0].toUpperCase()+key.slice(1)}</span><input type="number" step="any" value="${Number(row[key])}" ${key!=='initial'?lock:''} onchange="editInternalVariable(${index},'${key}',this.valueAsNumber)"></label>`).join('')}
+        <div class="cfg-field" style="grid-column:1/-1" title="Returns to the initial value once when entering a selected mode. Controllers and sequence commands can change the value afterward."><span class="cfg-label">Reset to initial value when</span><span class="automation-states">${resetChoices}</span></div>
+        <div class="cfg-field" style="grid-column:1/-1">${referenced?'<span class="cfg-desc">Referenced by a controller or sequence. Remove those references to change its range.</span>':''}<button type="button" class="danger" ${lock} onclick="removeInternalVariable(${index})">Remove variable</button></div>
+      </div>
+    </details>`;
+  }).join('');
+  return `<details class="control-definition-card config-group" id="internal-variables" data-group="internal-variables" data-always-visible="1">
+    <summary title="A named number that controllers and sequence steps can read or change while the ECU runs."><span class="group-heading"><span class="group-title">Internal variables</span><span class="group-desc">Share values between controllers and sequences</span></span><b class="controller-summary-status">${rows.length} / 5</b><span class="group-chevron">›</span></summary>
+    <div class="controller-card-body">
+    <div class="controller-definition-list">${cards}</div>
+    <button type="button" ${rows.length>=5?'disabled':''} onclick="addInternalVariable()">+ Add variable</button></div></details>`;
+}
+function addInternalVariable() {
+  const rows = hwCfg.variables ||= [];
+  if (rows.length >= 5) return;
+  let index = 1;
+  while (rows.some(row=>row.name === 'Variable '+index)) index++;
+  const id = '$var_'+Date.now().toString(36)+'_'+index;
+  rows.push({id,name:'Variable '+index,minimum:0,maximum:1,initial:0,reset_modes:2});
+  markControllerHardwareDirty();
+  const card = document.querySelector('[data-variable-index="'+(rows.length-1)+'"]');
+  if (card) {card.open = true;card.querySelector('input')?.focus();}
+}
+function editInternalVariable(index,key,value) {
+  const row=hwCfg.variables?.[index];
+  if (!row) return;
+  const candidate={...row,[key]:value};
+  if (!candidate.name.trim() || new TextEncoder().encode(candidate.name).length>23 || !Number.isFinite(candidate.minimum) || !Number.isFinite(candidate.maximum) ||
+      !Number.isFinite(candidate.initial) || candidate.minimum < -10000000 || candidate.maximum > 10000000 || candidate.minimum>10000000 || candidate.maximum< -10000000) {
+    OTDialog.alert('Check the name and numeric values.');
+    renderForm(true);
+    return;
+  }
+  Object.assign(row,candidate);
+  markControllerHardwareDirty();
+}
+function removeInternalVariable(index) {
+  const row=hwCfg.variables?.[index];
+  if (!row || variableReferenced(row.id)) return;
+  hwCfg.variables.splice(index,1);
+  markControllerHardwareDirty();
+}
 function updateControllerOilLoop(index, key, value) {
   const loop = hwCfg.oil_loops?.[index];
   if (!loop) return;
@@ -1723,6 +1861,13 @@ function updateControllerOilLoop(index, key, value) {
       hwCfg.oil_loops.forEach(row => { row.enabled = false; });
   }
   loop[key] = value;
+  if (key === 'target_variable') {
+    loop.target_source = value ? 4 : 0;
+    if (!value) delete loop.target_variable;
+  }
+  if (key === 'target_source' && value !== 4) delete loop.target_variable;
+  if (key === 'target_source' && value === 4 && !loop.target_variable)
+    loop.target_variable = (hwCfg.variables || []).find(v=>v.minimum>=0 && v.maximum<=20)?.id || '';
   if (key === 'enabled') hwCfg.controllers.oil_loop = hwCfg.oil_loops.some(row => row.enabled !== false);
   markControllerHardwareDirty();
 }
@@ -1770,7 +1915,8 @@ function renderSimpleControls() {
     const gain=['response_gain','integral_gain'].includes(key);
     const percent=['on_value','off_value','output_min','output_max'].includes(key);
     const gainDisplay=controllerInputDisplay(rule?.source);
-    const displayed = Number((gain?Number(value)/gainDisplay.scale:controllerValueToDisplay(value,inputId,delta)).toPrecision(15));
+    const outputVariable = percent ? (hwCfg.variables || []).find(v=>v.id===rule?.target) : null;
+    const displayed = outputVariable ? Number((outputVariable.minimum+Number(value)/100*(outputVariable.maximum-outputVariable.minimum)).toPrecision(7)) : Number((gain?Number(value)/gainDisplay.scale:controllerValueToDisplay(value,inputId,delta)).toPrecision(15));
     attrs=attrs.replace(/(min|max|step)="([^"]+)"/g,(match,name,limit)=>Number.isFinite(Number(limit))
       ? `${name}="${controllerValueToDisplay(Number(limit),inputId,delta||name==='step')}"` : match);
     const idle = configuredIdleSource();
@@ -1778,14 +1924,21 @@ function renderSimpleControls() {
     const fuel = ['main_fuel','fuel_pump'].includes(String(target?.purpose || ''));
     const note = key === 'input_min' && fuel && !rule.use_idle_as_mapping_minimum && idle.active && (Number(rule?.mode_mask ?? 4) & 4)
       ? `<span class="cfg-desc" data-idle-floor-note>In Running, the lower fuel command is limited by the idle source: ${esc(idle.title)}. See Idle under Fuel-metering support.</span>` : '';
-    const accessibleLabel = `${gain?label.replace('unit',gainDisplay.unit||'unit'):label}${display.unit ? ` (${display.unit})` : ''}`;
-    const edited = gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
+    if (outputVariable) attrs = `min="${outputVariable.minimum}" max="${outputVariable.maximum}" step="any"`;
+    const accessibleLabel = outputVariable ? label.replace(/\s*\(%\)$/,'') : `${gain?label.replace('unit',gainDisplay.unit||'unit'):label}${display.unit ? ` (${display.unit})` : ''}`;
+    const edited = outputVariable ? `(+this.value-${outputVariable.minimum})/${outputVariable.maximum-outputVariable.minimum}` : gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
     const inputLabel = `<span class="cfg-label">${accessibleLabel}</span>`;
     const inputAttrs = idleLink?.readOnly
       ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Live value when active"` : ''}`
       : `${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
-    const input = `<input type="number" aria-label="${esc(accessibleLabel)}" ${inputAttrs}>`;
-    if (!idleLink) return `<label class="cfg-field">${inputLabel}${input}${note}</label>`;
+    const link=percent?(['output_min','off_value'].includes(key)?'low_variable':'high_variable'):key+'_variable';
+    const numeric=`<input type="number" aria-label="${esc(accessibleLabel)}" ${inputAttrs}>`;
+    const pct=percent||display.unit==='%';
+    const unit=gain?' % per base unit':display.unit===dispPressUnit()?' bar':display.unit===dispTempUnit()?' °C':'';
+    const input=idleLink?.checked||percent&&(outputVariable||target?.virtual||[4,11].includes(Number(target?.driver)))?numeric:
+      variableNumber(numeric,accessibleLabel,rule[link],`updateSimpleControl(${index},'${link}',this.value)`,
+        pct||gain||delta||key==='confirm_ms'?0:-1e6,pct?100:gain?1e5:key==='confirm_ms'?60000:1e6,unit);
+    if (!idleLink) return `<div class="cfg-field">${inputLabel}${input}${note}</div>`;
     const info = idleLink.live
       ? '<details class="cfg-help"><summary>About idle fuel</summary>Idle sets the low output while this controller is active.</details>' : '';
     return `<div class="cfg-field idle-mapping-field"><label class="idle-mapping-number">${inputLabel}${input}</label><label class="idle-mapping-toggle"><input type="checkbox" data-idle-mapping-toggle ${idleLink.checked?'checked':''} onchange="updateSimpleControl(${index},'${idleLink.key}',this.checked)">${idleLink.label}</label><span class="cfg-desc">${idleLink.help}</span>${info}</div>`;
@@ -1844,8 +1997,11 @@ function renderSimpleControls() {
       const useIdle = mainFuelMap && rule.use_idle_as_mapping_minimum === true;
       const savedMinimum = Number(((rule.output_min ?? 0)*100).toPrecision(15));
       const idleMode = displayedIdleMode();
+      const idleSource = configuredIdleSource();
       const idleSourceLink = {
-        2:`<a href="#cf-fi_fixed">Fixed idle fuel setting</a> ${Number(cfg.dynamic_idle?.fixed_fuel_pct ?? 0)}%`,
+        2:idleSource.effective == null
+          ? `<a href="#cf-fi_fixed">Idle fuel variable</a> ${esc(idleSource.title)}`
+          : `<a href="#cf-fi_fixed">Fixed idle fuel setting</a> ${idleSource.effective}%`,
         3:'<a href="#cf-fi_input">Idle Input Channel</a>',
         4:'<a href="#cf-di_src">Automatic Idle settings</a>'
       }[idleMode] || '<a href="#cf-fi_mode">Idle Mode</a>';
@@ -1860,7 +2016,7 @@ function renderSimpleControls() {
       topology = flowBlock('02','Input range','Choose the signal and its two endpoints.',`${inputChoice}${numberField(index,'input_min',throttleMap?'Minimum throttle':'Input low',rule.input_min??0)}${numberField(index,'input_max',throttleMap?'Full throttle':'Input high',rule.input_max??1)}`) + flowBlock('03','Output mapping','Intermediate input values scale between the two output endpoints.',`${minimum}${numberField(index,'output_max',highLabel,Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`);
       topology += inputLoss('04','Requested when the input is lost.');
     } else if (kind === 2) {
-      const targetSource = targetSourceType === 0 ? '' : `<label class="cfg-field"><span class="cfg-label">${targetSourceType===1?'Selector input':'Target input'}</span><select onchange="updateSimpleControl(${index},'target_source',this.value)">${optionRows(inputs,rule.target_source)}</select></label>`;
+      const targetSource = targetSourceType === 0 ? '' : `<label class="cfg-field"><span class="cfg-label">${targetSourceType===1?'Selector input':targetSourceType===3?'Target variable':'Target input'}</span><select onchange="updateSimpleControl(${index},'target_source',this.value)">${optionRows(targetSourceType===3?inputs.filter(row=>row.purpose==='variable'):inputs,rule.target_source)}</select></label>`;
       const shaft = inputs.find(row => row.id === rule.source)?.purpose;
       const speedGovernor = (target?.id === mainFuelId || target?.purpose === 'prop_pitch') &&
         (shaft === 'n1_speed' || shaft === 'n2_speed');
@@ -1880,8 +2036,8 @@ function renderSimpleControls() {
         ? numberField(index,'target_fixed','Target',rule.target_fixed??0)
         : targetSourceType === 1
           ? `<div class="controller-switch-target"><span class="controller-switch-target-head"><b>Low target</b><span>OFF</span></span>${numberField(index,'target_low','When selector input is OFF',rule.target_low??0)}</div><div class="controller-switch-target"><span class="controller-switch-target-head"><b>High target</b><span class="on">ON</span></span>${numberField(index,'target_high','When selector input is ON',rule.target_high??1)}</div>`
-          : `${numberField(index,'target_input_min','Target input low',rule.target_input_min??0)}${numberField(index,'target_input_max','Target input high',rule.target_input_max??1)}${lowTarget}${numberField(index,'target_high','Target at input high',rule.target_high??1)}`;
-      topology = flowBlock('02','Feedback','Choose the sensor this controller will hold near the target.',methodChoice+inputChoice) + flowBlock('03','Target','Choose where the requested feedback value comes from.',`<label class="cfg-field"><span class="cfg-label">How is the target selected?</span><select onchange="updateSimpleControl(${index},'target_source_type',+this.value)"><option value="0"${targetSourceType===0?' selected':''}>Fixed value</option><option value="1" title="Two-state switch"${targetSourceType===1?' selected':''}>Input switch</option><option value="2" title="Variable input mapping"${targetSourceType===2?' selected':''}>Variable input</option></select></label>${targetSource}${targetValues}`) + flowBlock('04','Output authority','The lowest and highest commands this controller can request.',`${numberField(index,'output_min','Minimum output (%)',Number(rule.output_min??0)*100,'min="0" max="100" step="any"')}${numberField(index,'output_max','Maximum output (%)',Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`) + `<details class="protection-card" style="grid-column:1/-1"><summary><span><span class="protection-card-title">Response tuning</span><span class="protection-card-desc">Start gently, then tune during safe bench tests</span></span><span class="protection-card-chevron">›</span></summary><div class="cfg-grid">${numberField(index,'response_gain','Immediate response (% / unit)',Number(rule.response_gain??.02)*100,'min="0" step="any"')}${numberField(index,'integral_gain','Correction rate (% / unit / s)',Number(rule.integral_gain??.005)*100,'min="0" step="any"')}${numberField(index,'deadband','Target deadband',rule.deadband??0,'min="0" step="any"')}</div></details>`;
+          : targetSourceType === 3 ? '' : `${numberField(index,'target_input_min','Target input low',rule.target_input_min??0)}${numberField(index,'target_input_max','Target input high',rule.target_input_max??1)}${lowTarget}${numberField(index,'target_high','Target at input high',rule.target_high??1)}`;
+      topology = flowBlock('02','Feedback','Choose the sensor this controller will hold near the target.',methodChoice+inputChoice) + flowBlock('03','Target','Choose where the requested feedback value comes from.',`<label class="cfg-field"><span class="cfg-label">How is the target selected?</span><select onchange="updateSimpleControl(${index},'target_source_type',+this.value)"><option value="0"${targetSourceType===0?' selected':''}>${hwCfg.variables?.length?'Single target':'Fixed value'}</option><option value="1" title="Two-state switch"${targetSourceType===1?' selected':''}>Input switch</option><option value="2" title="Variable input mapping"${targetSourceType===2?' selected':''}>Variable input</option>${(hwCfg.variables||[]).length||targetSourceType===3?`<option value="3"${targetSourceType===3?' selected':''}>Internal variable (direct)</option>`:''}</select></label>${targetSource}${targetValues}`) + flowBlock('04','Output authority','The lowest and highest commands this controller can request.',`${numberField(index,'output_min','Minimum output (%)',Number(rule.output_min??0)*100,'min="0" max="100" step="any"')}${numberField(index,'output_max','Maximum output (%)',Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`) + `<details class="protection-card" style="grid-column:1/-1"><summary><span><span class="protection-card-title">Response tuning</span><span class="protection-card-desc">Start gently, then tune during safe bench tests</span></span><span class="protection-card-chevron">›</span></summary><div class="cfg-grid">${numberField(index,'response_gain','Immediate response (% / unit)',Number(rule.response_gain??.02)*100,'min="0" step="any"')}${numberField(index,'integral_gain','Correction rate (% / unit / s)',Number(rule.integral_gain??.005)*100,'min="0" step="any"')}${numberField(index,'deadband','Target deadband',rule.deadband??0,'min="0" step="any"')}</div></details>`;
       topology += inputLoss('05',targetSourceType ? 'Requested if feedback or the target input is lost.' : 'Requested if feedback is lost.');
     } else {
       topology = flowBlock('02','Output command','Choose the command to send while this controller is active.',`${numberField(index,'on_value',relay?'Fixed state (0 = Off, above 0 = On)':'Fixed output (%)',Number(rule.on_value??0)*100,'min="0" max="100" step="any"')}<div class="cfg-field"><span class="cfg-label">No feedback input required</span><span class="cfg-desc">Applied while this controller is active. Deactivation sends the Hardware safe command before releasing ownership; a following sequence block or controller can then take over.</span></div>`);
@@ -1889,13 +2045,18 @@ function renderSimpleControls() {
     const sourceName = controllerChannelName(inputs.find(row => String(row.id) === String(rule.source))) || 'Choose input';
     const outputName = controllerChannelName(target) || 'Choose output';
     const targetName = targetSourceType === 0 ? `${Number(rule.target_fixed??0)}` : (controllerChannelName(inputs.find(row => String(row.id) === String(rule.target_source))) || 'Choose target source');
-    const methodName = kind === 3 ? 'Fixed output' : (kind === 2 ? 'Feedback target' : (kind === 1 ? 'Mapped input' : switchInput?'Switch state':'On / off with hysteresis'));
+    const variableName=key=>hwCfg.variables?.find(v=>v.id===rule[key+'_variable'])?.name;
+    const targetValue=key=>{
+      const display=controllerInputDisplay(rule.source);
+      return variableName(key)||[Number(controllerValueToDisplay(rule[key]??0,rule.source).toPrecision(6)),display.unit].join(' ').trim();
+    };
+    const methodName = kind === 3 ? (variableName('high')||'Fixed output') : (kind === 2 ? 'Feedback target' : (kind === 1 ? 'Mapped input' : switchInput?'Switch state':'On / off with hysteresis'));
     const summaryLine = kind === 3 ? `Commands ${outputName} ${window.OTControllerTiming?.scheduled(rule)?'while active':'in selected operating states'}` : (kind === 2 ? `Holds ${sourceName} by controlling ${outputName}` : `${sourceName} → ${outputName}`);
     const targetSummary = kind === 2 && targetSourceType === 1
-      ? `${targetName} selects ${Number(rule.target_low??0)} when OFF or ${Number(rule.target_high??1)} when ON`
-      : methodName;
-    return `<details class="control-definition-card config-group" data-group="controller-${index}" data-purpose="${esc(target?.purpose || '')}" data-always-visible="1" data-controller-card data-controller-rule="${index}" data-controller-id="${rule.controller_id||index}" data-controller-output="${esc(rule.target || '')}">
-      <summary><span class="group-heading"><span class="group-title">${esc(rule.name || outputName)}</span><span class="control-path">${esc(summaryLine)}</span><span class="group-desc">${esc(targetSummary)}</span></span><span class="controller-summary-status ${rule.enabled!==false?'enabled':'disabled'}">${rule.enabled!==false?'Enabled':'Disabled'}</span></summary>
+      ? `${targetName} selects ${targetValue('target_low')} when OFF or ${targetValue('target_high')} when ON`
+      : kind===2 && targetSourceType===0 ? 'Target · '+targetValue('target_fixed') : methodName;
+    return `<details class="control-definition-card config-group" id="rule-${index}" data-group="controller-${index}" data-purpose="${esc(target?.purpose || '')}" data-always-visible="1" data-controller-card data-controller-rule="${index}" data-controller-id="${rule.controller_id||index}" data-controller-output="${esc(rule.target || '')}">
+      <summary><span class="group-heading"><span class="group-title">${esc(rule.name || outputName)}</span><span class="control-path">${esc(summaryLine)}</span><span class="group-desc">${esc(targetSummary)}</span></span><span class="controller-summary-status ${rule.enabled!==false?'enabled':'disabled'}">${rule.enabled!==false?'Enabled':'Disabled'}</span><span class="group-chevron" aria-hidden="true">›</span></summary>
       <div class="controller-card-body"><div class="controller-card-actions"><label class="controller-enabled"><input aria-label="Controller enabled" type="checkbox" ${rule.enabled!==false?'checked':''} onchange="updateSimpleControl(${index},'enabled',this.checked)"> Enabled</label><button type="button" class="danger" onclick="removeSimpleControl(${index})">Delete controller</button></div>
       <section class="controller-form-section"><div class="cfg-grid controller-function-list">${flowBlock('01','Output and method',kind===2?'Choose the device this controller adjusts.':'Choose the device and how the controller commands it.',`<label class="cfg-field"><span class="cfg-label">Controller name</span><input aria-label="Controller name" value="${esc(rule.name || '')}" maxlength="23" onchange="updateSimpleControl(${index},'name',this.value)"></label><label class="cfg-field"><span class="cfg-label">Controlled output</span><select onchange="updateSimpleControl(${index},'target',this.value)">${optionRows(outputs,rule.target,window.OTControllerTiming?.scheduled(rule)?new Set():new Set([...usedByOthers].filter(id=>!outputs.find(o=>o.id===id)?.virtual)))}</select></label>${kind===2||actionTarget?'':methodChoice}`)}</div></section><section class="controller-form-section controller-behavior-section"><div class="cfg-grid controller-function-list">${topology}</div></section>${actionTarget?`<p>${rule.target==='request_fault'?'Fault shutdown cuts fuel, ignition and starter immediately and records the controller name as the fault. Protective cooling and oil handling remain active.':'The normal shutdown sequence is requested once the condition becomes true. This does not create a latched FAULT.'}</p>`:''}${controllerTimingHtml(rule,index)}${window.OTControllerTiming?.scheduled(rule)?'':`<section class="controller-form-section" style="margin-top:.65rem"><b>When this controller is active</b><div class="cfg-grid"><label class="cfg-field"><span class="cfg-label">Operating states</span><span class="automation-states">${operatingStates}</span><span class="cfg-desc">${actionTarget?(rule.target==='request_fault'?'Fault shutdown is requested when the input condition is met while monitoring.':'Normal shutdown is requested when the input condition is met while monitoring.'):'The controller owns this output only in checked states. It is always released in FAULT, and STOP/shutdown safety remains authoritative.'}</span></label></div></section>`}<div class="controller-local-settings" data-controller-settings="${esc(rule.target || '')}"></div></div>
     </details>`;
@@ -1914,7 +2075,7 @@ const ALL_WORKSPACE_GROUPS = [
   { id:'power', title:'Power Turbine & Afterburner', desc:'N2 control and afterburner ignition/running behavior', sections:['Afterburner — Ignition Method','Afterburner — Flame Confirmation','Afterburner — Running'] },
   { id:'oil', title:'Oil & Lubrication Controllers', desc:'Normal pressure response and windmilling oil behavior', sections:['Oil Pressure Control','Windmilling Oil Protection'] },
   { id:'recovery', title:'Start & Recovery Controllers', desc:'Automatic and manual relight behavior', sections:['Automatic Relight','Manual Relight'] },
-  { id:'safety', title:'Shutdown & Protection', desc:'Gradual fuel pullbacks, reactive or predictive limiting, hard shutdowns, and input-loss actions', sections:['Shared Fuel-Limiting Settings','Engine Protection Limits','Gradual Fuel Limit Protection','Oil Pressure Safety','Afterburner Protection','Combustion & Startup Protection','Auxiliary Protection','RPM Sensor Fault Detection','RC / Servo Signal Loss Detection'] },
+  { id:'safety', title:'Shutdown & Protection', desc:'Fuel limiting, fault shutdowns and response to lost inputs', sections:['Shared Fuel-Limiting Settings','Engine Protection Limits','Gradual Fuel Limit Protection','Oil Pressure Safety','Afterburner Protection','Combustion & Startup Protection','Auxiliary Protection','RPM Sensor Fault Detection','RC / Servo Signal Loss Detection'] },
   { id:'runtime', title:'ECU Runtime', desc:'Control-loop scheduling and device-wide execution', sections:['ECU Runtime'] },
   { id:'display', title:'External Display Thresholds', desc:'Display-only warning zones for the optional instrument cluster', sections:['External display references'] },
 ];
@@ -2117,6 +2278,14 @@ function applyView() {
     if ((search || _workspaceFilter === 'changed') && count) group.open = true;
   });
 
+  if(CONFIG_SURFACE==='controllers'){
+    for(const section of document.querySelectorAll('.system-category')){
+      const grid=section.querySelector('.system-subcard-grid');
+      const match=grid.querySelector(':scope > .config-group:not(.filter-hidden)');
+      section.classList.toggle('filter-hidden',!match&&!grid.querySelector('.controller-create-card'));
+      if((search||_workspaceFilter==='changed')&&match)section.open=true;
+    }
+  }
   refreshProtectionCount();
 
   // Field filtering runs before feature-gated sections are resolved. Recount
@@ -2347,6 +2516,7 @@ function renderForm(preserveControllerOpenState = true) {
   const oilPumpIsBinary = channel => [4, 11].includes(Number(channel?.driver));
   const allOilPumpsBinary = configuredOilPumps.length > 0 && configuredOilPumps.every(oilPumpIsBinary);
   const mixedOilPumpDrivers = configuredOilPumps.some(oilPumpIsBinary) && configuredOilPumps.some(channel => !oilPumpIsBinary(channel));
+// OT_CONTROLLERS_ONLY_BEGIN
   const protectionGroups = [
     {id:'n1', title:`${controllerPurposeNames(['n1_speed']) || 'N1'} · core speed`, desc:'Dashboard reference, optional gradual fuel limiting, and separately enabled overspeed shutdown.',
       keys:['sf_us_en','pb_n1e','pb_n1s','pb_n1h','rpm_limit','min_rpm'], advanced:['pb_n1l','pb_n1str','rl_ramp','rl_zone','rl_acc']},
@@ -2364,6 +2534,7 @@ function renderForm(preserveControllerOpenState = true) {
   for(const card of protectionGroups){const mode=card.keys.find(key=>/^pb_.*e$/.test(key));if(mode)card.keys.push(mode+'_on');}
   const gradualSection = SCHEMA.find(section => section.title === 'Gradual Fuel Limit Protection');
 
+// OT_CONTROLLERS_ONLY_END
   const renderField = (f, sec, group) => {
     let val = getPath(cfg, f.path);
     if (val===undefined && ["sf_oil_modes","sf_fp_modes"].includes(f.key)) val=4;
@@ -2419,6 +2590,9 @@ function renderForm(preserveControllerOpenState = true) {
       ? `<select id="cf-${f.key}"${aria}${isLocked ? ' disabled' : ''}>${renderOptions(runtimeOptions)}</select>`
       : `<input type="number" id="cf-${f.key}"${aria} value="${val !== undefined ? val : ''}"
         step="${step}"${min}${max}${isLocked ? ' disabled' : ''}>`;
+    const link={di_tr:'idle_rpm_variable',di_tp:'idle_pressure_variable',fi_fixed:'idle_fuel_variable'}[f.key];
+    const choice=link&&typeof variableNumber==='function'?variableNumber(inp,fieldLabel,hwCfg.controllers?.[link],
+      `hwCfg.controllers.${link}=this.value;markControllerHardwareDirty()`,0,f.key==='di_tr'?1e6:f.key==='di_tp'?1000:100,f.key==='di_tp'?' bar':''):inp;
     const wid = f.wrapId ? ` id="${f.wrapId}"` : '';
     const level = f.basic ? 'essential' : 'advanced';
     const searchText = `${f.key} ${fieldLabel} ${fieldDesc} ${sec.title} ${sec.sectionNote || ''} ${group.title}`.toLowerCase();
@@ -2441,7 +2615,7 @@ function renderForm(preserveControllerOpenState = true) {
     return `<div class="cfg-field"${wid} data-key="${f.key}" data-level="${level}" data-search="${_escHtml(searchText)}">
       <div class="cfg-field-head"><div class="cfg-label">${_escHtml(fieldLabel)}${unitSuffix}</div>
         ${level === 'advanced' ? '<span class="field-level">Advanced</span>' : ''}</div>
-      ${inp}
+      ${choice}
       ${dashboardNote && (f.key !== 'oil_rm' || !oilPressureControlOwnsProtection())?`<p class="cfg-desc dashboard-field-note">${dashboardNote}</p>`:''}
       <details class="cfg-help"><summary>About this setting</summary><div class="cfg-desc">${fieldDesc}</div></details>
     </div>`;
@@ -2454,6 +2628,7 @@ function renderForm(preserveControllerOpenState = true) {
       : sec.sectionNote
       ? `<div style="font-size:.72rem;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:5px;padding:.35rem .65rem;margin:.25rem 0 .5rem;line-height:1.5">${sec.sectionNote}</div>`
       : '';
+// OT_CONTROLLERS_ONLY_BEGIN
     const isProtection = sec.id === 'engine-limits';
     const displayTitle = isProtection ? 'Fuel Limiting & Hard Shutdowns' : sec.title;
     const allProtectionFields = isProtection ? [...sec.fields, ...(gradualSection?.fields || []), ...SCHEMA.find(s=>s.title==='Combustion & Startup Protection').fields.filter(f=>f.key==='sf_hs')] : sec.fields;
@@ -2558,6 +2733,7 @@ function renderForm(preserveControllerOpenState = true) {
       const idleLinks = [0,3].includes(idleMode) ? '<a href="/hardware.html">Configure inputs</a> · <a href="/sequence.html">Startup sequence</a>' : idleMode === 4 && automaticIdleRequirements() ? '<a href="/hardware.html">Configure hardware</a>' : '';
       fieldHtml = `<div class="idle-setup"><div class="cfg-grid idle-mode-grid">${renderKeys(['fi_mode'])}${idleMode === 2 ? renderKeys(['fi_fixed']) : ''}${[0,3,4].includes(idleMode) ? renderKeys(['th_mx']) : ''}</div>${idleMode === 3 ? `<div class="cfg-grid">${renderKeys(['fi_input'])}${Number(cfg?.dynamic_idle?.fuel_mode || 0) === 3 && cfg?.dynamic_idle?.input_id ? renderKeys(['fi_low','fi_high']) : ''}</div>` : ''}<div class="idle-summary" data-configured-idle-source><span class="cfg-label">Effective idle source</span><strong>${_escHtml(idle.title)}</strong><span class="cfg-desc">${_escHtml(idle.description)}</span>${idleLinks ? `<span class="cfg-desc">${idleLinks}</span>` : ''}</div>${automaticIdleFields}</div>`;
     }
+// OT_CONTROLLERS_ONLY_END
     return `
     <section class="cfg-section"${sec.id ? ` id="${sec.id}"` : ''} data-section="${_escHtml(sec.title)}">
       <div class="cfg-title">${displayTitle}<span class="cfg-title-count"></span></div>
@@ -2592,6 +2768,9 @@ function renderForm(preserveControllerOpenState = true) {
   if (typeof renderControllerOverview === 'function') renderControllerOverview();
   initWorkspaceControls();
   _restoreControllerOpenState(controllerOpenState);
+// OT_CONTROLLERS_ONLY_BEGIN
+  window.OTVariableLinks?.(document,hwCfg?.variables);
+// OT_CONTROLLERS_ONLY_END
 
   document.getElementById('btn-save').disabled = _cfgSavePending || isLocked || !_cfgDirty;
   document.getElementById('lock-warn').style.display = isLocked ? '' : 'none';
@@ -2688,6 +2867,7 @@ function activeOilPressureLoops() {
 function oilPressureControlOwnsProtection() {
   return hwCfg.controllers?.oil_loop===true && controllerOutputs('oil_pump').length>0 && controllerInputs('oil_pressure').length>0;
 }
+// OT_CONTROLLERS_ONLY_BEGIN
 function oilWarningCentiBar(value) {
   // Hardware stores these settings as integer centibar after float32 parsing.
   // Match that representation, including values typed between UI step points.
@@ -2697,10 +2877,13 @@ function oilPressureTargetWarnings() {
   return activeOilPressureLoops().flatMap(({loop,index,pump})=>{
     if (!(Number(loop.low_pressure_response ?? 2)>0)) return [];
     const target = oilWarningCentiBar(loop.target_bar ?? 2.5);
-    const minimumCenti = Number(loop.target_source || 0)===0 ? target : Math.min(target,oilWarningCentiBar(loop.target_high_bar ?? target/100));
+    const variable = (hwCfg.variables || []).find(v=>v.id===loop.target_variable);
+    const minimumCenti = Number(loop.target_source)===4 && variable ? oilWarningCentiBar(variable.minimum) :
+      Number(loop.target_source || 0)===0 ? target : Math.min(target,oilWarningCentiBar(loop.target_high_bar ?? target/100));
     const minimum = minimumCenti/100, limit = oilWarningCentiBar(loop.low_pressure_bar ?? 1)/100;
     if (!(limit>0 && minimum<limit)) return [];
-    return [{index, msg:controllerChannelName(pump)+' running pressure target ('+minimum+' bar) is below its enabled low-pressure limit ('+limit+' bar).',
+    const targetDescription = Number(loop.target_source)===4 && variable ? ' pressure variable can reach '+minimum+' bar, below' : ' running pressure target ('+minimum+' bar) is below';
+    return [{index, msg:controllerChannelName(pump)+targetDescription+' its enabled low-pressure limit ('+limit+' bar).',
       links:[{url:'/controllers.html#oil-loop-controller-'+index,label:'Open '+controllerChannelName(pump)+' pressure target'},
              {url:'/controllers.html#oil-loop-protection-'+index,label:'Open '+controllerChannelName(pump)+' low-pressure protection'}]}];
   });
@@ -2740,6 +2923,7 @@ const INLINE_WARNING_DESTINATIONS = {
   'warn-tit-zero':'#cf-sf_tit', 'warn-oil-zero':'/controllers.html#oil-pressure-protection'
 };
 
+// OT_CONTROLLERS_ONLY_END
 function runValidation() {
   // Helper: read a numeric value from a form field by SCHEMA key
   function fv(key) {
@@ -2751,6 +2935,8 @@ function runValidation() {
 
   // Build warnings list: { sectionTitle, message }
   const warnings = [];
+  const n2RpmLimit = fv('n2_rpm_limit') ?? cfg?.engine?.n2_rpm_limit;
+// OT_CONTROLLERS_ONLY_BEGIN
   const hasOilPressure = hasRegistryInput('oil_pressure');
 
   // Pre-ignition RPM comes from the loaded config (sequence.html param, not a config-form field)
@@ -2759,7 +2945,7 @@ function runValidation() {
 
   const idleTargetRpm  = fv('di_tr');          // dynamic_idle.target_rpm
   const rpmLimit       = fv('rpm_limit');
-  const n2RpmLimit     = fv('n2_rpm_limit');
+
 
   // Compute startup values from cfg (these live in sequence/hardware, not config form)
   const startupCfg  = cfg?.sequence?.startup ?? {};
@@ -2868,6 +3054,9 @@ function runValidation() {
       warnings.push({section:'Automatic N2 Speed Control', key:'warn-n2-governor-trip',
         msg:'⚠ Governor target plus its no-correction band reaches the hard N2 shutdown limit. Leave operating margin below the trip.'});
     }
+  }
+// OT_CONTROLLERS_ONLY_END
+  if (hwCfg.safety?.n2_overspeed && n2RpmLimit > 0) {
     const n2Warn = fv('cl_n2');
     if (hwCfg.mavlink?.enabled && hasRegistryInput('n2_speed') && n2Warn > 0 && n2Warn >= n2RpmLimit) {
       warnings.push({section:'External display references', key:'warn-n2-cluster-trip',
@@ -2875,6 +3064,7 @@ function runValidation() {
     }
   }
 
+// OT_CONTROLLERS_ONLY_BEGIN
   const egtSourceVal = Number((document.getElementById('cf-eg_src') || {}).value || cfg?.safety?.egt_source || 0);
   const hasTotHw = hasRegistryInput('tot');
   const hasTitHw = hasRegistryInput('tit');
@@ -2931,6 +3121,7 @@ function runValidation() {
 
   oilPressureTargetWarnings().forEach(w=>warnings.push({key:'warn-oil-loop-'+w.index, msg:w.msg, targetId:'oil-loop-controller-'+w.index, links:w.links}));
 
+// OT_CONTROLLERS_ONLY_END
   // Clear all existing inline warnings
   document.querySelectorAll('.cfg-inline-warn,[data-inline-warning-count]').forEach(el => el.remove());
   const warningCounts=new Map();
@@ -2986,6 +3177,10 @@ function hookValidation() {
 // OT_CONTROLLERS_ONLY_BEGIN
 async function validateBeforeSave(cfg) {
   const errors = [];
+  for(const v of hwCfg.variables||[]) {
+    if(v.minimum>=v.maximum||v.initial<v.minimum||v.initial>v.maximum)
+      errors.push(v.name+': maximum must exceed minimum and the initial value must be within that range.');
+  }
   const startup=cfg.sequence?.startup||{};
   if(startup.startup_egt_guard_enabled){
     const hard=startup.startup_egt_immediate_enabled?Number(startup.startup_egt_limit_c)||0:0,timed=startup.startup_egt_dwell_enabled?Number(startup.startup_egt_dwell_c)||0:0;
@@ -3066,6 +3261,8 @@ async function validateBeforeSave(cfg) {
       const targetType = Number(control.target_source_type || 0);
       if (targetType !== 0 && !installedInputs.has(String(control.target_source || '')))
         errors.push(`${label}: choose a fitted target-source input.`);
+      if (targetType === 3 && !(hwCfg.variables || []).some(v=>v.id===control.target_source))
+        errors.push(`${label}: choose an internal target variable.`);
       if (targetType === 2 && Number(control.target_input_min) === Number(control.target_input_max))
         errors.push(`${label}: target-source input low and high cannot be equal.`);
       if (Number(control.output_min) > Number(control.output_max))
@@ -3321,6 +3518,9 @@ async function saveConfig() {
   // device fields and ordinary HTML range constraints; do not force unrelated
   // engine safety acknowledgements for a Wi-Fi name or loop-rate change.
   if (CONFIG_SURFACE === 'controllers' && !await validateBeforeSave(cfg)) return;
+// OT_CONTROLLERS_ONLY_BEGIN
+  if(window.OTUnits && !await OTUnits.review(hwCfg,cfg))return;
+// OT_CONTROLLERS_ONLY_END
   if (CONFIG_SURFACE === 'system') {
     // Legacy or future-hardware values elsewhere on System must not block an
     // unrelated Appearance save. Validate only controls changed in this edit.
@@ -3414,6 +3614,8 @@ async function _saveControllerChanges(payload, saveMsg, confirmButton) {
     safety: JSON.parse(JSON.stringify(hwCfg.safety || {})),
     oil_loops: JSON.parse(JSON.stringify(hwCfg.oil_loops || []))
   };
+  if(JSON.stringify(hwCfg.variables || []) !== JSON.stringify(_controllerHardwareSnap.variables || []))
+    hardwarePatch.variables = JSON.parse(JSON.stringify(hwCfg.variables || []));
   if(window._otControllerCleanupReview?.length){
     const response=await fetch('/api/hardware',{cache:'no-store',signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error('Could not read the current sequence; nothing has been written');

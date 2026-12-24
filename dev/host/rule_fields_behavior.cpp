@@ -15,10 +15,13 @@ int main(){
     JsonDocument output;RuleFields::write(output.to<JsonObject>(),r);
     assert(output.size()==16);
     for(JsonPairConst field:input.as<JsonObjectConst>())near(output[field.key()].as<float>(),field.value().as<float>());
+    input["input_min_variable"]="$low";
+    input["input_max_variable"]="$high";
     input["use_idle_as_mapping_minimum"] = true;
     input["use_idle_rpm_as_target_minimum"] = true;
     RuleFields::read(r,input.as<JsonObjectConst>());
     RuleFields::write(output.to<JsonObject>(),r);
+    assert(output["input_min_variable"]=="$low" && output["input_max_variable"]=="$high");
     assert(r.useIdleAsMappingMinimum && output["use_idle_as_mapping_minimum"].as<bool>());
     assert(r.useIdleRpmAsTargetMinimum && output["use_idle_rpm_as_target_minimum"].as<bool>());
     JsonDocument empty;RuleFields::read(r,empty.to<JsonObject>());

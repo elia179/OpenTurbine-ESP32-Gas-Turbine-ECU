@@ -71,7 +71,8 @@ public:
     static void safeController(uint8_t index) {
         _confirmation[index].reset();
         const uint8_t actuator = Config::rules[index].actuator;
-        _applyActuator(actuator, Config::rules[index].safeDemand, EngineData::instance(), nullptr);
+        if (!ControlVariables::isHandle(actuator))
+            _applyActuator(actuator, Config::rules[index].safeDemand, EngineData::instance(), nullptr);
         _ruleLatched[index] = false;
         FeedbackControlMath::reset(_feedbackState[index]);
     }
@@ -86,6 +87,9 @@ public:
 
     static void modeEntered(SysMode mode) {
         const auto& ed = EngineData::instance();
+        // Reset once per actual entry, including fault-driven shutdown,
+        // before any new phase's sequence or controller commands.
+        if (_activationMode != uint8_t(mode)) HardwareConfig::variables.resetForMode(mode);
         if (mode == SysMode::FAULT || ed.faultLatched || ed.faultShutdownActive) {
             releaseOwnedTargets();
             _activation.fault([](uint8_t i) { safeController(i); });
@@ -139,7 +143,8 @@ public:
 
     static int8_t controllerOwner(uint8_t actuator) {
         for (int i = 0; i < Config::ruleCount; ++i)
-            if (Config::rules[i].enabled && _activation.active(i) &&
+            if (Config::rules[i].enabled && (_activation.active(i) ||
+                (ControlVariables::isHandle(actuator) && controllerActive(i))) &&
                 controllerTarget(i) == ControllerActivation::Target{actuator, uint8_t(actuator==STARTER ? STARTER_ENABLE : 255)}) return (int8_t)i;
         return -1;
     }
@@ -153,7 +158,7 @@ public:
                               OIL_PUMP_CURRENT=23, AB_INPUT=24, START_SWITCH=25, STOP_SWITCH=26,
                               THRUST=27, MAVLINK_THROTTLE=28 };
     static bool supportedSensor(uint8_t sensor) {
-        return sensor <= MAVLINK_THROTTLE || ChannelRegistry::isInputSensor(sensor) ||
+        return sensor <= MAVLINK_THROTTLE || ControlVariables::isHandle(sensor) || ChannelRegistry::isInputSensor(sensor) ||
                ChannelRegistry::isOutputCurrentSensor(sensor);
     }
     // Comparison operators
@@ -226,7 +231,7 @@ public:
     static void releaseOwnedTargets(bool restoreBaseDemand = true) {
         auto& ed = EngineData::instance();
         for (uint8_t i = 0; i < _ownedTargetCount; ++i)
-            if (_actuatorUsable(_ownedTargets[i]))
+            if (!ControlVariables::isHandle(_ownedTargets[i]) && _actuatorUsable(_ownedTargets[i]))
                 _applyActuator(_ownedTargets[i], restoreBaseDemand ? _ownedBaseDemands[i] : 0.0f, ed, nullptr);
         _ownedTargetCount = 0;
     }
@@ -269,6 +274,50 @@ public:
             const bool inputHealthy = r.kind == 3 || _sensorUsable(r.sensor, ed);
             const bool targetHealthy = r.kind != 2 || r.targetSourceType == 0 ||
                                        _sensorUsable(r.targetSensor, ed);
+            const bool range = r.kind==1 || r.kind==2;
+            using R = Config::Rule;
+            // Values use base units, except operator signals and commands
+            // which use the same 0..100 scale as their editor.
+            auto number = [&](R::Link key,float fixed,float min=-1e6f,float max=1e6f,float scale=1.f) {
+                if (!r.links[key]) return fixed;
+                const auto& vars=HardwareConfig::variables;
+                const auto* v=vars.definition(vars.resolve(r.link(key)));
+                return v && v->minimum>=min && v->maximum<=max ? v->value/scale : fixed;
+            };
+            auto signal = [&](R::Link key,float fixed,uint8_t sensor) {
+                if (!r.links[key]) return fixed;
+                bool pct=sensor==THROTTLE_INPUT || sensor==IDLE_INPUT || sensor==AB_INPUT;
+                if (ChannelRegistry::isInputSensor(sensor)) {
+                    const auto idx=ChannelRegistry::inputIndexFromSensor(sensor);
+                    const auto& registry=HardwareConfig::channelRegistry;
+                    if (idx<registry.inputCount) {
+                        const char* p=registry.inputs[idx].purpose;
+                        pct=!strcmp(p,"throttle") || !strcmp(p,"idle") || !strcmp(p,"ab_input");
+                    }
+                }
+                const bool delta=key==R::Deadband || key==R::Hysteresis;
+                return pct ? number(key,fixed,0,100,100) : number(key,fixed,delta?0:-1e6f);
+            };
+            auto fraction = [&](float x,uint8_t sensor,bool targetMap) {
+                float a=targetMap?r.targetInputMin:r.inputMin, b=targetMap?r.targetInputMax:r.inputMax;
+                float lo=signal(targetMap?R::SourceMin:R::InputMin,a,sensor);
+                float hi=signal(targetMap?R::SourceMax:R::InputMax,b,sensor);
+                // Never let crossing live endpoints reverse the configured slope.
+                if (lo==hi || (lo<hi)!=(a<b)) { lo=a; hi=b; }
+                return hi!=lo ? constrain((x-lo)/(hi-lo),0.f,1.f) : 0.f;
+            };
+            auto percent = [](const char* id,float fixed) {
+                return id[0] ? HardwareConfig::linkedValue(id,fixed*100,100)/100 : fixed;
+            };
+            float lower=percent(r.link(R::Low),range?r.outputMin:r.offValue);
+            float upper=percent(r.link(R::High),range?r.outputMax:r.onValue);
+            if (r.actuator==THROTTLE && (r.link(R::Low)[0] || r.link(R::High)[0])) {
+                const float floor=Config::fuelPumpMinPct/100;
+                if (range && (Config::fuelIdleMode!=1 || lower>0)) lower=std::max(lower,floor);
+                if (upper>0) upper=std::max(upper,floor);
+                if (range) lower=std::min(lower,upper);
+            }
+            if (r.kind==2 && lower>upper) lower=upper;
             const bool applies = inputHealthy && targetHealthy;
             float demand = r.activateEvents == 0 ? r.offValue : r.safeDemand;
             float mapped = 0.0f;
@@ -277,39 +326,38 @@ public:
                 if (r.kind!=0) _confirmation[i].reset();
                 const float value = r.kind == 3 ? 0.0f : _readSensor(r.sensor, ed);
                 if (r.kind == 3) {
-                    demand = r.onValue;
+                    demand = upper;
                     _ruleLatched[i] = false;
                     FeedbackControlMath::reset(_feedbackState[i]);
                 } else if (r.kind == 2) {
-                    float target = r.targetFixed;
+                    float target = signal(R::Fixed,r.targetFixed,r.sensor);
+                    const float targetLow = signal(R::TargetLow,r.targetLow,r.sensor);
+                    const float targetHigh = signal(R::TargetHigh,r.targetHigh,r.sensor);
                     if (r.targetSourceType == 1) {
                         target = _readSensor(r.targetSensor, ed) >= 0.5f
-                            ? r.targetHigh : r.targetLow;
+                            ? targetHigh : targetLow;
                     } else if (r.targetSourceType == 2) {
                         const float source = _readSensor(r.targetSensor, ed);
-                        const float span = r.targetInputMax - r.targetInputMin;
-                        const float mapped = span != 0.0f
-                            ? constrain((source - r.targetInputMin) / span, 0.0f, 1.0f)
-                            : 0.0f;
-                        const float low = governorTargetMapLow(r);
-                        target = low + mapped * (r.targetHigh - low);
+                        const float mapped = fraction(source,r.targetSensor,true);
+                        const float low = r.useIdleRpmAsTargetMinimum ? std::min(governorTargetMapLow(r),targetHigh) : targetLow;
+                        target = low + mapped * (targetHigh - low);
+                    } else if (r.targetSourceType == 3) {
+                        target = _readSensor(r.targetSensor, ed);
                     }
                     demand = FeedbackControlMath::step(_feedbackState[i], millis(),
-                        baseDemand, value, target, r.responseGain, r.integralGain,
-                        r.deadband, r.outputMin, r.outputMax);
+                        baseDemand, value, target, number(R::Response,r.responseGain,0,100000,100),
+                        number(R::Integral,r.integralGain,0,100000,100),
+                        signal(R::Deadband,r.deadband,r.sensor), lower, upper);
                     _ruleLatched[i] = false;
                 } else if (r.kind == 1) {
-                    const float span = r.inputMax - r.inputMin;
-                    mapped = span != 0.0f
-                        ? constrain((value - r.inputMin) / span, 0.0f, 1.0f)
-                        : 0.0f;
-                    demand = r.outputMin + mapped * (r.outputMax - r.outputMin);
+                    mapped = fraction(value,r.sensor,false);
+                    demand = lower + mapped * (upper - lower);
                     _ruleLatched[i] = false;
                 } else {
-                    const bool condition = _evalRuleState(i, value, r.op, r.threshold,
-                                                          r.hysteresis, r.sensor);
-                    const bool met = _confirmation[i].update(condition,millis(),r.confirmMs);
-                    demand = met ? r.onValue : r.offValue;
+                    const bool condition = _evalRuleState(i, value, r.op, signal(R::Threshold,r.threshold,r.sensor),
+                                                          signal(R::Hysteresis,r.hysteresis,r.sensor), r.sensor);
+                    const bool met = _confirmation[i].update(condition,millis(),uint32_t(number(R::Confirm,r.confirmMs,0,60000)));
+                    demand = met ? upper : lower;
                 }
             } else {
                 _ruleLatched[i] = false;
@@ -345,17 +393,17 @@ public:
                     idleMode, HardwareConfig::hasDynamicIdle,
                     idleHealthy, ed.dynamicIdleFloorDemand,
                     idleValue, ed.sequencerIdleDemand,
-                    Config::fuelIdleFixedPct / 100.0f,
+                    HardwareConfig::idleTarget(2,Config::fuelIdleFixedPct) / 100.0f,
                     Config::fuelPumpMinPct / 100.0f,
                     Config::throttleIdleMaxPct / 100.0f);
                 if (remapIdle) {
                     const bool automatic = idleMode == 4 || (idleMode == 0 && HardwareConfig::hasDynamicIdle);
                     const float idle = automatic ? float(ed.automaticIdleMappingDemand) :
                         (idleMode != 1 && (idleMode == 2 || idleHealthy || idleFloor > 0) ? idleFloor : -1.0f);
-                    const float low = IdleFuelFloor::mappingMinimum(idle, r.outputMin, r.outputMax);
+                    const float low = IdleFuelFloor::mappingMinimum(idle, lower, upper);
                     ed.mainFuelMappingControllerId = r.controllerId;
                     ed.mainFuelMappingMinimum = low;
-                    demand = low + mapped * (r.outputMax - low);
+                    demand = low + mapped * (upper - low);
                 } else {
                     demand = IdleFuelFloor::apply(demand, idleFloor);
                 }
@@ -400,7 +448,7 @@ private:
         if (!r.useIdleRpmAsTargetMinimum ||
             (r.actuator != THROTTLE && r.actuator != PROP_PITCH) ||
             !HardwareConfig::hasDynamicIdle || (Config::fuelIdleMode != 0 && Config::fuelIdleMode != 4) ||
-            Config::idleSource < 0 || Config::idleSource > 1 || Config::idleTargetRpm <= 0.0f)
+            Config::idleSource < 0 || Config::idleSource > 1 || HardwareConfig::idleTarget(0,Config::idleTargetRpm) <= 0.0f)
             return r.targetLow;
 
         const bool n2 = Config::idleSource == 1;
@@ -411,7 +459,7 @@ private:
             const auto& registry = HardwareConfig::channelRegistry;
             sameShaft = idx < registry.inputCount && !strcmp(registry.inputs[idx].purpose, n2 ? "n2_speed" : "n1_speed");
         }
-        return sameShaft ? std::min(Config::idleTargetRpm, r.targetHigh) : r.targetLow;
+        return sameShaft ? std::min(HardwareConfig::idleTarget(0,Config::idleTargetRpm), r.targetHigh) : r.targetLow;
     }
 
     static bool _usesAdditiveSubsystemAuthority(uint8_t act) {
@@ -434,6 +482,7 @@ private:
         return false;
     }
     static float _readActuatorDemand(uint8_t act, const EngineData& ed) {
+        if (ControlVariables::isHandle(act)) return HardwareConfig::variables.demand(act);
         if (ChannelRegistry::isOutputActuator(act)) {
             const uint8_t idx = ChannelRegistry::outputIndexFromActuator(act);
             return idx < ChannelRegistry::MAX_OUTPUT_CHANNELS
@@ -468,6 +517,7 @@ private:
         return false;
     }
     static bool _sensorUsable(uint8_t s, const EngineData& ed) {
+        if (ControlVariables::isHandle(s)) return HardwareConfig::variables.available(s);
         if (ChannelRegistry::isOutputCurrentSensor(s)) {
             const uint8_t idx = ChannelRegistry::outputIndexFromActuator(s);
             return HardwareConfig::channelRegistry.outputCurrentSensorAvailable(s) &&
@@ -517,6 +567,7 @@ private:
     }
 
     static float _readSensor(uint8_t s, const EngineData& ed) {
+        if (ControlVariables::isHandle(s)) return HardwareConfig::variables.read(s);
         if (ChannelRegistry::isOutputCurrentSensor(s))
             return ed.registryOutputCurrentAmps[ChannelRegistry::outputIndexFromActuator(s)];
         if (ChannelRegistry::isInputSensor(s)) {
@@ -570,6 +621,7 @@ private:
     }
 
     static bool _actuatorUsable(uint8_t act) {
+        if (ControlVariables::isHandle(act)) return HardwareConfig::variables.available(act);
         if (ChannelRegistry::isOutputActuator(act)) {
             uint8_t idx = ChannelRegistry::outputIndexFromActuator(act);
             if (idx >= HardwareConfig::channelRegistry.outputCount) return false;
@@ -665,6 +717,7 @@ private:
     }
 
     static void _applyActuator(uint8_t act, float dem, EngineData& ed, const char* ruleName) {
+        if (ControlVariables::isHandle(act)) { HardwareConfig::variables.writeDemand(act, dem); return; }
         if (ChannelRegistry::isOutputActuator(act)) {
             uint8_t idx = ChannelRegistry::outputIndexFromActuator(act);
             if (idx < ChannelRegistry::MAX_OUTPUT_CHANNELS) {

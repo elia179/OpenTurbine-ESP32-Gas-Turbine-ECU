@@ -230,6 +230,15 @@ const {chromium, firefox, webkit} = require('playwright');
         assert.deepEqual(await page.evaluate(()=>hwCfg.custom_blocks),defs);
         for(const key of ['startup_seq','shutdown_seq','ab_seq','ab_shut_seq'])
           assert.deepEqual(await page.evaluate(k=>hwCfg[k],key),list,key);
+        await page.evaluate(()=>editCustomBlock('custom_limit_7','startup'));
+        const grips=page.locator('#cblk-steps-section .step-grip');
+        const order=()=>page.evaluate(()=>_cblkSteps.map(step=>step.val));
+        const values=defs.custom_limit_7.steps.map(step=>step.val);
+        await grips.nth(1).press('ArrowUp');
+        assert.deepEqual(await order(),[values[1],values[0],...values.slice(2)]);
+        assert.ok(await grips.first().evaluate(el=>el===document.activeElement));
+        await grips.first().dragTo(grips.nth(1));
+        assert.deepEqual(await order(),values);
         await page.close();
       }
       console.log(engine.name(), 'custom block edit, delete, placement alignment and save survived reload on source and packaged pages');

@@ -16,7 +16,15 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 .tool-component-tests .tool-desc{flex:1 1 100%}
 .tool-component-tests .tool-time{margin-right:auto}
 .tool-footer .tool-time[hidden],.tool-footer button[hidden]{display:none!important}
+#tool-area .tool-name{text-transform:none}
+main #tool-area,#tool-area .tool-component-grid{align-items:stretch}
+#tool-area>.tool-card,.tool-component-grid>.tool-card{display:flex;flex-direction:column}
+#tool-area>.tool-card>.tool-header,.tool-component-grid>.tool-card>.tool-header{min-height:32px}
+#tool-area>.tool-card>.tool-footer,.tool-component-grid>.tool-card>.tool-footer{margin-top:auto}
+#tool-area>.tool-card:has(>#test-editor){grid-column:1/-1}
 .tool-edit{background:none;border:0;padding:0;min-height:32px;text-align:left;color:inherit;font:inherit;letter-spacing:inherit;text-transform:none}
+.tool-edit:disabled{opacity:1;color:var(--text)}
+.tool-edit:disabled::after{display:none}
 .tool-edit::after{content:" ▾";color:var(--accent)}
 .tool-edit[aria-expanded=true]::after{content:" ▴"}
 #test-editor{border-top:1px solid var(--border);margin-top:.7rem;padding-top:.7rem}
@@ -31,8 +39,8 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
   <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
   <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted analog, servo, pressure, temperature, current, and flow inputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, afterburner sequences, block timings, and control rules.">Sequence</a>
+  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
+  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
   <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
   <a href="/tools.html" class="active" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
   <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
@@ -469,7 +477,7 @@ function renderTools() {
       <div class="tool-desc" style="color:var(--dim)">
         Unlocks Bench Mode for dry sequence runs, live configuration changes,
         and development-only safety diagnostics. Normal timed actuator checks
-        below remain available in STANDBY or FAULT.
+        remain available in STANDBY or FAULT.
         <b style="color:var(--red)">Never enable during engine operation.</b>
       </div>
       <button id="btn-dev-mode" onclick="toggleDevMode()" class="danger" disabled>Enable Dev Mode</button>
@@ -488,7 +496,7 @@ function renderTools() {
       <button id="btn-TOGGLE_BENCH_MODE" onclick="toggleBenchMode()" class="danger" disabled>Enable Bench Mode</button>
     </div>
   </div>`;
-  document.getElementById('tool-area').insertAdjacentHTML('afterbegin', devToggleHtml);
+  document.getElementById('dev-divider').insertAdjacentHTML('beforebegin', devToggleHtml);
   document.getElementById('tool-area').onclick=e=>{
     if(!e.target.closest('button,input,label,summary,#test-editor,a'))
       e.target.closest('.tool-card')?.querySelector('.tool-edit')?.click();
@@ -1080,6 +1088,8 @@ window.OTConfigEditor.load(['/api/config', '/api/hardware']).then(([cfg, hw]) =>
   syncDynamicToolText();
   renderTools();
   toolConfigLoaded = true;
+  if (location.hash === '#card-dev-mode') requestAnimationFrame(() =>
+    document.getElementById('card-dev-mode')?.scrollIntoView({block:'center'}));
 }).catch(() => {
   document.getElementById('tool-area').textContent = 'Tool settings and fitted hardware could not be loaded. Reload Tools to retry.';
 }).finally(startToolsTelemetry);

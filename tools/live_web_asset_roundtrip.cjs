@@ -58,6 +58,7 @@ async function snapshot() {
           localStorage.setItem(key,'1');
       });
       await page.goto(base+'/index.html');
+      await page.waitForFunction(()=>_dashboardSnapshotReady);
       await page.locator('#dashboard-card-edit-btn').click();
       await page.locator('#dashboard-controls-card [data-dashboard-setting=size]').selectOption('wide');
       await page.locator('#dashboard-controls-card .dashboard-drag-handle').focus();
@@ -157,6 +158,7 @@ async function snapshot() {
       const dashboard = await client.newPage({storageState:layoutState});
       await dashboard.goto(base+'/index.html');
       await dashboard.waitForSelector('#dashboard-custom-cards #dashboard-controls-card[data-dashboard-size=wide]');
+      await dashboard.waitForFunction(()=>_dashboardSnapshotReady);
       assert.deepEqual(await readOrder(dashboard),cardOrder);
       console.log('Updated dashboard loaded the previous card size and placement.');
     } finally { await client.close(); }

@@ -2374,6 +2374,11 @@ static size_t _buildCompactTelemetry(char* buf, size_t len, JsonDocument& doc) {
         supplyVoltage.add((int)lroundf(ed.battVoltage * 100.0f));
     }
 
+    if (HardwareConfig::variables.available(ControlVariables::Base)) {
+        auto values = doc["vv"].to<JsonArray>();
+        for (uint8_t i = 0; HardwareConfig::variables.available(ControlVariables::Base + i); ++i)
+            values.add(float(ed.internalVariableValues[i]));
+    }
     auto iv = doc["iv"].to<JsonArray>();
     auto ir = doc["ir"].to<JsonArray>();
     for (uint8_t i = 0; i < HardwareConfig::channelRegistry.inputCount; ++i) {
@@ -2578,8 +2583,8 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
     doc["oil_healthy"]           = ed.oilHealthy;
     doc["dynamic_idle_enabled"]  = ed.dynamicIdleEnabled;
     const bool idlePressureSource = Config::idleSource >= 2;
-    doc["idle_target"]           = idlePressureSource ? Config::idleTargetPressure
-                                                       : Config::idleTargetRpm;
+    doc["idle_target"]           = idlePressureSource ? HardwareConfig::idleTarget(1,Config::idleTargetPressure)
+                                                       : HardwareConfig::idleTarget(0,Config::idleTargetRpm);
     doc["idle_target_unit"]      = idlePressureSource ? "bar" : "rpm";
     doc["idle_controller_state"] = ed.idleControllerState;
     doc["throttle_command_owner"] = ed.throttleCommandOwner;
@@ -3033,6 +3038,19 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
                 ch["label"] = lbuf;  // ArduinoJson copies char* (non-const ptr)
             }
             ch["role"] = HardwareConfig::diCh[i].role;
+        }
+        {
+            auto values = doc["internal_variables"].to<JsonArray>();
+            for (uint8_t i = 0; const auto* variable = HardwareConfig::variables.definition(ControlVariables::Base + i); ++i) {
+                auto row = values.add<JsonObject>();
+                row["id"] = variable->id;
+                row["name"] = variable->name;
+                row["value"] = float(ed.internalVariableValues[i]);
+                if(variable->displayUnit && variable->displayUnit!='?'){
+                    char unit[]={variable->displayUnit,0};
+                    row["unit"]=unit;
+                }
+            }
         }
         auto rin = doc["registry_inputs"].to<JsonArray>();
         const uint32_t calibrationNow = millis();
@@ -5298,7 +5316,7 @@ void WebServer::_setupRoutes() {
                 } else if ((strcmp(topKey, "controllers") == 0 || strcmp(topKey, "safety") == 0) &&
                            top.value().is<JsonObject>()) {
                     controllerPatch = true;
-                } else if (strcmp(topKey, "oil_loops") == 0 && top.value().is<JsonArray>()) {
+                } else if ((strcmp(topKey, "oil_loops") == 0 || strcmp(topKey, "variables") == 0) && top.value().is<JsonArray>()) {
                     controllerPatch = true;
                 } else if ((strcmp(topKey, "startup_seq") == 0 || strcmp(topKey, "shutdown_seq") == 0 ||
                             strcmp(topKey, "ab_seq") == 0 || strcmp(topKey, "ab_shut_seq") == 0 ||
@@ -5807,13 +5825,19 @@ void WebServer::_setupRoutes() {
             // the uploaded JSON is valid. The staged root is small, temporary,
             // and parsed only after the hardware document has been released.
             static constexpr const char* SETTINGS_STAGE = "/config_apply.tmp";
-            static constexpr const char* HARDWARE_STAGE = "/ecu_config.hardware.tmp";
+            // Keep hardware in the upload until parsed. A second copy can
+            // exhaust Classic flash before the atomic replacement is written.
+            size_t hardwareOffset, hardwareLength;
             if (!_stageUnifiedConfigSection(Config::SECTION, SETTINGS_STAGE)) {
                 sendJsonReply(req, 400, "{\"error\":\"bad json or missing settings section\"}");
                 _finishConfigUpload();
                 return;
             }
-            if (!_stageUnifiedConfigSection(HardwareConfig::SECTION, HARDWARE_STAGE)) {
+            File upload = LittleFS.open(CONFIG_UPLOAD_PATH, "r");
+            const bool hardwareLocated = locateUnifiedSection(upload, HardwareConfig::SECTION,
+                                                              hardwareOffset, hardwareLength);
+            if (upload) upload.close();
+            if (!hardwareLocated) {
                 sendJsonReply(req, 400, "{\"error\":\"bad json or missing hardware section\"}");
                 _finishConfigUpload();
                 return;
@@ -5924,11 +5948,13 @@ void WebServer::_setupRoutes() {
             }
 
             std::unique_ptr<JsonDocument> hwDoc(new (std::nothrow) JsonDocument());
-            File stagedHardware = LittleFS.open(HARDWARE_STAGE, "r");
-            const DeserializationError hardwareError = hwDoc && stagedHardware
+            File stagedHardware = LittleFS.open(CONFIG_UPLOAD_PATH, "r");
+            const DeserializationError hardwareError = hwDoc && stagedHardware && stagedHardware.seek(hardwareOffset)
                 ? deserializeJson(*hwDoc, stagedHardware)
                 : DeserializationError::NoMemory;
             if (stagedHardware) stagedHardware.close();
+            // The document owns its strings. Release the upload before commit.
+            LittleFS.remove(CONFIG_UPLOAD_PATH);
             if (!hwDoc || hardwareError != DeserializationError::Ok || hwDoc->overflowed()) {
                 const bool hardwareNoMemory = !hwDoc ||
                     hardwareError == DeserializationError::NoMemory || hwDoc->overflowed();

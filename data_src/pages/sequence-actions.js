@@ -6,6 +6,7 @@ function resolveSequenceActions(tab, sequence) {
   const param=(name,key,fallback)=>paramVals[name+'.'+key]??fallback;
   return sequence.map((name,index)=>{
     const rows=[];
+    const source=k=>variableName(hwCfg[waitInputSeqKey(tab)]?.[index]?.param_variables?.[k]);
     const write=(meta,value,phase='entry',note='')=>{
       if(!meta)return;
       rows.push({meta,value,phase,note});
@@ -27,17 +28,17 @@ function resolveSequenceActions(tab, sequence) {
     const clearIgnition=()=>{for(const id of [...ignition])write(byId(id),0,'exit','Release ignition energized by this sequence');};
     if(BLOCK_OUTPUT_PURPOSES[name]){
       let value=/(?:Off|Close)$/.test(name)?0:1;
-      if(name==='OilPumpOn')value=Number(param(name,'oil_pump_on_pct',100))/100;
-      if(name==='ThrottleSet')value=Number(param(name,'throttle_set_pct',10))/100;
-      if(name==='FuelPump2Set')value=Number(param(name,'fp2_demand_pct',0))/100;
-      if(name==='FuelPumpRamp')value=Number(param(name,'fp2_start_pct',0))/100;
+      if(name==='OilPumpOn')value=source(0)||Number(param(name,'oil_pump_on_pct',100))/100;
+      if(name==='ThrottleSet')value=source(0)||Number(param(name,'throttle_set_pct',10))/100;
+      if(name==='FuelPump2Set')value=source(0)||Number(param(name,'fp2_demand_pct',0))/100;
+      if(name==='FuelPumpRamp')value=source(0)||Number(param(name,'fp2_start_pct',0))/100;
       write(selected(),value);
     }
     if(name==='OilPrime'){
-      set('oil_pump',sensorEnabled('oil_press')&&hwCfg.controllers?.oil_loop?`Pressure control: ${param(name,'startup_oil_demand',2.5)} bar`:Number(param(name,'startup_oil_pct',80))/100,'during','Build oil pressure before ignition; Bench Mode or bypassed feedback uses the configured fixed pump duty');
+      set('oil_pump',sensorEnabled('oil_press')&&hwCfg.controllers?.oil_loop?`Pressure control: ${source(0)||param(name,'startup_oil_demand',2.5)} bar`:source(1)||Number(param(name,'startup_oil_pct',80))/100,'during','Build oil pressure before ignition; Bench Mode or bypassed feedback uses the configured fixed pump duty');
       if(param(name,'oil_prime_use_scavenge',false))set('oil_scavenge_pump',1);
     }
-    if(name==='StarterSpin'){set('starter',Number(param(name,'starter_demand',60))/100,'during','Ramps to configured demand');set('starter_en',1);}
+    if(name==='StarterSpin'){set('starter',source(0)||Number(param(name,'starter_demand',60))/100,'during','Ramps to configured demand');set('starter_en',1);}
     if(name==='FuelPumpIdle'||name==='ModifiedIdle'){
       const minimum=cfg?.throttle?.fuel_pump_min_pct??0;
       const maximum=cfg?.throttle?.idle_max_pct??50;
@@ -56,7 +57,7 @@ function resolveSequenceActions(tab, sequence) {
       if(rows.length)rows[rows.length-1].controller=ref.on?rule.controller_id:null;
     }
     const side=phase=>{for(const action of hwCfg[actionKey(tab,phase)]?.[index]||[])
-      if(action.enabled!==false)write(sideActionMeta(action),Number(action.value)||0,phase==='enter'?'entry':'exit','Added side action');};
+      if(action.enabled!==false)write(sideActionMeta(action),variableName(action.value_variable)||Number(action.value)||0,phase==='enter'?'entry':'exit','Added side action');};
     side('enter');
     // Firmware reasserts the protective cut after entry side actions.
     if(name==='ImmediateCut')for(const key of ['throttle','fuel_sol','igniter','igniter2','glow_plug','starter','starter_en','fuel_pump2','ab_sol','ab_pump']){
@@ -67,7 +68,7 @@ function resolveSequenceActions(tab, sequence) {
     if(custom&&custom.type!=='wait')for(const step of custom.steps||[]){
       if(step.type==='set_act'){
         const meta=step.target?byId(step.target):byKey(step.act);
-        write(meta,meta?.mode==='pct'?Number(step.val)/100:Number(step.val),'during','Custom step');
+        write(meta,variableName(step.value_variable)||(meta?.mode==='pct'?Number(step.val)/100:Number(step.val)),'during','Custom step');
       }
     }
     if(name==='FuelPulse')write(selected(),0,'exit');
@@ -121,6 +122,7 @@ function resolveSequenceActions(tab, sequence) {
 
 function sequenceActionValue(meta,value) {
   if(typeof value==='string')return value;
+  if(meta.variable)return String(actionDisplayValue(meta,value));
   if(meta.mode==='pct')return `${Math.round(value*100)}%`;
   return (['fuel_sol','airstarter_sol','ab_sol','bleed_valve','drain_valve'].includes(meta.key)||['fuel_shutoff','air_starter','ab_valve','bleed_valve','drain_valve'].includes(meta.purpose))?value>=.5?'OPEN':'CLOSED':value>=.5?'ON':'OFF';
 }
@@ -143,7 +145,8 @@ function refreshStarterRampPreviews(tab) {
         previous = null;
         demand = null;
       } else if (previous && name === 'TimedDelay') {
-        previous.elapsed += Number(timedDelayValue(tab, index));
+        if(hwCfg[waitInputSeqKey(tab)]?.[index]?.time_variable)previous.variable=true;
+        else previous.elapsed += Number(timedDelayValue(tab, index));
       } else if (previous && BLOCKS[name]?.type !== 'action') {
         previous.variable = true;
       }
@@ -152,6 +155,12 @@ function refreshStarterRampPreviews(tab) {
 
     const action = hwCfg[actionKey(tab, 'enter')][index][0];
     const warning = card.querySelector('[data-starter-ramp-warning]');
+    if(action.ramp_variable||action.value_variable){
+      previous=demand=null;
+      preview.textContent='Uses the variable value at the start of this step.';
+      card.querySelector('[data-starter-ramp-previous]').hidden=warning.hidden=true;
+      return;
+    }
     const target = (Number(action.value) || 0) * 100;
     const duration = Math.max(0, Number(action.transition_ms) || 0);
     const details = [];

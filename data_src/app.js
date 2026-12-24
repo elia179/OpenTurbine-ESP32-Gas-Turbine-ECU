@@ -223,9 +223,9 @@ const DASHBOARD_CUSTOM_CARD_IDS = [
 ];
 const dashboardCardCanHide = id => !['dashboard-controls-card','dashboard-warnings-card'].includes(id);
 const dashboardCardIdAllowed = id => DASHBOARD_CUSTOM_CARD_IDS.includes(id) ||
-  /^registry-(?:output-)?card-[a-zA-Z0-9_-]{1,64}$/.test(id);
+  /^registry-(?:output-)?card-[a-zA-Z0-9_-]{1,64}$/.test(id) || /^internal-variable-[a-z0-9_]{1,18}$/.test(id);
 function dashboardCardIds() {
-  return [...DASHBOARD_CUSTOM_CARD_IDS, ...Array.from(document.querySelectorAll('.registry-input-card[id], .registry-output-card[id]:not(.registry-output-row)'), card => card.id)];
+  return [...DASHBOARD_CUSTOM_CARD_IDS, ...Array.from(document.querySelectorAll('.registry-input-card[id], .registry-output-card[id]:not(.registry-output-row), .internal-variable-card[id]'), card => card.id)];
 }
 let _dashboardCardViews = (() => {
   try {
@@ -283,27 +283,36 @@ function saveDashboardCardPrefs() {
   try { localStorage.setItem(DASHBOARD_CARD_PREF_KEY, JSON.stringify([..._dashboardHiddenCards])); } catch (_) {}
 }
 
+function dashboardVariableCard(id) { return id.startsWith('internal-variable-'); }
+function dashboardCardIsHidden(id) {
+  return dashboardVariableCard(id) ? _dashboardCardViews[id]?.visible !== true : _dashboardHiddenCards.has(id);
+}
+function setDashboardVariableVisibility(id, visible) {
+  _dashboardCardViews[id] = {...{detail:'normal',size:'auto'}, ..._dashboardCardViews[id], visible};
+  try { localStorage.setItem(DASHBOARD_VIEW_PREF_KEY, JSON.stringify(_dashboardCardViews)); } catch (_) {}
+}
 function hideDashboardCard(id) {
   if (!dashboardCardCanHide(id)) return;
-  _dashboardHiddenCards.add(id);
-  saveDashboardCardPrefs();
+  if (dashboardVariableCard(id)) setDashboardVariableVisibility(id, false);
+  else { _dashboardHiddenCards.add(id); saveDashboardCardPrefs(); }
   refreshDashboardCardVisibility();
 }
 
 function refreshDashboardCardVisibility() {
   refreshDashboardWarnings();
+  const hiddenIds = dashboardCardIds().filter(dashboardCardIsHidden);
   dashboardCardIds().forEach(id => {
     if (!dashboardCardCanHide(id)) _dashboardHiddenCards.delete(id);
-    document.getElementById(id)?.classList.toggle('dashboard-user-hidden', _dashboardHiddenCards.has(id));
+    document.getElementById(id)?.classList.toggle('dashboard-user-hidden', dashboardCardIsHidden(id));
   });
   document.querySelectorAll('.telemetry-group').forEach(group => {
     const cards = Array.from(group.querySelectorAll('.dashboard-customizable-card'));
-    const hasShownFittedCard = cards.some(card => card.style.display !== 'none' && !_dashboardHiddenCards.has(card.id));
+    const hasShownFittedCard = cards.some(card => card.style.display !== 'none' && !dashboardCardIsHidden(card.id));
     group.classList.toggle('dashboard-group-user-empty', cards.length > 0 && !hasShownFittedCard);
   });
   const restore = document.getElementById('dashboard-hidden-cards');
   const editing = document.body.classList.contains('dashboard-card-editing');
-  const visibleHiddenCount = [..._dashboardHiddenCards].filter(id => {
+  const visibleHiddenCount = hiddenIds.filter(id => {
     const card = document.getElementById(id);
     return card && card.style.display !== 'none';
   }).length;
@@ -316,20 +325,20 @@ function refreshDashboardCardVisibility() {
   if (reset) reset.hidden = !editing || (!_dashboardCustomOrder && !_dashboardHiddenCards.size && !Object.keys(_dashboardCardViews).length);
   if (!restore) return;
   restore.replaceChildren();
-  restore.hidden = !editing || _dashboardHiddenCards.size === 0;
+  restore.hidden = !editing || hiddenIds.length === 0;
   if (restore.hidden) return;
   const label = document.createElement('span');
-  label.textContent = 'Hidden:';
+  label.textContent = 'Show cards:';
   restore.appendChild(label);
-  [..._dashboardHiddenCards].forEach(id => {
+  hiddenIds.forEach(id => {
     const card = document.getElementById(id);
     if (!card) return;
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = 'Show ' + dashboardCardLabel(card);
     button.addEventListener('click', () => {
-      _dashboardHiddenCards.delete(id);
-      saveDashboardCardPrefs();
+      if (dashboardVariableCard(id)) setDashboardVariableVisibility(id, true);
+      else { _dashboardHiddenCards.delete(id); saveDashboardCardPrefs(); }
       refreshDashboardCardVisibility();
     });
     restore.appendChild(button);
@@ -1215,6 +1224,8 @@ function decodeCompactTelemetry(frame, previous) {
   out.oil_scavenge_on = Number(v[31]) >= 50;
   out.bleed_valve_open = Number(v[32]) >= 50;
 
+  if (Array.isArray(frame.vv) && Array.isArray(previous?.internal_variables))
+    out.internal_variables = previous.internal_variables.map((row,index)=>({...row,value:frame.vv[index]}));
   const priorInputs = Array.isArray(previous?.registry_inputs) ? previous.registry_inputs : [];
   const priorOutputs = Array.isArray(previous?.registry_outputs) ? previous.registry_outputs : [];
   if (Array.isArray(frame.iv)) out.registry_inputs = frame.iv.map((value, index) => ({
@@ -1386,7 +1397,7 @@ function applyData(d) {
   if (oilCard && d.has_oil_press !== undefined) oilCard.style.display = d.has_oil_press ? '' : 'none';
   setText('oil-demand-val', d.oil_demand !== undefined ? toDispPress(Number(d.oil_demand)).toFixed(1) : '—');
   const oilTargetRow=document.getElementById('oil-target-row');
-  if(oilTargetRow)oilTargetRow.style.display=d.has_oil_pump&&Number(d.oil_demand)>0?'':'none';
+  if(oilTargetRow)oilTargetRow.style.visibility=d.has_oil_pump&&Number(d.oil_demand)>0? 'visible' : 'hidden';
   const baseThrottle = d.throttle_demand !== undefined ? Number(d.throttle_demand) : undefined;
   const throttleChannel = configuredRegistryOutput(d, 'main_fuel', ['main_fuel','main_fuel_output','throttle']);
   const legacyThrottle = d.throttle_effective !== undefined ? Number(d.throttle_effective) : baseThrottle;
@@ -1415,8 +1426,8 @@ function applyData(d) {
     // Runtime limiter evidence, not an inference from fitted sensor flags:
     // unused telemetry sensors and an approved feedback fallback do not
     // imply that throttle movement is being held.
-    feedbackInhibit.style.display = d.throttle_feedback_inhibited === true &&
-      (d.mode === 'STARTUP' || d.mode === 'RUNNING') ? '' : 'none';
+    feedbackInhibit.style.visibility = d.throttle_feedback_inhibited === true &&
+      (d.mode === 'STARTUP' || d.mode === 'RUNNING') ? 'visible' : 'hidden';
   }
   if (d.oil_pct !== undefined) {
     const oilChannel = configuredRegistryOutput(d, 'oil_pump', ['oil_pump','oil_pump_main']);
@@ -1461,7 +1472,7 @@ function applyData(d) {
   if (effectiveNote) {
     const showEffective = baseThrottle !== undefined && effectiveThrottle !== undefined &&
       Math.abs(effectiveThrottle - baseThrottle) > 0.0005;
-    effectiveNote.style.display = showEffective ? '' : 'none';
+    effectiveNote.style.visibility = showEffective ? 'visible' : 'hidden';
     if (showEffective) setText('throttle-base-demand', (baseThrottle * 100).toFixed(1));
   }
   const diWrap = document.getElementById('throttle-di-wrap');
@@ -1505,17 +1516,17 @@ function applyData(d) {
   if (oilMinRow) {
     const available = d.min_oil !== undefined && d.min_oil !== null &&
       Number.isFinite(Number(d.min_oil)) && Number(d.min_oil) >= 0;
-    oilMinRow.style.display = available ? '' : 'none';
+    oilMinRow.style.visibility = available ? 'visible' : 'hidden';
     if (available) setText('oil-min-bar-val', toDispPress(Number(d.min_oil)).toFixed(1));
   }
 
   // Oil failsafe indicator
   const failsafeNote = document.getElementById('oil-failsafe-note');
-  if (failsafeNote) failsafeNote.style.display = d.oil_failsafe_active ? '' : 'none';
+  if (failsafeNote) failsafeNote.style.visibility = d.oil_failsafe_active ? 'visible' : 'hidden';
 
   // Manual relight indicator
   const manualRelightNote = document.getElementById('manual-relight-note');
-  if (manualRelightNote) manualRelightNote.style.display = d.manual_relight_active ? '' : 'none';
+  if (manualRelightNote) manualRelightNote.style.visibility = d.manual_relight_active ? 'visible' : 'hidden';
 
   // Extra cooldown indicator + countdown
   const ecCard = document.getElementById('extra-cooldown-card');
@@ -1525,7 +1536,7 @@ function applyData(d) {
 
   // Windmilling oil-protection indicator
   const standbyOilNote = document.getElementById('standby-oil-feed-note');
-  if (standbyOilNote) standbyOilNote.style.display = d.standby_oil_feed_active ? '' : 'none';
+  if (standbyOilNote) standbyOilNote.style.visibility = d.standby_oil_feed_active ? 'visible' : 'hidden';
 
   // System stats — flash + log records
   if (d.flash_free_kb  !== undefined) setText('sys-flash-free',  d.flash_free_kb);
@@ -1887,19 +1898,10 @@ function applyData(d) {
   else if (d.n1 !== undefined) {
     const n1Limit = Number(d.rpm_limit || 0);
     const n1LimitActive = d.rpm_limit_active === true;
-    const pct = n1Limit > 0 ? Number(d.n1) / n1Limit * 100 : 0;
     setShutdownGaugeBar('n1-gauge-bar', d.n1, n1Limit, n1LimitActive);
-    const warn = document.getElementById('n1-approach-warn');
-    if (warn) {
-      const show = n1Limit > 0 && pct >= 85;
-      warn.style.display = show ? '' : 'none';
-      if (show) warn.textContent = (n1LimitActive ? '⚠ ' : 'Advisory only — ') + lbl('n1') + ' at '
-        + pct.toFixed(0) + '% — '
-        + fmtInt(d.n1) + ' / ' + fmtInt(n1Limit) + ' RPM';
-    }
     const absLbl = document.getElementById('n1-abs-label');
     if (absLbl) absLbl.textContent = n1Limit > 0
-      ? fmtInt(d.n1) + ' / ' + fmtInt(n1Limit) + ' RPM' + (n1LimitActive ? '' : ' · advisory only')
+      ? fmtInt(d.n1) + ' / ' + fmtInt(n1Limit) + ' RPM'
       : '';
   }
   if (d.n2_healthy === false) showUnavailableGauge('n2');
@@ -1908,19 +1910,10 @@ function applyData(d) {
     // points are separate control settings and must not be shown as a trip.
     const n2Limit = Number(d.n2_limit || 0);
     const n2LimitActive = d.n2_limit_active === true;
-    const pct = n2Limit > 0 ? Number(d.n2) / n2Limit * 100 : 0;
     setShutdownGaugeBar('n2-gauge-bar', d.n2, n2Limit, n2LimitActive);
-    const warn = document.getElementById('n2-approach-warn');
-    if (warn) {
-      const show = n2Limit > 0 && pct >= 85;
-      warn.style.display = show ? '' : 'none';
-      if (show) warn.textContent = (n2LimitActive ? '⚠ ' : 'Advisory only — ') + lbl('n2') + ' at '
-        + pct.toFixed(0) + '% of configured limit — '
-        + fmtInt(d.n2) + ' / ' + fmtInt(n2Limit) + ' RPM';
-    }
     const absLbl = document.getElementById('n2-abs-label');
     if (absLbl) absLbl.textContent = n2Limit > 0
-      ? fmtInt(d.n2) + ' / ' + fmtInt(n2Limit) + ' RPM' + (n2LimitActive ? '' : ' · advisory only')
+      ? fmtInt(d.n2) + ' / ' + fmtInt(n2Limit) + ' RPM'
       : '';
   }
   const selectedEgtSource = selectedEgtKey(d);
@@ -1934,20 +1927,10 @@ function applyData(d) {
     const activeTotLimit = isPrimaryTot && startupEgtLimit > 0 ? startupEgtLimit : totLimit;
     const totLimitActive = d.egt_limit_active === true && isPrimaryTot && activeTotLimit > 0;
     setShutdownGaugeBar('tot-gauge-bar', d.tot, activeTotLimit, totLimitActive);
-    const warn = document.getElementById('tot-approach-warn');
-    if (warn) {
-      const limit = activeTotLimit;
-      const primaryPct = limit > 0 ? Number(d.tot) / limit * 100 : 0;
-      const show = isPrimaryTot && limit > 0 && primaryPct >= 85;
-      warn.style.display = show ? '' : 'none';
-      if (show) warn.textContent = (totLimitActive ? 'Warning: ' : 'Advisory only: ')
-        + lbl('tot') + ' at ' + primaryPct.toFixed(0) + '% - '
-        + toDispTemp(Number(d.tot)).toFixed(0) + ' / ' + toDispTemp(limit).toFixed(0) + ' ' + dispTempUnit();
-    }
     const absLbl = document.getElementById('tot-abs-label');
     if (absLbl) absLbl.textContent = activeTotLimit > 0
       ? toDispTemp(Number(d.tot)).toFixed(0) + ' / ' + toDispTemp(activeTotLimit).toFixed(0)
-        + ' ' + dispTempUnit() + (totLimitActive ? '' : ' · advisory only')
+        + ' ' + dispTempUnit()
       : '';
   }
   if (d.oil_healthy === false) {
@@ -1958,24 +1941,11 @@ function applyData(d) {
     const oilAdvisory = oilMin > 0 && (d.mode === 'RUNNING' || d.mode === 'SHUTDOWN');
     const oilLimitActive = d.oil_running_min_active === true && oilAdvisory;
     setLowLimitStatus('oil', d.oil, oilMin, oilAdvisory, oilLimitActive);
-    if (oilAdvisory) {
-      const warn = document.getElementById('oil-approach-warn');
-      if (warn) {
-        const low = Number(d.oil) < oilMin * 1.2;
-        warn.style.display = low ? '' : 'none';
-        if (low) warn.textContent = (oilLimitActive ? '⚠ ' : 'Advisory only — ') + lbl('oil_press') + ' '
-          + toDispPress(Number(d.oil)).toFixed(1)
-          + ' ' + dispPressUnit() + ' — near min ' + toDispPress(oilMin).toFixed(1) + ' ' + dispPressUnit();
-      }
-    } else {
-      const warn = document.getElementById('oil-approach-warn');
-      if (warn) warn.style.display = 'none';
-    }
     const absLbl = document.getElementById('oil-abs-label');
     if (absLbl?.title === 'Sensor reading unavailable') absLbl.removeAttribute('title');
     if (absLbl) absLbl.textContent = oilAdvisory
       ? toDispPress(Number(d.oil)).toFixed(1) + ' / ≥' + toDispPress(oilMin).toFixed(1)
-        + ' ' + dispPressUnit() + (oilLimitActive ? '' : ' · advisory only')
+        + ' ' + dispPressUnit()
       : '';
   }
 
@@ -2021,8 +1991,9 @@ function applyData(d) {
     }
   }
   const oilFlowWarning = document.getElementById('oil-flow-warning-note');
-  if (oilFlowWarning) oilFlowWarning.style.display = d.oil_flow_warning ? '' : 'none';
+  if (oilFlowWarning) oilFlowWarning.style.visibility = d.oil_flow_warning ? 'visible' : 'hidden';
   renderRegistryOutputCards(d);
+  renderInternalVariableCards(d);
   const registryInputCount = renderRegistryInputCards(d, sampleSparklines);
   persistSparklineHistory();
 
@@ -2031,7 +2002,7 @@ function applyData(d) {
   if (extSection) {
     const anyExt = d.has_batt_voltage || d.has_torque ||
                    d.has_glow_current || d.has_igniter_current ||
-                   d.has_igniter2_current || registryInputCount > 0;
+                   d.has_igniter2_current || registryInputCount > 0 || document.querySelector('.internal-variable-card');
     extSection.style.display = anyExt ? '' : 'none';
   }
 
@@ -2052,7 +2023,7 @@ function applyData(d) {
         if (absLbl) absLbl.textContent = oilTempLimit > 0
           ? toDispTemp(Number(d.oil_temp)).toFixed(0) + ' / '
             + toDispTemp(oilTempLimit).toFixed(0) + ' ' + dispTempUnit()
-            + (oilTempLimitActive ? '' : ' · advisory only')
+
           : '';
       }
     }
@@ -2072,24 +2043,11 @@ function applyData(d) {
         const activeTitLimit = isPrimaryTit && startupEgtLimit > 0 ? startupEgtLimit : titLimit;
         const titLimitActive = d.egt_limit_active === true && isPrimaryTit && activeTitLimit > 0;
         setShutdownGaugeBar('tit-gauge-bar', d.tit, activeTitLimit, titLimitActive);
-        const warn = document.getElementById('tit-approach-warn');
-        if (warn) {
-          const limit = activeTitLimit;
-          const primaryPct = limit > 0 ? Number(d.tit) / limit * 100 : 0;
-          const show = isPrimaryTit && limit > 0 && primaryPct >= 85;
-          warn.style.display = show ? '' : 'none';
-          if (show) warn.textContent = (titLimitActive ? 'Warning: ' : 'Advisory only: ')
-            + lbl('tit') + ' at ' + primaryPct.toFixed(0) + '% - '
-            + toDispTemp(Number(d.tit)).toFixed(0) + ' / ' + toDispTemp(limit).toFixed(0) + ' ' + dispTempUnit();
-        }
         const absLbl = document.getElementById('tit-abs-label');
         if (absLbl) absLbl.textContent = activeTitLimit > 0
           ? toDispTemp(Number(d.tit)).toFixed(0) + ' / ' + toDispTemp(activeTitLimit).toFixed(0)
-            + ' ' + dispTempUnit() + (titLimitActive ? '' : ' · advisory only')
+            + ' ' + dispTempUnit()
           : '';
-      } else {
-        const warn = document.getElementById('tit-approach-warn');
-        if (warn) warn.style.display = 'none';
       }
     }
   }
@@ -2110,7 +2068,7 @@ function applyData(d) {
         const absLbl = document.getElementById('fuel-press-abs-label');
         if (absLbl) absLbl.textContent = fuelAdvisory
           ? toDispPress(Number(d.fuel_press)).toFixed(1) + ' / ≥' + toDispPress(fuelPressMin).toFixed(1)
-            + ' ' + dispPressUnit() + (fuelLimitActive ? '' : ' · advisory only')
+            + ' ' + dispPressUnit()
           : fuelPressMin > 0 ? 'Configured minimum: ' + toDispPress(fuelPressMin).toFixed(1) + ' ' + dispPressUnit() : '';
       }
     }
@@ -2128,7 +2086,7 @@ function applyData(d) {
         const battMin = Number(d.batt_volt_min || 0);
         const battLimitActive = d.batt_volt_min_active === true && battMin > 0;
         setText('batt-volt-min', battMin > 0
-          ? battMin.toFixed(1) + ' V' + (battLimitActive ? '' : ' (advisory only)') : '');
+          ? battMin.toFixed(1) + ' V' : '');
         const battMinLabel = document.getElementById('batt-volt-min-label');
         if (battMinLabel) battMinLabel.hidden = !(battMin > 0);
         if (d.batt_voltage !== undefined) {
@@ -2565,13 +2523,14 @@ function applyData(d) {
       }
       const abOffset = Number(d.ab_fuel_offset || 0);
       const abOffsetRow = document.getElementById('ab-fuel-offset-row');
-      if (abOffsetRow) abOffsetRow.style.display = Math.abs(abOffset) > 0.001 ? '' : 'none';
+      if (abOffsetRow) abOffsetRow.style.visibility = Math.abs(abOffset) > 0.001 ? 'visible' : 'hidden';
       setText('ab-fuel-offset', Math.round(abOffset * 100));
       const abReason = document.getElementById('ab-state-reason');
       if (abReason) {
         const reason = abMode === 'Fault' ? d.ab_fault_reason :
           (abMode === 'Arming' ? d.ab_inhibit_reason : '');
-        abReason.style.display = reason ? '' : 'none';
+        abReason.style.visibility = reason ? 'visible' : 'hidden';
+        abReason.title = reason || '';
         abReason.textContent = reason || '';
       }
 
@@ -2824,7 +2783,7 @@ function setShutdownGaugeBar(id, value, limit, safetyActive = false) {
   const label=document.getElementById(id.replace('-gauge-bar','-abs-label'));
   if(label)label.title=guide;
   const hasScale = Number.isFinite(threshold) && threshold > 0 && Number.isFinite(reading);
-  wrap.style.display = hasScale ? '' : 'none';
+  wrap.style.visibility = hasScale ? 'visible' : 'hidden';
   wrap.classList.toggle('shutdown-limit-high', hasScale && safetyActive);
   if (!hasScale) {
     bar.style.width = '0%';
@@ -3257,6 +3216,37 @@ function registryInputRangeText(ch) {
   if (role === 'operator' || purpose === 'throttle' || purpose === 'idle') return '0–100% command input';
   if (purpose === 'generic' || role === 'generic') return 'normalized automation input';
   return 'registry input';
+}
+function renderInternalVariableCards(d) {
+  const parent = document.getElementById('electrical-cards');
+  if (!parent) return;
+  const rows = Array.isArray(d.internal_variables)?d.internal_variables:d.labels?[]:null;
+  if (!rows) return;
+  const wanted = new Set(rows.map(row=>'internal-variable-'+String(row.id).slice(1)));
+  for (const card of document.querySelectorAll('.internal-variable-card'))
+    if (!wanted.has(card.id)) { card._dashboardHome?.remove(); card.remove(); }
+  let added = false;
+  for (const row of rows) {
+    const id = 'internal-variable-'+String(row.id).slice(1);
+    let card = document.getElementById(id);
+    if (!card) {
+      card = document.createElement('div');
+      card.id=id;card.className='card small internal-variable-card';
+      card.innerHTML='<div class="label"></div><div class="value small"></div>';
+      parent.appendChild(card);added=true;
+    }
+    card.querySelector('.label').textContent=row.name;
+    const n=Number(row.value),u=row.unit;
+    const value=u==='b'?toDispPress(n):u==='C'?toDispTemp(n):u==='D'?toDispTempDelta(n):n;
+    const unit=u==='b'?dispPressUnit():u==='C'?dispTempUnit():u==='D'?'Δ'+dispTempUnit():
+      ({'%':'%',r:'RPM',s:'s',m:'ms',V:'V',A:'A',N:'N',t:'Nm',f:'L/min',p:'%/s',x:'×'})[u]||'';
+    card.querySelector('.value').textContent=row.value===null||!Number.isFinite(value)?'N/A':
+      Number((value===n?value.toPrecision(6):value.toFixed(3)))+(unit?' '+unit:'');
+  }
+  if (added) {
+    initializeDashboardCardEditing();
+    if (_dashboardCustomOrder) activateDashboardCustomLayout(false);
+  }
 }
 function renderRegistryInputCards(d, sampleSparklines = false) {
   const hostParent = document.getElementById('electrical-cards');

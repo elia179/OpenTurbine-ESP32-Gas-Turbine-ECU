@@ -127,6 +127,7 @@ async function _saveSequenceChanges() {
   const warnings = !startup.length && startupChanged ? ['Startup will be empty. START will remain blocked.']
     : startup.length && (startupChanged || oilActionsChanged) ? _validateSequence(startup) : [];
   if (warnings.length && !await OTDialog.confirm('Sequence warnings:\n\n' + warnings.map(w => '- ' + w).join('\n') + '\n\nSave anyway?', {title:'Sequence safety warnings', confirmText:'Save anyway', danger:true})) return;
+  if(window.OTUnits && !await OTUnits.review(hwCfg,cfg))return;
   setSaveStatus('Saving…');
   const editingSurface=document.querySelector('main');if(editingSurface)editingSurface.inert=true;
   try {
@@ -251,6 +252,7 @@ function markSequenceDirty(message) {
 }
 
 function clearSequenceDirty(message) {
+  window.OTUnits?.baseline(hwCfg,cfg);
   _sequenceEditSnap = cloneSequenceJson(sequenceEditState());
   _seqDirty = false;
   document.getElementById('sequence-save-bar')?.classList.remove('is-dirty');

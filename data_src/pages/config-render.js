@@ -119,6 +119,8 @@ function _installedIgnitionOutputs() {
   return _independentFittedOutputs().filter(row => wanted.has(String(row?.purpose || '')));
 }
 
+const workspaceCategory = (title, desc, body, open=false, id='') => `<details${id?` id="${id}"`:''} class="system-category"${open?' open':''}><summary><span class="group-heading"><span class="group-title">${title}</span><span class="group-desc">${desc}</span></span><span class="group-chevron" aria-hidden="true">›</span></summary><div class="system-category-body"><div class="system-subcard-grid">${body}</div></div></details>`;
+
 // OT_CONTROLLERS_ONLY_BEGIN
 function ignitionOutputOptions(path) {
   return _suggestedOutputOptions(path, ['igniter','ab_igniter','glow_plug'], 'Choose ignition output');
@@ -307,13 +309,13 @@ function renderControllerOverview() {
   // Retained definitions with removed hardware must remain removable rather
   // than disappearing from the editor while still occupying a loop slot.
   const orphanOilLoops = (hwCfg.oil_loops || []).map((loop,index)=>({loop,index})).filter(({loop})=>configuredIds.has(String(loop.pump_output)) || !outputs.some(channel=>String(channel.id)===String(loop.pump_output) && String(channel.purpose)==='oil_pump'));
-  const orphanOilCards = orphanOilLoops.map(({loop,index})=>`<details class="control-definition-card config-group" data-group="oil-orphan-${index}" data-always-visible="1"><summary><span class="group-heading"><span class="group-title">${esc(loop.id || 'Oil-pressure controller')}</span><span class="group-desc">${configuredIds.has(String(loop.pump_output))?'Pump has another output controller':`Pump output ${esc(loop.pump_output || 'not assigned')} is no longer available as an oil pump`}</span></span><span class="controller-summary-status disabled">Unavailable</span></summary><div class="controller-card-body"><p>This pressure controller has no available pump to control. Remove the unused definition to free its controller slot.</p><button type="button" class="danger" onclick="removeControllerOilLoop(${index})">Remove pressure controller</button></div></details>`).join('');
+  const orphanOilCards = orphanOilLoops.map(({loop,index})=>`<details class="control-definition-card config-group" data-group="oil-orphan-${index}" data-always-visible="1"><summary><span class="group-heading"><span class="group-title">${esc(loop.id || 'Oil-pressure controller')}</span><span class="group-desc">${configuredIds.has(String(loop.pump_output))?'Pump has another output controller':`Pump output ${esc(loop.pump_output || 'not assigned')} is no longer available as an oil pump`}</span></span><span class="controller-summary-status disabled">Unavailable</span><span class="group-chevron" aria-hidden="true">›</span></summary><div class="controller-card-body"><p>This pressure controller has no available pump to control. Remove the unused definition to free its controller slot.</p><button type="button" class="danger" onclick="removeControllerOilLoop(${index})">Remove pressure controller</button></div></details>`).join('');
   const configuredOilOutputs = new Set((hwCfg.oil_loops || []).map(loop => String(loop.pump_output || '')));
   const oilLoopCards = outputs.filter(channel => String(channel.purpose)==='oil_pump' && configuredOilOutputs.has(String(channel.id)) && !configuredIds.has(String(channel.id))).map(channel => {
     const loops = (hwCfg.oil_loops || []).filter(loop => String(loop.pump_output || '') === String(channel.id));
     const enabled = hwCfg.controllers?.oil_loop !== false ? loops.filter(loop => loop.enabled !== false).length : 0;
     const status = enabled === loops.length ? 'Enabled' : enabled ? `${enabled}/${loops.length} Enabled` : 'Disabled';
-    return `<details class="control-definition-card config-group" data-group="oil-loop-${esc(channel.id)}" data-purpose="oil_pump"><summary><span class="group-heading"><span class="group-title">${esc(controllerChannelName(channel))}</span><span class="control-path">Oil pressure feedback<span class="arrow">→</span>${esc(controllerChannelName(channel))}</span><span class="group-desc">User-configured pressure controller</span></span><span class="controller-summary-status ${enabled?'enabled':'disabled'}">${status}</span></summary><div class="controller-card-body"><div class="controller-local-settings" data-oil-loop-settings="${esc(channel.id)}"></div></div></details>`;
+    return `<details class="control-definition-card config-group" data-group="oil-loop-${esc(channel.id)}" data-purpose="oil_pump"><summary><span class="group-heading"><span class="group-title">${esc(controllerChannelName(channel))}</span><span class="control-path">Oil pressure feedback<span class="arrow">→</span>${esc(controllerChannelName(channel))}</span><span class="group-desc">User-configured pressure controller</span></span><span class="controller-summary-status ${enabled?'enabled':'disabled'}">${status}</span><span class="group-chevron" aria-hidden="true">›</span></summary><div class="controller-card-body"><div class="controller-local-settings" data-oil-loop-settings="${esc(channel.id)}"></div></div></details>`;
   }).join('');
   // The built-in AB running state owns its pump continuously while active.
   // Other transition outputs remain available to a user controller; sequence,
@@ -330,22 +332,33 @@ function renderControllerOverview() {
   const purposes = new Set(outputs.map(channel => String(channel.purpose || '')));
   const builtIn = (id, title, desc) => `<details class="control-definition-card config-group built-in-subsystem" data-built-in="${id}"><summary><span class="group-heading"><span class="group-title">${title}</span><span class="group-desc">${desc}</span></span><span class="group-chevron">›</span></summary><div class="controller-card-body" data-built-in-settings="${id}"></div></details>`;
   const builtIns = [
-    purposes.has('main_fuel') ? builtIn('fuel-support','Fuel-metering support','Throttle shaping, automatic idle, and reduced-power behavior') : '',
-    (purposes.has('igniter') || purposes.has('ab_igniter') || purposes.has('glow_plug')) ? builtIn('relight','Ignition and relight','Automatic and operator-requested relight behavior during RUNNING') : '',
-    purposes.has('oil_pump') ? builtIn('windmilling-oil','Windmilling oil protection','Protective oil flow while a fitted shaft rotates outside normal running') : '',
-    (purposes.has('ab_pump') || purposes.has('ab_igniter') || purposes.has('ab_fuel') || purposes.has('ab_fuel_shutoff')) ? builtIn('afterburner','Afterburner subsystem','Light-up method, flame confirmation, and lit-running fuel behavior') : ''
+    purposes.has('main_fuel') ? builtIn('fuel-support','Fuel-metering support','Throttle response, idle and reduced power') : '',
+    (purposes.has('igniter') || purposes.has('ab_igniter') || purposes.has('glow_plug')) ? builtIn('relight','Ignition and relight','Automatic and manual relight while running') : '',
+    purposes.has('oil_pump') ? builtIn('windmilling-oil','Windmilling oil protection','Oil flow while a shaft turns outside normal running') : '',
+    (purposes.has('ab_pump') || purposes.has('ab_igniter') || purposes.has('ab_fuel') || purposes.has('ab_fuel_shutoff')) ? builtIn('afterburner','Afterburner subsystem','Ignition, flame confirmation and fuel delivery') : ''
   ].join('');
   const needsSequence=(cfg.rules||[]).some(r=>r.enabled!==false&&window.OTControllerTiming?.status(r,hwCfg,cfg.rules)==='Sequence needs setup');
   const sequenceNotice=needsSequence?'<div class="controller-warning" role="status"><b>Sequence needs attention</b><span>Save controller changes, then place and save the required controller blocks. Affected controllers stay inactive until setup is complete, or disable the controller.</span><a href="/sequence.html">Open Sequence</a></div>':'';
-  root.innerHTML = `${sequenceNotice}<div class="control-overview-head"><div><h2>Output controllers</h2><p>Only one active controller per output.</p></div></div><div id="configured-controller-cards" class="controller-definition-list"></div>${oilLoopCards}${orphanOilCards}<div class="controller-create-wrap">${availableHtml}</div><div class="control-overview-head built-in-heading"><div><h2>Built-in turbine subsystems</h2><p>Optional ECU behaviors that temporarily command outputs during their defined sequence, protection, or relight state. They do not prevent a separate normal output controller.</p></div></div><div id="built-in-subsystems" class="controller-definition-list">${builtIns}</div>`;
-  const list = document.getElementById('configured-controller-cards');
-  configuredCards.forEach(card => list?.appendChild(card));
+  root.innerHTML = sequenceNotice +
+    workspaceCategory('Output controllers','Only one active controller per output.',
+      oilLoopCards + orphanOilCards + availableHtml,true,'output-controllers') +
+    workspaceCategory('Built-in turbine subsystems','These functions can request output when needed. They do not prevent a separate normal output controller.',
+      builtIns,true,'built-in-subsystems');
+  const list = root.querySelector('#output-controllers .system-subcard-grid');
+  list.id = 'configured-controller-cards';
+  list.prepend(...configuredCards);
   // Controller definitions are rendered in a temporary section so the normal
   // field builder can create them. Once moved into the overview, discard that
   // empty section instead of leaving a blank themed card in the page flow.
   document.getElementById('simple-controls')?.remove();
   root.style.display = '';
   _mountControllerLocalSettings(outputs);
+  // Keep protection inputs inside the validated settings form.
+  const form=document.getElementById('cfg-form');
+  const safety=form.querySelector('[data-group="safety"]');
+  form.insertAdjacentHTML('afterbegin',workspaceCategory('Shared settings',
+    'Manage shared values and engine protection.',renderInternalVariables(esc),true,'shared-settings'));
+  if(safety)form.querySelector('#shared-settings .system-subcard-grid').append(safety);
 }
 
 function _mountControllerLocalSettings(outputs) {
@@ -390,7 +403,10 @@ function _mountControllerLocalSettings(outputs) {
     const responseOptions = (selected,feedback=false) => `<option value="0"${selected===0?' selected':''}>${feedback?'Fallback only':'Disabled'}</option><option value="1"${selected===1?' selected':''}>Warning only</option><option value="2"${selected===2?' selected':''}>Normal fault shutdown</option><option value="3"${selected===3?' selected':''}>Immediate dry-oil stop</option>`;
     const options = (rows, selected) => rows.map(row => `<option value="${_escHtml(row.id)}"${String(row.id)===String(selected)?' selected':''}>${_escHtml(controllerChannelName(row))}</option>`).join('');
     const number = (key,label,value,step,min=0,max='',percent=false,baseScale=1) => `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)}${percent?' (%)':''}</span><input type="number" min="${min}"${max!==''?` max="${max}"`:''} step="${step}" value="${Number(value)}" onchange="updateControllerOilLoop(${loopIndex},'${key}',+this.value${percent?'/100':baseScale!==1?'*'+baseScale:''})"></label>`;
-    const pressure = (key,label,value,step,max=20) => `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)} (${dispPressUnit()})</span><input type="number" min="0" max="${toDispPress(max)}" step="${toDispPress(step)}" value="${Math.round(toDispPress(Number(value))*1000)/1000}" onchange="updateControllerOilLoop(${loopIndex},'${key}',fromDispPress(+this.value))"></label>`;
+    const pressure = (key,label,value,step,max=20) => {
+      const control=`<input type="number" min="0" max="${toDispPress(max)}" step="${toDispPress(step)}" value="${Math.round(toDispPress(Number(value))*1000)/1000}" onchange="updateControllerOilLoop(${loopIndex},'${key}',fromDispPress(+this.value))">`;
+      return `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)} (${dispPressUnit()})</span>${key==='target_bar'&&(source===0||source===4)?variableNumber(control,label,loop.target_variable,`updateControllerOilLoop(${loopIndex},'target_variable',this.value)`,0,20,' bar'):control}</label>`;
+    };
     const card = document.createElement('details');
     card.className = 'protection-card controller-subcard';
     card.dataset.subcard = 'Oil Pressure Control';
@@ -398,11 +414,11 @@ function _mountControllerLocalSettings(outputs) {
     card.innerHTML = `<summary><span><span class="protection-card-title">Oil Pressure Control</span><span class="protection-card-desc">${binary?'On/off pressure regulation':'Variable pressure regulation'}</span></span><span class="protection-card-chevron">›</span></summary><div class="controller-subcard-content"><div class="controller-card-actions"><label class="controller-enabled"><input aria-label="Oil pressure controller enabled" type="checkbox" ${hwCfg.controllers?.oil_loop !== false && loop.enabled !== false?'checked':''} onchange="updateControllerOilLoop(${loopIndex},'enabled',this.checked)"> Enabled</label></div><div class="cfg-grid">
       <label class="cfg-field"><span class="cfg-label">Pressure feedback</span><select onchange="updateControllerOilLoop(${loopIndex},'pressure_input',this.value)">${options(pressures,loop.pressure_input)}</select></label>
       <label class="cfg-field"><span class="cfg-label">Controlled pump</span><select onchange="updateControllerOilLoop(${loopIndex},'pump_output',this.value)">${options(pumps,loop.pump_output)}</select></label>
-      <label class="cfg-field"><span class="cfg-label">Pressure target set by</span><select onchange="updateControllerOilLoop(${loopIndex},'target_source',+this.value)"><option value="0"${source===0?' selected':''}>Fixed pressure</option><option value="1"${source===1?' selected':''}>Main fuel demand</option>${controllerInputs('n1_speed').length?`<option value="2"${source===2?' selected':''}>${_escHtml(controllerPurposeNames(['n1_speed']))} (N1 speed)</option>`:''}${controllerInputs('n2_speed').length?`<option value="3"${source===3?' selected':''}>${_escHtml(controllerPurposeNames(['n2_speed']))} (N2 speed)</option>`:''}</select></label>
-      ${pressure('target_bar',source===0?'Pressure target':'Low pressure target',loop.target_bar??2.5,.01)}
-      ${source!==0?pressure('target_high_bar','High pressure target',loop.target_high_bar??2.5,.01):''}
-      ${source>=2?number('speed_min_rpm','Low shaft speed (RPM)',loop.speed_min_rpm??0,100,0,1000000):''}
-      ${source>=2?number('speed_max_rpm','High shaft speed (RPM)',loop.speed_max_rpm??20000,100,0,1000000):''}
+      <label class="cfg-field"><span class="cfg-label">Pressure target set by</span><select onchange="updateControllerOilLoop(${loopIndex},'target_source',+this.value)"><option value="0"${source===0||source===4?' selected':''}>${hwCfg.variables?.length?'Pressure value':'Fixed pressure'}</option><option value="1"${source===1?' selected':''}>Main fuel demand</option>${controllerInputs('n1_speed').length?`<option value="2"${source===2?' selected':''}>${_escHtml(controllerPurposeNames(['n1_speed']))} (N1 speed)</option>`:''}${controllerInputs('n2_speed').length?`<option value="3"${source===3?' selected':''}>${_escHtml(controllerPurposeNames(['n2_speed']))} (N2 speed)</option>`:''}</select></label>
+      ${pressure('target_bar',source===0||source===4?'Pressure target':'Low pressure target',loop.target_bar??2.5,.01)}
+      ${source!==0&&source!==4?pressure('target_high_bar','High pressure target',loop.target_high_bar??2.5,.01):''}
+      ${source>=2&&source<=3?number('speed_min_rpm','Low shaft speed (RPM)',loop.speed_min_rpm??0,100,0,1000000):''}
+      ${source>=2&&source<=3?number('speed_max_rpm','High shaft speed (RPM)',loop.speed_max_rpm??20000,100,0,1000000):''}
       ${pressure('deadband_bar','Pressure deadband',loop.deadband_bar??.2,.01,5)}
       ${binary?'':number('response_gain',`Response gain (per ${dispPressUnit()})`,Number(((loop.response_gain??1.8)/toDispPress(1)).toPrecision(8)),.05/toDispPress(1),0,100/toDispPress(1),false,toDispPress(1))}
       ${binary?'':number('min_demand','Minimum pump command',Math.round(Number(loop.min_demand??.18)*100),1,0,100,true)}
@@ -487,6 +503,7 @@ function _mountControllerLocalSettings(outputs) {
 // OT_CONTROLLERS_ONLY_END
 function simpleControlInputs() {
   const rows=(hwCfg?.channel_registry?.inputs || []).filter(row => row && row.installed !== false);
+  for (const variable of hwCfg?.variables || []) rows.push({...variable,purpose:"variable",installed:true});
   const phaseSpeed = window.OTPhaseSpeedInput(hwCfg);
   if (phaseSpeed) rows.push(phaseSpeed);
   for (const output of hwCfg?.channel_registry?.outputs || []) {
@@ -497,6 +514,8 @@ function simpleControlInputs() {
   return rows;
 }
 function controllerSwitchInput(id) {
+  const variable=(hwCfg?.variables||[]).find(input=>input.id===id);
+  if(variable) return false;
   const row=(hwCfg?.channel_registry?.inputs||[]).find(input=>String(input.id)===String(id));
   return !!row && window.OTRegistryInputIsBinary(row);
 }
@@ -517,6 +536,7 @@ function controllerInputDisplay(id) {
   const row = simpleControlInputs().find(input => String(input.id) === String(id)) ||
     hwCfg?.channel_registry?.inputs?.find(input=>String(input.id)===String(id));
   const purpose = String(row?.purpose || '');
+  if (purpose === 'variable') return {scale:1,unit:''};
   if (['throttle','idle','ab_input'].includes(purpose)) return {scale:100,unit:'%'};
   if (purpose.includes('pressure')) return {scale:toDispPress(1),unit:dispPressUnit()};
   if (['n1_speed','n2_speed','shaft_speed'].includes(purpose)) return {scale:1,unit:'RPM'};
@@ -571,9 +591,11 @@ function configuredIdleSource() {
   const range = `${minimum}%–${maximum}%`;
   if (mode === 1) return {active:false,title:'Off · no idle floor',description:'Throttle can reach zero when Main Fuel Output low is 0%. Pump minimum calibration still cuts unreliable nonzero commands to zero outside Standby.'};
   if (mode === 2) {
+    const linked=hwCfg.variables?.find(v=>v.id===hwCfg.controllers?.idle_fuel_variable);
+    if(linked)return {active:true,title:linked.name,description:'Sets idle fuel in percent.'};
     const selected = Number(cfg?.dynamic_idle?.fixed_fuel_pct || 0);
     const effective = selected > 0 ? Math.max(selected,minimum) : 0;
-    return {active:effective > 0,title:`Fixed · ${effective}% fuel`,description:`${effective !== selected ? `Selected ${selected}%; raised to the reliable pump minimum. ` : ''}Sets the Running fuel floor and the minimum for active linked controllers.`};
+    return {active:effective > 0,effective,title:`Fixed · ${effective}% fuel`,description:`${effective !== selected ? `Selected ${selected}%; raised to the reliable pump minimum. ` : ''}Sets the Running fuel floor and the minimum for active linked controllers.`};
   }
   if (mode === 4 || (mode === 0 && hwCfg?.controllers?.dynamic_idle)) {
     const source = Number(cfg?.dynamic_idle?.source || 0);
@@ -651,7 +673,7 @@ function refreshIdleInputSummary() {
 function simpleControlOutputs() {
   const physical = (hwCfg?.channel_registry?.outputs || []).filter(row =>
     row && row.installed !== false && !String(row.mirror_of || ''));
-  return physical.concat([{
+  return physical.concat((hwCfg?.variables || []).map(variable=>({...variable,purpose:"variable",role:"generic",driver:5,installed:true})),[{
     id:'request_shutdown', name:'Request Normal Shutdown', purpose:'request_shutdown',
     role:'safety_action', driver:4, installed:true, virtual:true
   },{id:'request_fault',name:'Request Fault Shutdown',purpose:'request_fault',role:'safety_action',driver:4,installed:true,virtual:true}]);
@@ -673,7 +695,19 @@ function updateSimpleControl(index, key, value) {
   const previousTarget = key === 'target'
     ? simpleControlOutputs().find(row => String(row.id) === String(rule.target))
     : null;
-  rule[key] = value;
+  if(['kind','target','source','target_source','target_source_type'].includes(key)){
+    for(const k of Object.keys(rule))if(k.endsWith('_variable')&&(
+      key==='kind'||(key==='target'?['low_variable','high_variable'].includes(k):
+      key==='source'?!['low_variable','high_variable'].includes(k):k.startsWith('target_'))))delete rule[k];
+  }
+  if(key==='kind'||key==='target_source_type'){
+    rule.target_source='';
+    if(key==='kind')rule.target_source_type=0;
+  }
+  if(key==='use_idle_rpm_as_target_minimum'&&value) delete rule.target_low_variable;
+  if(key==='use_idle_as_mapping_minimum'&&value) delete rule.low_variable;
+  if(key.endsWith('_variable')&&!value) delete rule[key];
+  else rule[key] = value;
   _controllerRulesDirty = true;
   if (key === 'kind') {
     const target = simpleControlOutputs().find(row => String(row.id) === String(rule.target));
@@ -818,6 +852,68 @@ function controllerSafetyToggle(key, label, available, requirement, locked = fal
   return `<div class="safety-local-toggle protection-enable" data-safety-key="${key}" data-safety-available="${!!available}" title="${_escHtml(reason)}"><label><span class="cfg-label">Enable ${_escHtml(label)}</span><input aria-label="Enable ${_escHtml(label)}" type="checkbox" ${checked?'checked':''} ${(available||checked)&&!locked?'':'disabled'} onchange="setSafetyEnabled('${key}',this.checked)"><b data-toggle-state>${checked?(available?'ON':'CHECK'):'OFF'}</b></label>${available?'':`<small>${_escHtml(requirement)}</small>`}</div>`;
 }
 // OT_CONTROLLERS_ONLY_BEGIN
+function variableReferenced(id) {
+  // IDs start with $, which hardware IDs cannot contain. Exact string matches
+  // preserve references across controller/sequence edits.
+  const scan = value => value === id || (value && typeof value === 'object' &&
+    Object.values(value).some(scan));
+  const {variables, ...hardware} = hwCfg;
+  return scan(hardware) || scan(cfg.rules || []);
+}
+function renderInternalVariables(esc) {
+  const rows = hwCfg.variables || [];
+  const cards = rows.map((row,index)=>{
+    const referenced = variableReferenced(row.id);
+    const lock = referenced?'disabled':'';
+    const summary = `Initial ${row.initial} · Range ${row.minimum}–${row.maximum} · ${variableResetSummary(row)}`;
+    const resetModes = variableResetModes(row);
+    const resetChoices = VARIABLE_RESET_CHOICES.map(([bit,label])=>`<label class="automation-state"><input type="checkbox" aria-label="Reset on entering ${label}" ${resetModes&bit?'checked':''} onchange="editInternalVariable(${index},'reset_modes',this.checked?(${resetModes}|${bit}):(${resetModes}&~${bit}))"> Entering ${label}</label>`).join('');
+    return `<details class="protection-card" id="var-${esc(row.id)}" data-variable-index="${index}" data-subcard="${esc(row.id)}">
+      <summary><span><span class="protection-card-title">${esc(row.name)}</span><span class="protection-card-desc">${esc(summary)}</span></span>${referenced?'<span class="controller-summary-status enabled">In use</span>':''}<span class="protection-card-chevron">›</span></summary>
+      <div class="cfg-grid">
+        <label class="cfg-field"><span class="cfg-label">Name</span><input maxlength="23" value="${esc(row.name)}" onchange="editInternalVariable(${index},'name',this.value)"></label>
+        ${['minimum','maximum','initial'].map(key=>`<label class="cfg-field"><span class="cfg-label">${key==='initial'?'Initial value':key[0].toUpperCase()+key.slice(1)}</span><input type="number" step="any" value="${Number(row[key])}" ${key!=='initial'?lock:''} onchange="editInternalVariable(${index},'${key}',this.valueAsNumber)"></label>`).join('')}
+        <div class="cfg-field" style="grid-column:1/-1" title="Returns to the initial value once when entering a selected mode. Controllers and sequence commands can change the value afterward."><span class="cfg-label">Reset to initial value when</span><span class="automation-states">${resetChoices}</span></div>
+        <div class="cfg-field" style="grid-column:1/-1">${referenced?'<span class="cfg-desc">Referenced by a controller or sequence. Remove those references to change its range.</span>':''}<button type="button" class="danger" ${lock} onclick="removeInternalVariable(${index})">Remove variable</button></div>
+      </div>
+    </details>`;
+  }).join('');
+  return `<details class="control-definition-card config-group" id="internal-variables" data-group="internal-variables" data-always-visible="1">
+    <summary title="A named number that controllers and sequence steps can read or change while the ECU runs."><span class="group-heading"><span class="group-title">Internal variables</span><span class="group-desc">Share values between controllers and sequences</span></span><b class="controller-summary-status">${rows.length} / 5</b><span class="group-chevron">›</span></summary>
+    <div class="controller-card-body">
+    <div class="controller-definition-list">${cards}</div>
+    <button type="button" ${rows.length>=5?'disabled':''} onclick="addInternalVariable()">+ Add variable</button></div></details>`;
+}
+function addInternalVariable() {
+  const rows = hwCfg.variables ||= [];
+  if (rows.length >= 5) return;
+  let index = 1;
+  while (rows.some(row=>row.name === 'Variable '+index)) index++;
+  const id = '$var_'+Date.now().toString(36)+'_'+index;
+  rows.push({id,name:'Variable '+index,minimum:0,maximum:1,initial:0,reset_modes:2});
+  markControllerHardwareDirty();
+  const card = document.querySelector('[data-variable-index="'+(rows.length-1)+'"]');
+  if (card) {card.open = true;card.querySelector('input')?.focus();}
+}
+function editInternalVariable(index,key,value) {
+  const row=hwCfg.variables?.[index];
+  if (!row) return;
+  const candidate={...row,[key]:value};
+  if (!candidate.name.trim() || new TextEncoder().encode(candidate.name).length>23 || !Number.isFinite(candidate.minimum) || !Number.isFinite(candidate.maximum) ||
+      !Number.isFinite(candidate.initial) || candidate.minimum < -10000000 || candidate.maximum > 10000000 || candidate.minimum>10000000 || candidate.maximum< -10000000) {
+    OTDialog.alert('Check the name and numeric values.');
+    renderForm(true);
+    return;
+  }
+  Object.assign(row,candidate);
+  markControllerHardwareDirty();
+}
+function removeInternalVariable(index) {
+  const row=hwCfg.variables?.[index];
+  if (!row || variableReferenced(row.id)) return;
+  hwCfg.variables.splice(index,1);
+  markControllerHardwareDirty();
+}
 function updateControllerOilLoop(index, key, value) {
   const loop = hwCfg.oil_loops?.[index];
   if (!loop) return;
@@ -829,6 +925,13 @@ function updateControllerOilLoop(index, key, value) {
       hwCfg.oil_loops.forEach(row => { row.enabled = false; });
   }
   loop[key] = value;
+  if (key === 'target_variable') {
+    loop.target_source = value ? 4 : 0;
+    if (!value) delete loop.target_variable;
+  }
+  if (key === 'target_source' && value !== 4) delete loop.target_variable;
+  if (key === 'target_source' && value === 4 && !loop.target_variable)
+    loop.target_variable = (hwCfg.variables || []).find(v=>v.minimum>=0 && v.maximum<=20)?.id || '';
   if (key === 'enabled') hwCfg.controllers.oil_loop = hwCfg.oil_loops.some(row => row.enabled !== false);
   markControllerHardwareDirty();
 }
@@ -893,7 +996,6 @@ function renderSystemSetup() {
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const mav = hwCfg.mavlink || {};
   const group = (title, desc, body, open=true, id='') => `<details${id?` id="${id}"`:''} class="config-group"${open?' open':''}><summary><span class="group-heading"><span class="group-title">${title}</span><span class="group-desc">${desc}</span></span><span class="group-chevron" aria-hidden="true">›</span></summary><div class="group-content"><div class="cfg-section"><div class="cfg-grid">${body}</div></div></div></details>`;
-  const category = (title, desc, body, open=false, id='') => `<details${id?` id="${id}"`:''} class="system-category"${open?' open':''}><summary><span class="group-heading"><span class="group-title">${title}</span><span class="group-desc">${desc}</span></span><span class="group-chevron" aria-hidden="true">›</span></summary><div class="system-category-body"><div class="system-subcard-grid">${body}</div></div></details>`;
   const identity = `
       <label class="cfg-field"><span class="cfg-label">Engine / Wi-Fi name</span><span class="cfg-desc">Identifies this engine and names its ECU access point.</span><input id="system-engine-name" maxlength="63" value="${esc(hwCfg.profile_id || 'OpenTurbine')}" onchange="setSystemHardware('profile_id',this.value.trim()||'OpenTurbine')"></label>
       <label class="cfg-field"><span class="cfg-label">Engine description</span><span class="cfg-desc">A short name or note used to distinguish this ECU and its saved engine file.</span><input id="system-engine-description" maxlength="63" value="${esc(hwCfg.profile_desc || '')}" onchange="setSystemHardware('profile_desc',this.value)"></label>`;
@@ -998,15 +1100,15 @@ function renderSystemSetup() {
         <div id="assets-prog-track" class="maintenance-progress" style="display:none"><div id="assets-prog-fill" class="maintenance-progress-fill"></div></div><div id="assets-msg" class="cfg-desc" style="display:none;margin-top:.45rem"></div>
       </div>`;
   root.innerHTML =
-    category('Identity & access','Engine name, Wi-Fi connection, and dashboard appearance',
+    workspaceCategory('Identity & access','Engine name, Wi-Fi connection, and dashboard appearance',
       group('Engine identity','Name used by the dashboard, Wi-Fi AP, and saved engine file',identity,true) +
       group('Wi-Fi access','Password and radio settings for the local ECU network',wifi,false,'system-wifi-access') +
       group('Appearance','Interface theme and dashboard decoration',appearanceFields,false),true,'system-identity-access') +
-    category('Connections & runtime','External telemetry links and ECU execution diagnostics',
+    workspaceCategory('Connections & runtime','External telemetry links and ECU execution diagnostics',
       group('MAVLink connection','Engine data and optional remote controls',mavFields,false) +
       group('ECU runtime','Control-loop scheduling and device-wide execution',runtimeFields,false) +
       group('ECU loop timing','Main ECU loop speed and execution timing diagnostics',loopTimingFields,false,'loop-diag-card'),true,'system-connections-runtime') +
-    category('Maintenance','Backups, advanced updates, and recovery actions',
+    workspaceCategory('Maintenance','Backups, advanced updates, and recovery actions',
       group('Backup & restore','Download or restore the complete configuration file',backupRestoreFields,false,'system-backup-restore') +
       group('Manual firmware & web update','Advanced update controls for matching compiled files',manualUpdateFields,false,'manual-update-tools') +
       group('Factory reset','Permanently erase all configuration and logs to restore factory defaults',factoryResetFields,false,'card-factory-reset'),true,'system-maintenance');
@@ -1059,7 +1161,8 @@ function renderSimpleControls() {
     const gain=['response_gain','integral_gain'].includes(key);
     const percent=['on_value','off_value','output_min','output_max'].includes(key);
     const gainDisplay=controllerInputDisplay(rule?.source);
-    const displayed = Number((gain?Number(value)/gainDisplay.scale:controllerValueToDisplay(value,inputId,delta)).toPrecision(15));
+    const outputVariable = percent ? (hwCfg.variables || []).find(v=>v.id===rule?.target) : null;
+    const displayed = outputVariable ? Number((outputVariable.minimum+Number(value)/100*(outputVariable.maximum-outputVariable.minimum)).toPrecision(7)) : Number((gain?Number(value)/gainDisplay.scale:controllerValueToDisplay(value,inputId,delta)).toPrecision(15));
     attrs=attrs.replace(/(min|max|step)="([^"]+)"/g,(match,name,limit)=>Number.isFinite(Number(limit))
       ? `${name}="${controllerValueToDisplay(Number(limit),inputId,delta||name==='step')}"` : match);
     const idle = configuredIdleSource();
@@ -1067,14 +1170,21 @@ function renderSimpleControls() {
     const fuel = ['main_fuel','fuel_pump'].includes(String(target?.purpose || ''));
     const note = key === 'input_min' && fuel && !rule.use_idle_as_mapping_minimum && idle.active && (Number(rule?.mode_mask ?? 4) & 4)
       ? `<span class="cfg-desc" data-idle-floor-note>In Running, the lower fuel command is limited by the idle source: ${esc(idle.title)}. See Idle under Fuel-metering support.</span>` : '';
-    const accessibleLabel = `${gain?label.replace('unit',gainDisplay.unit||'unit'):label}${display.unit ? ` (${display.unit})` : ''}`;
-    const edited = gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
+    if (outputVariable) attrs = `min="${outputVariable.minimum}" max="${outputVariable.maximum}" step="any"`;
+    const accessibleLabel = outputVariable ? label.replace(/\s*\(%\)$/,'') : `${gain?label.replace('unit',gainDisplay.unit||'unit'):label}${display.unit ? ` (${display.unit})` : ''}`;
+    const edited = outputVariable ? `(+this.value-${outputVariable.minimum})/${outputVariable.maximum-outputVariable.minimum}` : gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
     const inputLabel = `<span class="cfg-label">${accessibleLabel}</span>`;
     const inputAttrs = idleLink?.readOnly
       ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Live value when active"` : ''}`
       : `${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
-    const input = `<input type="number" aria-label="${esc(accessibleLabel)}" ${inputAttrs}>`;
-    if (!idleLink) return `<label class="cfg-field">${inputLabel}${input}${note}</label>`;
+    const link=percent?(['output_min','off_value'].includes(key)?'low_variable':'high_variable'):key+'_variable';
+    const numeric=`<input type="number" aria-label="${esc(accessibleLabel)}" ${inputAttrs}>`;
+    const pct=percent||display.unit==='%';
+    const unit=gain?' % per base unit':display.unit===dispPressUnit()?' bar':display.unit===dispTempUnit()?' °C':'';
+    const input=idleLink?.checked||percent&&(outputVariable||target?.virtual||[4,11].includes(Number(target?.driver)))?numeric:
+      variableNumber(numeric,accessibleLabel,rule[link],`updateSimpleControl(${index},'${link}',this.value)`,
+        pct||gain||delta||key==='confirm_ms'?0:-1e6,pct?100:gain?1e5:key==='confirm_ms'?60000:1e6,unit);
+    if (!idleLink) return `<div class="cfg-field">${inputLabel}${input}${note}</div>`;
     const info = idleLink.live
       ? '<details class="cfg-help"><summary>About idle fuel</summary>Idle sets the low output while this controller is active.</details>' : '';
     return `<div class="cfg-field idle-mapping-field"><label class="idle-mapping-number">${inputLabel}${input}</label><label class="idle-mapping-toggle"><input type="checkbox" data-idle-mapping-toggle ${idleLink.checked?'checked':''} onchange="updateSimpleControl(${index},'${idleLink.key}',this.checked)">${idleLink.label}</label><span class="cfg-desc">${idleLink.help}</span>${info}</div>`;
@@ -1133,8 +1243,11 @@ function renderSimpleControls() {
       const useIdle = mainFuelMap && rule.use_idle_as_mapping_minimum === true;
       const savedMinimum = Number(((rule.output_min ?? 0)*100).toPrecision(15));
       const idleMode = displayedIdleMode();
+      const idleSource = configuredIdleSource();
       const idleSourceLink = {
-        2:`<a href="#cf-fi_fixed">Fixed idle fuel setting</a> ${Number(cfg.dynamic_idle?.fixed_fuel_pct ?? 0)}%`,
+        2:idleSource.effective == null
+          ? `<a href="#cf-fi_fixed">Idle fuel variable</a> ${esc(idleSource.title)}`
+          : `<a href="#cf-fi_fixed">Fixed idle fuel setting</a> ${idleSource.effective}%`,
         3:'<a href="#cf-fi_input">Idle Input Channel</a>',
         4:'<a href="#cf-di_src">Automatic Idle settings</a>'
       }[idleMode] || '<a href="#cf-fi_mode">Idle Mode</a>';
@@ -1149,7 +1262,7 @@ function renderSimpleControls() {
       topology = flowBlock('02','Input range','Choose the signal and its two endpoints.',`${inputChoice}${numberField(index,'input_min',throttleMap?'Minimum throttle':'Input low',rule.input_min??0)}${numberField(index,'input_max',throttleMap?'Full throttle':'Input high',rule.input_max??1)}`) + flowBlock('03','Output mapping','Intermediate input values scale between the two output endpoints.',`${minimum}${numberField(index,'output_max',highLabel,Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`);
       topology += inputLoss('04','Requested when the input is lost.');
     } else if (kind === 2) {
-      const targetSource = targetSourceType === 0 ? '' : `<label class="cfg-field"><span class="cfg-label">${targetSourceType===1?'Selector input':'Target input'}</span><select onchange="updateSimpleControl(${index},'target_source',this.value)">${optionRows(inputs,rule.target_source)}</select></label>`;
+      const targetSource = targetSourceType === 0 ? '' : `<label class="cfg-field"><span class="cfg-label">${targetSourceType===1?'Selector input':targetSourceType===3?'Target variable':'Target input'}</span><select onchange="updateSimpleControl(${index},'target_source',this.value)">${optionRows(targetSourceType===3?inputs.filter(row=>row.purpose==='variable'):inputs,rule.target_source)}</select></label>`;
       const shaft = inputs.find(row => row.id === rule.source)?.purpose;
       const speedGovernor = (target?.id === mainFuelId || target?.purpose === 'prop_pitch') &&
         (shaft === 'n1_speed' || shaft === 'n2_speed');
@@ -1169,8 +1282,8 @@ function renderSimpleControls() {
         ? numberField(index,'target_fixed','Target',rule.target_fixed??0)
         : targetSourceType === 1
           ? `<div class="controller-switch-target"><span class="controller-switch-target-head"><b>Low target</b><span>OFF</span></span>${numberField(index,'target_low','When selector input is OFF',rule.target_low??0)}</div><div class="controller-switch-target"><span class="controller-switch-target-head"><b>High target</b><span class="on">ON</span></span>${numberField(index,'target_high','When selector input is ON',rule.target_high??1)}</div>`
-          : `${numberField(index,'target_input_min','Target input low',rule.target_input_min??0)}${numberField(index,'target_input_max','Target input high',rule.target_input_max??1)}${lowTarget}${numberField(index,'target_high','Target at input high',rule.target_high??1)}`;
-      topology = flowBlock('02','Feedback','Choose the sensor this controller will hold near the target.',methodChoice+inputChoice) + flowBlock('03','Target','Choose where the requested feedback value comes from.',`<label class="cfg-field"><span class="cfg-label">How is the target selected?</span><select onchange="updateSimpleControl(${index},'target_source_type',+this.value)"><option value="0"${targetSourceType===0?' selected':''}>Fixed value</option><option value="1" title="Two-state switch"${targetSourceType===1?' selected':''}>Input switch</option><option value="2" title="Variable input mapping"${targetSourceType===2?' selected':''}>Variable input</option></select></label>${targetSource}${targetValues}`) + flowBlock('04','Output authority','The lowest and highest commands this controller can request.',`${numberField(index,'output_min','Minimum output (%)',Number(rule.output_min??0)*100,'min="0" max="100" step="any"')}${numberField(index,'output_max','Maximum output (%)',Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`) + `<details class="protection-card" style="grid-column:1/-1"><summary><span><span class="protection-card-title">Response tuning</span><span class="protection-card-desc">Start gently, then tune during safe bench tests</span></span><span class="protection-card-chevron">›</span></summary><div class="cfg-grid">${numberField(index,'response_gain','Immediate response (% / unit)',Number(rule.response_gain??.02)*100,'min="0" step="any"')}${numberField(index,'integral_gain','Correction rate (% / unit / s)',Number(rule.integral_gain??.005)*100,'min="0" step="any"')}${numberField(index,'deadband','Target deadband',rule.deadband??0,'min="0" step="any"')}</div></details>`;
+          : targetSourceType === 3 ? '' : `${numberField(index,'target_input_min','Target input low',rule.target_input_min??0)}${numberField(index,'target_input_max','Target input high',rule.target_input_max??1)}${lowTarget}${numberField(index,'target_high','Target at input high',rule.target_high??1)}`;
+      topology = flowBlock('02','Feedback','Choose the sensor this controller will hold near the target.',methodChoice+inputChoice) + flowBlock('03','Target','Choose where the requested feedback value comes from.',`<label class="cfg-field"><span class="cfg-label">How is the target selected?</span><select onchange="updateSimpleControl(${index},'target_source_type',+this.value)"><option value="0"${targetSourceType===0?' selected':''}>${hwCfg.variables?.length?'Single target':'Fixed value'}</option><option value="1" title="Two-state switch"${targetSourceType===1?' selected':''}>Input switch</option><option value="2" title="Variable input mapping"${targetSourceType===2?' selected':''}>Variable input</option>${(hwCfg.variables||[]).length||targetSourceType===3?`<option value="3"${targetSourceType===3?' selected':''}>Internal variable (direct)</option>`:''}</select></label>${targetSource}${targetValues}`) + flowBlock('04','Output authority','The lowest and highest commands this controller can request.',`${numberField(index,'output_min','Minimum output (%)',Number(rule.output_min??0)*100,'min="0" max="100" step="any"')}${numberField(index,'output_max','Maximum output (%)',Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`) + `<details class="protection-card" style="grid-column:1/-1"><summary><span><span class="protection-card-title">Response tuning</span><span class="protection-card-desc">Start gently, then tune during safe bench tests</span></span><span class="protection-card-chevron">›</span></summary><div class="cfg-grid">${numberField(index,'response_gain','Immediate response (% / unit)',Number(rule.response_gain??.02)*100,'min="0" step="any"')}${numberField(index,'integral_gain','Correction rate (% / unit / s)',Number(rule.integral_gain??.005)*100,'min="0" step="any"')}${numberField(index,'deadband','Target deadband',rule.deadband??0,'min="0" step="any"')}</div></details>`;
       topology += inputLoss('05',targetSourceType ? 'Requested if feedback or the target input is lost.' : 'Requested if feedback is lost.');
     } else {
       topology = flowBlock('02','Output command','Choose the command to send while this controller is active.',`${numberField(index,'on_value',relay?'Fixed state (0 = Off, above 0 = On)':'Fixed output (%)',Number(rule.on_value??0)*100,'min="0" max="100" step="any"')}<div class="cfg-field"><span class="cfg-label">No feedback input required</span><span class="cfg-desc">Applied while this controller is active. Deactivation sends the Hardware safe command before releasing ownership; a following sequence block or controller can then take over.</span></div>`);
@@ -1178,13 +1291,18 @@ function renderSimpleControls() {
     const sourceName = controllerChannelName(inputs.find(row => String(row.id) === String(rule.source))) || 'Choose input';
     const outputName = controllerChannelName(target) || 'Choose output';
     const targetName = targetSourceType === 0 ? `${Number(rule.target_fixed??0)}` : (controllerChannelName(inputs.find(row => String(row.id) === String(rule.target_source))) || 'Choose target source');
-    const methodName = kind === 3 ? 'Fixed output' : (kind === 2 ? 'Feedback target' : (kind === 1 ? 'Mapped input' : switchInput?'Switch state':'On / off with hysteresis'));
+    const variableName=key=>hwCfg.variables?.find(v=>v.id===rule[key+'_variable'])?.name;
+    const targetValue=key=>{
+      const display=controllerInputDisplay(rule.source);
+      return variableName(key)||[Number(controllerValueToDisplay(rule[key]??0,rule.source).toPrecision(6)),display.unit].join(' ').trim();
+    };
+    const methodName = kind === 3 ? (variableName('high')||'Fixed output') : (kind === 2 ? 'Feedback target' : (kind === 1 ? 'Mapped input' : switchInput?'Switch state':'On / off with hysteresis'));
     const summaryLine = kind === 3 ? `Commands ${outputName} ${window.OTControllerTiming?.scheduled(rule)?'while active':'in selected operating states'}` : (kind === 2 ? `Holds ${sourceName} by controlling ${outputName}` : `${sourceName} → ${outputName}`);
     const targetSummary = kind === 2 && targetSourceType === 1
-      ? `${targetName} selects ${Number(rule.target_low??0)} when OFF or ${Number(rule.target_high??1)} when ON`
-      : methodName;
-    return `<details class="control-definition-card config-group" data-group="controller-${index}" data-purpose="${esc(target?.purpose || '')}" data-always-visible="1" data-controller-card data-controller-rule="${index}" data-controller-id="${rule.controller_id||index}" data-controller-output="${esc(rule.target || '')}">
-      <summary><span class="group-heading"><span class="group-title">${esc(rule.name || outputName)}</span><span class="control-path">${esc(summaryLine)}</span><span class="group-desc">${esc(targetSummary)}</span></span><span class="controller-summary-status ${rule.enabled!==false?'enabled':'disabled'}">${rule.enabled!==false?'Enabled':'Disabled'}</span></summary>
+      ? `${targetName} selects ${targetValue('target_low')} when OFF or ${targetValue('target_high')} when ON`
+      : kind===2 && targetSourceType===0 ? 'Target · '+targetValue('target_fixed') : methodName;
+    return `<details class="control-definition-card config-group" id="rule-${index}" data-group="controller-${index}" data-purpose="${esc(target?.purpose || '')}" data-always-visible="1" data-controller-card data-controller-rule="${index}" data-controller-id="${rule.controller_id||index}" data-controller-output="${esc(rule.target || '')}">
+      <summary><span class="group-heading"><span class="group-title">${esc(rule.name || outputName)}</span><span class="control-path">${esc(summaryLine)}</span><span class="group-desc">${esc(targetSummary)}</span></span><span class="controller-summary-status ${rule.enabled!==false?'enabled':'disabled'}">${rule.enabled!==false?'Enabled':'Disabled'}</span><span class="group-chevron" aria-hidden="true">›</span></summary>
       <div class="controller-card-body"><div class="controller-card-actions"><label class="controller-enabled"><input aria-label="Controller enabled" type="checkbox" ${rule.enabled!==false?'checked':''} onchange="updateSimpleControl(${index},'enabled',this.checked)"> Enabled</label><button type="button" class="danger" onclick="removeSimpleControl(${index})">Delete controller</button></div>
       <section class="controller-form-section"><div class="cfg-grid controller-function-list">${flowBlock('01','Output and method',kind===2?'Choose the device this controller adjusts.':'Choose the device and how the controller commands it.',`<label class="cfg-field"><span class="cfg-label">Controller name</span><input aria-label="Controller name" value="${esc(rule.name || '')}" maxlength="23" onchange="updateSimpleControl(${index},'name',this.value)"></label><label class="cfg-field"><span class="cfg-label">Controlled output</span><select onchange="updateSimpleControl(${index},'target',this.value)">${optionRows(outputs,rule.target,window.OTControllerTiming?.scheduled(rule)?new Set():new Set([...usedByOthers].filter(id=>!outputs.find(o=>o.id===id)?.virtual)))}</select></label>${kind===2||actionTarget?'':methodChoice}`)}</div></section><section class="controller-form-section controller-behavior-section"><div class="cfg-grid controller-function-list">${topology}</div></section>${actionTarget?`<p>${rule.target==='request_fault'?'Fault shutdown cuts fuel, ignition and starter immediately and records the controller name as the fault. Protective cooling and oil handling remain active.':'The normal shutdown sequence is requested once the condition becomes true. This does not create a latched FAULT.'}</p>`:''}${controllerTimingHtml(rule,index)}${window.OTControllerTiming?.scheduled(rule)?'':`<section class="controller-form-section" style="margin-top:.65rem"><b>When this controller is active</b><div class="cfg-grid"><label class="cfg-field"><span class="cfg-label">Operating states</span><span class="automation-states">${operatingStates}</span><span class="cfg-desc">${actionTarget?(rule.target==='request_fault'?'Fault shutdown is requested when the input condition is met while monitoring.':'Normal shutdown is requested when the input condition is met while monitoring.'):'The controller owns this output only in checked states. It is always released in FAULT, and STOP/shutdown safety remains authoritative.'}</span></label></div></section>`}<div class="controller-local-settings" data-controller-settings="${esc(rule.target || '')}"></div></div>
     </details>`;
@@ -1203,7 +1321,7 @@ const ALL_WORKSPACE_GROUPS = [
   { id:'power', title:'Power Turbine & Afterburner', desc:'N2 control and afterburner ignition/running behavior', sections:['Afterburner — Ignition Method','Afterburner — Flame Confirmation','Afterburner — Running'] },
   { id:'oil', title:'Oil & Lubrication Controllers', desc:'Normal pressure response and windmilling oil behavior', sections:['Oil Pressure Control','Windmilling Oil Protection'] },
   { id:'recovery', title:'Start & Recovery Controllers', desc:'Automatic and manual relight behavior', sections:['Automatic Relight','Manual Relight'] },
-  { id:'safety', title:'Shutdown & Protection', desc:'Gradual fuel pullbacks, reactive or predictive limiting, hard shutdowns, and input-loss actions', sections:['Shared Fuel-Limiting Settings','Engine Protection Limits','Gradual Fuel Limit Protection','Oil Pressure Safety','Afterburner Protection','Combustion & Startup Protection','Auxiliary Protection','RPM Sensor Fault Detection','RC / Servo Signal Loss Detection'] },
+  { id:'safety', title:'Shutdown & Protection', desc:'Fuel limiting, fault shutdowns and response to lost inputs', sections:['Shared Fuel-Limiting Settings','Engine Protection Limits','Gradual Fuel Limit Protection','Oil Pressure Safety','Afterburner Protection','Combustion & Startup Protection','Auxiliary Protection','RPM Sensor Fault Detection','RC / Servo Signal Loss Detection'] },
   { id:'runtime', title:'ECU Runtime', desc:'Control-loop scheduling and device-wide execution', sections:['ECU Runtime'] },
   { id:'display', title:'External Display Thresholds', desc:'Display-only warning zones for the optional instrument cluster', sections:['External display references'] },
 ];
@@ -1406,6 +1524,14 @@ function applyView() {
     if ((search || _workspaceFilter === 'changed') && count) group.open = true;
   });
 
+  if(CONFIG_SURFACE==='controllers'){
+    for(const section of document.querySelectorAll('.system-category')){
+      const grid=section.querySelector('.system-subcard-grid');
+      const match=grid.querySelector(':scope > .config-group:not(.filter-hidden)');
+      section.classList.toggle('filter-hidden',!match&&!grid.querySelector('.controller-create-card'));
+      if((search||_workspaceFilter==='changed')&&match)section.open=true;
+    }
+  }
   refreshProtectionCount();
 
   // Field filtering runs before feature-gated sections are resolved. Recount
@@ -1636,6 +1762,7 @@ function renderForm(preserveControllerOpenState = true) {
   const oilPumpIsBinary = channel => [4, 11].includes(Number(channel?.driver));
   const allOilPumpsBinary = configuredOilPumps.length > 0 && configuredOilPumps.every(oilPumpIsBinary);
   const mixedOilPumpDrivers = configuredOilPumps.some(oilPumpIsBinary) && configuredOilPumps.some(channel => !oilPumpIsBinary(channel));
+// OT_CONTROLLERS_ONLY_BEGIN
   const protectionGroups = [
     {id:'n1', title:`${controllerPurposeNames(['n1_speed']) || 'N1'} · core speed`, desc:'Dashboard reference, optional gradual fuel limiting, and separately enabled overspeed shutdown.',
       keys:['sf_us_en','pb_n1e','pb_n1s','pb_n1h','rpm_limit','min_rpm'], advanced:['pb_n1l','pb_n1str','rl_ramp','rl_zone','rl_acc']},
@@ -1653,6 +1780,7 @@ function renderForm(preserveControllerOpenState = true) {
   for(const card of protectionGroups){const mode=card.keys.find(key=>/^pb_.*e$/.test(key));if(mode)card.keys.push(mode+'_on');}
   const gradualSection = SCHEMA.find(section => section.title === 'Gradual Fuel Limit Protection');
 
+// OT_CONTROLLERS_ONLY_END
   const renderField = (f, sec, group) => {
     let val = getPath(cfg, f.path);
     if (val===undefined && ["sf_oil_modes","sf_fp_modes"].includes(f.key)) val=4;
@@ -1708,6 +1836,9 @@ function renderForm(preserveControllerOpenState = true) {
       ? `<select id="cf-${f.key}"${aria}${isLocked ? ' disabled' : ''}>${renderOptions(runtimeOptions)}</select>`
       : `<input type="number" id="cf-${f.key}"${aria} value="${val !== undefined ? val : ''}"
         step="${step}"${min}${max}${isLocked ? ' disabled' : ''}>`;
+    const link={di_tr:'idle_rpm_variable',di_tp:'idle_pressure_variable',fi_fixed:'idle_fuel_variable'}[f.key];
+    const choice=link&&typeof variableNumber==='function'?variableNumber(inp,fieldLabel,hwCfg.controllers?.[link],
+      `hwCfg.controllers.${link}=this.value;markControllerHardwareDirty()`,0,f.key==='di_tr'?1e6:f.key==='di_tp'?1000:100,f.key==='di_tp'?' bar':''):inp;
     const wid = f.wrapId ? ` id="${f.wrapId}"` : '';
     const level = f.basic ? 'essential' : 'advanced';
     const searchText = `${f.key} ${fieldLabel} ${fieldDesc} ${sec.title} ${sec.sectionNote || ''} ${group.title}`.toLowerCase();
@@ -1730,7 +1861,7 @@ function renderForm(preserveControllerOpenState = true) {
     return `<div class="cfg-field"${wid} data-key="${f.key}" data-level="${level}" data-search="${_escHtml(searchText)}">
       <div class="cfg-field-head"><div class="cfg-label">${_escHtml(fieldLabel)}${unitSuffix}</div>
         ${level === 'advanced' ? '<span class="field-level">Advanced</span>' : ''}</div>
-      ${inp}
+      ${choice}
       ${dashboardNote && (f.key !== 'oil_rm' || !oilPressureControlOwnsProtection())?`<p class="cfg-desc dashboard-field-note">${dashboardNote}</p>`:''}
       <details class="cfg-help"><summary>About this setting</summary><div class="cfg-desc">${fieldDesc}</div></details>
     </div>`;
@@ -1743,6 +1874,7 @@ function renderForm(preserveControllerOpenState = true) {
       : sec.sectionNote
       ? `<div style="font-size:.72rem;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:5px;padding:.35rem .65rem;margin:.25rem 0 .5rem;line-height:1.5">${sec.sectionNote}</div>`
       : '';
+// OT_CONTROLLERS_ONLY_BEGIN
     const isProtection = sec.id === 'engine-limits';
     const displayTitle = isProtection ? 'Fuel Limiting & Hard Shutdowns' : sec.title;
     const allProtectionFields = isProtection ? [...sec.fields, ...(gradualSection?.fields || []), ...SCHEMA.find(s=>s.title==='Combustion & Startup Protection').fields.filter(f=>f.key==='sf_hs')] : sec.fields;
@@ -1847,6 +1979,11 @@ function renderForm(preserveControllerOpenState = true) {
       const idleLinks = [0,3].includes(idleMode) ? '<a href="/hardware.html">Configure inputs</a> · <a href="/sequence.html">Startup sequence</a>' : idleMode === 4 && automaticIdleRequirements() ? '<a href="/hardware.html">Configure hardware</a>' : '';
       fieldHtml = `<div class="idle-setup"><div class="cfg-grid idle-mode-grid">${renderKeys(['fi_mode'])}${idleMode === 2 ? renderKeys(['fi_fixed']) : ''}${[0,3,4].includes(idleMode) ? renderKeys(['th_mx']) : ''}</div>${idleMode === 3 ? `<div class="cfg-grid">${renderKeys(['fi_input'])}${Number(cfg?.dynamic_idle?.fuel_mode || 0) === 3 && cfg?.dynamic_idle?.input_id ? renderKeys(['fi_low','fi_high']) : ''}</div>` : ''}<div class="idle-summary" data-configured-idle-source><span class="cfg-label">Effective idle source</span><strong>${_escHtml(idle.title)}</strong><span class="cfg-desc">${_escHtml(idle.description)}</span>${idleLinks ? `<span class="cfg-desc">${idleLinks}</span>` : ''}</div>${automaticIdleFields}</div>`;
     }
+// OT_CONTROLLERS_ONLY_END
+// OT_SYSTEM_ONLY_BEGIN
+    const displayTitle=sec.title;
+    const fieldHtml=`<div class="cfg-grid">${sec.fields.map(f=>renderField(f,sec,group)).join('')}</div>`;
+// OT_SYSTEM_ONLY_END
     return `
     <section class="cfg-section"${sec.id ? ` id="${sec.id}"` : ''} data-section="${_escHtml(sec.title)}">
       <div class="cfg-title">${displayTitle}<span class="cfg-title-count"></span></div>
@@ -1881,6 +2018,9 @@ function renderForm(preserveControllerOpenState = true) {
   if (typeof renderControllerOverview === 'function') renderControllerOverview();
   initWorkspaceControls();
   _restoreControllerOpenState(controllerOpenState);
+// OT_CONTROLLERS_ONLY_BEGIN
+  window.OTVariableLinks?.(document,hwCfg?.variables);
+// OT_CONTROLLERS_ONLY_END
 
   document.getElementById('btn-save').disabled = _cfgSavePending || isLocked || !_cfgDirty;
   document.getElementById('lock-warn').style.display = isLocked ? '' : 'none';

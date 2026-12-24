@@ -15,8 +15,8 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
   <a href="/hardware.html" class="active" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
   <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted analog, servo, pressure, temperature, current, and flow inputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner transitions, block timing, and automation rules.">Sequence</a>
+  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
+  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
   <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
   <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
   <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
@@ -4056,17 +4056,18 @@ function oilLoopInlineEditor() {
     const lowTarget = Number(loop.target_bar ?? 2.5);
     const highTarget = Number(loop.target_high_bar ?? lowTarget);
     const runningMinimum = Number(settingsCfg?.oil?.running_min || 0);
-    if (source !== 0 && highTarget < lowTarget) loopWarnings.push('Pressure decreases as fuel/speed increases. Keep this only if intentional.');
-    if (runningMinimum > 0 && Math.min(lowTarget, source === 0 ? lowTarget : highTarget) < runningMinimum)
+    if (source > 0 && source < 4 && highTarget < lowTarget) loopWarnings.push('Pressure decreases as fuel/speed increases. Keep this only if intentional.');
+    if (runningMinimum > 0 && (source === 4 ? Number((cfg.variables||[]).find(v=>v.id===loop.target_variable)?.minimum) : Math.min(lowTarget, source === 0 ? lowTarget : highTarget)) < runningMinimum)
       loopWarnings.push(`A target is below the running low-oil fault threshold (${runningMinimum} bar).`);
     return `<div class="hw-item-card" style="grid-column:1/-1"><div class="registry-card-summary"><div><strong>Oil pressure loop ${i+1}</strong><div class="hw-desc">${binary?'On/off oil-pressure control. Requires a suitable accumulator or relief arrangement.':'Proportional oil-pump pressure control.'}</div></div>${loops.length>1?`<button class="btn-sm danger" onclick="removeOilLoop(${i})">Remove</button>`:''}</div><div class="registry-card-editor" style="display:grid">
       ${pressures.length>1?`<label class="hw-field"><span class="hw-label">Pressure input</span><select onchange="updateOilLoop(${i},'pressure_input',this.value)">${options(pressures,loop.pressure_input)}</select></label>`:''}
       ${pumps.length>1?`<label class="hw-field"><span class="hw-label">Pump output</span><select onchange="updateOilLoop(${i},'pump_output',this.value)">${options(pumps,loop.pump_output)}</select></label>`:''}
-      <label class="hw-field"><span class="hw-label">Pressure target source</span><select onchange="updateOilLoop(${i},'target_source',+this.value)"><option value="0"${source===0?' selected':''}>Fixed pressure</option><option value="1"${source===1?' selected':''}>Effective core-fuel demand</option>${hasN1?`<option value="2"${source===2?' selected':''}>${escapeHtmlText(registryDisplayName('input',(cfg.channel_registry?.inputs || []).find(c=>c.purpose==='n1_speed') || {}))} (N1 shaft speed)</option>`:''}${hasN2?`<option value="3"${source===3?' selected':''}>${escapeHtmlText(registryDisplayName('input',(cfg.channel_registry?.inputs || []).find(c=>c.purpose==='n2_speed') || {}))} (N2 shaft speed)</option>`:''}</select></label>
-      ${num(i,'target_bar',source===0?'Pressure target (bar)':'Low pressure target (bar)',loop.target_bar??2.5,.01)}
-      ${source!==0?num(i,'target_high_bar','High pressure target (bar)',loop.target_high_bar??loop.target_bar??2.5,.01):''}
-      ${source>=2?num(i,'speed_min_rpm','Low shaft speed (RPM)',loop.speed_min_rpm??0,100):''}
-      ${source>=2?num(i,'speed_max_rpm','High shaft speed (RPM)',loop.speed_max_rpm??20000,100):''}
+      <label class="hw-field"><span class="hw-label">Pressure target source</span><select onchange="updateOilLoop(${i},'target_source',+this.value)"><option value="0"${source===0?' selected':''}>Fixed pressure</option><option value="1"${source===1?' selected':''}>Effective core-fuel demand</option>${hasN1?`<option value="2"${source===2?' selected':''}>${escapeHtmlText(registryDisplayName('input',(cfg.channel_registry?.inputs || []).find(c=>c.purpose==='n1_speed') || {}))} (N1 shaft speed)</option>`:''}${hasN2?`<option value="3"${source===3?' selected':''}>${escapeHtmlText(registryDisplayName('input',(cfg.channel_registry?.inputs || []).find(c=>c.purpose==='n2_speed') || {}))} (N2 shaft speed)</option>`:''}${source===4?'<option value="4" selected>Internal variable (Controllers)</option>':''}</select></label>
+      ${source===4?`<div class="hw-desc">Pressure target: ${escapeHtmlText((cfg.variables||[]).find(v=>v.id===loop.target_variable)?.name||'Unavailable')} · <a href="/controllers.html">Edit in Controllers</a></div>`:''}
+      ${source===4?'':num(i,'target_bar',source===0?'Pressure target (bar)':'Low pressure target (bar)',loop.target_bar??2.5,.01)}
+      ${source!==0&&source!==4?num(i,'target_high_bar','High pressure target (bar)',loop.target_high_bar??loop.target_bar??2.5,.01):''}
+      ${source>=2&&source<=3?num(i,'speed_min_rpm','Low shaft speed (RPM)',loop.speed_min_rpm??0,100):''}
+      ${source>=2&&source<=3?num(i,'speed_max_rpm','High shaft speed (RPM)',loop.speed_max_rpm??20000,100):''}
       ${num(i,'deadband_bar','Pressure deadband (bar)',loop.deadband_bar??.2,.01)}
       ${binary?'':num(i,'response_gain','Response gain',loop.response_gain??1.8,.05)}
       ${binary?'':`<label class="hw-field"><span class="hw-label">Minimum pump output (%)</span><input type="number" min="0" max="100" step="1" value="${Math.round(Number(loop.min_demand??.18)*100)}" onchange="updateOilLoop(${i},'min_demand',+this.value/100)"></label>`}

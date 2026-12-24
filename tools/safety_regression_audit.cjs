@@ -615,7 +615,8 @@ expect('full restore can retry a busy gate before accepting any upload data',
   })());
 expect('Classic full restore streams the exact validated settings and borrows fixed web workspaces safely',
   web.includes('static constexpr const char* SETTINGS_STAGE = "/config_apply.tmp"') &&
-  web.includes('static constexpr const char* HARDWARE_STAGE = "/ecu_config.hardware.tmp"') &&
+  web.includes('locateUnifiedSection(upload, HardwareConfig::SECTION') &&
+  web.slice(web.indexOf('stagedHardware.seek(hardwareOffset)'), web.indexOf('Config::saveStagedJsonCandidate(uploadedSettingsLen, true)')).includes('LittleFS.remove(CONFIG_UPLOAD_PATH);') &&
   web.includes('heap_caps_free(g_webRxStorage)') &&
   web.includes('heap_caps_free(g_webTxStorage)') &&
   web.includes('Config::saveStagedJsonCandidate(uploadedSettingsLen, true)') &&
@@ -696,10 +697,12 @@ expect('sequencer uses turbine startup terminology',
 expect('ordinary Set Starter cards persist and execute a bounded per-command transition',
   sequenceRules.includes('Speed change time') &&
   sequenceRules.includes('row.transition_ms') &&
-  hwConfig.includes('item["transition_ms"] = a.transitionMs') &&
+  hwConfig.includes('item["transition_ms"] = uint16_t(a.transitionMs)') &&
   hwConfig.includes('transition.as<long>() < 0') &&
   hwConfig.includes('transition.as<unsigned long>() > 60000UL') &&
-  sequenceEngine.includes('a.actuator == RulesEngine::STARTER && a.transitionMs > 0') &&
+  sequenceEngine.includes('a.actuator == RulesEngine::STARTER && ramp > 0') &&
+  sequenceEngine.includes('ControlVariables::handle(a.rampSource),a.transitionMs/1000.f,0,60') &&
+  sequenceEngine.includes('_starterTransitionDurationMs = ramp;') &&
   sequenceEngine.includes('_starterTransitionFrom +') &&
   sequenceEngine.includes('_cancelStarterTransition();'));
 expect('50 Hz servo ramps coalesce frame writes without delaying logical off',
@@ -1225,7 +1228,7 @@ expect('rules and custom conditions accept thrust plus addressable generic I2C c
   configCpp.includes('return HardwareConfig::inputSensorForId(id)') && hwConfig.includes('return 27;') &&
   hwConfig.includes('case 27: return HardwareConfig::hasThrust') &&
   configCpp.includes('!RulesEngine::supportedSensor(rules[i].sensor)') &&
-  rulesEngine.includes('sensor <= MAVLINK_THROTTLE || ChannelRegistry::isInputSensor(sensor)') &&
+  rulesEngine.includes('sensor <= MAVLINK_THROTTLE || ControlVariables::isHandle(sensor) || ChannelRegistry::isInputSensor(sensor)') &&
   hwConfig.includes('ChannelRegistry::channelAddressable(HardwareConfig::channelRegistry.inputs[idx])') &&
   configCpp.includes('return ChannelRegistry::channelAddressable(out) &&') &&
   hwConfig.includes('case 27: return "thrust_main"') &&
@@ -1694,7 +1697,8 @@ expect('session logging keeps usable target-aware filesystem headroom',
   sessionLogger.includes('LittleFS.totalBytes() / 8U') &&
   sessionLogger.includes('SESSION_MIN_RESERVE_BYTES = 32 * 1024') &&
   sessionLogger.includes('SESSION_MAX_RESERVE_BYTES = 150 * 1024') &&
-  sessionLogger.includes('SESSION_MAX_RESERVE_BYTES = 72 * 1024') &&
+  sessionLogger.includes('SESSION_MAX_RESERVE_BYTES = 64 * 1024') &&
+  flightRecorder.includes('millis() - lastFailedDrainMs < 5000U') &&
   sessionLogger.includes('return min(SESSION_MAX_RESERVE_BYTES') &&
   flightRecorder.includes('const size_t reserveBytes = SessionLogger::reserveBytes();') &&
   flightRecorder.includes('freeBytes < reserveBytes + RING_SLOT_LEN'));
@@ -1807,7 +1811,7 @@ expect('oil controller JSON snapshots own IDs before runtime arrays are reset',
 expect('fresh factory sequences expose simple device commands as editable Set Output blocks',
   hwConfig.includes('auto modernizeDefaultActions =') &&
   hwConfig.includes('strlcpy(names[i], "SetOutput"') &&
-  hwConfig.includes('strlcpy(enter[i][0].targetId, outputId') &&
+  hwConfig.includes('enter[i][0].setTarget(outputId)') &&
   hwConfig.includes('modernizeDefaultActions(startupSeq, startupSeqLen, startupEnterActions);') &&
   hwConfig.includes('modernizeDefaultActions(shutdownSeq, shutdownSeqLen, shutdownEnterActions);') &&
   hwConfig.includes('modernizeDefaultActions(abSeq, abSeqLen, abEnterActions);') &&

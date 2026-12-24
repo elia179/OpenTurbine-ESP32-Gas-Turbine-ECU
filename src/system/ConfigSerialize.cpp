@@ -743,6 +743,7 @@ void Config::_applyDefaults() {
     // offer its reviewable one-time migration. A fresh ECU must never open
     // Controllers already claiming that untouched defaults are unsaved.
     controllerSchema = 1;
+    memset(Rule::ids,0,sizeof Rule::ids);
     ruleCount = 0;
     for (int i = 0; i < MAX_RULES; i++) rules[i] = {};
     {
@@ -1011,6 +1012,7 @@ void Config::_fromDoc(JsonVariantConst doc, bool resolveRuleHandles) {
 
     // ── Automation rules ──────────────────────────────────────────
     auto rulesArr = doc["rules"];
+    memset(Rule::ids,0,sizeof Rule::ids);
     ruleCount = 0;
     for (int i = 0; i < MAX_RULES; i++) rules[i] = {};
     if (!rulesArr.isNull() && rulesArr.is<JsonArrayConst>()) {
@@ -1172,7 +1174,7 @@ void Config::_fromDoc(JsonVariantConst doc, bool resolveRuleHandles) {
         rules[i].offValue = constrain(rules[i].offValue, 0.0f, 1.0f);
         rules[i].outputMin = constrain(rules[i].outputMin, 0.0f, 1.0f);
         rules[i].outputMax = constrain(rules[i].outputMax, 0.0f, 1.0f);
-        rules[i].targetSourceType = constrain(rules[i].targetSourceType, 0, 2);
+        rules[i].targetSourceType = constrain(rules[i].targetSourceType, 0, 3);
         if (!isfinite(rules[i].targetFixed)) rules[i].targetFixed = 0.0f;
         if (!isfinite(rules[i].targetLow)) rules[i].targetLow = 0.0f;
         if (!isfinite(rules[i].targetHigh)) rules[i].targetHigh = 1.0f;

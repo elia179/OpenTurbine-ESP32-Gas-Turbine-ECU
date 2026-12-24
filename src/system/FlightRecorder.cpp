@@ -591,12 +591,15 @@ static void _drainRingLocked() {
     if (FlightRecorder::pendingCount() == 0) s_lastError = 0;
 }
 
+// Core 0 only. A full filesystem must not monopolize the START/save gate.
+static uint32_t lastFailedDrainMs;
 bool FlightRecorder::hasPendingWrites() {
+    if (s_lastError && millis() - lastFailedDrainMs < 5000U) return false;
     return s_activeRawDownloads == 0 && (s_clearPending || pendingCount() || s_droppedEvents != s_droppedMarked);
 }
 
 void FlightRecorder::runEviction() {
-    if (s_activeRawDownloads > 0) return;
+    if (!hasPendingWrites()) return;
     bool ringPending = pendingCount() || (s_droppedEvents != s_droppedMarked);
     if (!s_clearPending && !ringPending) return;
 
@@ -619,6 +622,7 @@ void FlightRecorder::runEviction() {
             // Keep the clear request pending and preserve post-clear events in
             // RAM. Appending them to the old file would cross the boundary
             // the operator explicitly requested.
+            lastFailedDrainMs = millis();
             s_lastError = 4;
             portENTER_CRITICAL(&s_ringMux);
             s_drainActive = false;
@@ -631,6 +635,7 @@ void FlightRecorder::runEviction() {
     }
 
     _drainRingLocked();
+    if (s_lastError) lastFailedDrainMs = millis();
     portENTER_CRITICAL(&s_ringMux);
     s_drainActive = false;
     portEXIT_CRITICAL(&s_ringMux);

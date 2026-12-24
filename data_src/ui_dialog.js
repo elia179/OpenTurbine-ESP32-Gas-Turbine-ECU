@@ -1,6 +1,169 @@
 (function () {
   'use strict';
 
+  // Only commit on release over a sibling. A cancelled gesture leaves the draft intact.
+  window.OTStepGrip = (row, steps, index, render) => {
+    const grip=row.querySelector('.step-grip');
+    grip.title='Drag to reorder or use the up and down arrow keys';
+    grip.setAttribute('aria-label','Reorder step '+(index+1));
+    grip.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown');
+    grip.innerHTML='<span class="drag-grip" aria-hidden="true"></span>';
+    const move=to=>{
+      const list=row.parentElement;
+      if(!row.isConnected||grip.disabled||to===index||to<0||to>=steps.length)return;
+      steps.splice(to,0,steps.splice(index,1)[0]);
+      render();
+      list.querySelectorAll('.step-grip')[to]?.focus();
+    };
+    grip.onkeydown=e=>{
+      if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+        e.preventDefault();
+        move(index+(e.key==='ArrowUp'?-1:1));
+      }
+    };
+    grip.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0||grip.disabled)return;
+      const rows=Array.from(row.parentElement.children).filter(el=>el.querySelector('.step-grip'));
+      if(rows.length<2)return;
+      grip.setPointerCapture(e.pointerId);
+      const clear=()=>rows.forEach(el=>el.classList.remove('step-before','step-after'));
+      const over=ev=>{
+        const hit=document.elementFromPoint(ev.clientX,ev.clientY);
+        return rows.findIndex(el=>el.contains(hit));
+      };
+      grip.onpointermove=ev=>{
+        if(ev.pointerId!==e.pointerId)return;
+        clear();
+        const i=over(ev);
+        if(i>=0&&i!==index)rows[i].classList.add(i<index?'step-before':'step-after');
+      };
+      grip.onpointerup=grip.onlostpointercapture=grip.onpointercancel=ev=>{
+        if(ev.pointerId!==e.pointerId)return;
+        clear();
+        grip.onpointermove=grip.onpointerup=grip.onlostpointercapture=grip.onpointercancel=null;
+        if(ev.type==='pointerup')move(over(ev));
+      };
+    };
+  };
+
+  // Compare the consumers in the edited profile, including the other editor.
+  // A Set Variable destination writes a number and implies no unit by itself.
+  const uses=(h,c)=>{
+    const map=new Map();
+    if(!h?.variables?.length)return map;
+    function add(id,u,name,hash,sequence=false){
+      if(!id||!u||u==='?')return;
+      if(!map.has(id))map.set(id,[]);
+      map.get(id).push({u,name,url:(sequence?'/sequence.html#':'/controllers.html#')+hash});
+    }
+    const purpose=id=>h.channel_registry?.inputs?.find(x=>x.id===id)?.purpose||id||'';
+    const sensor=(id,delta=false)=>{
+      const p=purpose(id);
+      if(/^\$/.test(p))return '';
+      if(/pressure|^(oil_press|fuel_press|p1|p2)$/.test(p))return 'b';
+      if(/temperature|^(tot|tit|oil_temp)$/.test(p))return delta?'D':'C';
+      if(/_speed$|_rpm$/.test(p))return 'r';
+      if(/^(throttle|idle)(_in)?$|^ab_input$|^mavlink_throttle$/.test(p))return '%';
+      if(/current|^@/.test(p))return 'A';
+      if(/flow/.test(p))return 'f';
+      return ({battery_voltage:'V',batt_voltage:'V',thrust:'N',torque:'t'})[p];
+    };
+    ['rpm','pressure','fuel'].forEach((key,i)=>add(h.controllers?.['idle_'+key+'_variable'],'rb%'[i],['Idle speed','Idle pressure','Idle fuel'][i],'cf-'+['di_tr','di_tp','fi_fixed'][i]));
+    (h.oil_loops||[]).forEach((loop,i)=>{
+      if(+loop.target_source===4)add(loop.target_variable,'b',(h.channel_registry?.outputs?.find(x=>x.id===loop.pump_output)?.name||'Oil pump')+' pressure target','oil-loop-controller-'+i);
+    });
+    (c.rules||[]).forEach((r,i)=>{
+      const unit=sensor(r.source),k=+r.kind,t=+r.target_source_type||0;
+      const field=(key,u,label)=>add(key==='target_source'?r.target_source:r[key+'_variable'],u,(r.name||'Controller '+(i+1))+' / '+(label||key.replaceAll('_',' ')),'rule-'+i);
+      field('high','%','output high');
+      if(k!==3&&!r.use_idle_as_mapping_minimum)field('low','%','output low');
+      if(k===0){
+        field('threshold',unit);field('hysteresis',sensor(r.source,true));field('confirm_ms','m');
+      }else if(k===1){
+        field('input_min',unit);field('input_max',unit);
+      }else if(k===2){
+        field('deadband',sensor(r.source,true));field('response_gain','g');field('integral_gain','i');
+        if(!t||t===3)field(t?'target_source':'target_fixed',unit,'target');
+        else{
+          if(t!==2||!r.use_idle_rpm_as_target_minimum)field('target_low',unit);
+          field('target_high',unit);
+          if(t===2)for(const key of ['target_input_min','target_input_max'])field(key,sensor(r.target_source));
+        }
+      }
+    });
+    const types={OilPrime:'b%m',StarterSpin:'%prm%rmm',TempConfirm:'Cm',FlameConfirm:'m',Spool:'rm',ModifiedIdle:'x',RPMDrop:'rm',CooldownSpin:'%%bCm',WaitTOTCool:'Cm',GovernorHold:'mr',OilPumpOn:'%',ThrottleSet:'%',FuelPump2Set:'%',FuelPumpRamp:'%%m',FuelPulse:'mm'};
+    for(const [key,tab] of Object.entries({startup:'startup',shutdown:'shutdown',ab:'afterburner',ab_shut:'ab-shut'})){
+      (h[key+'_seq']||[]).forEach((block,i)=>{
+        const w=h[key+'_wait_inputs']?.[i]||{},d=h.custom_blocks?.[block];
+        const at=(id,u,what)=>add(id,u,tab+' '+(i+1)+' / '+(d?.label||block.replace(/([a-z])([A-Z])/g,'$1 $2'))+' '+what,'slot-'+tab+'-'+i,true);
+        const action=a=>{
+          if(a.enabled===false)return;
+          if(!String(a.target||a.act).startsWith('$'))at(a.value_variable,a.type==='delay_ms'?'m':'%','value');
+          at(a.ramp_variable,'s','ramp');
+        };
+        at(w.time_variable,block==='TimedDelay'?'s':'m','time');
+        w.param_variables?.forEach((id,j)=>at(id,types[block]?.[j],''));
+        for(const phase of ['enter','exit'])h[key+'_'+phase+'_actions']?.[i]?.forEach(action);
+        if(d){
+          at(d.threshold_variable,sensor(d.condition?.source||d.condition?.sensor,d.condition?.relative_to_entry),'threshold');
+          at(d.time_variable,'m','time');at(d.stable_variable,'m','stable time');
+          d.steps?.forEach(action);
+        }
+      });
+    }
+    return map;
+  };
+  let saved=new Map();
+  window.OTUnits={
+    baseline(h,c){saved=uses(h,c);},
+    async review(h,c){
+      const label=u=>({b:'bar',C:'°C',D:'°C change',s:'seconds',m:'ms',p:'%/s',t:'Nm',f:'L/min',r:'RPM',g:'gain',i:'gain/s',x:'multiplier'})[u]||u;
+      const messages=[],links=[];
+      for(const [id,rows] of uses(h,c)){
+        const v=h.variables.find(x=>x.id===id);
+        const old=saved.get(id)||[];
+        const distinct=[...new Set(rows.map(x=>x.u))];
+        if(!v||distinct.length<2||distinct.every(u=>old.some(x=>x.u===u)))continue;
+        messages.push('\u201c'+v.name+'\u201d uses different units ('+distinct.map(label).join(' and ')+').');
+        for(const u of distinct){
+          const x=rows.find(y=>y.u===u);
+          links.push({label:x.name+' ('+label(u)+')',url:x.url,keepDraft:true});
+        }
+      }
+      return !messages.length||OTDialog.confirm(messages.join('\n')+'\n\nEach field uses the same number without conversion. The dashboard will show it without a unit. Keep these uses?',{title:'Different units for one variable',links,confirmText:links.length>2?'Keep all':'Keep both',cancelLabel:'Go back'});
+    }
+  };
+
+  // Decorate only the editor that just rendered. No telemetry or polling.
+  window.OTVariableLinks = function(root,rows,external=false) {
+    if(!rows?.length)return;
+    for(const field of root.querySelectorAll('select')) {
+      const wrap=field.closest('.var-number');
+      const v=rows.find(row=>row.id===field.value);
+      const old=field.nextElementSibling;
+      if(old?.classList.contains('variable-settings')){
+        old.remove();
+        field.removeAttribute('title');
+      }
+      if(wrap){
+        field.title='Choose a variable whose range fits this field, or keep the typed number.';
+        // Keep full ranges in the menu without clipping the selected name on phones.
+        field.querySelector('option[label]')?.removeAttribute('label');
+        if(v)field.selectedOptions[0].label=v.name;
+      }
+      if(!v)continue;
+      const link=document.createElement('a');
+      link.className='variable-settings';
+      link.href=(external?'/controllers.html':'')+'#var-'+encodeURIComponent(v.id);
+      if(external)link.target='_blank';
+      link.textContent=wrap?'Variable settings · '+v.minimum+'–'+v.maximum:'Variable settings';
+      link.title=field.title=v.name+' starts at '+v.initial+' and can change between '+v.minimum+' and '+v.maximum+'.';
+      if(!external)link.onclick=()=>{if(location.hash===link.hash)revealConfigDeepLink();};
+      field.after(link);
+    }
+  };
+
+
   // Bound automatically generated display names without splitting UTF-8 text.
   // User-entered names are validated separately and are never shortened here.
   window.OTTruncateUtf8 = function(value, maxBytes) {
@@ -532,6 +695,9 @@
             // Use the normal warning-link path: same-page links reveal the
             // field without reloading drafts; cross-page links retain the
             // existing unsaved-change guard.
+            if(item.keepDraft&&destination.pathname!==location.pathname){
+              window.open(destination.href,'_blank','noopener');return;
+            }
             const anchor=document.createElement('a');anchor.href=destination.href;anchor.setAttribute('data-ot-warning-link','');
             document.body.appendChild(anchor);anchor.click();anchor.remove();
           }

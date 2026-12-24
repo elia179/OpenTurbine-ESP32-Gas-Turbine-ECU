@@ -417,6 +417,7 @@ uint8_t      Config::controllerSchema         = 0;
 
 namespace {
 bool ruleActuatorAvailable(uint8_t a) {
+    if (ControlVariables::isHandle(a)) return HardwareConfig::variables.available(a);
     if (ChannelRegistry::isOutputActuator(a)) {
         uint8_t idx = ChannelRegistry::outputIndexFromActuator(a);
         if (idx >= HardwareConfig::channelRegistry.outputCount) return false;
@@ -449,6 +450,7 @@ bool ruleActuatorAvailable(uint8_t a) {
 }
 
 bool ruleActuatorSupportsVariable(uint8_t a) {
+    if (ControlVariables::isHandle(a)) return HardwareConfig::variables.available(a);
     if (ChannelRegistry::isOutputActuator(a)) {
         const uint8_t idx = ChannelRegistry::outputIndexFromActuator(a);
         if (idx >= HardwareConfig::channelRegistry.outputCount) return false;
@@ -1040,10 +1042,24 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
     JsonVariantConst rules = doc["rules"];
     if (present(rules)) {
         if (!rules.is<JsonArrayConst>() || rules.size() > Config::MAX_RULES) return false;
+        const char* linkIds[5] = {};
+        unsigned linkCount = 0;
         uint8_t claimedTargets[Config::MAX_RULES] = {};
         bool claimedLegacy[Config::MAX_RULES] = {};
         size_t claimedTargetCount = 0;
         for (JsonObjectConst rule : rules.as<JsonArrayConst>()) {
+            for (const char* key:Config::Rule::linkKeys) {
+                if (!validOptionalStableId(rule[key],20)) return false;
+                const char* id=rule[key] | "";
+                if (!*id) continue;
+                if (*id!='$') return false;
+                unsigned n=0;
+                while (n<linkCount && strcmp(linkIds[n],id)) ++n;
+                if (n==linkCount) {
+                    if (linkCount==5) return false;
+                    linkIds[linkCount++]=id;
+                }
+            }
             const int kind = rule["kind"] | -1;
             if(!validOptionalStableId(rule["name"], sizeof(Config::Rule::name)))return false;
             if (!validInt(rule["controller_id"], 1, 65535) ||
@@ -1085,7 +1101,7 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
                     : validRequiredStableId(rule["source"], sizeof(Config::Rule::sourceId)))) return false;
             if (kind == 2) {
                 const int targetSourceType = rule["target_source_type"] | -1;
-                if (!validInt(rule["target_source_type"], 0, 2) ||
+                if (!validInt(rule["target_source_type"], 0, 3) ||
         !validNumberFields(rule, -1000000.0f, 1000000.0f, {
             "target_fixed", "target_low", "target_high", "target_input_min", "target_input_max"
         }) ||
@@ -1097,6 +1113,7 @@ bool validateSettingsDoc(const JsonDocument& doc, bool validateHardwareDependenc
                     !(validateHardwareDependencies
                         ? validRuleId(rule["target_source"], sizeof(Config::Rule::targetSourceId), ConfigInternal::ruleSourceHandle, HardwareConfig::isSensorConfigured)
                         : validRequiredStableId(rule["target_source"], sizeof(Config::Rule::targetSourceId)))) return false;
+                if (targetSourceType == 3 && (rule["target_source"] | "")[0] != '$') return false;
                 if (targetSourceType == 2 &&
                     rule["target_input_max"].as<float>() == rule["target_input_min"].as<float>()) return false;
             }
@@ -1470,7 +1487,7 @@ bool Config::sanitizeForHardware() {
         r.offValue = constrain(r.offValue, 0.0f, 1.0f);
         r.outputMin = constrain(r.outputMin, 0.0f, 1.0f);
         r.outputMax = constrain(r.outputMax, 0.0f, 1.0f);
-        r.targetSourceType = constrain(r.targetSourceType, 0, 2);
+        r.targetSourceType = constrain(r.targetSourceType, 0, 3);
         if (!isfinite(r.targetFixed) || !isfinite(r.targetLow) || !isfinite(r.targetHigh)) { changed = true; continue; }
         if (r.targetSourceType == 2 && (!isfinite(r.targetInputMin) ||
             !isfinite(r.targetInputMax) || r.targetInputMax == r.targetInputMin)) { changed = true; continue; }

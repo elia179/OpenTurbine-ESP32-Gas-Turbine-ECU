@@ -189,7 +189,7 @@ function installedBrowser() {
         const wrap = bar.parentElement;
         const markerStyle = getComputedStyle(wrap, '::after');
         return {width:parseFloat(bar.style.width), color:getComputedStyle(bar).backgroundColor,
-          visible:getComputedStyle(wrap).display !== 'none',
+          visible:getComputedStyle(wrap).display !== 'none' && getComputedStyle(wrap).visibility !== 'hidden',
           marker:markerStyle.content, markerTop:markerStyle.top, markerBottom:markerStyle.bottom,
           high:wrap.classList.contains('shutdown-limit-high'),
           numberColor:document.getElementById(id.replace(/-gauge-bar$/, '')).style.color,
@@ -266,7 +266,7 @@ function installedBrowser() {
     assert.match(shutdownGauge.startup.totLabel, /900/);
     assert.equal(shutdownGauge.startup.n2.visible, true);
     assert.equal(shutdownGauge.startup.n2.high, false);
-    assert.match(shutdownGauge.startup.n2Label, /advisory only/);
+    assert.doesNotMatch(shutdownGauge.startup.n2Label, /advisory only/);
     for (const id of ['tit','n1'])
       assert.equal(shutdownGauge.startup[id].visible, false, `${id} has no configured scale`);
     results.push('configured limits scale and color advisory bars with safety off; only enabled trips get a shutdown marker');
@@ -544,13 +544,13 @@ function installedBrowser() {
       has_tot: true, tot_healthy: true,
       has_n1: true, n1_healthy: true
     } });
-    await page.waitForFunction(() => getComputedStyle(document.getElementById('throttle-feedback-inhibit-note')).display !== 'none');
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('throttle-feedback-inhibit-note')).visibility === 'visible');
     assert.equal(await text(page, '#tit-rise-rate-val'), '—');
     assert.equal(await text(page, '#tot-rise-rate-val'), '—');
     await page.request.post(`${base}/__sim/data`, { data: { tit_healthy: true } });
     await page.waitForFunction(() => document.getElementById('tit-rise-rate-val')?.textContent?.includes('2.5'));
     await page.request.post(`${base}/__sim/data`, { data: { tit_healthy: true, egt_source: 1, throttle_feedback_inhibited:false } });
-    await page.waitForFunction(() => getComputedStyle(document.getElementById('throttle-feedback-inhibit-note')).display === 'none');
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('throttle-feedback-inhibit-note')).visibility === 'hidden');
     await page.waitForFunction(() => document.getElementById('tot-rise-rate-val')?.textContent?.includes('2.5'));
     assert.equal(await text(page, '#tit-rise-rate-val'), '—');
     assert.equal(await text(page, '#n1-rate-val'), '+850 rpm/s');
@@ -1788,7 +1788,8 @@ function installedBrowser() {
     await page.evaluate(() => _clearDirty());
     await page.reload();
     await page.waitForSelector('#controller-overview details[data-built-in="fuel-support"]');
-    assert.equal(await page.locator('#controller-overview details[open]').count(), 0);
+    assert.equal(await page.locator('details.system-category[open]').count(),3);
+    assert.equal(await page.locator('#controller-overview details[open]:not(.system-category),#shared-settings details[open]').count(),0);
     const fuelSupportCard = page.locator('#controller-overview details[data-built-in="fuel-support"]');
     await fuelSupportCard.locator(':scope > summary').click();
     assert.equal(await fuelSupportCard.locator('.controller-subcard[open]').count(), 0);

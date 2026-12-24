@@ -1,6 +1,7 @@
 #pragma once
 #include <ArduinoJson.h>
 #include "ChannelRegistry.h"
+#include "ControlVariables.h"
 
 // ============================================================
 //  HardwareConfig — manages the hardware section of ecu_config.json
@@ -392,7 +393,8 @@ public:
         char  id[16] = {};
         uint8_t pressureInputIndex = 255;
         uint8_t pumpOutputIndex = 255;
-        uint8_t targetSource = 0; // 0=fixed, 1=effective core fuel, 2=N1, 3=N2
+        uint8_t targetSource = 0; // 0=fixed, 1=effective core fuel, 2=N1, 3=N2, 4=variable
+        uint8_t targetVariable = 255;
         uint16_t targetCentiBar = 250;
         uint16_t targetHighCentiBar = 250;
         uint16_t speedMinHundredRpm = 0;
@@ -474,16 +476,48 @@ public:
     static DiChannel diCh[MAX_DI];
 
     // ── Startup / shutdown / afterburner sequences ────────────
-    static constexpr int MAX_SEQ_BLOCKS = 16;
+    static constexpr int MAX_SEQ_BLOCKS = 32;
     static constexpr int MAX_SEQ_SIDE_ACTIONS = 4;
     static constexpr int MAX_CUSTOM_BLOCKS = 8;
     static constexpr int MAX_CUSTOM_STEPS = 8;
-    struct SeqSideAction {
-        bool    enabled = false;
+    inline static ControlVariables variables;
+    inline static char idleLinks[3][20] = {};
+    inline static constexpr const char* idleLinkKeys[] = {"idle_rpm_variable","idle_pressure_variable","idle_fuel_variable"};
+    static float linkedValue(const char* id,float fallback,float maximum) {
+        if (id[0]) {
+            const auto* v=variables.definition(variables.resolve(id));
+            if (v && v->minimum>=0 && v->maximum<=maximum) return v->value;
+        }
+        return fallback;
+    }
+    static float idleTarget(unsigned i,float fallback) {
+        return linkedValue(idleLinks[i],fallback,i==0?1000000.0f:i==1?1000.0f:100.0f);
+    }
+
+    // A sequence repeats the same handful of device IDs. Keep one immutable
+    // copy per distinct ID, including references to temporarily missing outputs.
+    static constexpr unsigned MaxActionIds = 48;
+    inline static char actionIds[MaxActionIds+1][20] = {};
+    inline static uint8_t actionIdCount = 0;
+    struct __attribute__((packed)) SeqSideAction {
+        uint8_t enabled : 1;
+        uint8_t targetSlot : 7;
         // Disabled slots match clearSeqSideActions' zero fill and live in BSS.
         // Readers explicitly assign enabled targets (255 for unresolved).
         uint8_t actuator = 0;
-        char    targetId[20] = {}; // stable output identity; survives a temporarily missing device
+        const char* targetId() const { return actionIds[targetSlot]; }
+        void setTarget(const char* id) {
+            targetSlot = 0;
+            if (!id || !*id) return;
+            for (unsigned i=1;i<=actionIdCount;++i)
+                if (!strcmp(actionIds[i],id)) { targetSlot=i; return; }
+            if (actionIdCount >= MaxActionIds) { actuator=255; return; }
+            targetSlot=++actionIdCount;
+            strcpy(actionIds[targetSlot],id);
+        }
+        uint8_t valueSource : 4;
+        uint8_t rampSource : 4;
+        float command() const { return variables.command(ControlVariables::handle(valueSource),actuator,value); }
         uint16_t transitionMs = 0; // ordinary starter change time (0-60 s); 0 = immediate
         float   value = 0.0f;  // 0.0-1.0 demand; relays use any intentional nonzero as ON
     };
@@ -491,6 +525,7 @@ public:
         uint8_t type = 0;      // 0 = set actuator, 1 = delay
         uint8_t actuator = 0;  // Set explicitly when parsed, including 255 for unresolved
         char    targetId[20] = {}; // stable output identity; never silently retargeted
+        uint8_t source = 0;
         bool    valueIsPercent = false; // preserves unresolved variable-output display values
         float   value = 0.0f;  // 0.0-1.0 actuator demand
         uint32_t delayMs = 0;  // when type == 1
@@ -509,6 +544,7 @@ public:
         uint8_t  op = 0;
         float    threshold = 0.0f;
         uint32_t stableMs = 0;       // condition must remain true continuously
+        uint8_t thresholdSource = 0, durationSource = 0, stableSource = 0;
         bool     relativeToEntry = false; // threshold is a rise/drop from entry value
         bool     exactInput = false; // registry identity, including when the input is missing
         uint8_t  stepCount = 0;
@@ -518,11 +554,30 @@ public:
     static int customBlockCount;
     static const char* customBlockLabel(const char* key);
     struct SeqWaitInput {
-        uint8_t channel = 0;
-        bool active = true;
-        bool configured = false; // absent in an older engine file: use legacy shared settings
-        uint8_t timeoutAction = 0; // 0 abort, 1 fault, 2 continue (general input only)
-        uint32_t timeoutMs = 30000;
+        uint8_t channel;
+        bool active : 1;
+        uint8_t timeSource : 3;
+        bool configured : 1;
+        uint8_t timeoutAction : 2;
+        uint16_t timeoutMs;
+        uint32_t params;
+        SeqWaitInput():channel(0),active(true),timeSource(0),configured(false),
+            timeoutAction(0),timeoutMs(30000),params(0) {}
+        // Eight optional parameter sources per placed block. Files contain
+        // stable IDs, with positions defined in sequence-editor.js.
+        float get(unsigned index,float fixed,float lo,float hi) const {
+            auto slot=(params>>(3*index))&7;
+            return slot?variables.bounded(ControlVariables::handle(slot),fixed,lo,hi):fixed;
+        }
+        void save(JsonObject item) const {
+            variables.saveLink(item,"time_variable",timeSource);
+            if (!params) return;
+            auto list=item["param_variables"].to<JsonArray>();
+            for (auto bits=params;bits;bits>>=3) {
+                const auto* v=variables.definition(ControlVariables::handle(bits&7));
+                list.add(v?v->id:"");
+            }
+        }
     };
     static char  startupSeq[MAX_SEQ_BLOCKS][24];
     static int   startupSeqLen;

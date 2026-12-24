@@ -117,6 +117,17 @@ public:
         _whileReleased = false;
         _continued = false;
         _conditionActive = false;
+        if (_def) {
+            const auto& v=HardwareConfig::variables;
+            const bool wait=_def->type==1;
+            _limit=v.bounded(ControlVariables::handle(_def->durationSource),
+                wait?_def->durationMs:_def->timeoutMs,wait?100:1,600000);
+            _stable=v.bounded(ControlVariables::handle(_def->stableSource),_def->stableMs,0,600000);
+            _threshold=_def->threshold;
+            if (_def->thresholdSource) _threshold=customThresholdToStored(_def->sensor,
+                v.bounded(ControlVariables::handle(_def->thresholdSource),
+                customThresholdToDisplay(_def->sensor,_threshold),-1e6f,1e6f));
+        }
         _entrySensorValid = _def && RulesEngine::sensorReading(_def->sensor, _entrySensorValue);
         clearWaitReason();
     }
@@ -128,7 +139,7 @@ public:
         if (_def->type == 1) {
             if (benchMode) return BlockResult::Complete;
             setWaitReason(_def->label[0] ? _def->label : _def->key);
-            return (millis() - _entryMs) >= _def->durationMs ? BlockResult::Complete : BlockResult::Running;
+            return (millis() - _entryMs) >= _limit ? BlockResult::Complete : BlockResult::Running;
         }
 
         if (_def->type == 2) {
@@ -136,18 +147,18 @@ public:
                 if (benchMode) {
                     _whileReleased = true;
                 } else {
-                    float threshold = _def->threshold;
+                    float threshold = _threshold;
                     if (_def->relativeToEntry) {
                         if (!_entrySensorValid) return waitFailed(false, 0);
                         threshold += _entrySensorValue;
                     }
                     const unsigned long now = millis();
                     const unsigned long elapsed = now - _entryMs;
-                    const unsigned long timeout = _def->timeoutMs ? _def->timeoutMs : 30000UL;
+                    const unsigned long timeout = _limit ? _limit : 30000UL;
                     const bool conditionMet = RulesEngine::sensorConditionMet(_def->sensor, _def->op, threshold);
                     if (conditionMet && !_conditionActive) _conditionSinceMs = now;
                     _conditionActive = conditionMet;
-                    const bool stable = conditionMet && (now - _conditionSinceMs) >= _def->stableMs;
+                    const bool stable = conditionMet && (now - _conditionSinceMs) >= _stable;
                     if (!stable || elapsed > timeout) {
                         if (elapsed < timeout) {
                             // Refresh only the display text at 4 Hz. Evaluate the condition every tick.
@@ -215,7 +226,7 @@ private:
         const char* op = d.op == 1 ? "<" : d.op == 2 ? ">=" : d.op == 3 ? "<=" : d.op == 4 ? "==" : ">";
         char line[80];
         snprintf(line, sizeof(line), "%s%s %s | Target %s %.5g%s",
-            sensor, d.relativeToEntry ? " change" : "", measured, op, customThresholdToDisplay(d.sensor, d.threshold), unit);
+            sensor, d.relativeToEntry ? " change" : "", measured, op, customThresholdToDisplay(d.sensor, _threshold), unit);
         if (!detail) {
             setWaitReason(line);
             return;
@@ -224,9 +235,9 @@ private:
             snprintf(detail, size, "No valid %s reading at block entry. Cannot measure change.", sensor);
         } else {
             char hold[32] = "";
-            if (d.stableMs) snprintf(hold, sizeof(hold), " for %lu ms", (unsigned long)d.stableMs);
+            if (_stable) snprintf(hold, sizeof(hold), " for %lu ms", (unsigned long)_stable);
             snprintf(detail, size, "Timed out after %.7g s. Required %s%s %s %.5g%s%s. Last %s: %s.",
-                timeout / 1000.0, sensor, d.relativeToEntry ? " change" : "", op, customThresholdToDisplay(d.sensor, d.threshold), unit, hold,
+                timeout / 1000.0, sensor, d.relativeToEntry ? " change" : "", op, customThresholdToDisplay(d.sensor, _threshold), unit, hold,
                 d.relativeToEntry ? "change" : "reading", measured);
         }
         setWaitReason(timeout ? line : detail);
@@ -239,9 +250,10 @@ private:
                 if (!_stepDelayActive) {
                     _stepMs = millis();
                     _stepDelayActive = true;
-                    describeDelay(step.delayMs);
+                    _stepDuration=HardwareConfig::variables.bounded(ControlVariables::handle(step.source),step.delayMs,10,600000);
+                    describeDelay(_stepDuration);
                 }
-                if ((millis() - _stepMs) < step.delayMs) {
+                if ((millis() - _stepMs) < _stepDuration) {
                     return BlockResult::Running;
                 }
                 clearWaitReason();
@@ -250,13 +262,16 @@ private:
                 _stepIdx++;
                 continue;
             }
-            applySequenceActuatorDemand(step.targetId, step.actuator, step.value);
+            applySequenceActuatorDemand(step.targetId, step.actuator, HardwareConfig::variables.command(
+                ControlVariables::handle(step.source),step.actuator,step.value));
             _stepIdx++;
         }
         clearWaitReason();
         return BlockResult::Complete;
     }
     const HardwareConfig::CustomBlockDef* _def = nullptr;
+    float _threshold=0;
+    uint32_t _limit=0, _stable=0, _stepDuration=0;
     uint8_t _stepIdx = 0;
     unsigned long _entryMs = 0;
     unsigned long _stepMs = 0;
@@ -335,6 +350,19 @@ public:
         }
     }
 
+    const HardwareConfig::SeqWaitInput* parameters=nullptr;
+    void sample(const HardwareConfig::SeqWaitInput& p) {
+        if (_mode==1) {
+            _durationMs=p.get(0,Config::fuelPulsePulseMs,50,2000);
+            _offMs=p.get(1,Config::fuelPulseOffMs,0,5000);
+        } else if (_mode==2) {
+            _startDemand=p.get(0,Config::fp2StartPct,0,100)/100;
+            _demand=p.get(1,Config::fp2EndPct,0,100)/100;
+            _durationMs=p.get(2,Config::fp2RampMs,100,60000);
+        } else if (!strcmp(name(),"OilPumpOn")) _demand=p.get(0,Config::oilPumpOnPct,0,100)/100;
+        else if (!strcmp(name(),"ThrottleSet")) _demand=p.get(0,Config::throttleSetPct,0,100)/100;
+        else if (!strcmp(name(),"FuelPump2Set")) _demand=p.get(0,Config::fp2DemandPct,0,100)/100;
+    }
     const char* name() override { return _name ? _name : "TargetedActuator"; }
     int8_t outputTarget() const override { return _mode < 3 ? _target : -1; }
     void onEnter() override {
@@ -346,6 +374,7 @@ public:
             _completed = RulesEngine::controllerCommand((uint16_t)_durationMs, _mode == 3);
             return;
         }
+        if (parameters) sample(*parameters);
         if (!strcmp(name(), "OilPumpOff")) EngineData::instance().oilTargetBar = 0.0f;
         if (_target >= 0) RulesEngine::applyActuatorDemand((uint8_t)_target,
             _mode == 2 ? _startDemand : _demand);
@@ -499,7 +528,157 @@ static void applyConfigOnEcuCore() {
     validateSequences(false);
 }
 
+// Shared block instances are reused. Restore every literal on entry, even
+// after another occurrence of the same block used a variable.
+static void sampleSequenceParameters(IBlock* b,const HardwareConfig::SeqWaitInput& p) {
+    const bool starterRelay=HardwareConfig::hasStarter && HardwareConfig::starterType==2;
+    const bool oilRelay=HardwareConfig::hasOilPump && HardwareConfig::oilPumpType==2;
+    if (b==&g_blkStarterSpin) {
+        auto& s=g_blkStarterSpin;
+        s.starterDemand=starterRelay?1:p.get(0,Config::starterDemand,0,100)/100;
+        s.rampPctPerSec=starterRelay?0:p.get(1,Config::starterStartupRampPctPerSec,0,200);
+        s.targetRpm=p.get(2,Config::preIgnRpm,0,50000);
+        s.timeoutMs=p.get(3,Config::starterTimeoutMs,1000,60000);
+        s.assistDemand=p.get(4,Config::starterAssistPwmPct,0,100)/100;
+        s.assistUntilRpm=p.get(5,Config::starterAssistUntilRpm,0,50000);
+        s.assistOnMs=p.get(6,Config::starterAssistOnMs,1,60000);
+        s.assistOffMs=p.get(7,Config::starterAssistOffMs,1,60000);
+    } else if (b==&g_blkOilPrime) {
+        g_blkOilPrime.startupOilDemand=p.get(0,Config::oilStartupPressure,0,20);
+        g_blkOilPrime.startupOilPct=oilRelay?100:p.get(1,Config::oilStartupPct,0,100);
+        g_blkOilPrime.timeoutMs=p.get(2,Config::startupOilArmTimeoutMs,500,30000);
+    } else if (b==&g_blkTempConfirm) {
+        g_blkTempConfirm.tempTarget=p.get(0,Config::tempConfirmTarget,0,1000);
+        g_blkTempConfirm.timeoutMs=p.get(1,Config::tempConfirmTimeoutMs,1000,60000);
+    } else if (b==&g_blkFlameConfirm) {
+        g_blkFlameConfirm.timeoutMs=p.get(0,Config::flameTimeoutMs,1000,30000);
+    } else if (b==&g_blkModifiedIdle) {
+        g_blkModifiedIdle.multiplier=p.get(0,Config::modifiedIdleMultiplier,.1,5);
+    } else if (b==&g_blkSpool) {
+        g_blkSpool.rpmTarget=p.get(0,Config::spoolRpmTarget,0,200000);
+        g_blkSpool.timeoutMs=p.get(1,Config::spoolTimeoutMs,1000,120000);
+    } else if (b==&g_blkRPMDrop) {
+        g_blkRPMDrop.rpmThreshold=p.get(0,Config::shutdownRpmDropThreshold,100,50000);
+        g_blkRPMDrop.timeoutMs=p.get(1,Config::shutdownRpmDropTimeoutMs,1000,60000);
+    } else if (b==&g_blkCooldownSpin) {
+        g_blkCooldownSpin.starterCoolPct=starterRelay?1:p.get(0,Config::cooldownStarterPct,0,100)/100;
+        g_blkCooldownSpin.oilCoolPct=oilRelay?100:p.get(1,Config::cooldownOilPct,0,100);
+        g_blkCooldownSpin.oilPressureTarget=p.get(2,Config::cooldownOilPressureTarget,.5,10);
+        g_blkCooldownSpin.totTarget=p.get(3,Config::totCooldownTarget,0,100000);
+        g_blkCooldownSpin.timeoutMs=p.get(4,Config::shutdownCooldownTimeoutMs,10000,600000);
+    } else if (b==&g_blkWaitTOTCool) {
+        g_blkWaitTOTCool.targetTot=p.get(0,Config::waitTotCoolTarget,0,500);
+        g_blkWaitTOTCool.timeoutMs=p.get(1,Config::waitTotCoolTimeoutMs,5000,600000);
+    } else if (b==&g_blkGovernorHold) {
+        g_blkGovernorHold.timeoutMs=p.get(0,Config::govHoldTimeoutMs,1000,60000);
+        g_blkGovernorHold.bandRpm=p.get(1,Config::governorBandRpm,0,1e9);
+
+    }
+}
+// Classify consumers once at configuration apply. Writers alone do not define units.
+// Codes match the editor and dashboard. Ambiguous values stay unscaled.
+static char variableSensorUnit(uint8_t id, bool delta=false) {
+    char unit='?';
+    if(ChannelRegistry::isInputSensor(id)){
+        unsigned i=ChannelRegistry::inputIndexFromSensor(id);
+        const auto& registry=HardwareConfig::channelRegistry;
+        if(i>=registry.inputCount)return '?';
+        const char* p=registry.inputs[i].purpose;
+        if(strstr(p,"pressure"))unit='b';
+        else if(strstr(p,"temperature")||!strcmp(p,"tot")||!strcmp(p,"tit"))unit='C';
+        else if(strstr(p,"_speed"))unit='r';
+        else if(!strcmp(p,"throttle")||!strcmp(p,"idle")||!strcmp(p,"ab_input"))unit='%';
+        else if(!strcmp(p,"battery_voltage"))unit='V';
+        else if(strstr(p,"current"))unit='A';
+        else if(!strcmp(p,"torque"))unit='t';
+        else if(!strcmp(p,"thrust"))unit='N';
+        else if(strstr(p,"flow"))unit='f';
+    }else{
+        static constexpr char units[]="CCrbCVr????bfbbt?%%?AAAA%??N%";
+        if(id<sizeof(units)-1)unit=units[id];
+    }
+    return delta && unit=='C'?'D':unit;
+}
+
+static void deriveVariableUnits(){
+    using H=HardwareConfig;
+    using R=Config::Rule;
+    auto& vars=H::variables;
+    if(!vars.definition(ControlVariables::Base))return;
+    vars.resetUnits();
+    for(unsigned i=0;i<3;i++)vars.noteUnit(vars.resolve(H::idleLinks[i]),"rb%"[i]);
+    for(unsigned i=0;i<H::oilLoopCount;i++)
+        if(H::oilLoops[i].targetSource==4)vars.noteUnit(H::oilLoops[i].targetVariable,'b');
+    for(int i=0;i<Config::ruleCount;i++){
+        const auto& rule=Config::rules[i];
+        auto link=[&](R::Link key,char unit){vars.noteUnit(vars.resolve(rule.link(key)),unit);};
+        if(rule.kind!=3&&!rule.useIdleAsMappingMinimum)link(R::Low,'%');
+        link(R::High,'%');
+        const auto unit=variableSensorUnit(rule.sensor);
+        if(rule.kind==0){
+            link(R::Threshold,unit);link(R::Hysteresis,variableSensorUnit(rule.sensor,true));link(R::Confirm,'m');
+        }else if(rule.kind==1){
+            link(R::InputMin,unit);link(R::InputMax,unit);
+        }else if(rule.kind==2){
+            link(R::Deadband,variableSensorUnit(rule.sensor,true));
+            link(R::Response,'g');link(R::Integral,'i');
+            if(!rule.targetSourceType)link(R::Fixed,unit);
+            else if(rule.targetSourceType==3)vars.noteUnit(rule.targetSensor,unit);
+            else{
+                if(rule.targetSourceType!=2||!rule.useIdleRpmAsTargetMinimum)link(R::TargetLow,unit);
+                link(R::TargetHigh,unit);
+                if(rule.targetSourceType==2){
+                    link(R::SourceMin,variableSensorUnit(rule.targetSensor));link(R::SourceMax,variableSensorUnit(rule.targetSensor));
+                }
+            }
+        }
+    }
+    auto slot=[&](unsigned n,char unit){if(n)vars.noteUnit(ControlVariables::handle(n),unit);};
+    auto customUnits=[&](const char* name){
+        for(int i=0;i<H::customBlockCount;i++){
+            const auto& d=H::customBlocks[i];
+            if(!d.enabled||strcmp(d.key,name))continue;
+            slot(d.durationSource,'m');slot(d.stableSource,'m');
+            slot(d.thresholdSource,variableSensorUnit(d.sensor,d.relativeToEntry));
+            for(unsigned j=0;j<d.stepCount;j++){
+                const auto& s=d.steps[j];
+                if(s.type||!ControlVariables::isHandle(s.actuator))slot(s.source,s.type?'m':'%');
+            }
+            break;
+        }
+    };
+    auto sequence=[&](int count,auto names,auto waits,auto enter,auto exitActions){
+        for(int i=0;i<count;i++){
+            customUnits(names[i]);
+            const auto& w=waits[i];
+            if(w.timeSource)slot(w.timeSource,!strcmp(names[i],"TimedDelay")?'s':'m');
+            if(w.params){
+                static constexpr struct {const char* name;const char* units;} types[]={
+                    {"OilPrime","b%m"},{"StarterSpin","%prm%rmm"},{"TempConfirm","Cm"},
+                    {"FlameConfirm","m"},{"Spool","rm"},{"ModifiedIdle","x"},{"RPMDrop","rm"},
+                    {"CooldownSpin","%%bCm"},{"WaitTOTCool","Cm"},{"GovernorHold","mr"},
+                    {"OilPumpOn","%"},{"ThrottleSet","%"},{"FuelPump2Set","%"},
+                    {"FuelPumpRamp","%%m"},{"FuelPulse","mm"}};
+                for(auto& t:types)if(!strcmp(names[i],t.name)){
+                    auto bits=w.params;
+                    for(auto u=t.units;*u;++u,bits>>=3)slot(bits&7,*u);
+                    break;
+                }
+            }
+            for(auto actions:{enter,exitActions})for(const auto& a:actions[i])if(a.enabled){
+                if(!ControlVariables::isHandle(a.actuator))slot(a.valueSource,'%');
+                slot(a.rampSource,'s');
+            }
+        }
+    };
+    sequence(H::startupSeqLen,H::startupSeq,H::startupWaitInputs,H::startupEnterActions,H::startupExitActions);
+    sequence(H::shutdownSeqLen,H::shutdownSeq,H::shutdownWaitInputs,H::shutdownEnterActions,H::shutdownExitActions);
+    sequence(H::abSeqLen,H::abSeq,H::abWaitInputs,H::abEnterActions,H::abExitActions);
+    sequence(H::abShutSeqLen,H::abShutSeq,H::abShutWaitInputs,H::abShutEnterActions,H::abShutExitActions);
+}
+
 static bool buildSequences(bool report = true) {
+    SequenceEngine::prepareParameters=sampleSequenceParameters;
     auto& hw = HardwareConfig::instance();
 
     auto isTargetedActuatorBlock = [](const char* name) {
@@ -608,6 +787,7 @@ static bool buildSequences(bool report = true) {
                        TimedDelay& delay,
                        IBlock** blocks, int& count) {
         if (strcmp(name, "TimedDelay") == 0) {
+            delay.source = waitSpec.timeSource;
             delay.dwellMs = (unsigned long)(delayMs > 0 ? delayMs : Config::timedDelayMs);
             blocks[count++] = &delay;
             return;
@@ -615,6 +795,7 @@ static bool buildSequences(bool report = true) {
         if (!strcmp(name, "WaitForInput") || !strcmp(name, "WaitForInputOff")) {
             WaitForInput& wait = _sequenceWaitInputStorage[waitInputUsed++];
             wait.blockName = !strcmp(name, "WaitForInputOff") ? "WaitForInputOff" : "WaitForInput";
+            wait.source = waitSpec.timeSource;
             wait.channelIdx = waitSpec.configured ? waitSpec.channel : Config::waitForInputChannel;
             wait.expectedState = !strcmp(name, "WaitForInputOff") ? false :
                 (waitSpec.configured ? waitSpec.active : Config::waitForInputExpected);
@@ -671,6 +852,7 @@ static bool buildSequences(bool report = true) {
         else if (!strcmp(name, "ThrottleSet"))     { purpose = "main_fuel"; demand = Config::throttleSetPct / 100.0f; }
         if (purpose) {
             TargetedActuatorBlock& targeted = _sequenceTargetedBlockStorage[targetedUsed++];
+            targeted.parameters=&waitSpec;
             targeted.bind(name, deviceTarget, purpose, demand);
             blocks[count++] = &targeted;
             return;
@@ -723,6 +905,7 @@ static bool buildSequences(bool report = true) {
                         _startupCount, _shutdownCount, _abIgnCount, _abShutCount);
     }
     validateSequences(report);
+    deriveVariableUnits();
     return true;
 }
 
@@ -1527,7 +1710,7 @@ static void validateSequences(bool report) {
             if (hw.hasGovernor && Config::governorTargetRpm > 0.0f &&
                 Config::governorTargetRpm + Config::governorBandRpm >= Config::n2RpmLimit)
                 addIssue("N2 Governor", "Governor target plus no-correction band reaches the hard N2 shutdown limit", false);
-            if (hw.hasDynamicIdle && Config::idleSource == 1 && Config::idleTargetRpm >= Config::n2RpmLimit)
+            if (hw.hasDynamicIdle && Config::idleSource == 1 && HardwareConfig::idleTarget(0,Config::idleTargetRpm) >= Config::n2RpmLimit)
                 addIssue("DynamicIdle", "N2-based idle target is at/above the hard N2 shutdown limit", false);
             if (Config::n2WarnRpm > 0.0f && Config::n2WarnRpm >= Config::n2RpmLimit)
                 addIssue("N2 Cluster Warning", "Cluster N2 warning is at/above the hard N2 shutdown limit", false);
@@ -5203,6 +5386,8 @@ void loop() {
     }
     edp.loopExecAvgMs = loopExecAvgUs / 1000.0f;
     edp.uptimeMs = nowMs;
+    for (uint8_t i = 0; i < ControlVariables::Capacity; ++i)
+        edp.internalVariableValues[i] = HardwareConfig::variables.read(ControlVariables::Base + i);
     edp.publishSnapshot(nowMs);
 
     const uint32_t loopElapsedUs = micros() - loopStartUs;

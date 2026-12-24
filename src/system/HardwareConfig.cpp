@@ -534,7 +534,7 @@ bool validateHardwareDependencies(const JsonDocument& doc, const ChannelRegistry
     return true;
 }
 
-bool validateOilLoops(JsonVariantConst loops, const ChannelRegistry* registry) {
+bool validateOilLoops(JsonVariantConst loops, const ChannelRegistry* registry, JsonVariantConst variables) {
     if (loops.isNull()) return true;
     if (!loops.is<JsonArrayConst>() || !registry) return false;
     if (loops.size() > HardwareConfig::MAX_OIL_LOOPS) return false;
@@ -580,12 +580,22 @@ bool validateOilLoops(JsonVariantConst loops, const ChannelRegistry* registry) {
         const int targetSource = loop["target_source"] | 0;
         const int lowResponse = loop["low_pressure_response"] | (int)HardwareConfig::OilFaultShutdown;
         const int feedbackResponse = loop["feedback_loss_response"] | (int)HardwareConfig::OilFaultShutdown;
-        if (targetSource < 0 || targetSource > 3 ||
+        if (targetSource < 0 || targetSource > 4 ||
             lowResponse < HardwareConfig::OilFaultDisabled || lowResponse > HardwareConfig::OilFaultImmediateStop ||
             feedbackResponse < HardwareConfig::OilFaultDisabled || feedbackResponse > HardwareConfig::OilFaultImmediateStop ||
             (loop["max_demand"] | 1.0f) < (loop["min_demand"] | 0.0f) ||
             ((targetSource == 2 || targetSource == 3) &&
              (loop["speed_max_rpm"] | 20000.0f) <= (loop["speed_min_rpm"] | 0.0f))) return false;
+        if (targetSource == 4) {
+            bool validVariable = false;
+            const char* id = loop["target_variable"] | "";
+            for (JsonObjectConst variable : variables.as<JsonArrayConst>()) {
+                if (!strcmp(variable["id"] | "", id) &&
+                    (variable["minimum"] | -1.0f) >= 0.0f &&
+                    (variable["maximum"] | 21.0f) <= 20.0f) validVariable = true;
+            }
+            if (!validVariable) return false;
+        }
         if (targetSource == 2 && !registryHasPurpose(registry, ChannelRegistry::Input, "n1_speed")) return false;
         if (targetSource == 3 && !registryHasPurpose(registry, ChannelRegistry::Input, "n2_speed")) return false;
         if (loop["enabled"] | false) {
@@ -714,6 +724,7 @@ const char* customActuatorKey(uint8_t act) {
 }
 
 const char* sequenceSourceId(uint8_t sensor) {
+    if (const auto* variable = HardwareConfig::variables.definition(sensor)) return variable->id;
     if (ChannelRegistry::isInputSensor(sensor)) {
         uint8_t idx = ChannelRegistry::inputIndexFromSensor(sensor);
         if (idx < HardwareConfig::channelRegistry.inputCount)
@@ -754,6 +765,7 @@ const char* sequenceSourceId(uint8_t sensor) {
 }
 
 int8_t sequenceSourceHandle(const char* id) {
+    if (id && id[0] == '$') return HardwareConfig::variables.resolve(id);
     if(id&&!strcmp(id,"mavlink_throttle"))return 28;
     if (!id || !id[0]) return -1;
     if (id[0] == '@') {
@@ -805,6 +817,7 @@ int8_t sequenceSourceHandle(const char* id) {
 }
 
 const char* sequenceTargetId(uint8_t act) {
+    if (const auto* variable = HardwareConfig::variables.definition(act)) return variable->id;
     if (ChannelRegistry::isOutputActuator(act)) {
         uint8_t idx = ChannelRegistry::outputIndexFromActuator(act);
         if (idx < HardwareConfig::channelRegistry.outputCount)
@@ -834,6 +847,7 @@ const char* sequenceTargetId(uint8_t act) {
 }
 
 int8_t sequenceTargetHandle(const char* id) {
+    if (id && id[0] == '$') return HardwareConfig::variables.resolve(id);
     if (!id || !id[0]) return -1;
     // A fitted device ID can also be a legacy adapter name. The device
     // lookup must win when an explicit binding has moved that adapter.
@@ -881,6 +895,9 @@ int8_t sequenceTargetHandle(const char* id) {
 }
 
 bool customActuatorIsAnalog(uint8_t act) {
+    if (ControlVariables::isHandle(act)) {
+        return HardwareConfig::variables.available(act);
+    }
     if (ChannelRegistry::isOutputActuator(act)) {
         uint8_t idx = ChannelRegistry::outputIndexFromActuator(act);
         if (idx >= HardwareConfig::channelRegistry.outputCount) return false;
@@ -952,9 +969,11 @@ void writeSeqSideActions(
             if (!a.enabled) continue;
             JsonObject item = slot.add<JsonObject>();
             item["act"] = a.actuator;
-            item["target"] = a.targetId[0] ? a.targetId : sequenceTargetId(a.actuator);
-            item["value"] = a.value;
-            if (a.transitionMs > 0) item["transition_ms"] = a.transitionMs;
+            item["target"] = a.targetId()[0] ? a.targetId() : sequenceTargetId(a.actuator);
+            item["value"] = float(a.value);
+            HardwareConfig::variables.saveLink(item,"value_variable",a.valueSource);
+            HardwareConfig::variables.saveLink(item,"ramp_variable",a.rampSource);
+            if (a.transitionMs > 0) item["transition_ms"] = uint16_t(a.transitionMs);
         }
     }
 }
@@ -974,10 +993,12 @@ void readSeqSideActions(
             const char* target = item["target"] | "";
             int act = target[0] ? sequenceActionHandle(target) : (item["act"] | -1);
             if (!target[0] && act < 0) continue;
-            if (act > 17 && !ChannelRegistry::isOutputActuator((uint8_t)act)) act = -1;
+            if (act > 17 && !ControlVariables::isHandle((uint8_t)act) && !ChannelRegistry::isOutputActuator((uint8_t)act)) act = -1;
             actions[i][out].enabled = true;
             actions[i][out].actuator = act >= 0 ? (uint8_t)act : 255;
-            strlcpy(actions[i][out].targetId, target, sizeof(actions[i][out].targetId));
+            actions[i][out].setTarget(target);
+            actions[i][out].valueSource=HardwareConfig::variables.slot(item["value_variable"]);
+            actions[i][out].rampSource=HardwareConfig::variables.slot(item["ramp_variable"]);
             actions[i][out].value = constrain(item["value"] | 0.0f, 0.0f, 1.0f);
             actions[i][out].transitionMs = (uint16_t)constrain(item["transition_ms"] | 0UL, 0UL, 60000UL);
             out++;
@@ -1001,11 +1022,15 @@ void writeCustomBlocks(JsonObject doc) {
         JsonObject item = root[static_cast<const char*>(def.key)].to<JsonObject>();
         item["label"] = static_cast<const char*>(def.label);
         item["desc"] = static_cast<const char*>(def.desc);
+        HardwareConfig::variables.saveLink(item,"time_variable",def.durationSource);
+        HardwareConfig::variables.saveLink(item,"threshold_variable",def.thresholdSource);
+        HardwareConfig::variables.saveLink(item,"stable_variable",def.stableSource);
         item["type"] = def.type == 1 ? "wait" : (def.type == 2 ? "while" : "action");
         JsonArray steps = item["steps"].to<JsonArray>();
         for (uint8_t s = 0; s < def.stepCount; s++) {
             const auto& step = def.steps[s];
             JsonObject so = steps.add<JsonObject>();
+            HardwareConfig::variables.saveLink(so,"value_variable",step.source);
             if (step.type == 1) {
                 so["type"] = "delay_ms";
                 so["val"] = step.delayMs;
@@ -1058,6 +1083,9 @@ void readCustomBlocks(const JsonDocument& doc) {
         def.desc[sizeof(def.desc) - 1] = '\0';
         const char* type = item["type"] | "action";
         def.type = strcmp(type, "wait") == 0 ? 1 : (strcmp(type, "while") == 0 ? 2 : 0);
+        def.durationSource=HardwareConfig::variables.slot(item["time_variable"]);
+        def.thresholdSource=HardwareConfig::variables.slot(item["threshold_variable"]);
+        def.stableSource=HardwareConfig::variables.slot(item["stable_variable"]);
         def.durationMs = constrain((uint32_t)(item["duration_ms"] | 1000UL), 100UL, 600000UL);
         def.timeoutMs = constrain((uint32_t)(item["timeout_ms"] | 10000UL), 0UL, 600000UL);
         const char* timeoutAction = item["timeout_action"] | "abort";
@@ -1090,6 +1118,7 @@ void readCustomBlocks(const JsonDocument& doc) {
                 if (def.stepCount >= HardwareConfig::MAX_CUSTOM_STEPS) break;
                 const char* st = step["type"] | "";
                 auto& out = def.steps[def.stepCount];
+                out.source=HardwareConfig::variables.slot(step["value_variable"]);
                 if (strcmp(st, "delay_ms") == 0) {
                     out.type = 1;
                     out.delayMs = constrain((uint32_t)(step["val"] | 0UL), 0UL, 600000UL);
@@ -1118,6 +1147,7 @@ void readCustomBlocks(const JsonDocument& doc) {
 }
 
 bool seqActionActuatorAvailable(uint8_t act) {
+    if (ControlVariables::isHandle(act)) return HardwareConfig::variables.available(act);
     if (ChannelRegistry::isOutputActuator(act)) {
         uint8_t idx = ChannelRegistry::outputIndexFromActuator(act);
         if (idx >= HardwareConfig::channelRegistry.outputCount) return false;
@@ -1272,6 +1302,12 @@ void readSeqWaitInputs(JsonVariantConst doc, const char* key, int seqLen,
         waits[i].timeoutMs = slot["timeout_ms"].as<uint32_t>();
         const char* action = slot["timeout_action"] | "abort";
         waits[i].timeoutAction = !strcmp(action, "fault") ? 1 : !strcmp(action, "continue") ? 2 : 0;
+        unsigned position=0;
+        for (auto id:slot["param_variables"].as<JsonArrayConst>()) {
+            if (position==8) break;
+            waits[i].params |= uint32_t(HardwareConfig::variables.slot(id))<<(3*position++);
+        }
+        waits[i].timeSource=HardwareConfig::variables.slot(slot["time_variable"]);
         waits[i].configured = true;
     }
 }
@@ -1467,6 +1503,8 @@ bool validateSequenceReferenceIds(JsonVariantConst doc, const ChannelRegistry* r
             if (!id || strlen(id) >= 20) return false;
         }
     }
+    const char* ids[HardwareConfig::MaxActionIds];
+    unsigned count=0;
     for (const char* key : sideKeys) {
         JsonVariantConst outer = doc[key];
         if (outer.isNull()) continue;
@@ -1475,6 +1513,15 @@ bool validateSequenceReferenceIds(JsonVariantConst doc, const ChannelRegistry* r
             if (!slot.is<JsonArrayConst>()) return false;
             for (JsonVariantConst item : slot.as<JsonArrayConst>()) {
                 if (!item.is<JsonObjectConst>() || !validTarget(item["target"])) return false;
+                const char* id = item["target"] | "";
+                if (*id) {
+                    unsigned n=0;
+                    while (n<count && strcmp(ids[n],id)) ++n;
+                    if (n==count) {
+                        if (count==HardwareConfig::MaxActionIds) return false;
+                        ids[count++]=id;
+                    }
+                }
                 JsonVariantConst transition = item["transition_ms"];
                 if (!transition.isNull()) {
                     if (!transition.is<long>() && !transition.is<unsigned long>()) return false;
@@ -3067,6 +3114,7 @@ bool HardwareConfig::saveUnified(bool preserveStoredSettings) {
 }
 
 bool HardwareConfig::isSensorConfigured(uint8_t sensor) {
+    if (ControlVariables::isHandle(sensor)) return variables.available(sensor);
     if (ChannelRegistry::isOutputCurrentSensor(sensor))
         return HardwareConfig::channelRegistry.outputCurrentSensorAvailable(sensor);
     if (ChannelRegistry::isInputSensor(sensor)) {
@@ -3150,6 +3198,9 @@ const char* HardwareConfig::defaultOutputIdForPurpose(const char* purpose) {
 }
 
 void HardwareConfig::applyDefaults() {
+    memset(idleLinks,0,sizeof idleLinks);
+    actionIdCount = 0;
+    variables.clear();
     strncpy(profileId,   OT_PROFILE_ID,   sizeof(profileId)   - 1);
     // An immutable PCB profile is the hardware identity for this installation.
     // First boot and factory reset must seed both unified-config sections with
@@ -3668,7 +3719,7 @@ void HardwareConfig::applyDefaults() {
             strlcpy(names[i], "SetOutput", sizeof(names[i]));
             enter[i][0].enabled = true;
             enter[i][0].actuator = (uint8_t)actuator;
-            strlcpy(enter[i][0].targetId, outputId, sizeof(enter[i][0].targetId));
+            enter[i][0].setTarget(outputId);
             enter[i][0].value = demand;
         }
     };
@@ -3755,7 +3806,13 @@ bool HardwareConfig::validateJson(const JsonDocument& doc, ChannelRegistry* regi
         }
         registryForValidation = registry;
     }
-    if (!validateOilLoops(doc["oil_loops"], registryForValidation)) return reject("oil loops");
+    for (const char* key:idleLinkKeys) {
+        const auto id=doc["controllers"][key];
+        if (!id.isNull() && (!id.is<const char*>() || strlen(id.as<const char*>())>=20))
+            return reject("Invalid idle variable");
+    }
+    if (!ControlVariables::valid(doc["variables"])) return reject("control variables");
+    if (!validateOilLoops(doc["oil_loops"], registryForValidation, doc["variables"])) return reject("oil loops");
     if (!validateHardwareDependencies(doc, registryForValidation)) return reject("hardware dependencies");
     if (!validateSequenceReferenceIds(doc.as<JsonVariantConst>(), registryForValidation)) return reject("sequence references");
     auto wrongContext = [](JsonArrayConst seq, const char* context) -> const char* {
@@ -3776,6 +3833,7 @@ bool HardwareConfig::validateJson(const JsonDocument& doc, ChannelRegistry* regi
              std::pair<const char*, const char*>("shutdown_seq", "shutdown"),
              std::pair<const char*, const char*>("ab_seq", "ab_ignition"),
              std::pair<const char*, const char*>("ab_shut_seq", "ab_shutdown")}) {
+        if (doc[check.first].size()>MAX_SEQ_BLOCKS) return reject("Sequence exceeds 32 blocks");
         if (const char* block = wrongContext(doc[check.first].as<JsonArrayConst>(), check.second)) {
             static char contextError[96];
             snprintf(contextError, sizeof(contextError), "%s block %s is not valid in %s",
@@ -3827,6 +3885,12 @@ bool HardwareConfig::fromJson(char* json, size_t len,
 
 // ── _fromDoc ─────────────────────────────────────────────────
 void HardwareConfig::_fromDoc(const JsonDocument& doc) {
+    actionIdCount = 0;
+    if (!variables.load(doc["variables"])) {
+        variables.clear();
+        inhibitStartForHardwareConfigFailure("Cannot load internal control variables.");
+        return;
+    }
     if(!channelRegistry.fromJson(doc["channel_registry"].as<JsonObjectConst>(), PcbProfileManager::active()?PcbProfileResolver::resolveChannel:nullptr)){
         channelRegistry.clear();
         inhibitStartForHardwareConfigFailure(ChannelRegistry::validationError()[0]?ChannelRegistry::validationError():"Cannot read hardware channel assignments.");
@@ -4856,6 +4920,7 @@ void HardwareConfig::_fromDoc(const JsonDocument& doc) {
     }
 
     auto contrl = doc["controllers"];
+    for (unsigned i=0;i<3;i++) strlcpy(idleLinks[i],contrl[idleLinkKeys[i]] | "",20);
     if (!contrl["oil_loop"].isNull())      hasOilLoop      = contrl["oil_loop"].as<bool>();
     if (!contrl["dynamic_idle"].isNull())  hasDynamicIdle  = contrl["dynamic_idle"].as<bool>();
     if (!contrl["governor"].isNull())      hasGovernor     = contrl["governor"].as<bool>();
@@ -4883,7 +4948,8 @@ void HardwareConfig::_fromDoc(const JsonDocument& doc) {
             l.pressureInputIndex = inputIndex(src["pressure_input"] | "");
             l.pumpOutputIndex = outputIndex(src["pump_output"] | "");
             l.enabled = src["enabled"] | false;
-            l.targetSource = (uint8_t)constrain(src["target_source"] | 0, 0, 3);
+            l.targetSource = (uint8_t)constrain(src["target_source"] | 0, 0, 4);
+            if (l.targetSource == 4) l.targetVariable = variables.resolve(src["target_variable"] | "");
             l.targetCentiBar = (uint16_t)constrain((int)((src["target_bar"] | 2.5f) * 100.0f), 0, 2000);
             l.targetHighCentiBar = (uint16_t)constrain((int)((src["target_high_bar"] | (l.targetCentiBar / 100.0f)) * 100.0f), 0, 2000);
             l.speedMinHundredRpm = (uint16_t)constrain((int)((src["speed_min_rpm"] | 0.0f) / 100.0f), 0, 65535);
