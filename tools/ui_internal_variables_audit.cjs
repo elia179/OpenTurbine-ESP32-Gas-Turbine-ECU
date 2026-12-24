@@ -197,8 +197,13 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
       });
       assert.deepEqual(numericChecks,{mode:'pct',on:1,off:0});
       const variables=await page.evaluate(()=>hwCfg.variables.map((v,i)=>({...v,value:i===0?2.8:1})));
-      await page.goto(base+'/');
-      await page.waitForFunction(()=>_lastData);
+      const loadDashboard=async navigate=>{
+        const [response]=await Promise.all([page.waitForResponse(base+'/api/telemetry'),navigate()]);
+        assert.equal(response.status(),200);
+        assert.equal((await response.json()).mode,'STANDBY');
+        await page.waitForFunction(()=>_lastData);
+      };
+      await loadDashboard(()=>page.goto(base+'/'));
       await page.evaluate(v=>applyData({..._lastData,internal_variables:v}),variables);
       const card=page.locator('#internal-variable-'+variable.id.slice(1));
       await card.waitFor({state:'attached'});
@@ -221,8 +226,13 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
       assert.equal(await display('%',34),'34 %');
       assert.equal(await display('',4),'4');
       await page.evaluate(()=>{setPressUnit('bar',false);setTempUnit('C',false)});
-      await page.reload();
-      await page.waitForFunction(()=>_lastData);
+      // Match dashboard navigation so WebKit doesn't tear down an active REST response.
+      assert.equal(await page.evaluate(()=>{
+        window.dispatchEvent(new Event('ot:navigation-prepare'));
+        return window.OTWaitForTelemetryIdle(1600);
+      }),true,'dashboard telemetry must drain before reload');
+      assert.deepEqual(errors,[]);
+      await loadDashboard(()=>page.reload());
       await page.evaluate(v=>applyData({..._lastData,internal_variables:v}),variables);
       await card.waitFor();
       assert.equal(await other.isVisible(),false);
