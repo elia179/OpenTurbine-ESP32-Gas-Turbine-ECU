@@ -125,9 +125,9 @@ const {guidedFixture,example:e}=require('./guided_build_fixture.cjs');
     await open('[data-built-in="fuel-support"]');await open('[data-built-in="fuel-support"] [data-subcard="Idle"]');await page.locator('#cf-fi_mode').selectOption('1');
     await open('[data-controller-output="main_fuel"]');
     await fill(page.getByLabel('Controller name',{exact:true}),'Main Fuel N2 Governor');await labelControl('Control method').selectOption({label:'Hold a feedback target'});await labelControl('Feedback signal').selectOption('n2_main');
-    await labelControl('How is the target selected?').selectOption({label:'Fixed value'});await fill(labelControl('Target (RPM)'),e.n2_target_rpm);
-    await fill(labelControl('Minimum output (%)'),e.fuel_idle_pct);await fill(labelControl('Maximum output (%)'),e.fuel_max_pct);
-    assert.equal(await labelControl('Feedback signal').inputValue(),'n2_main');assert.equal(await labelControl('Minimum output (%)').inputValue(),String(e.fuel_idle_pct));
+    await labelControl('How is the target selected?').selectOption({label:'Fixed value'});await fill(page.getByRole('spinbutton',{name:'Target (RPM)',exact:true}),e.n2_target_rpm);
+    await fill(page.getByRole('spinbutton',{name:'Minimum output (%)',exact:true}),e.fuel_idle_pct);await fill(page.getByRole('spinbutton',{name:'Maximum output (%)',exact:true}),e.fuel_max_pct);
+    assert.equal(await labelControl('Feedback signal').inputValue(),'n2_main');assert.equal(await page.getByRole('spinbutton',{name:'Minimum output (%)',exact:true}).inputValue(),String(e.fuel_idle_pct));
     await saveControllers();saved=await(await page.request.get(base+'/api/ecu_config')).json();assert.equal(saved.settings.rules.length,1);assert.equal(saved.settings.rules[0].kind,2);assert.equal(saved.settings.rules[0].target_fixed,e.n2_target_rpm);assert.equal(saved.settings.dynamic_idle.fuel_mode,1);
     assert.deepEqual(errors,[]);console.log('Build 2 automatic idle and Build 3 fuel-controller conversion reproduced and persisted without a second owner.');
   }finally{await browser.close();}

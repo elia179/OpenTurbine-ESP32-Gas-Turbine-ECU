@@ -50,9 +50,11 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    }
    await page.goto(base+'/controllers.html#oil-pressure-control');
    await page.locator('#oil-loop-controller-0').waitFor({state:'attached'});
-   assert.equal(await page.locator('.config-group[data-group="safety"]').evaluate(el=>{
+   const shared=page.locator('#shared-settings.system-category');
+   assert.equal(await shared.locator('.config-group[data-group="safety"]').count(),1,'Protection belongs under Shared settings');
+   assert.equal(await shared.evaluate(el=>{
     const probe=document.createElement('span');probe.style.color='var(--accent)';el.append(probe);
-    const matches=getComputedStyle(el).borderInlineStartWidth==='3px' && getComputedStyle(el).borderInlineStartColor===getComputedStyle(probe).color;
+    const matches=getComputedStyle(el).borderTopWidth==='3px' && getComputedStyle(el).borderTopColor===getComputedStyle(probe).color;
     probe.remove();return matches;
    }),true);
    assert.equal(await page.locator('#protection-low_oil #cf-oil_rm').count(),0,'do not expose an ignored global threshold for a named loop');
