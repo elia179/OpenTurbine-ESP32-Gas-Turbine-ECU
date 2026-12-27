@@ -1678,6 +1678,7 @@ function installedBrowser() {
     assert.equal(await page.locator('#cf-ab_ui').count(), 0);
     results.push('Controllers removes afterburner-only settings when their output controller hardware is unavailable');
     await page.goto(`${base}/sequence.html`);
+    await page.waitForFunction(() => typeof _seqLoading !== 'undefined' && !_seqLoading);
     assert.equal(await page.locator('.seq-tab', { hasText: 'Control Rules' }).count(), 0);
     assert.equal((await page.evaluate(() => getEnabledSensors().map(row => row.key))).includes('p1'), false);
     assert.equal((await page.evaluate(() => getEnabledActuators().map(row => row.key))).includes('bleed_valve'), false);

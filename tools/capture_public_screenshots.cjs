@@ -33,6 +33,7 @@ async function installPublicExample(page) {
   const outputPins = { main_fuel: 21, starter: 22, oil_pump: 23, fuel_shutoff: 25, igniter: 26, cooling_fan: 27 };
   hardware.channel_registry.inputs.forEach(channel => {
     channel.pin = inputPins[channel.id];
+    if (channel.id === 'tot_main') channel.name = 'TOT';
     if (channel.id === 'oil_temperature') Object.assign(channel, { temp_interface: 4, ntc_beta: 3950, ntc_r0: 10000, ntc_r_fixed: 10000 });
     if (channel.id === 'battery_voltage') channel.analog_divider = 4.7;
   });
@@ -180,13 +181,18 @@ async function capture(page, route, file, selector, scrollToSelector = false) {
     await page.setViewportSize({width:1000,height:936});
     await capture(page, 'index.html', 'hero-dashboard.png', '#n1-card');
     await page.locator('#oil-card').screenshot({path:path.join(output,'guided-builds','dashboard-oil-trend.png')});
-    await page.setViewportSize({width:1800,height:1050});
+    // Page previews use an ordinary small-window layout at a higher density, so
+    // that the text stays readable when the site shows them side by side.
+    const preview = await browser.newPage({ viewport: { width: 960, height: 560 }, deviceScaleFactor: 1.875, locale: 'en-US' });
+    await prepare(preview);
     await setRunState(page, { mode: 'STANDBY', last_event: 'STANDBY', uptime_s: 0, n1: 0, tot: 24, oil: 0, oil_raw: 500, oil_temp: 24, throttle_demand: 0, throttle_input_us: 1000, throttle_input_norm: 0, rc_throttle_norm: 0, idle_input_type: 'none', idle_input_us: 0, oil_pct: 0, flame: false });
-    await capture(page, 'hardware.html', 'hardware-page.png', '#hardware-inputs-panel', true);
-    await capture(page, 'controllers.html', 'controllers-page.png', '.cfg-workspace-card');
-    await capture(page, 'system.html', 'system-page.png', '.cfg-workspace-card');
-    await capture(page, 'calibration.html', 'calibration-page.png', '#throttle-cal-row');
-    await capture(page, 'sequence.html', 'sequence-page.png', '#list-startup');
+    await capture(preview, 'hardware.html', 'hardware-page.png', '#hardware-inputs-panel');
+    await capture(preview, 'controllers.html', 'controllers-page.png', '.cfg-workspace-card');
+    await capture(preview, 'safety.html', 'safety-page.png', '[data-protection="n1"]');
+    await capture(preview, 'calibration.html', 'calibration-page.png', '#throttle-cal-row');
+    await capture(preview, 'sequence.html', 'sequence-page.png', '#list-startup .block-card');
+    await page.setViewportSize({ width: 1800, height: 1050 });
+    await page.goto(`${base}/sequence.html`);
     const finalChecks = page.locator('#list-startup [data-block="SafetyHold"]');
     await finalChecks.locator('.block-header').click();
     await finalChecks.locator('[data-pkey="final_check_egt_enabled"] input').check();
@@ -197,7 +203,7 @@ async function capture(page, route, file, selector, scrollToSelector = false) {
       style:'#sequence-save-bar, .ot-save-handle { visibility: hidden !important; }'
     });
     await setRunState(page, { mode: 'STANDBY', last_event: 'STANDBY', uptime_s: 0, n1: 0, tot: 24, oil: 0, oil_raw: 500, oil_temp: 24, throttle_demand: 0, throttle_input_us: 1000, throttle_input_norm: 0, rc_throttle_norm: 0, idle_input_type: 'none', idle_input_us: 0, oil_pct: 0, flame: false });
-    await capture(page, 'tools.html', 'tools-page.png', '#tool-area');
+    await capture(preview, 'tools.html', 'tools-page.png', '#tool-area');
     const heroData = fs.readFileSync(path.join(output, 'hero-dashboard.png')).toString('base64');
     const logoData = fs.readFileSync(path.join(output, 'openturbine-logo.png')).toString('base64');
     const social = await browser.newPage({ viewport: { width: 1280, height: 640 }, deviceScaleFactor: 1 });

@@ -47,7 +47,7 @@ CURRENT_GUIDANCE_SOURCES = [
     ROOT / "libraries/OpenTurbineMavlink/src/OpenTurbineMavlinkClient.h",
 ]
 REQUIRED_IMAGES = [
-    "hero-dashboard.png", "hardware-page.png", "controllers-page.png", "system-page.png",
+    "hero-dashboard.png", "hardware-page.png", "controllers-page.png", "safety-page.png",
     "calibration-page.png", "sequence-page.png", "tools-page.png",
     "social-preview.png", "system-overview.svg",
 ]

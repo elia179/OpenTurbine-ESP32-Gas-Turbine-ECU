@@ -333,7 +333,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await oilPumpEdit.click();
     assert.equal(await oilPumpEdit.getAttribute('aria-expanded'), 'false');
     await oilPumpEdit.click();
-    assert.match((await oilPumpCard.textContent()).trim(), /Flow sensing & monitoring.*Main oil-pump flow sensor.*Pulses \/ litre.*Minimum flow.*Safety & Limits.*Oil Pressure Safety/is);
+    assert.match((await oilPumpCard.textContent()).trim(), /Flow sensing & monitoring.*Main oil-pump flow sensor.*Pulses \/ litre.*Minimum flow.*Safety → Oil pressure/is);
     assert.match((await oilPumpCard.textContent()).trim(), /Current sensing.*Calibration page/is);
     assert.equal(await oilPumpCard.locator(`a[href="/controllers.html?v=${webRevision}#cf-oil_mm"]`).count(), 1);
     assert.equal(await oilPumpCard.locator(`a[href="/controllers.html?v=${webRevision}#cf-so_en"]`).count(), 1);

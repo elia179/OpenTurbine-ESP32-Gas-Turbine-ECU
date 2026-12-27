@@ -600,7 +600,11 @@ const setups = [
       }
       await api('POST', '/__sim/data', {mode:'STANDBY', config_locked:false});
       await page.goto(`${base}/controllers.html#${setup.id}`);
-      await page.waitForSelector('#btn-save');
+      // Save stays out of sight until something changes, so wait for the
+      // settings themselves to be drawn.
+      await page.waitForFunction(() => typeof hwCfg === 'object' && hwCfg?.channel_registry &&
+        document.querySelector('#cfg-form')?.childElementCount > 0 && document.querySelector('#btn-save'));
+      await page.waitForTimeout(150);
       await assertVisibleTextClean(page, `${setup.id} config`);
       if (setup.id === 'monitoring_only_hand_fuel') {
         assert.equal(await page.locator('#controller-overview [data-controller-output="main_fuel"]').count(), 0,
@@ -672,6 +676,7 @@ const setups = [
       await page.waitForFunction(() => document.body.textContent.includes('Calibration'));
       await assertVisibleTextClean(page, `${setup.id} calibration`);
       if (setup.id === 'pressure_torque_protected_test_turbine') {
+        await page.locator('#torque-cal-row').waitFor({ state: 'visible' });
         assert.equal(await page.locator('#torque-cal-row').isVisible(), true,
           'NAU7802 torque channel must remain fitted on Calibration');
         await page.locator('#torque-cal-row .sensor-name').click();
