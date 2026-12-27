@@ -1,3 +1,5 @@
+> **UI development preview** · [Run the simulator, review screenshots and start contributing](preview/README.md). Hardware validation is pending.
+
 <p align="center"><img src="site/assets/images/openturbine-logo.png" width="128" height="128" alt="OpenTurbine turbine-wheel logo"></p>
 
 <h1 align="center">OpenTurbine</h1>
