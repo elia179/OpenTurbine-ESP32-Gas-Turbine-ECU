@@ -35,7 +35,7 @@ Only continue when you used the official OpenTurbine download link above. In Sma
 
 Normal installation does not require understanding checksums or file hashes. The Setup Tool automatically verifies the firmware package it downloads. Releases also include `.sha256` files for developers and users who deliberately want optional advanced verification.
 
-If a USB driver is missing, the tool identifies the connected CP210x or WCH bridge and opens the matching official vendor download page. Install that vendor driver yourself, reconnect the board, then choose **Try Again**. The tool does not install drivers silently. A busy COM port may instead mean a serial monitor or another program is using it.
+If a USB driver is missing, the tool identifies the connected CP210x or WCH bridge and opens the matching official vendor download page. Install that vendor driver yourself, reconnect the board, then choose **Try again**. The tool does not install drivers silently. A busy COM port may instead mean a serial monitor or another program is using it.
 
 ### Linux, macOS, or manual PlatformIO installation
 

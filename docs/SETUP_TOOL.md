@@ -3,7 +3,7 @@
 Release packages must contain firmware and web assets built from the same commit
 and must report the packaged version/target/build during post-install verification.
 
-Setup Tool 0.8.0 uses package schema 5. It offers Classic ESP32, generic S3, and a separate S3 N8R2 image for 2 MB Quad PSRAM. OpenTurbine PCB v1.0 selects the N8R2 image. OpenTurbine PCB V2 selects the generic S3 image for 8 MB flash. Use the profile that matches the PCB revision.
+Setup Tool 0.9.0 uses package schema 5. It offers Classic ESP32, generic S3, and a separate S3 N8R2 image for 2 MB Quad PSRAM. OpenTurbine PCB v1.0 selects the N8R2 image. OpenTurbine PCB V2 selects the generic S3 image for 8 MB flash. Use the profile that matches the PCB revision.
 
 Wi-Fi updates ask for the initial connection once, then check both restarts automatically. If a long Wi-Fi interruption expires the dashboard transfer, the tool rechecks that the engine is safe and restarts the complete dashboard set once. It does not resend firmware; a second failure or a safety rejection stops the update.
 Verification reports identity and per-file progress, retries transient reads and

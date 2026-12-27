@@ -34,37 +34,20 @@ import (
 )
 
 const (
-	appVersion                  = "0.8.0"
+	appVersion                  = "0.9.0"
 	packageCompatibilityVersion = "0.8.0"
 	requiredPackageSchema       = 5
 	appTitle                    = "OpenTurbine Setup Tool"
+	homeTitle                   = "What do you want to do?"
 	ecuBaseURL                  = "http://192.168.4.1"
 	defaultPackageURL           = "https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/latest/download/OpenTurbine_Recommended.zip"
+	eraseButtonLabel            = "Erase board and install"
 	cleanSafetyButtonLabel      = "Continue to board selection"
 	updateSafetyButtonLabel     = "Continue with safe update"
 	maxPackageDownloadBytes     = int64(512 << 20)
 	maxPackageEntries           = 4096
 	maxPackageFileBytes         = int64(128 << 20)
 	maxPackageExpandedBytes     = int64(768 << 20)
-)
-
-var (
-	colBg         = rgb(17, 21, 24)
-	colHeader     = rgb(23, 28, 33)
-	colPanel      = rgb(30, 37, 43)
-	colPanelSoft  = rgb(37, 45, 52)
-	colBorder     = rgb(61, 75, 90)
-	colBorderSoft = rgb(44, 54, 64)
-	colText       = rgb(231, 239, 245)
-	colTextMuted  = rgb(170, 185, 199)
-	colTextSoft   = rgb(131, 149, 169)
-	colAccent     = rgb(42, 194, 190)
-	colAccent2    = rgb(255, 184, 72)
-	colAccentDark = rgb(21, 101, 105)
-	colInfoBg     = rgb(32, 40, 58)
-	colInfoBorder = rgb(54, 82, 124)
-	colInfoText   = rgb(215, 229, 255)
-	colTitleBar   = rgb(58, 62, 66)
 )
 
 var webAssets = []string{
@@ -535,6 +518,7 @@ type NativeUI struct {
 	fontBody    uintptr
 	fontSmall   uintptr
 	fontButton  uintptr
+	appIcon     uintptr
 
 	mu                 sync.Mutex
 	screen             screenKind
@@ -563,6 +547,8 @@ type NativeUI struct {
 	selectedPCBProfile string
 	driverChoices      []driverChoice
 	hoverAction        string
+	focusAction        string
+	homeSubtitle       string // names the verified package after every return
 
 	pending *uiUpdate
 }
@@ -590,6 +576,7 @@ type uiUpdate struct {
 var globalUI *NativeUI
 
 func runGUI(app *App) {
+	startGdiplus()
 	ui := &NativeUI{app: app}
 	globalUI = ui
 	threadID, _, _ := procGetCurrentThreadId.Call()
@@ -597,6 +584,7 @@ func runGUI(app *App) {
 	hInst, _, _ := procGetModuleHandleW.Call(0)
 	arrow, _, _ := procLoadCursorW.Call(0, cursorArrow)
 	appIcon := loadAppIcon(hInst)
+	ui.appIcon = appIcon
 	className := utf16Ptr("OpenTurbineSetupToolModernWindow")
 	wc := wndClassEx{
 		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
@@ -618,7 +606,7 @@ func runGUI(app *App) {
 	// The normal layout is intentionally roomy: both install paths fit beside
 	// each other and longer safety/instruction text does not start scrolled.
 	dpi := systemDPI()
-	windowW, windowH := scaleForDPI(1240, dpi), scaleForDPI(820, dpi)
+	windowW, windowH := scaleForDPI(1080, dpi), scaleForDPI(740, dpi)
 	if windowW > workW-24 {
 		windowW = workW - 24
 	}
@@ -776,11 +764,11 @@ func loadAppIcon(hInst uintptr) uintptr {
 }
 
 func (ui *NativeUI) createResources() {
-	ui.fontTitle = createFont(-24, 700)
-	ui.fontHeading = createFont(-20, 700)
-	ui.fontBody = createFont(-16, 400)
-	ui.fontSmall = createFont(-14, 400)
-	ui.fontButton = createFont(-16, 700)
+	ui.fontTitle = createFont(-26, 700)
+	ui.fontHeading = createFont(-18, 600)
+	ui.fontBody = createFont(-15, 400)
+	ui.fontSmall = createFont(-13, 400)
+	ui.fontButton = createFont(-15, 600)
 }
 
 func setProcessDPIAware() {
@@ -839,7 +827,7 @@ func (ui *NativeUI) scroll(wheelDelta int) {
 
 func (ui *NativeUI) handleKey(key uintptr) bool {
 	if key != vkEscape {
-		return false
+		return ui.handleNavigationKey(key)
 	}
 	ui.mu.Lock()
 	screen := ui.screen
@@ -893,8 +881,8 @@ func (ui *NativeUI) updateHover(x, y int) {
 func (ui *NativeUI) showHome() {
 	ui.mu.Lock()
 	ui.screen = screenHome
-	ui.title = appTitle
-	ui.subtitle = "Ready. Simple setup and updates for OpenTurbine boards."
+	ui.title = homeTitle
+	ui.subtitle = ui.homeSubtitle
 	ui.body = ""
 	ui.detail = ""
 	ui.mode = ""
@@ -916,8 +904,8 @@ func (ui *NativeUI) showHome() {
 func (ui *NativeUI) showPreparing() {
 	ui.mu.Lock()
 	ui.screen = screenRunning
-	ui.title = "Preparing OpenTurbine Setup Tool"
-	ui.subtitle = "Stay connected to your normal internet Wi‑Fi."
+	ui.title = "Getting the setup files ready"
+	ui.subtitle = "Stay connected to your normal internet Wi-Fi."
 	ui.body = "Checking setup files. The tool will download anything missing before it opens."
 	ui.detail = "After this, choose either a clean USB install (erases the board) or a Wi-Fi update (keeps the engine setup)."
 	ui.mode = ""
@@ -944,7 +932,7 @@ func (ui *NativeUI) prepareThenShowHome() {
 		if percent > 96 {
 			percent = 96
 		}
-		ui.update(uiUpdate{screen: screenRunning, title: "Preparing OpenTurbine Setup Tool", subtitle: "Stay connected to your normal internet Wi‑Fi.", body: line, detail: "The setup tool will open automatically when the required files are ready.", step: 1, totalSteps: 2, progress: percent, appendLog: []string{line}})
+		ui.update(uiUpdate{screen: screenRunning, title: "Getting the setup files ready", subtitle: "Stay connected to your normal internet Wi-Fi.", body: line, detail: "The setup tool will open automatically when the required files are ready.", step: 1, totalSteps: 2, progress: percent, appendLog: []string{line}})
 	}
 	logf("Checking for the recommended OpenTurbine files.", 12)
 	if _, err := ui.app.ensurePackageWithProgress(logf); err != nil {
@@ -952,28 +940,33 @@ func (ui *NativeUI) prepareThenShowHome() {
 		ui.update(uiUpdate{screen: screenError, title: "Setup files not ready", subtitle: "The tool could not download or check the required files.", body: body, detail: oneLine(err.Error()), step: 0, totalSteps: 0, progress: 0, primary: "Retry", secondary: "Choose package", done: true, appendLog: []string{"ERROR: " + err.Error()}})
 		return
 	}
-	ui.update(uiUpdate{screen: screenRunning, title: "Preparing OpenTurbine Setup Tool", subtitle: "Setup files ready.", body: "Required files are ready. Opening the setup tool.", detail: "", step: 2, totalSteps: 2, progress: 100, appendLog: []string{"Required files are ready."}})
+	ui.update(uiUpdate{screen: screenRunning, title: "Getting the setup files ready", subtitle: "Setup files ready.", body: "Required files are ready. Opening the setup tool.", detail: "", step: 2, totalSteps: 2, progress: 100, appendLog: []string{"Required files are ready."}})
 	time.Sleep(500 * time.Millisecond)
 	pkg, _ := ui.app.ensurePackage()
-	subtitle := "Ready. Simple setup and updates for OpenTurbine boards."
+	subtitle := "Choose what matches your board."
 	if pkg != nil {
-		subtitle = "Ready. Verified OpenTurbine package " + packageVersion(pkg) + ". Choose an install or update."
+		subtitle = "OpenTurbine " + packageVersion(pkg) + " is downloaded and verified. Choose what matches your board."
 	}
-	ui.update(uiUpdate{screen: screenHome, title: appTitle, subtitle: subtitle})
+	ui.mu.Lock()
+	ui.homeSubtitle = subtitle
+	ui.mu.Unlock()
+	ui.update(uiUpdate{screen: screenHome, title: homeTitle, subtitle: subtitle})
 }
 
 func (ui *NativeUI) showSafety(mode string) {
-	subtitle := "For a blank board or a clean reinstall, connected by USB."
-	body := "This is a CLEAN INSTALL. It erases the entire selected ESP32, including any existing OpenTurbine settings, calibration, logs, and Wi-Fi password. Use the Wi-Fi Update option instead when you want to keep an existing engine setup.\n\nIf this board still runs OpenTurbine and you may need its setup, cancel now and download the complete engine file from System → Maintenance → Backup & restore before returning here. The installer cannot recover data after erase.\n\nDisconnect relays, pumps, starters, igniters, servos, valves, and anything else that could move, heat, spark, or start fuel flow. Pins can briefly change state while the board is erased, flashed, or restarted.\n\nAfter installation, treat the ECU as unconfigured. Check Hardware, Controllers, Calibration, and Sequence before reconnecting engine outputs."
+	title := "Before you install"
+	subtitle := "For a new board, or to start over. Connected by USB."
+	body := "## This erases the whole board\n• Settings, calibration, logs and the Wi-Fi password are deleted. The installer cannot bring them back.\n• Need the setup that is on it now? Go back and download it first: System → Maintenance → Backup and restore.\n\n## Make the engine safe\n• Disconnect pumps, starter, igniter, valves, servos and relays.\n• Outputs can switch briefly while the board is erased, written and restarted.\n\n## After the install\n• Treat the ECU as unconfigured. Check Hardware, Controllers, Calibration, Safety and Sequence before you reconnect any output."
 	primary := cleanSafetyButtonLabel
 	if mode == "update" {
-		subtitle = "For a working OpenTurbine board; keeps its engine setup."
-		body = "This is an UPDATE, not a reset. It updates the firmware and dashboard over Wi-Fi. Existing hardware settings, engine settings, calibration, logs, profile name, and Wi-Fi password remain on the board. The tool also saves and validates a complete engine file before uploading anything.\n\nBefore continuing:\n\nStop the engine, make sure no actuator test is running, and physically make fuel, ignition, starter, and other dangerous outputs safe. Keep board power stable until the update finishes.\n\nAfter updating, review Hardware, Controllers, Calibration, and Sequence before using fuel."
+		title = "Before you update"
+		subtitle = "For a board that already runs OpenTurbine. Connected by Wi-Fi."
+		body = "## Your setup stays on the board\n• Hardware, settings, calibration, logs, engine name and Wi-Fi password are kept.\n• A complete backup is saved and checked on this computer before anything is sent.\n\n## Make the engine safe\n• Stop the engine and any output test.\n• Physically make fuel, ignition, starter and other dangerous outputs safe.\n• Keep the board powered until the update finishes.\n\n## After the update\n• Review Hardware, Controllers, Calibration, Safety and Sequence before you use fuel."
 		primary = updateSafetyButtonLabel
 	}
 	ui.update(uiUpdate{
 		screen:     screenSafety,
-		title:      "Safety check",
+		title:      title,
 		subtitle:   subtitle,
 		body:       body,
 		mode:       mode,
@@ -1006,141 +999,146 @@ func (ui *NativeUI) startJob(mode string) {
 func (ui *NativeUI) click(x, y int) {
 	ui.mu.Lock()
 	zones := append([]clickZone(nil), ui.zones...)
-	screen := ui.screen
-	mode := ui.pendingMode
-	job := ui.activeJob
+	ui.focusAction = ""
 	ui.mu.Unlock()
+	// Every state-changing action has an explicit painted click zone. Never
+	// infer one from a click elsewhere in the window.
 	for _, z := range zones {
 		if pointInRect(x, y, z.r) {
-			if strings.HasPrefix(z.action, "selectBoard:") && job != nil {
-				select {
-				case job.actionCh <- z.action:
-				default:
-				}
-				return
-			}
-			if strings.HasPrefix(z.action, "pcbProfile:") && job != nil {
-				ui.mu.Lock()
-				ui.selectedPCBProfile = z.action
-				ui.mu.Unlock()
-				ui.invalidate()
-				return
-			}
-			switch z.action {
-			case "new":
-				ui.showSafety("new")
-			case "update":
-				ui.showSafety("update")
-			case "start":
-				ui.startJob(mode)
-			case "back":
-				ui.showHome()
-			case "continue":
-				ui.mu.Lock()
-				canContinue := ui.screen == screenWait
-				if canContinue {
-					ui.screen = screenRunning
-					ui.primary = ""
-				}
-				ui.mu.Unlock()
-				if job != nil && canContinue {
-					select {
-					case job.continueCh <- struct{}{}:
-					default:
-					}
-				}
-			case "cancelWait":
-				if job != nil {
-					select {
-					case job.cancelCh <- struct{}{}:
-					default:
-					}
-				}
-			case "rescanUSB":
-				if job != nil {
-					select {
-					case job.actionCh <- "rescan":
-					default:
-					}
-				}
-			case "pcbProfileContinue":
-				if job != nil {
-					ui.mu.Lock()
-					selected := ui.selectedPCBProfile
-					ui.mu.Unlock()
-					if selected != "" {
-						select {
-						case job.actionCh <- selected:
-						default:
-						}
-					}
-				}
-			case "home":
-				ui.showHome()
-			case "retryPrepare":
-				if ui.activeJob == nil {
-					ui.showPreparing()
-					go ui.prepareThenShowHome()
-				}
-			case "choosePackage":
-				ui.chooseLocalPackage()
-			case "openBackup":
-				ui.openBackupFolder()
-			case "openDashboard":
-				ui.openDashboard()
-			case "copyLog":
-				ui.copyLogToClipboard()
-			case "driverCP210x":
-				if job != nil {
-					select {
-					case job.actionCh <- "cp210x":
-					default:
-					}
-				}
-			case "driverWCH":
-				if job != nil {
-					select {
-					case job.actionCh <- "wch":
-					default:
-					}
-				}
-			case "retryUSB":
-				if job != nil {
-					select {
-					case job.actionCh <- "retry":
-					default:
-					}
-				}
-			case "cancelUSB":
-				if job != nil {
-					select {
-					case job.actionCh <- "cancel":
-					default:
-					}
-				}
-			case "pcbProfileCustom":
-				if job != nil {
-					if path := ui.choosePCBProfileFile(); path != "" {
-						select {
-						case job.actionCh <- "pcbProfileCustom:" + path:
-						default:
-						}
-					}
-				}
-			case "details":
-				ui.mu.Lock()
-				ui.showDetails = !ui.showDetails
-				ui.mu.Unlock()
-				ui.invalidate()
-			case "close":
-				procPostQuitMessage.Call(0)
-			}
+			ui.activate(z.action)
 			return
 		}
 	}
-	// Do not infer an action from a click in a broad body/footer area. Every
-	// state-changing action must have an explicit painted click zone.
-	_ = screen
+}
+
+func (ui *NativeUI) activate(action string) {
+	ui.mu.Lock()
+	mode := ui.pendingMode
+	job := ui.activeJob
+	ui.mu.Unlock()
+	if strings.HasPrefix(action, "selectBoard:") && job != nil {
+		select {
+		case job.actionCh <- action:
+		default:
+		}
+		return
+	}
+	if strings.HasPrefix(action, "pcbProfile:") && job != nil {
+		ui.mu.Lock()
+		ui.selectedPCBProfile = action
+		ui.mu.Unlock()
+		ui.invalidate()
+		return
+	}
+	switch action {
+	case "new":
+		ui.showSafety("new")
+	case "update":
+		ui.showSafety("update")
+	case "start":
+		ui.startJob(mode)
+	case "back":
+		ui.showHome()
+	case "continue":
+		ui.mu.Lock()
+		canContinue := ui.screen == screenWait
+		if canContinue {
+			ui.screen = screenRunning
+			ui.primary = ""
+		}
+		ui.mu.Unlock()
+		if job != nil && canContinue {
+			select {
+			case job.continueCh <- struct{}{}:
+			default:
+			}
+		}
+	case "cancelWait":
+		if job != nil {
+			select {
+			case job.cancelCh <- struct{}{}:
+			default:
+			}
+		}
+	case "rescanUSB":
+		if job != nil {
+			select {
+			case job.actionCh <- "rescan":
+			default:
+			}
+		}
+	case "pcbProfileContinue":
+		if job != nil {
+			ui.mu.Lock()
+			selected := ui.selectedPCBProfile
+			ui.mu.Unlock()
+			if selected != "" {
+				select {
+				case job.actionCh <- selected:
+				default:
+				}
+			}
+		}
+	case "home":
+		ui.showHome()
+	case "retryPrepare":
+		if ui.activeJob == nil {
+			ui.showPreparing()
+			go ui.prepareThenShowHome()
+		}
+	case "choosePackage":
+		ui.chooseLocalPackage()
+	case "openBackup":
+		ui.openBackupFolder()
+	case "openDashboard":
+		ui.openDashboard()
+	case "copyLog":
+		ui.copyLogToClipboard()
+	case "driverCP210x":
+		if job != nil {
+			select {
+			case job.actionCh <- "cp210x":
+			default:
+			}
+		}
+	case "driverWCH":
+		if job != nil {
+			select {
+			case job.actionCh <- "wch":
+			default:
+			}
+		}
+	case "retryUSB":
+		if job != nil {
+			select {
+			case job.actionCh <- "retry":
+			default:
+			}
+		}
+	case "cancelUSB":
+		if job != nil {
+			select {
+			case job.actionCh <- "cancel":
+			default:
+			}
+		}
+	case "pcbProfileCustom":
+		if job != nil {
+			if path := ui.choosePCBProfileFile(); path != "" {
+				select {
+				case job.actionCh <- "pcbProfileCustom:" + path:
+				default:
+				}
+			}
+		}
+	case "details":
+		ui.mu.Lock()
+		ui.showDetails = !ui.showDetails
+		ui.mu.Unlock()
+		ui.invalidate()
+	case "close":
+		procPostQuitMessage.Call(0)
+	}
 }
 
 func (ui *NativeUI) choosePCBProfileFile() string {
@@ -1347,6 +1345,7 @@ func (ui *NativeUI) applyPending() {
 			ui.selectedPCBProfile = ""
 		}
 		if p.screen != previousScreen {
+			ui.focusAction = ""
 			ui.scrollOffset = 0
 			ui.scrollMax = 0
 			ui.scrollRemainder = 0
@@ -1404,397 +1403,8 @@ func (ui *NativeUI) paint() {
 		procDeleteDC.Call(hdc)
 	}()
 
-	ui.mu.Lock()
-	s := ui.screen
-	title := ui.title
-	subtitle := ui.subtitle
-	body := ui.body
-	detail := ui.detail
-	step := ui.step
-	total := ui.totalSteps
-	progress := ui.progress
-	primary := ui.primary
-	secondary := ui.secondary
-	backupPath := ui.backupPath
-	secondaryState := ui.secondary
-	mode := ui.mode
-	logs := append([]string(nil), ui.logs...)
-	showDetails := ui.showDetails
-	scrollOffset := ui.scrollOffset
-	boards := append([]detectedBoard(nil), ui.boards...)
-	pcbChoices := append([]pcbProfileChoice(nil), ui.pcbChoices...)
-	driverChoices := append([]driverChoice(nil), ui.driverChoices...)
-	ui.zones = nil
-	ui.mu.Unlock()
-
-	fill(hdc, rect{0, 0, int32(w), int32(h)}, colBg)
-	fill(hdc, rect{0, 0, int32(w), 86}, colHeader)
-	line(hdc, 0, 86, w, 86, colBorderSoft, 1)
-	text(hdc, title, rect{34, 14, int32(w - 34), 54}, ui.fontTitle, colText, dtLeft|dtSingleLine|dtNoPrefix)
-	text(hdc, subtitle, rect{36, 54, int32(w - 36), 82}, ui.fontSmall, colTextMuted, dtLeft|dtWordBreak|dtNoPrefix)
-	if s == screenHome && strings.Contains(subtitle, "Verified") {
-		drawStatusBadge(hdc, rect{int32(w - 238), 16, int32(w - 34), 44}, "PACKAGE READY", ui.fontSmall)
-	}
-
-	switch s {
-	case screenHome:
-		ui.paintHome(hdc, w, h, scrollOffset)
-	case screenSafety:
-		ui.paintCardScreen(hdc, w, h, body, detail, step, total, progress, primary, secondary, false, false, logs, showDetails, scrollOffset, mode)
-	case screenRunning:
-		ui.paintCardScreen(hdc, w, h, body, detail, step, total, progress, "", "", true, true, logs, showDetails, scrollOffset, mode)
-	case screenWait:
-		ui.paintCardScreen(hdc, w, h, body, detail, step, total, progress, primary, "Cancel", false, true, logs, showDetails, scrollOffset, mode)
-	case screenDone:
-		if backupPath != "" && !strings.Contains(body, backupPath) {
-			body += "\n\nEngine file backup:\n" + backupPath
-		}
-		secondary := "Open log folder"
-		if backupPath != "" {
-			secondary = "Open backup folder"
-		}
-		ui.paintCardScreen(hdc, w, h, body, detail, step, total, 100, "Back to start", secondary, false, true, logs, showDetails, scrollOffset, mode)
-	case screenDriverHelp:
-		ui.paintDriverHelp(hdc, w, h, body, detail, logs, showDetails, scrollOffset, driverChoices, mode)
-	case screenBoardChoice:
-		ui.paintBoardChoice(hdc, w, h, boards, scrollOffset, mode)
-	case screenPCBProfileChoice:
-		ui.paintPCBProfileChoice(hdc, w, h, pcbChoices, scrollOffset, mode)
-	case screenError:
-		errorSecondary := secondaryState
-		if errorSecondary == "" {
-			errorSecondary = "Open folder"
-		}
-		ui.paintCardScreen(hdc, w, h, body, detail, step, total, progress, "Back to start", errorSecondary, false, true, logs, showDetails, scrollOffset, mode)
-	}
-
-	// Footer is intentionally simple.
-	text(hdc, "OpenTurbine Setup Tool "+appVersion, rect{34, int32(h - 36), int32(w - 34), int32(h - 12)}, ui.fontSmall, colTextSoft, dtLeft|dtSingleLine|dtNoPrefix)
-	if mode != "" && s != screenHome {
-		label := "Clean USB install / reinstall"
-		if mode == "update" {
-			label = "Wi-Fi update — keeps setup"
-		}
-		text(hdc, label, rect{34, int32(h - 36), int32(w - 34), int32(h - 12)}, ui.fontSmall, colTextSoft, dtRight|dtSingleLine|dtNoPrefix)
-	}
-}
-
-func (ui *NativeUI) paintHome(hdc uintptr, w, h, scrollOffset int) {
-	contentTop, contentBottom := 104, h-48
-	margin := 34
-	gap := 20
-	// Keep the two actions readable on compact windows. At narrower widths the
-	// cards stack and use the full content column; wider windows keep a
-	// comfortable maximum card width.
-	stacked := w < 1100
-	cardW := (w - margin*2 - gap) / 2
-	if stacked {
-		cardW = w - margin*2
-	}
-	if !stacked && cardW > 520 {
-		cardW = 520
-	}
-	cardH := 252
-	if stacked {
-		cardH = 220
-	}
-	noteH := 124
-	contentHeight := 52 + cardH + noteH
-	if stacked {
-		contentHeight = 52 + cardH*2 + gap + noteH + gap
-	}
-	ui.setScrollMax(maxInt(0, contentHeight-(contentBottom-contentTop)))
-	saved, _, _ := procSaveDC.Call(hdc)
-	contentLeft, contentRight := margin, margin+cardW
-	if !stacked {
-		contentRight = w - margin
-	}
-	procIntersectClipRect.Call(hdc, uintptr(contentLeft), uintptr(contentTop), uintptr(contentRight), uintptr(contentBottom))
-	y := contentTop - scrollOffset
-	text(hdc, "What do you want to do?", rect{36, int32(y), int32(w - 36), int32(y + 34)}, ui.fontHeading, colText, dtLeft|dtSingleLine|dtNoPrefix)
-	text(hdc, "Choose the path that matches the board’s current state.", rect{36, int32(y + 32), int32(w - 36), int32(y + 54)}, ui.fontSmall, colTextMuted, dtLeft|dtSingleLine|dtNoPrefix)
-	y += 64
-	if stacked {
-		r1 := rect{int32(contentLeft), int32(y), int32(contentRight), int32(y + cardH)}
-		ui.drawActionCard(hdc, r1, "Clean install / reinstall", "Blank board or intentional fresh start. Uses USB and ERASES settings, calibration, logs, and Wi‑Fi details.", "Install (erases board)", "new")
-		y += cardH + gap
-		r2 := rect{int32(contentLeft), int32(y), int32(contentRight), int32(y + cardH)}
-		ui.drawActionCard(hdc, r2, "Update and keep my setup", "Working OpenTurbine board. Uses Wi‑Fi, makes a complete backup, and keeps the existing engine setup.", "Update (keep setup)", "update")
-		y += cardH + gap
-	} else {
-		x1 := margin
-		x2 := x1 + cardW + gap
-		r1 := rect{int32(x1), int32(y), int32(x1 + cardW), int32(y + cardH)}
-		r2 := rect{int32(x2), int32(y), int32(x2 + cardW), int32(y + cardH)}
-		ui.drawActionCard(hdc, r1, "Clean install / reinstall", "Blank board or intentional fresh start. Uses USB and ERASES settings, calibration, logs, and Wi‑Fi details.", "Erase board and install", "new")
-		ui.drawActionCard(hdc, r2, "Update and keep my setup", "Working OpenTurbine board. Uses Wi‑Fi, makes a complete backup, and keeps the existing engine setup.", "Update without resetting", "update")
-		y += cardH + gap
-	}
-	note := "USB installs detect the chip and ask you to select its hardware before the final erase confirmation. Wi-Fi updates back up the setup and check each restart automatically."
-	noteRect := rect{int32(contentLeft), int32(y), int32(contentRight), int32(y + noteH)}
-	drawPanel(hdc, noteRect, colInfoBg, colInfoBorder, 18)
-	text(hdc, "Before you begin", rect{noteRect.left + 20, noteRect.top + 14, noteRect.right - 20, noteRect.top + 38}, ui.fontButton, colInfoText, dtLeft|dtSingleLine|dtNoPrefix)
-	text(hdc, note, rect{noteRect.left + 20, noteRect.top + 42, noteRect.right - 20, noteRect.bottom - 12}, ui.fontSmall, colInfoText, dtLeft|dtWordBreak|dtNoPrefix)
-	procRestoreDC.Call(hdc, saved)
-	if ui.currentScrollMax() > 0 {
-		ui.drawScrollBar(hdc, rect{int32(w - 18), int32(contentTop + 8), int32(w - 12), int32(contentBottom - 30)}, scrollOffset)
-	}
-}
-
-func (ui *NativeUI) drawActionCard(hdc uintptr, r rect, heading, body, button, action string) {
-	drawPanel(hdc, r, colPanel, colBorderSoft, 24)
-	stripColor := colAccent
-	if action == "new" {
-		stripColor = colAccent2
-	}
-	fill(hdc, rect{r.left, r.top + 18, r.left + 4, r.bottom - 18}, stripColor)
-	text(hdc, heading, rect{r.left + 24, r.top + 22, r.right - 24, r.top + 58}, ui.fontHeading, colText, dtLeft|dtSingleLine|dtNoPrefix)
-	text(hdc, body, rect{r.left + 24, r.top + 68, r.right - 24, r.bottom - 72}, ui.fontBody, colTextMuted, dtLeft|dtWordBreak|dtNoPrefix)
-	if r.right-r.left < 300 {
-		if action == "new" {
-			button = "Install (erases board)"
-		} else {
-			button = "Update (keep setup)"
-		}
-	}
-	br := rect{r.left + 24, r.bottom - 64, r.right - 24, r.bottom - 22}
-	buttonColor := colAccent
-	if action == "new" {
-		buttonColor = colAccent2
-	}
-	drawButtonColor(hdc, br, button, ui.fontButton, buttonColor)
-	ui.addZone(br, action)
-}
-
-func (ui *NativeUI) paintDriverHelp(hdc uintptr, w, h int, body, detail string, logs []string, showDetails bool, scrollOffset int, choices []driverChoice, mode string) {
-	card := rect{34, 112, int32(w - 34), int32(h - 78)}
-	drawPanel(hdc, card, colPanel, colBorderSoft, 24)
-	top := int(card.top) + 28
-	bodyArea := rect{card.left + 28, int32(top), card.right - 28, card.bottom - 226}
-	bodyHeight := measureTextHeight(hdc, body, ui.fontBody, int(bodyArea.right-bodyArea.left))
-	ui.setScrollMax(maxInt(0, bodyHeight-int(bodyArea.bottom-bodyArea.top)+12))
-	saved, _, _ := procSaveDC.Call(hdc)
-	procIntersectClipRect.Call(hdc, uintptr(bodyArea.left), uintptr(bodyArea.top), uintptr(bodyArea.right), uintptr(bodyArea.bottom))
-	text(hdc, body, rect{bodyArea.left, bodyArea.top - int32(scrollOffset), bodyArea.right, bodyArea.top + int32(bodyHeight) - int32(scrollOffset)}, ui.fontBody, colText, dtLeft|dtWordBreak|dtNoPrefix)
-	procRestoreDC.Call(hdc, saved)
-	if showDetails {
-		dr := rect{card.left + 28, card.bottom - 218, card.right - 28, card.bottom - 132}
-		drawPanel(hdc, dr, colInfoBg, colInfoBorder, 14)
-		text(hdc, "Additional information", rect{dr.left + 16, dr.top + 10, dr.right - 16, dr.top + 34}, ui.fontSmall, colInfoText, dtLeft|dtSingleLine|dtNoPrefix)
-		logText := latestLogs(logs, 3)
-		if logText == "" {
-			logText = detail
-		}
-		if logText == "" {
-			logText = "No details yet."
-		}
-		text(hdc, logText, rect{dr.left + 16, dr.top + 40, dr.right - 16, dr.bottom - 10}, ui.fontSmall, colInfoText, dtLeft|dtWordBreak|dtNoPrefix)
-	} else if detail != "" {
-		dr := rect{card.left + 28, card.bottom - 194, card.right - 28, card.bottom - 132}
-		drawPanel(hdc, dr, colInfoBg, colInfoBorder, 14)
-		text(hdc, detail, rect{dr.left + 16, dr.top + 12, dr.right - 16, dr.bottom - 10}, ui.fontSmall, colInfoText, dtLeft|dtWordBreak|dtNoPrefix)
-	}
-	by := int(card.bottom) - 64
-	left := card.left + 28
-	label := "Show details"
-	if showDetails {
-		label = "Hide details"
-	}
-	details := rect{left, int32(by), left + 150, int32(by + 44)}
-	drawButton(hdc, details, label, ui.fontButton, false)
-	ui.addZone(details, "details")
-	left += 166
-	cancel := rect{left, int32(by), left + 118, int32(by + 44)}
-	drawButton(hdc, cancel, "Cancel", ui.fontButton, false)
-	ui.addZone(cancel, "cancelUSB")
-	// Driver choices get their own row so they cannot collide with navigation
-	// buttons in a narrow window or under Windows display scaling.
-	driverY := by - 58
-	x := card.left + 28
-	for _, choice := range choices {
-		if choice.Kind != driverCP210x && choice.Kind != driverWCH {
-			continue
-		}
-		label := choice.Label
-		if label == "" {
-			label = "Install " + string(choice.Kind)
-		}
-		r := rect{x, int32(driverY), x + 198, int32(driverY + 42)}
-		drawButton(hdc, r, label, ui.fontButton, false)
-		if choice.Kind == driverCP210x {
-			ui.addZone(r, "driverCP210x")
-		} else {
-			ui.addZone(r, "driverWCH")
-		}
-		x += 214
-	}
-	try := rect{card.right - 192, int32(by), card.right - 28, int32(by + 44)}
-	drawButtonColor(hdc, try, "Try Again", ui.fontButton, workflowAccent(mode))
-	ui.addZone(try, "retryUSB")
-}
-
-func (ui *NativeUI) paintBoardChoice(hdc uintptr, w, h int, boards []detectedBoard, scrollOffset int, mode string) {
-	card := rect{34, 112, int32(w - 34), int32(h - 78)}
-	drawPanel(hdc, card, colPanel, colBorderSoft, 24)
-	text(hdc, "Choose the chip and COM port you intend to install. Nothing has been erased. If unsure, unplug the other boards and use Rescan.", rect{card.left + 28, card.top + 24, card.right - 28, card.top + 68}, ui.fontBody, colText, dtLeft|dtWordBreak|dtNoPrefix)
-	listTop, listBottom := card.top+78, card.bottom-74
-	ui.setScrollMax(maxInt(0, len(boards)*64-int(listBottom-listTop)))
-	saved, _, _ := procSaveDC.Call(hdc)
-	procIntersectClipRect.Call(hdc, uintptr(card.left+20), uintptr(listTop), uintptr(card.right-20), uintptr(listBottom))
-	y := listTop - int32(scrollOffset)
-	for i, board := range boards {
-		r := rect{card.left + 28, y, card.right - 28, y + 52}
-		label := board.Port + "  —  " + board.Chip
-		drawButton(hdc, r, label, ui.fontButton, false)
-		if r.bottom > listTop && r.top < listBottom {
-			ui.addZone(r, fmt.Sprintf("selectBoard:%d", i))
-		}
-		y += 64
-	}
-	procRestoreDC.Call(hdc, saved)
-	cancel := rect{card.left + 28, card.bottom - 58, card.left + 150, card.bottom - 16}
-	drawButton(hdc, cancel, "Cancel", ui.fontButton, false)
-	ui.addZone(cancel, "cancelUSB")
-	rescan := rect{card.right - 178, card.bottom - 58, card.right - 28, card.bottom - 16}
-	drawButtonColor(hdc, rescan, "Rescan", ui.fontButton, workflowAccent(mode))
-	ui.addZone(rescan, "rescanUSB")
-}
-
-func (ui *NativeUI) paintCardScreen(hdc uintptr, w, h int, body, detail string, step, total, progress int, primary, secondary string, busy bool, canDetails bool, logs []string, showDetails bool, scrollOffset int, mode string) {
-	card := rect{34, 112, int32(w - 34), int32(h - 78)}
-	drawPanel(hdc, card, colPanel, colBorderSoft, 24)
-	compact := h < 600
-	detailsEnabled := canDetails && !compact
-	top := int(card.top) + 28
-	if total > 0 {
-		label := fmt.Sprintf("Phase %d of %d", step, total)
-		if step <= 0 {
-			label = fmt.Sprintf("Phase 1 of %d", total)
-		}
-		text(hdc, label, rect{card.left + 28, int32(top), card.right - 28, int32(top + 24)}, ui.fontSmall, colTextMuted, dtLeft|dtSingleLine|dtNoPrefix)
-		text(hdc, fmt.Sprintf("%d%%", progress), rect{card.left + 28, int32(top), card.right - 28, int32(top + 24)}, ui.fontSmall, colAccent2, dtRight|dtSingleLine|dtNoPrefix)
-		progressColor := colAccent
-		if mode == "new" {
-			progressColor = colAccent2
-		}
-		ui.drawProgress(hdc, rect{card.left + 28, int32(top + 34), card.right - 28, int32(top + 48)}, progress, progressColor)
-		top += 76
-	}
-	buttonRows := 1
-	if detailsEnabled && (primary != "" || secondary != "") {
-		buttonRows = 2
-	}
-	buttonTop := card.bottom - 64
-	if primary == "" && secondary == "" && !detailsEnabled {
-		// Busy progress screens have no action row; give the current activity
-		// panel the space that would otherwise be reserved for buttons.
-		buttonTop = card.bottom - 18
-	}
-	auxButtonTop := buttonTop
-	if buttonRows == 2 {
-		auxButtonTop -= 54
-	}
-	bodyBottom := auxButtonTop - 20
-	if showDetails && detailsEnabled {
-		bodyBottom = auxButtonTop - 194
-	}
-	bodyTop := int32(top)
-	if busy && !compact {
-		drawStatusBadge(hdc, rect{card.left + 28, int32(top), card.left + 136, int32(top + 32)}, "Working", ui.fontSmall)
-		bodyTop = int32(top + 48)
-	} else if requiresConfirmationBadge(primary) && !compact {
-		drawStatusBadge(hdc, rect{card.left + 28, int32(top), card.left + 230, int32(top + 32)}, "Confirmation required", ui.fontSmall)
-		bodyTop = int32(top + 48)
-	}
-	if bodyBottom < bodyTop+28 {
-		bodyBottom = bodyTop + 28
-	}
-	bodyArea := rect{card.left + 28, bodyTop, card.right - 28, bodyBottom}
-	drawPanel(hdc, bodyArea, colPanelSoft, colBorder, 16)
-	instructionLabel := "What to do now"
-	if busy {
-		instructionLabel = "Current activity"
-	} else if requiresConfirmationBadge(primary) {
-		instructionLabel = "Review before continuing"
-	}
-	text(hdc, instructionLabel, rect{bodyArea.left + 18, bodyArea.top + 12, bodyArea.right - 18, bodyArea.top + 38}, ui.fontButton, colText, dtLeft|dtSingleLine|dtNoPrefix)
-	textArea := rect{bodyArea.left + 18, bodyArea.top + 48, bodyArea.right - 18, bodyArea.bottom - 38}
-	if textArea.bottom < textArea.top+4 {
-		textArea.bottom = textArea.top + 4
-	}
-	displayBody := body
-	if detail != "" && !showDetails {
-		displayBody += "\n\n" + detail
-	}
-	bodyHeight := measureTextHeight(hdc, displayBody, ui.fontBody, int(textArea.right-textArea.left))
-	ui.setScrollMax(maxInt(0, bodyHeight-int(textArea.bottom-textArea.top)+10))
-	saved, _, _ := procSaveDC.Call(hdc)
-	procIntersectClipRect.Call(hdc, uintptr(textArea.left), uintptr(textArea.top), uintptr(textArea.right), uintptr(textArea.bottom))
-	text(hdc, displayBody, rect{textArea.left, textArea.top - int32(scrollOffset), textArea.right, textArea.top + int32(bodyHeight) - int32(scrollOffset)}, ui.fontBody, colText, dtLeft|dtWordBreak|dtNoPrefix)
-	procRestoreDC.Call(hdc, saved)
-	if ui.currentScrollMax() > 0 {
-		ui.drawScrollBar(hdc, rect{bodyArea.right - 8, bodyArea.top + 64, bodyArea.right - 3, bodyArea.bottom - 12}, scrollOffset)
-	}
-	if showDetails && detailsEnabled {
-		dr := rect{card.left + 28, auxButtonTop - 182, card.right - 28, auxButtonTop - 10}
-		drawPanel(hdc, dr, colPanelSoft, colBorder, 14)
-		text(hdc, "Additional information", rect{dr.left + 16, dr.top + 10, dr.right - 16, dr.top + 34}, ui.fontSmall, colText, dtLeft|dtSingleLine|dtNoPrefix)
-		logText := latestLogs(logs, 3)
-		if logText == "" {
-			logText = "No details yet."
-		}
-		text(hdc, logText, rect{dr.left + 16, dr.top + 40, dr.right - 16, dr.bottom - 22}, ui.fontSmall, colTextMuted, dtLeft|dtWordBreak|dtNoPrefix)
-	}
-	by := int(buttonTop)
-	leftX := card.left + 28
-	if detailsEnabled {
-		label := "Show details"
-		if showDetails {
-			label = "Hide details"
-		}
-		drBtn := rect{leftX, auxButtonTop, leftX + 150, auxButtonTop + 44}
-		drawButton(hdc, drBtn, label, ui.fontButton, false)
-		ui.addZone(drBtn, "details")
-		leftX += 162
-		copyBtn := rect{leftX, auxButtonTop, leftX + 132, auxButtonTop + 44}
-		drawButton(hdc, copyBtn, "Copy log", ui.fontButton, false)
-		ui.addZone(copyBtn, "copyLog")
-		leftX += 144
-		if primary == "Back to start" && strings.Contains(detail, "Keep fuel disconnected") {
-			dashBtn := rect{leftX, auxButtonTop, leftX + 150, auxButtonTop + 44}
-			drawButton(hdc, dashBtn, "Open dashboard", ui.fontButton, false)
-			ui.addZone(dashBtn, "openDashboard")
-			leftX += 162
-		}
-		if buttonRows == 2 {
-			leftX = card.left + 28
-		}
-	}
-	if secondary != "" {
-		sr := rect{leftX, int32(by), leftX + 150, int32(by + 44)}
-		drawButton(hdc, sr, secondary, ui.fontButton, false)
-		if secondary == "Back" {
-			ui.addZone(sr, "back")
-		} else if secondary == "Cancel" {
-			ui.addZone(sr, "cancelWait")
-		} else if secondary == "Choose package" {
-			ui.addZone(sr, "choosePackage")
-		} else {
-			ui.addZone(sr, "openBackup")
-		}
-	}
-	if primary != "" {
-		pr := rect{card.right - 314, int32(by), card.right - 28, int32(by + 44)}
-		if primary == "Back to start" {
-			pr = rect{card.right - 230, int32(by), card.right - 28, int32(by + 44)}
-		}
-		drawButtonColor(hdc, pr, primary, ui.fontButton, workflowAccent(mode))
-		ui.addZone(pr, primaryButtonAction(primary))
-	}
-}
-
-func requiresConfirmationBadge(primary string) bool {
-	return primary != "" && primary != "Back to start"
+	paintDPI = dpi
+	ui.render(hdc, w, h)
 }
 
 func primaryButtonAction(label string) string {
@@ -1821,50 +1431,6 @@ func latestLogs(logs []string, max int) string {
 	return strings.Join(logs[start:], "\n")
 }
 
-func (ui *NativeUI) drawProgress(hdc uintptr, r rect, percent int, color uint32) {
-	if percent < 0 {
-		percent = 0
-	}
-	if percent > 100 {
-		percent = 100
-	}
-	drawPanel(hdc, r, colPanelSoft, colBorderSoft, 7)
-	fillW := int(float64(r.right-r.left) * float64(percent) / 100.0)
-	if fillW > 0 {
-		rr := r
-		rr.right = rr.left + int32(fillW)
-		drawPanel(hdc, rr, color, color, 7)
-	}
-}
-
-func (ui *NativeUI) drawScrollBar(hdc uintptr, track rect, offset int) {
-	if track.bottom <= track.top+10 {
-		return
-	}
-	drawPanel(hdc, track, colBorderSoft, colBorderSoft, 5)
-	ui.mu.Lock()
-	maxScroll := ui.scrollMax
-	ui.mu.Unlock()
-	if maxScroll <= 0 {
-		return
-	}
-	height := int(track.bottom - track.top)
-	thumb := height * height / (height + maxScroll)
-	if thumb < 24 {
-		thumb = 24
-	}
-	if thumb > height {
-		thumb = height
-	}
-	travel := height - thumb
-	pos := 0
-	if travel > 0 {
-		pos = travel * offset / maxScroll
-	}
-	thumbRect := rect{track.left, track.top + int32(pos), track.right, track.top + int32(pos+thumb)}
-	drawPanel(hdc, thumbRect, colAccent2, colAccent2, 5)
-}
-
 func (ui *NativeUI) addZone(r rect, action string) {
 	ui.mu.Lock()
 	ui.zones = append(ui.zones, clickZone{r: r, action: action})
@@ -1883,102 +1449,11 @@ func (ui *NativeUI) setScrollMax(value int) {
 	ui.mu.Unlock()
 }
 
-func (ui *NativeUI) currentScrollMax() int {
-	ui.mu.Lock()
-	defer ui.mu.Unlock()
-	return ui.scrollMax
-}
-
-func measureTextHeight(hdc uintptr, value string, font uintptr, width int) int {
-	if width < 1 {
-		return 1
-	}
-	r := rect{0, 0, int32(width), 1}
-	old, _, _ := procSelectObject.Call(hdc, font)
-	p := utf16Ptr(value)
-	procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(p)), ^uintptr(0), uintptr(unsafe.Pointer(&r)), dtLeft|dtWordBreak|dtNoPrefix|dtCalcRect)
-	procSelectObject.Call(hdc, old)
-	height := int(r.bottom - r.top)
-	if height < 1 {
-		height = 1
-	}
-	return height
-}
-
 func maxInt(a, b int) int {
 	if a > b {
 		return a
 	}
 	return b
-}
-
-func fill(hdc uintptr, r rect, color uint32) {
-	brush, _, _ := procCreateSolidBrush.Call(uintptr(color))
-	procFillRect.Call(hdc, uintptr(unsafe.Pointer(&r)), brush)
-	procDeleteObject.Call(brush)
-}
-
-func drawPanel(hdc uintptr, r rect, fillColor, borderColor uint32, radius int) {
-	brush, _, _ := procCreateSolidBrush.Call(uintptr(fillColor))
-	pen, _, _ := procCreatePen.Call(psSolid, 1, uintptr(borderColor))
-	oldB, _, _ := procSelectObject.Call(hdc, brush)
-	oldP, _, _ := procSelectObject.Call(hdc, pen)
-	procRoundRect.Call(hdc, uintptr(r.left), uintptr(r.top), uintptr(r.right), uintptr(r.bottom), uintptr(radius), uintptr(radius))
-	procSelectObject.Call(hdc, oldB)
-	procSelectObject.Call(hdc, oldP)
-	procDeleteObject.Call(brush)
-	procDeleteObject.Call(pen)
-}
-
-func drawButton(hdc uintptr, r rect, label string, font uintptr, primary bool) {
-	fillColor := colPanelSoft
-	borderColor := colBorder
-	textColor := colText
-	if primary {
-		drawButtonColor(hdc, r, label, font, colAccent)
-		return
-	}
-	drawPanel(hdc, r, fillColor, borderColor, 18)
-	text(hdc, label, r, font, textColor, dtCenter|dtVCenter|dtSingleLine|dtNoPrefix)
-}
-
-func drawButtonColor(hdc uintptr, r rect, label string, font uintptr, color uint32) {
-	textColor := colText
-	if color == colAccent2 {
-		textColor = colPanel
-	}
-	drawPanel(hdc, r, color, color, 18)
-	text(hdc, label, r, font, textColor, dtCenter|dtVCenter|dtSingleLine|dtNoPrefix)
-}
-
-func workflowAccent(mode string) uint32 {
-	if mode == "new" {
-		return colAccent2
-	}
-	return colAccent
-}
-
-func drawStatusBadge(hdc uintptr, r rect, label string, font uintptr) {
-	drawPanel(hdc, r, colInfoBg, colInfoBorder, 14)
-	text(hdc, label, r, font, colInfoText, dtCenter|dtVCenter|dtSingleLine|dtNoPrefix)
-}
-
-func line(hdc uintptr, x1, y1, x2, y2 int, color uint32, width int) {
-	pen, _, _ := procCreatePen.Call(psSolid, uintptr(width), uintptr(color))
-	old, _, _ := procSelectObject.Call(hdc, pen)
-	procMoveToEx.Call(hdc, uintptr(x1), uintptr(y1), 0)
-	procLineTo.Call(hdc, uintptr(x2), uintptr(y2))
-	procSelectObject.Call(hdc, old)
-	procDeleteObject.Call(pen)
-}
-
-func text(hdc uintptr, s string, r rect, font uintptr, color uint32, flags uintptr) {
-	old, _, _ := procSelectObject.Call(hdc, font)
-	procSetTextColor.Call(hdc, uintptr(color))
-	procSetBkMode.Call(hdc, transparent)
-	p := utf16Ptr(s)
-	procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(p)), ^uintptr(0), uintptr(unsafe.Pointer(&r)), flags)
-	procSelectObject.Call(hdc, old)
 }
 
 func createFont(height, weight int32) uintptr {
@@ -2030,7 +1505,7 @@ func setTitleBarColors(hwnd uintptr) {
 	enabled := int32(1)
 	// 20 = DWMWA_USE_IMMERSIVE_DARK_MODE. Older Windows builds ignore failures.
 	procDwmSetWindowAttribute.Call(hwnd, 20, uintptr(unsafe.Pointer(&enabled)), unsafe.Sizeof(enabled))
-	caption := colTitleBar
+	caption := colSurface
 	textColor := colText
 	// 35/36 = DWMWA_CAPTION_COLOR / DWMWA_TEXT_COLOR on modern Windows.
 	procDwmSetWindowAttribute.Call(hwnd, 35, uintptr(unsafe.Pointer(&caption)), unsafe.Sizeof(caption))
@@ -2044,7 +1519,7 @@ func (j *Job) ui() *NativeUI { return globalUI }
 func waitButtonLabel(title string) string {
 	lower := strings.ToLower(title)
 	if lower == "confirm complete erase" {
-		return "Erase board and install"
+		return eraseButtonLabel
 	}
 	if strings.Contains(lower, "retry final verification") {
 		return "Retry verification"
@@ -2055,7 +1530,7 @@ func waitButtonLabel(title string) string {
 	if strings.Contains(lower, "plug") {
 		return "Board connected, continue"
 	}
-	if strings.Contains(lower, "wi-fi") || strings.Contains(lower, "wi‑fi") || strings.Contains(lower, "connect") {
+	if strings.Contains(lower, "wi-fi") || strings.Contains(lower, "wi-fi") || strings.Contains(lower, "connect") {
 		return "Wi-Fi connected, continue"
 	}
 	return "Continue"
@@ -2100,13 +1575,13 @@ func (j *Job) fail(err error) {
 	if j.backupPath != "" {
 		secondary = "Open backup folder"
 	}
-	j.ui().update(uiUpdate{screen: screenError, title: "Could not finish", subtitle: subtitleForMode(j.mode), body: body, detail: "Support log:\n" + j.logPath(), step: 0, totalSteps: 0, progress: 0, mode: j.mode, secondary: secondary, done: true, backupPath: j.backupPath})
+	j.ui().update(uiUpdate{screen: screenError, title: "Could not finish", body: body, detail: "Support log:\n" + j.logPath(), step: 0, totalSteps: 0, progress: 0, mode: j.mode, secondary: secondary, done: true, backupPath: j.backupPath})
 }
 
 func (j *Job) success(title, body string) {
 	j.addLog("DONE: " + title)
 	j.writeLog("done", body)
-	j.ui().update(uiUpdate{screen: screenDone, title: title, subtitle: subtitleForMode(j.mode), body: body, detail: "Keep fuel disconnected until Hardware, Controllers, Calibration, and Sequence have been checked.", step: 0, totalSteps: 0, progress: 100, mode: j.mode, done: true, backupPath: j.backupPath})
+	j.ui().update(uiUpdate{screen: screenDone, title: title, body: body, detail: "Keep fuel disconnected until Hardware, Controllers, Calibration, Safety and Sequence have been checked.", step: 0, totalSteps: 0, progress: 100, mode: j.mode, done: true, backupPath: j.backupPath})
 }
 
 func (j *Job) waitContinue() bool {
@@ -2118,12 +1593,14 @@ func (j *Job) waitContinue() bool {
 	}
 }
 
+const boardNotFoundHelp = "## Try this first\n1. Use a USB data cable, not a charge-only cable.\n2. Close Arduino IDE, PlatformIO, Cura, serial monitors and anything else that may use the COM port.\n3. Unplug USB, hold BOOT on the board while you plug it back in, and keep holding while you click Try again. Release BOOT when the tool starts writing."
+
 func (j *Job) showDriverHelp(pkg *Package, reason string, bootloaderFailure bool) string {
 	recommendation := detectUSBDriverRecommendation()
 	if bootloaderFailure {
 		recommendation = bootloaderFailureDriverRecommendation(recommendation)
 	}
-	body := "Board not found.\n\nTry this first:\n\n1. Use a USB data cable, not a charge-only cable.\n2. Close Arduino IDE, PlatformIO, Cura, serial monitors, or anything else that may use the COM port.\n3. For the Classic ESP32, unplug USB, hold BOOT while plugging it back in, and keep BOOT held while clicking Try Again. Release BOOT only after the tool starts writing.\n4. For an ESP32-S3, use the same BOOT/retry sequence if normal detection does not work.\n\n" + recommendation.Message
+	body := boardNotFoundHelp + "\n\n" + recommendation.Message
 	detail := reason + "\n\n" + recommendation.Detail
 	j.addLog("Driver Help shown: " + reason)
 	j.ui().update(uiUpdate{screen: screenDriverHelp, title: "Board not found", subtitle: subtitleForMode(j.mode), body: body, detail: detail, step: 0, totalSteps: 0, progress: 0, mode: j.mode, appendLog: []string{reason}, driverChoices: recommendation.Choices})
@@ -2138,7 +1615,7 @@ func (j *Job) showDriverHelp(pkg *Package, reason string, bootloaderFailure bool
 				url = "https://www.wch-ic.com/downloads/ch341ser_zip.html"
 			}
 			procShellExecuteW.Call(j.ui().hwnd, uintptr(unsafe.Pointer(utf16Ptr("open"))), uintptr(unsafe.Pointer(utf16Ptr(url))), 0, 0, 1)
-			msg := "Opened the official " + name + " driver page. Install the vendor driver, reconnect the board, then click Try Again."
+			msg := "Opened the official " + name + " driver page. Install the vendor driver, reconnect the board, then click Try again."
 			j.addLog(msg)
 			j.ui().update(uiUpdate{screen: screenDriverHelp, title: "Official driver download opened", subtitle: subtitleForMode(j.mode), body: body, detail: msg + "\n\nOpenTurbine does not run a generic elevated INF helper or redistribute this driver.", mode: j.mode, appendLog: []string{msg}, driverChoices: recommendation.Choices})
 		case "retry", "cancel":
@@ -2155,17 +1632,17 @@ func (j *Job) cancelToHome(msg string) {
 
 func subtitleForMode(mode string) string {
 	if mode == "update" {
-		return "Wi-Fi update — keeps setup"
+		return "Sends the new version over Wi-Fi. Your setup stays on the board."
 	}
 	if mode == "new" {
-		return "Clean USB install / reinstall"
+		return "Installs a fresh OpenTurbine over USB."
 	}
 	return ""
 }
 
 func (j *Job) runNewBoard() {
 	total := 7
-	j.set(1, total, 5, "Preparing setup files", "Stay connected to your normal internet Wi‑Fi. The tool is preparing the recommended OpenTurbine setup files.", "For a clean USB install or reinstall, the selected board will be erased and OpenTurbine will be installed from the recommended package.", false)
+	j.set(1, total, 5, "Preparing setup files", "Stay connected to your normal internet Wi-Fi. The tool is preparing the recommended OpenTurbine setup files.", "For a clean USB install or reinstall, the selected board will be erased and OpenTurbine will be installed from the recommended package.", false)
 	pkg, err := j.app.ensurePackage()
 	if err != nil {
 		j.fail(err)
@@ -2250,14 +1727,14 @@ func (j *Job) runNewBoard() {
 	j.addLog("Detected board on " + port + ": " + friendlyTarget(target))
 	targetPackage := pkg.Manifest.Targets[target]
 	choices := []pcbProfileChoice{{
-		Label:  "1. ESP32 development board",
+		Label:  "ESP32 development board",
 		Detail: "For a plain ESP32/ESP32-S3 development board. Choose pins and connected devices in Hardware after installation.",
 		Action: "pcbProfile:dev", Enabled: true,
 	}}
 	if target == "esp32s3dev" {
 		if _, ok := pkg.Manifest.Targets["esp32s3n8r2"]; ok {
 			choices = append(choices, pcbProfileChoice{
-				Label:  "2. ESP32-S3 N8R2 development board",
+				Label:  "ESP32-S3 N8R2 development board",
 				Detail: "For a module marked N8R2: 8 MB flash and 2 MB Quad PSRAM. No PCB profile; choose connections in Hardware.",
 				Action: "pcbProfile:dev-n8r2", Enabled: true,
 			})
@@ -2265,28 +1742,28 @@ func (j *Job) runNewBoard() {
 	}
 	if len(targetPackage.PCBProfile.OfficialProfiles) == 0 {
 		choices = append(choices, pcbProfileChoice{
-			Label:   fmt.Sprintf("%d. Official OpenTurbine PCB", len(choices)+1),
+			Label:   "Official OpenTurbine PCB",
 			Detail:  "No official profile for this ESP chip is included in this setup package.",
 			Enabled: false,
 		})
 	} else {
 		for i, profile := range targetPackage.PCBProfile.OfficialProfiles {
 			choices = append(choices, pcbProfileChoice{
-				Label:  fmt.Sprintf("%d. %s — revision %s", len(choices)+1, profile.Name, profile.Revision),
+				Label:  profile.Name + ", revision " + profile.Revision,
 				Detail: "Use only with this PCB revision. Its profile supplies the board connections and electrical settings.",
 				Action: fmt.Sprintf("pcbProfile:official:%d", i), Enabled: true,
 			})
 		}
 	}
 	choices = append(choices, pcbProfileChoice{
-		Label:  fmt.Sprintf("%d. Custom PCB profile…", len(choices)+1),
+		Label:  "Custom PCB profile…",
 		Detail: "Choose the .otpcb.json file supplied with a third-party or self-designed PCB. The file must match the detected ESP chip.",
 		Action: "pcbProfileCustom", Enabled: true,
 	})
 	j.ui().update(uiUpdate{
 		screen:     screenPCBProfileChoice,
-		title:      "Board found and responsive",
-		subtitle:   friendlyTarget(target) + " on " + port + " answered correctly — select its hardware package.",
+		title:      "Which board is this?",
+		subtitle:   friendlyTarget(target) + " on " + port + " answered. Pick the row that matches the physical board. Nothing is erased yet.",
 		mode:       j.mode,
 		pcbChoices: choices,
 	})
@@ -2359,7 +1836,7 @@ func (j *Job) runNewBoard() {
 		}
 	}
 	j.addLog("Selected hardware: " + pcbProfileLabel)
-	j.set(5, total, 52, "Confirm complete erase", "Found "+friendlyTarget(target)+" on "+port+".\nSelected hardware: "+pcbProfileLabel+".\n\nContinuing will ERASE THE ENTIRE BOARD, including any existing settings, calibration, logs, Wi-Fi details, and any previous PCB profile, then install a fresh OpenTurbine copy. No backup is made by this clean-install path.", "This is the last confirmation before the selected board is erased. Cancel if you intended to update, keep its setup, or make a backup first.", true)
+	j.set(5, total, 52, "Confirm complete erase", "Found "+friendlyTarget(target)+" on "+port+".\nSelected hardware: "+pcbProfileLabel+".\n\n## Everything on this board will be erased\n• Settings, calibration, logs, Wi-Fi details and any previous PCB profile are deleted.\n• No backup is made. A fresh OpenTurbine is then installed.", "This is the last question before erasing. Cancel if you wanted to update, keep the setup or make a backup first.", true)
 	if !j.waitContinue() {
 		j.cancelToHome("Clean USB install was cancelled before the board was erased.")
 		return
@@ -2372,7 +1849,7 @@ func (j *Job) runNewBoard() {
 		j.ui().update(uiUpdate{screen: screenRunning, title: title, subtitle: subtitleForMode(j.mode), body: body, detail: friendlyTarget(target) + " on " + port + " · Keep USB connected.", step: 6, totalSteps: total, progress: 64, mode: j.mode})
 	}, func(percent int) {
 		progress := 64 + percent*30/100
-		j.ui().update(uiUpdate{screen: screenRunning, title: "Writing and verifying — " + fmt.Sprintf("%d%%", percent), subtitle: subtitleForMode(j.mode), body: "Writing OpenTurbine to " + friendlyTarget(target) + " on " + port + ".\n\nDo not unplug USB or power.", detail: "Each installed image is checked before installation completes.", step: 6, totalSteps: total, progress: progress, mode: j.mode})
+		j.ui().update(uiUpdate{screen: screenRunning, title: fmt.Sprintf("Writing and verifying, %d%%", percent), subtitle: subtitleForMode(j.mode), body: "Writing OpenTurbine to " + friendlyTarget(target) + " on " + port + ".\n\nDo not unplug USB or power.", detail: "Each installed image is checked before installation completes.", step: 6, totalSteps: total, progress: progress, mode: j.mode})
 	}); err != nil {
 		j.fail(err)
 		return
@@ -2383,22 +1860,22 @@ func (j *Job) runNewBoard() {
 
 func (j *Job) runExistingUpdate() {
 	total := 9
-	j.set(1, total, 5, "Downloading update", "Stay connected to your normal internet Wi‑Fi. Do not connect to the board Wi‑Fi yet.\n\nThe tool is downloading the recommended OpenTurbine update first.", "The board Wi‑Fi often has no internet, so this step happens before switching Wi‑Fi.", false)
+	j.set(1, total, 5, "Downloading update", "Stay connected to your normal internet Wi-Fi. Do not connect to the board Wi-Fi yet.\n\nThe tool is downloading the recommended OpenTurbine update first.", "The board Wi-Fi often has no internet, so this step happens before switching Wi-Fi.", false)
 	pkg, err := j.app.ensurePackage()
 	if err != nil {
 		j.fail(err)
 		return
 	}
 
-	j.set(2, total, 20, "Connect to board Wi‑Fi", "Now switch Wi‑Fi.\n\nConnect this computer to the OpenTurbine board Wi‑Fi. The Wi‑Fi name may be OpenTurbine, or it may be your own engine/project name. Windows may say 'No internet'; that is normal.\n\nAfter connecting, click Continue.", "The tool will look for the board at http://192.168.4.1.", true)
+	j.set(2, total, 20, "Connect to board Wi-Fi", "Now switch Wi-Fi.\n\nConnect this computer to the OpenTurbine board Wi-Fi. The Wi-Fi name may be OpenTurbine, or it may be your own engine/project name. Windows may say 'No internet'; that is normal.\n\nAfter connecting, click Continue.", "The tool will look for the board at http://192.168.4.1.", true)
 	if !j.waitContinue() {
 		j.cancelToHome("Wi-Fi update was cancelled before connecting to the board.")
 		return
 	}
 
-	j.set(3, total, 25, "Finding board", "The tool is looking for the board at http://192.168.4.1.", "Check that Windows is still connected to the board Wi‑Fi.", false)
+	j.set(3, total, 25, "Finding board", "The tool is looking for the board at http://192.168.4.1.", "Check that Windows is still connected to the board Wi-Fi.", false)
 	if err := waitForECU(25 * time.Second); err != nil {
-		j.fail(errors.New("The board was not found. Check that this computer is connected to the board Wi‑Fi, then try again. The Wi‑Fi name may be OpenTurbine or your own engine/project name."))
+		j.fail(errors.New("The board was not found. Check that this computer is connected to the board Wi-Fi, then try again. The Wi-Fi name may be OpenTurbine or your own engine/project name."))
 		return
 	}
 
@@ -2407,7 +1884,7 @@ func (j *Job) runExistingUpdate() {
 		return
 	}
 
-	j.set(4, total, 36, "Saving complete engine file", "Before updating, the tool is saving and validating the board's hardware, settings, sequences, and calibration.\n\nThe update will not start unless this restorable file is complete.", "The engine file contains the board Wi‑Fi password. Keep it private.", false)
+	j.set(4, total, 36, "Saving complete engine file", "Before updating, the tool is saving and validating the board's hardware, settings, sequences, and calibration.\n\nThe update will not start unless this restorable file is complete.", "The engine file contains the board Wi-Fi password. Keep it private.", false)
 	bpath, ecu, err := backupConfig()
 	if err != nil {
 		j.fail(fmt.Errorf("Engine file backup failed. The update was not started. Reconnect to the board Wi-Fi and try again. %w", err))
@@ -2483,7 +1960,7 @@ func (j *Job) runExistingUpdate() {
 		j.fail(err)
 		return
 	}
-	j.set(8, total, 82, "Updating dashboard", "Do not unplug power. The tool is updating the OpenTurbine dashboard files.", "Keep this computer connected to the board Wi‑Fi until this step finishes.", false)
+	j.set(8, total, 82, "Updating dashboard", "Do not unplug power. The tool is updating the OpenTurbine dashboard files.", "Keep this computer connected to the board Wi-Fi until this step finishes.", false)
 	if err := postWebAssetChunksWithRecovery(ecuBaseURL+"/api/web_asset_chunk", assets, ecu, 10*time.Minute, func() error { return checkSafeStatus(ecu) }, j.addLog, func(done, totalBytes int64) {
 		if totalBytes > 0 {
 			p := 82 + int((done*10)/totalBytes)
@@ -2502,7 +1979,7 @@ func (j *Job) runExistingUpdate() {
 		started := time.Now()
 		report := func(message string) {
 			j.set(9, total, 95, "Checking the updated board", message,
-				fmt.Sprintf("Elapsed: %s. Verification only — no files are being uploaded. Keep connected to the board Wi-Fi.", time.Since(started).Round(time.Second)), false)
+				fmt.Sprintf("Elapsed: %s. Verification only, no files are being uploaded. Keep connected to the board Wi-Fi.", time.Since(started).Round(time.Second)), false)
 		}
 		report("Waiting for OpenTurbine to respond after restart…")
 		err := waitForUpdatedECUWithProgress(75*time.Second, version, target, pkg.Manifest.Targets[target].BuildID, ecu, report)
@@ -2734,9 +2211,9 @@ func friendlyError(s string) string {
 	lower := strings.ToLower(s)
 	switch {
 	case strings.Contains(lower, "engine file backup failed"):
-		return "Engine file backup failed.\n\nThe update was not started. Reconnect to the board Wi‑Fi and try again."
+		return "Engine file backup failed.\n\nThe update was not started. Reconnect to the board Wi-Fi and try again."
 	case strings.Contains(lower, "board was not found") || strings.Contains(lower, "could not reconnect"):
-		return "The board was not found.\n\nCheck that this computer is connected to the board Wi‑Fi. The Wi‑Fi name may be OpenTurbine or your own engine/project name. Windows may say 'No internet'; that is normal."
+		return "The board was not found.\n\nCheck that this computer is connected to the board Wi-Fi. The Wi-Fi name may be OpenTurbine or your own engine/project name. Windows may say 'No internet'; that is normal."
 	case strings.Contains(lower, "no usb board"):
 		return "No USB board was found.\n\nPlug the board into USB. If needed, hold BOOT on the board and try again. Use a USB data cable, not a charge-only cable."
 	case strings.Contains(lower, "usb erase failed"):
@@ -2758,7 +2235,7 @@ func friendlyError(s string) string {
 	case strings.Contains(lower, "not in standby"):
 		return "The board is not in STANDBY.\n\nStop the engine, make sure no actuator test is running, then update again."
 	case strings.Contains(lower, "download"):
-		return "The update could not be downloaded.\n\nStay connected to your normal internet Wi‑Fi and click Retry. If this is an offline or test installation, place OpenTurbine_Recommended.zip next to the app."
+		return "The update could not be downloaded.\n\nStay connected to your normal internet Wi-Fi and click Retry. If this is an offline or test installation, place OpenTurbine_Recommended.zip next to the app."
 	default:
 		return s
 	}
@@ -3646,51 +3123,6 @@ func validStableID(value string, max int) bool {
 		return false
 	}
 	return true
-}
-
-func (ui *NativeUI) paintPCBProfileChoice(hdc uintptr, w, h int, choices []pcbProfileChoice, scrollOffset int, mode string) {
-	card := rect{34, 112, int32(w - 34), int32(h - 78)}
-	drawPanel(hdc, card, colPanel, colBorderSoft, 24)
-	text(hdc, "The board answered over USB. Select the hardware package that matches the physical board, then click Continue. Nothing is erased until the later confirmation.", rect{card.left + 28, card.top + 18, card.right - 28, card.top + 68}, ui.fontBody, colText, dtLeft|dtWordBreak|dtNoPrefix)
-	listTop, listBottom := card.top+78, card.bottom-72
-	ui.setScrollMax(maxInt(0, len(choices)*72-int(listBottom-listTop)))
-	saved, _, _ := procSaveDC.Call(hdc)
-	procIntersectClipRect.Call(hdc, uintptr(card.left+20), uintptr(listTop), uintptr(card.right-20), uintptr(listBottom))
-	y := listTop - int32(scrollOffset)
-	ui.mu.Lock()
-	selectedAction := ui.selectedPCBProfile
-	ui.mu.Unlock()
-	for _, choice := range choices {
-		r := rect{card.left + 28, y, card.right - 28, y + 64}
-		drawPanel(hdc, r, colPanelSoft, colBorder, 14)
-		color := colText
-		if !choice.Enabled {
-			color = colTextSoft
-		}
-		if choice.Enabled && choice.Action == selectedAction {
-			color = colText
-			line(hdc, int(r.left+8), int(r.top+8), int(r.left+8), int(r.bottom-8), workflowAccent(mode), 3)
-		}
-		text(hdc, choice.Label, rect{r.left + 16, r.top + 9, r.right - 16, r.top + 31}, ui.fontButton, color, dtLeft|dtSingleLine|dtNoPrefix)
-		text(hdc, choice.Detail, rect{r.left + 16, r.top + 34, r.right - 16, r.bottom - 7}, ui.fontSmall, colTextMuted, dtLeft|dtWordBreak|dtNoPrefix)
-		if choice.Enabled && choice.Action != "" && r.bottom > listTop && r.top < listBottom {
-			ui.addZone(r, choice.Action)
-		}
-		y += 72
-	}
-	procRestoreDC.Call(hdc, saved)
-	cancel := rect{card.left + 28, card.bottom - 56, card.left + 150, card.bottom - 14}
-	drawButton(hdc, cancel, "Cancel", ui.fontButton, false)
-	ui.addZone(cancel, "cancelUSB")
-	continueBtn := rect{card.right - 178, card.bottom - 56, card.right - 28, card.bottom - 14}
-	if selectedAction != "" {
-		drawButtonColor(hdc, continueBtn, "Continue", ui.fontButton, workflowAccent(mode))
-	} else {
-		drawButton(hdc, continueBtn, "Continue", ui.fontButton, false)
-	}
-	if selectedAction != "" {
-		ui.addZone(continueBtn, "pcbProfileContinue")
-	}
 }
 
 // PCB firmware stores these strings in fixed UTF-8 byte buffers.
