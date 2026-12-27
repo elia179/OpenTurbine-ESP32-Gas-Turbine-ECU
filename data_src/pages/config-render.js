@@ -66,20 +66,38 @@ function openProtection(key){
   const card=document.querySelector(`[data-protection="${key}"]`);if(!card)return;
   revealControllerCard(card);
 }
+let _cardReveal;
 function revealControllerCard(card){
   window.OTScrollControls?.reveal();
   for(let node=card;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;
-  requestAnimationFrame(()=>{
-    // The desktop workspace wraps with viewport width and browser zoom.
-    // Mobile uses a non-sticky workspace, so only the navigation overlaps.
+  // The desktop workspace wraps with viewport width and browser zoom.
+  // Mobile uses a non-sticky workspace, so only the navigation overlaps.
+  const distance=()=>{
     let offset=0;
     for(const header of document.querySelectorAll('body>nav,.cfg-workspace')){
       const style=getComputedStyle(header);
       if(style.position==='sticky'||style.position==='fixed')
         offset=Math.max(offset,(parseFloat(style.top)||0)+header.getBoundingClientRect().height);
     }
-    window.scrollTo({top:Math.max(0,scrollY+card.getBoundingClientRect().top-offset-12),behavior:'smooth'});
-  });
+    return card.getBoundingClientRect().top-offset-12;
+  };
+  const go=()=>window.scrollTo({top:Math.max(0,scrollY+distance()),behavior:'smooth'});
+  // Rotating a phone or late content can move the card while the page glides.
+  // Check once it stops and correct it, unless the user has taken over.
+  _cardReveal?.abort();
+  const reveal=_cardReveal=new AbortController();
+  for(const type of ['wheel','touchstart','pointerdown','keydown'])
+    window.addEventListener(type,()=>reveal.abort(),{signal:reveal.signal,passive:true});
+  let last=-1,corrections=2;
+  const settle=()=>{
+    if(reveal.signal.aborted)return;
+    if(scrollY===last){
+      if(!card.isConnected||Math.abs(distance())<=4||!corrections--){reveal.abort();return;}
+      go();
+    }
+    last=scrollY;setTimeout(settle,150);
+  };
+  requestAnimationFrame(()=>{go();setTimeout(settle,150);});
 }
 function refreshStartupGuardUi(){
   const checkbox=document.getElementById('cf-sf_sg_en');if(!checkbox)return;
