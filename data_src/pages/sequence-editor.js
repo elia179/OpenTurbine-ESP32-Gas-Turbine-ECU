@@ -370,7 +370,7 @@ function _buildHwWarningHtml(def) {
       const bg  = isError ? 'rgba(220,50,50,.1)'  : 'rgba(255,180,0,.08)';
       const bdr = isError ? 'rgba(220,50,50,.55)' : 'rgba(255,180,0,.45)';
       const col = isError ? '#f06060'             : '#ffc840';
-      return `<div style="font-size:.7rem;color:${col};background:${bg};border:1px solid ${bdr};border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">${w.msg}</div>`;
+      return `<div style="font-size:.8rem;color:${col};background:${bg};border:1px solid ${bdr};border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">${w.msg}</div>`;
     })
     .join('');
 }
@@ -465,7 +465,7 @@ function wetGlowTimingWarning(bname, idx, tab, targetId) {
   if (waitMs >= delayMs) return '';
   const delayS = (delayMs / 1000).toFixed(delayMs % 1000 ? 1 : 0);
   const waitS = (waitMs / 1000).toFixed(waitMs % 1000 ? 1 : 0);
-  return `<span class="param-desc" style="display:block;font-size:.65rem;color:var(--yellow);line-height:1.35;margin-top:.22rem">Wet-glow pilot-fuel delay starts when this plug is turned on (${delayS} s), but the next fuel or confirmation step is about ${waitS} s away. Add a Timed Delay after this On command if pilot fuel must be flowing first.</span>`;
+  return `<span class="param-desc" style="display:block;font-size:.8rem;color:var(--yellow);line-height:1.35;margin-top:.22rem">Wet-glow pilot-fuel delay starts when this plug is turned on (${delayS} s), but the next fuel or confirmation step is about ${waitS} s away. Add a Timed Delay after this On command if pilot fuel must be flowing first.</span>`;
 }
 
 function buildDeviceTargetHtml(bname, idx, tab) {
@@ -497,7 +497,7 @@ function buildDeviceTargetHtml(bname, idx, tab) {
   return `<div class="param-field" style="margin-bottom:.55rem">
     <span class="param-label">Output device</span>
     <select class="param-input" onchange="setDeviceTarget('${tab}',${idx},this.value)">${missing}${choose}${opts}</select>
-    <span class="param-desc" style="display:block;font-size:.65rem;color:${target && !exists ? '#f06060' : 'var(--dim)'};line-height:1.35;margin-top:.18rem">${esc(deviceTargetInfo(target))}</span>
+    <span class="param-desc" style="display:block;font-size:.8rem;color:${target && !exists ? '#f06060' : 'var(--dim)'};line-height:1.35;margin-top:.18rem">${esc(deviceTargetInfo(target))}</span>
     ${wetWarn}
   </div>`;
 }
@@ -516,9 +516,9 @@ function setDeviceTarget(tab, idx, value) {
 function buildParamsHtml(bname, idx, tab) {
   const def = BLOCKS[bname] || customBlocks[bname];
   const unavailableHtml = !def
-    ? `<div style="font-size:.7rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block is not supported by the current firmware. Remove it before saving.</div>`
+    ? `<div style="font-size:.8rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block is not supported by the current firmware. Remove it before saving.</div>`
     : def.visibleIf && !def.visibleIf(hwCfg)
-      ? `<div style="font-size:.7rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block cannot run with the current Hardware inventory. Restore its required device or remove this block before saving.</div>`
+      ? `<div style="font-size:.8rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block cannot run with the current Hardware inventory. Restore its required device or remove this block before saving.</div>`
       : '';
   const choice = startupWaitChoice(bname,tab,idx);
   const picker = choice ? `<label class="param-field"><span class="param-label">On timeout</span>
@@ -557,13 +557,13 @@ function buildParamsHtml(bname, idx, tab) {
   }
   const hasSharedParams = !!def?.params?.some(p => p.configKey && !(bname === 'TimedDelay' && p.key === 'timed_delay_ms'));
   const sharedNoteHtml = hasSharedParams
-    ? `<div style="font-size:.65rem;color:var(--dim);line-height:1.35;margin:.35rem 0 .55rem">Typed settings are shared across matching blocks. Variable selections, timed delays and output devices apply to this card only.</div>`
+    ? `<div style="font-size:.8rem;color:var(--dim);line-height:1.35;margin:.35rem 0 .55rem">Typed settings are shared across matching blocks. Variable selections, timed delays and output devices apply to this card only.</div>`
     : '';
   if (!def || def.params.length === 0) {
     const settingsLinks = def?.settingsInControllers ? BLOCK_INFO[bname]?.links : null;
     const noParams = settingsLinks?.length
       ? `<div class="bip-links">${settingsLinks.map(({url,label})=>`<a class="bip-link" href="${esc(url)}">${esc(label)}</a>`).join('')}</div>`
-      : '<em style="font-size:.72rem;color:var(--dim)">No configurable parameters.</em>';
+      : '<em style="font-size:.8rem;color:var(--dim)">No configurable parameters.</em>';
     return `<div class="block-params"><div class="block-desc">${esc(def?.desc ?? '')}</div>${warningHtml}${ignitionHtml}${noParams}${sideHtml}</div>`;
   }
   const renderInput = p => {
@@ -590,14 +590,14 @@ function buildParamsHtml(bname, idx, tab) {
       const opts = (p.options || []).map(o =>
         `<option value="${o.v}" ${val == o.v ? 'selected' : ''}>${o.l}</option>`
       ).join('');
-      const selDescHtml = p.desc ? `<span class="param-desc" style="display:block;font-size:.65rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">${p.desc}</span>` : '';
+      const selDescHtml = p.desc ? `<span class="param-desc" style="display:block;font-size:.8rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">${p.desc}</span>` : '';
       return `<div class="param-field" id="pf-${tab}-${idx}-${bname}-${p.key}" data-bname="${bname}" data-pkey="${p.key}"${hiddenStyle}>
         <span class="param-label">${esc(sequenceParamLabel(p))}</span>
         ${selDescHtml}<select class="param-input" id="p-${tab}-${idx}-${bname}-${p.key}"
           onchange="onParamChangeSelect('${bname}','${p.key}','${p.configKey??''}',this.value)">${opts}</select>
       </div>`;
     }
-    const descHtml = p.desc ? `<span class="param-desc" style="display:block;font-size:.65rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">${p.desc}</span>` : '';
+    const descHtml = p.desc ? `<span class="param-desc" style="display:block;font-size:.8rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">${p.desc}</span>` : '';
     const displayVal = seqDisplayValue(p, val);
     const unitLabel = seqUnitLabel(p);
     return `<div class="param-field" id="pf-${tab}-${idx}-${bname}-${p.key}" data-bname="${bname}" data-pkey="${p.key}"${hiddenStyle}>
@@ -1412,7 +1412,7 @@ function _renderStepRows() {
         <span class="cblk-step-badge" style="background:rgba(0,240,160,0.1);color:var(--green);border:1px solid rgba(0,240,160,0.3)">DELAY</span>
         <input type="number" min="10" max="600000" step="50" value="${step.val??500}"
           oninput="updateStepVal(${i},+this.value)" placeholder="ms" aria-label="Delay (ms)">
-        <span style="font-size:.7rem;color:var(--dim);align-self:center">ms</span>
+        <span style="font-size:.8rem;color:var(--dim);align-self:center">ms</span>
         <button class="cblk-rm-btn" aria-label="Remove step ${i+1}" onclick="removeStep(${i})">×</button>`;
     } else {
       const act = acts.find(a => step.target ? a.target === step.target : a.key === step.act);
@@ -1430,7 +1430,7 @@ function _renderStepRows() {
            </select>`
         : `<input type="number" min="${act?.variable?.minimum??0}" max="${act?.variable?.maximum??100}" step="${act?.variable?'any':5}" value="${act?.variable?actionDisplayValue({target:act.target},(step.val??50)/100):step.val??50}"
              oninput="updateStepVal(${i},+this.value)" placeholder="${esc(act?.variable?'':'%')}" aria-label="Output value">
-           <span style="font-size:.7rem;color:var(--dim);align-self:center">${esc(act?.variable?'':'%')}</span>`;
+           <span style="font-size:.8rem;color:var(--dim);align-self:center">${esc(act?.variable?'':'%')}</span>`;
       row.innerHTML = `
         <button type="button" class="step-grip"></button>
         <span class="cblk-step-badge" style="background:rgba(56,200,255,0.1);color:var(--blue);border:1px solid rgba(56,200,255,0.3)">SET</span>

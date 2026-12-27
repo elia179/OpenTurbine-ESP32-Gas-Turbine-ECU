@@ -612,12 +612,12 @@
       .ot-dialog-overlay{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.76)}
       .ot-dialog-overlay.show{display:flex}
       .ot-dialog-card{width:min(620px,96vw);max-height:88vh;display:flex;flex-direction:column;background:var(--surface,#17171a);color:var(--text,#f5f5f7);border:1px solid var(--border-light,#42424a);border-radius:10px;box-shadow:0 20px 70px rgba(0,0,0,.55)}
-      .ot-dialog-header{padding:1rem 1.1rem .7rem;font-size:.9rem;font-weight:800;letter-spacing:.04em}
+      .ot-dialog-header{padding:1rem 1.1rem .7rem;font-size:.9rem;font-weight:800}
       .ot-dialog-message{padding:.25rem 1.1rem 1rem;color:var(--text-2,#cecdd4);font-size:.82rem;line-height:1.55;white-space:pre-wrap;overflow:auto}
       .ot-dialog-links{display:none;flex-wrap:wrap;gap:.45rem;padding:0 1.1rem 1rem}
-      .ot-dialog-links button{min-height:36px;padding:.35rem .65rem;font-size:.75rem;background:transparent;color:var(--cyan,#36dfe8);border:1px solid var(--border-light,#42424a)}
+      .ot-dialog-links button{min-height:36px;padding:.35rem .65rem;font-size:.8rem;background:transparent;color:var(--cyan,#36dfe8);border:1px solid var(--border-light,#42424a)}
       .ot-dialog-input{box-sizing:border-box;margin:0 1.1rem 1rem;width:calc(100% - 2.2rem);max-width:calc(100% - 2.2rem);min-width:0;min-height:44px;padding:.55rem .7rem;background:var(--bg,#101012);color:var(--text,#f5f5f7);border:1px solid var(--border-light,#42424a);border-radius:6px;font:inherit}
-      .ot-dialog-check{display:none;align-items:center;gap:.5rem;margin:0 1.1rem 1rem;color:var(--text-2,#cecdd4);font-size:.76rem;line-height:1.4}
+      .ot-dialog-check{display:none;align-items:center;gap:.5rem;margin:0 1.1rem 1rem;color:var(--text-2,#cecdd4);font-size:.8rem;line-height:1.4}
       .ot-dialog-check input{flex:0 0 auto}
       .ot-dialog-actions{display:flex;justify-content:flex-end;gap:.6rem;padding:.85rem 1.1rem;border-top:1px solid var(--border,#313135)}
       .ot-dialog-actions button{min-height:44px}

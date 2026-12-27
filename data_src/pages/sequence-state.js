@@ -808,7 +808,7 @@ function buildAbCriteriaHtml() {
   const upBox = document.getElementById('ab-lightup-criteria');
   if (upBox) {
     if (upLines.length) {
-      upBox.innerHTML = '<span style="font-size:.7rem;font-weight:600;color:var(--text);text-transform:uppercase;letter-spacing:.06em">Light-up entry conditions</span> &nbsp;-&nbsp; ' + upLines.join(' &nbsp;*&nbsp; ');
+      upBox.innerHTML = '<span style="font-size:.8rem;font-weight:600;color:var(--text)">Light-up entry conditions</span> &nbsp;-&nbsp; ' + upLines.join(' &nbsp;*&nbsp; ');
       upBox.style.display = '';
     } else {
       upBox.style.display = 'none';
@@ -825,7 +825,7 @@ function buildAbCriteriaHtml() {
   const offBox = document.getElementById('ab-shutoff-criteria');
   if (offBox) {
     if (offLines.length) {
-      offBox.innerHTML = '<span style="font-size:.7rem;font-weight:600;color:var(--text);text-transform:uppercase;letter-spacing:.06em">Light-off trigger</span> &nbsp;-&nbsp; ' + offLines.join(' &nbsp;*&nbsp; ');
+      offBox.innerHTML = '<span style="font-size:.8rem;font-weight:600;color:var(--text)">Light-off trigger</span> &nbsp;-&nbsp; ' + offLines.join(' &nbsp;*&nbsp; ');
       offBox.style.display = '';
     } else {
       offBox.style.display = 'none';

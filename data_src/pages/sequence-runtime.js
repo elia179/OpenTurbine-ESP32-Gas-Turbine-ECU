@@ -1,6 +1,7 @@
 // ------ Compact REST polling for engine mode -------------------------------------------------------------------------------------------------------------------------------
 function updateEngineMode(mode) {
   engineMode = mode;
+  window.OTShowMode?.(mode);
   const active = (engineMode === 'STANDBY' || engineMode === 'FAULT');
   updateSequenceSaveControls();
   if (!active) {

@@ -470,7 +470,7 @@ function applyDashboardCardView(card) {
   const graph=card.querySelector('[data-dashboard-setting="chart"]');
   if(graph){
     graph.disabled=view.detail!=='normal';
-    card.dataset.chart=view.detail==='reduced'?'bar':view.chart||'trend';
+    card.dataset.chart=view.detail==='reduced'?'bar':view.chart||'both';
   }
   card.querySelectorAll('[data-dashboard-setting]').forEach(select => {
     select.value = select===graph ? card.dataset.chart : view[select.dataset.dashboardSetting];
@@ -1159,6 +1159,7 @@ async function pollStatusHeartbeat() {
     if (!r.ok) throw new Error('ECU status unavailable');
     const status = await r.json();
     setConnectionState(true, 'Connected');
+    window.OTShowMode?.(status.mode);
     if (isConfigPage()) applyData(status);
     window.OTUpdateLogLock?.(status, r.headers.get('X-OpenTurbine-ECU'));
   } catch (_) {
@@ -1671,6 +1672,7 @@ function applyData(d) {
     (d.has_flame || d.has_fuel_press || d.has_fuel_flow) ? '' : 'none';
 
   // Mode badge
+  window.OTShowMode?.(d.mode);
   const badge = document.getElementById('mode-badge');
   if (badge) {
     badge.textContent = d.limp_override_sensor || d.auto_limp ? ((d.mode || '—') + ' · REDUCED POWER') : (d.mode || '—');
@@ -2718,7 +2720,7 @@ function _showRunSummary(d, durationMs) {
     if (isFault && faultText.length > 0) {
       const line = faultText.split('\n')[0];
       const faultEl = document.createElement('div');
-      faultEl.style.cssText = 'width:100%;color:var(--red);font-size:.78rem;margin-top:.3rem';
+      faultEl.style.cssText = 'width:100%;color:var(--red);font-size:.8rem;margin-top:.3rem';
       faultEl.textContent = (isAbort ? 'Abort: ' : 'Fault: ') + line;
       statsEl.appendChild(faultEl);
     }
@@ -3093,7 +3095,7 @@ function setTelemetryStale(stale, ageMs = 0) {
   if (!banner) {
     banner = document.createElement('div');
     banner.id = 'telemetry-stale-banner';
-    banner.style.cssText = 'display:none;position:sticky;top:48px;z-index:95;padding:.65rem 1rem;text-align:center;background:#7f1d1d;color:#fff;border-bottom:2px solid #ef4444;font-weight:800;letter-spacing:.04em';
+    banner.style.cssText = 'display:none;position:sticky;top:var(--nav,48px);z-index:95;padding:.65rem 1rem;text-align:center;background:#7f1d1d;color:#fff;border-bottom:2px solid #ef4444;font-weight:800';
     const nav = document.querySelector('nav');
     if (nav) nav.insertAdjacentElement('afterend', banner);
     else document.body.prepend(banner);

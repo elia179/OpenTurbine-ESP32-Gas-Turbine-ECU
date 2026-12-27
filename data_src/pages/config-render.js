@@ -16,6 +16,12 @@ function refreshProtectionSummaries(){
     const phaseField={low_oil:'sf_oil_modes',fuel_press_low:'sf_fp_modes'}[key];
     if(phaseField){const status=mode.firstElementChild,phase=document.getElementById('cf-'+phaseField);
       if(status&&phase)status.textContent=status.textContent.split(' · ')[0]+' · '+({2:'Startup',4:'Running',6:'Startup and Running'}[Number(phase.value)]||'Check monitoring phases');}
+    // Say what the limit is, not only that a limit exists.
+    const tit=key==='egt'&&(Number(document.getElementById('cf-eg_src')?.value)===2||!controllerInputs('tot').length);
+    const shown={n1:['rpm_limit','above','RPM'],n2:['n2_rpm_limit','above','RPM'],egt:[tit?'sf_tit':'tot_limit','above',dispTempUnit()],
+      oil_temp_high:['sf_ot','above',dispTempUnit()],fuel_press_low:['sf_fp','below',dispPressUnit()],batt_low:['sf_bv','below','V']}[key];
+    const shutdown=[...mode.children].find(el=>/^(Fault s|S)hutdown: ON/.test(el.textContent)),limitValue=shown&&Number(document.getElementById('cf-'+shown[0])?.value);
+    if(shutdown&&limitValue>0)shutdown.dataset.limit=` ${shown[1]} ${limitValue.toLocaleString('en-US')} ${shown[2]}`;
     const trip=mode.querySelector('[data-trip-state]');
     if(trip){
       const prefix={p1:'sf_p1',p2:'sf_p2',torque:'sf_tq'}[key];
@@ -1058,7 +1064,7 @@ function renderSystemSetup() {
       <div class="cfg-field" style="grid-column:1/-1">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem">
           <span class="cfg-label">Live loop metrics</span>
-          <span class="tool-state off" id="loop-diag-state" style="font-size:.65rem;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--border);color:var(--dim)">Live</span>
+          <span class="tool-state off" id="loop-diag-state" style="font-size:.8rem;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--border);color:var(--dim)">Live</span>
         </div>
         <div class="loop-metric-grid">
           <div class="loop-metric"><div class="cfg-desc">Loop rate (1 s average)</div><div class="loop-metric-value" id="diag-loop-hz">-</div></div>
@@ -1083,7 +1089,7 @@ function renderSystemSetup() {
       <div class="cfg-field" style="grid-column:1/-1">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem">
           <span class="cfg-label">Engine configuration file</span>
-          <span class="tool-state off" id="cfg-backup-state" style="font-size:.65rem;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--border);color:var(--dim)">Ready</span>
+          <span class="tool-state off" id="cfg-backup-state" style="font-size:.8rem;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--border);color:var(--dim)">Ready</span>
         </div>
         <span class="cfg-desc">
           Back up hardware, settings, sequences, calibration and this browser’s dashboard. Engine restore leaves your dashboard unchanged.
@@ -1099,7 +1105,7 @@ function renderSystemSetup() {
             <button type="button" id="cfg-restore-btn" onclick="document.getElementById('cfg-restore-file').click()">Upload &amp; restore…</button>
           </label>
         </div>
-        <div id="cfg-backup-msg" role="status" style="font-size:.72rem;margin-top:.45rem;display:none"></div>
+        <div id="cfg-backup-msg" role="status" style="font-size:.8rem;margin-top:.45rem;display:none"></div>
       </div>`;
   const factoryResetFields = `
       <div class="cfg-field" style="grid-column:1/-1">
@@ -1113,7 +1119,7 @@ function renderSystemSetup() {
         <div style="margin-top:.6rem">
           <button type="button" onclick="factoryReset()" class="danger" id="btn-factory-reset">Factory Reset</button>
         </div>
-        <div id="factory-reset-msg" style="font-size:.72rem;margin-top:.45rem;display:none"></div>
+        <div id="factory-reset-msg" style="font-size:.8rem;margin-top:.45rem;display:none"></div>
       </div>`;
   const manualUpdateFields = `
       <div class="cfg-field" style="grid-column:1/-1">
@@ -1926,7 +1932,7 @@ function renderForm(preserveControllerOpenState = true) {
     const noteHtml = sec.id === 'idle-control-cfg-section'
       ? `<p class="idle-context">Sets the Running fuel floor and feeds linked controllers while active.</p>`
       : sec.sectionNote
-      ? `<div style="font-size:.72rem;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:5px;padding:.35rem .65rem;margin:.25rem 0 .5rem;line-height:1.5">${sec.sectionNote}</div>`
+      ? `<div style="font-size:.8rem;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:5px;padding:.35rem .65rem;margin:.25rem 0 .5rem;line-height:1.5">${sec.sectionNote}</div>`
       : '';
 // OT_CONTROLLERS_ONLY_BEGIN
     const isProtection = sec.id === 'engine-limits';

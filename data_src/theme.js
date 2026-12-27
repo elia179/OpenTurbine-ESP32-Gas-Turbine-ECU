@@ -153,23 +153,23 @@
 
   /* ── widget styles (kept here so style.css stays palette-only) ── */
   var css =
-    '.ot-appx-label{font-size:.66rem;text-transform:uppercase;letter-spacing:.1em;color:var(--dim);font-weight:600;margin-bottom:9px}' +
+    '.ot-appx-label{font-size:.8rem;color:var(--dim);font-weight:600;margin-bottom:9px}' +
     '.ot-appx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:9px}' +
-    '.ot-tile{letter-spacing:0;text-transform:none;white-space:normal;padding:0;border:1px solid var(--border-light);border-radius:9px;overflow:hidden;cursor:pointer;text-align:left;display:flex;flex-direction:column;transition:transform .08s}' +
+    '.ot-tile{white-space:normal;padding:0;border:1px solid var(--border-light);border-radius:9px;overflow:hidden;cursor:pointer;text-align:left;display:flex;flex-direction:column;transition:transform .08s}' +
     '.ot-tile:hover{transform:translateY(-2px)}' +
     '.ot-tile.active{box-shadow:0 0 0 2px var(--accent);border-color:var(--accent)}' +
     '.ot-tile-top{display:grid;place-items:center end;height:24px;padding-right:8px}.ot-tile.active .ot-tile-top:after{content:"✓";font:bold 1rem/1 var(--font-ui);color:#111}' +
     '.ot-tile-dots{display:flex;gap:4px;padding:8px 9px 0}' +
     '.ot-tile-dots i{width:12px;height:12px;border-radius:3px;display:block}' +
-    '.ot-tile-name{display:block;padding:6px 9px 9px;font-size:.73rem;font-weight:600;line-height:1.25}' +
-    '.ot-tile-tag{display:block;font-weight:400;font-size:.6rem;margin-top:1px}' +
+    '.ot-tile-name{display:block;padding:6px 9px 9px;font-size:.8rem;font-weight:600;line-height:1.25}' +
+    '.ot-tile-tag{display:block;font-weight:400;font-size:.8rem;margin-top:1px}' +
     '.ot-dashboard-accent-option{display:flex;align-items:flex-start;gap:.55rem;margin-top:1rem;padding:.75rem .8rem;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);cursor:pointer}' +
     '.ot-dashboard-accent-option input{margin:.15rem 0 0;flex:0 0 auto}' +
-    '.ot-dashboard-accent-option span{display:flex;flex-direction:column;gap:.18rem;color:var(--text);font-size:.78rem}' +
-    '.ot-dashboard-accent-option small{color:var(--dim);font-size:.7rem;line-height:1.4}' +
+    '.ot-dashboard-accent-option span{display:flex;flex-direction:column;gap:.18rem;color:var(--text);font-size:.8rem}' +
+    '.ot-dashboard-accent-option small{color:var(--dim);font-size:.8rem;line-height:1.4}' +
     '.theme-firstrun-overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:1100;padding:1rem}' +
     '.theme-firstrun-box{background:var(--surface-2);border:1px solid var(--border-light);border-radius:12px;padding:20px 22px;max-width:580px;width:100%;max-height:calc(100vh - 2rem);overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.6)}' +
-    '.tfr-kicker{font-size:.64rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-bottom:.4rem}' +
+    '.tfr-kicker{font-size:.8rem;font-weight:800;color:var(--accent);margin-bottom:.4rem}' +
     '.theme-firstrun-box h3{font-size:1.15rem;margin-bottom:.3rem}' +
     '.theme-firstrun-box p{font-size:.83rem;color:var(--text-2);margin-bottom:1rem;line-height:1.5}' +
     '.tfr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:9px;margin-bottom:1.1rem}' +
@@ -423,11 +423,13 @@
     document.body.inert = false;
     document.dispatchEvent(new Event('ot-ready'));
   }
-  // Shared short-viewport controls: all persistent save bars use one policy.
-  // Keep the original links (including navigation guards and current-page state).
+  // Five destinations. Setup holds the pages used to describe the engine, in
+  // the order they are normally completed. The original links are moved, never
+  // copied, so navigation guards and the current-page state keep working.
   function setupNavigation(nav) {
     if (!nav || nav.classList.contains('ot-nav')) return;
-    var paths={Safety:'M12 2l9 4v6q-1 6-9 10Q4 18 3 12V6zM8 12l3 3 5-6',Dashboard:'M3 19a10 10 0 1 1 18 0H3ZM12 15l5-6M6 13h1M12 6v1M18 13h1',Hardware:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',Sequence:'M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3',Tools:'M14 5a5 5 0 0 1 6-2l-4 4 2 2 4-4a5 5 0 0 1-7 7L6 21a2 2 0 0 1-3-3l10-9z',More:'M4 12h.2M12 12h.2M20 12h.2',Calibration:'M4 7h16M4 17h16M8 4v6m8 4v6',Controllers:'M3 5h6v6H3zM15 13h6v6h-6zM9 8h9v5',Log:'M4 20V4m0 16h16M7 15l4-6 4 3 5-7',System:'M4 5h16v6H4zM4 14h16v6H4zM8 8h.1M8 17h.1'};
+    var paths={Dashboard:'M3 19a10 10 0 1 1 18 0H3ZM12 15l5-6M6 13h1M12 6v1M18 13h1',Setup:'M4 7h16M4 17h16M8 4v6m8 4v6',Tools:'M14 5a5 5 0 0 1 6-2l-4 4 2 2 4-4a5 5 0 0 1-7 7L6 21a2 2 0 0 1-3-3l10-9z',Log:'M4 20V4m0 16h16M7 15l4-6 4 3 5-7',System:'M4 5h16v6H4zM4 14h16v6H4zM8 8h.1M8 17h.1'};
+    var main=['Dashboard','Tools','Log','System'], group=['Hardware','Calibration','Controllers','Safety','Sequence'];
     function icon(name) {
       var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
       svg.setAttribute('viewBox','0 0 24 24');
@@ -437,69 +439,90 @@
       svg.appendChild(path);
       return svg;
     }
-    var title=document.createElement('span'), bar=document.createElement('div');
-    var panel=document.createElement('div'), more=document.createElement('button');
-    var links=Array.from(nav.querySelectorAll('a'));
-    var names=['Dashboard','Hardware','Calibration','Controllers','Safety','Sequence','Tools','Log','System'];
+    function make(tag,cls) {var el=document.createElement(tag);el.className=cls;return el;}
     var byName={};
-    links.forEach(function(a){byName[a.textContent.trim()]=a;});
+    Array.from(nav.querySelectorAll('a')).forEach(function(a){byName[a.textContent.trim()]=a;});
     if (!byName.Controllers) return;
     var safety=byName.Safety=document.createElement('a');
     safety.href=byName.Controllers.getAttribute('href').replace('controllers.html','safety.html');
     safety.textContent='Safety';
-    safety.title='Shutdown limits, fuel limiting and response to lost signals';
+    safety.title='Limits, shutdowns and lost signals';
     if(location.pathname==='/safety.html'){
       byName.Controllers.classList.remove('active');
       safety.className='active';
       document.title='OpenTurbine — Safety';
     }
-    byName.Controllers.title='Output controllers, engine functions and internal variables';
-    byName.Controllers.after(safety);
-    if (names.some(function(n){return !byName[n];})) return;
-    names.forEach(function(n){byName[n].prepend(icon(n));});
-    title.className='ot-page-name';
+    if (main.concat(group).some(function(n){return !byName[n];})) return;
+    main.forEach(function(n){byName[n].prepend(icon(n));});
+    var current=safety.className ? safety : nav.querySelector('a.active');
+    var title=make('span','ot-page-name'), bar=make('div','ot-links'), more=make('button','ot-more');
+    var panel=make('div',''), shade=make('div','ot-shade'), mode=make('span','ot-mode'), stop=make('button','ot-stop');
     title.setAttribute('aria-hidden','true');
-    var current=nav.querySelector('a.active');
     title.textContent=current ? current.textContent.trim() : '';
-    document.documentElement.classList.add('ot-has-nav');
-    var shade=document.createElement('div');
-    shade.className='ot-shade';
-    shade.onclick=function(){show(false);more.focus();};
+    more.type=stop.type='button';
+    more.append(icon('Setup'),'Setup');
     panel.id='ot-more-pages';
-    panel.setAttribute('aria-label','More pages');
-    bar.className='ot-links';
-    more.type='button';
-    more.className='ot-more';
-    more.append(icon('More'),'More');
-    more.setAttribute('aria-controls',panel.id);
+    panel.setAttribute('role','group');
+    panel.setAttribute('aria-label','Setup pages');
+    group.forEach(function(n){panel.appendChild(byName[n]);});
+    main.forEach(function(n){bar.appendChild(byName[n]);});
+    byName.Dashboard.after(more);
     nav.classList.add('ot-nav');
     nav.prepend(title,bar);
-    var narrow=matchMedia('(max-width: 960px)');
-    function show(open) {
-      more.setAttribute('aria-expanded',String(open));
-      shade.hidden=panel.hidden=!open;
-    }
-    function layout() {
+    nav.append(mode,stop,shade,panel);
+    document.documentElement.classList.add('ot-has-nav');
+    // Setup pages keep their siblings in view; other pages open them on demand.
+    var inSetup=panel.contains(current);
+    if (inSetup) {
+      document.documentElement.classList.add('ot-in-setup');
+      more.classList.add('active');
+      shade.hidden=true;
+      more.onclick=function(){scrollTo({top:0,behavior:'smooth'});};
+    } else {
+      var show=function(open){
+        more.setAttribute('aria-expanded',String(open));
+        shade.hidden=panel.hidden=!open;
+      };
+      more.setAttribute('aria-controls',panel.id);
       show(false);
-      if (narrow.matches) {
-        ['Dashboard','Hardware','Sequence','Tools'].forEach(function(n){bar.appendChild(byName[n]);});
-        ['Calibration','Controllers','Safety','Log','System'].forEach(function(n){panel.appendChild(byName[n]);});
-        more.classList.toggle('active',!!panel.querySelector('.active'));
-        bar.append(more,shade,panel);
-      } else {
-        names.forEach(function(n){bar.appendChild(byName[n]);});
-        more.remove();shade.remove();panel.remove();
-      }
+      more.onclick=function(){show(panel.hidden);};
+      shade.onclick=function(){show(false);more.focus();};
+      document.addEventListener('focusin',function(e){if(!panel.hidden&&!panel.contains(e.target)&&e.target!==more)show(false);});
+      document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!panel.hidden){show(false);more.focus();}});
+      window.addEventListener('pagehide',function(){show(false);});
     }
-    layout();
-    narrow.addListener(layout);
-    more.onclick=function(){show(panel.hidden);};
-    document.addEventListener('click',function(e){if(!panel.hidden&&!more.contains(e.target))show(false);});
-    document.addEventListener('focusin',function(e){if(!panel.hidden&&!bar.contains(e.target))show(false);});
-    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!panel.hidden){show(false);more.focus();}});
-    window.addEventListener('pagehide',function(){show(false);});
+    // Every page already polls the engine state. Show it in one fixed place,
+    // with STOP beside it whenever the engine is starting or running.
+    var names={STANDBY:'Standby',STARTUP:'Starting',RUNNING:'Running',SHUTDOWN:'Stopping',FAULT:'Fault'};
+    var stopInView=false, active=false;
+    function drawStop(){stop.hidden=!active||stopInView;mode.hidden=stopInView;}
+    window.OTShowMode=function(value){
+      if(!names[value])return;
+      if(mode.dataset.mode!==value){
+        mode.dataset.mode=value;
+        mode.textContent=names[value];
+        stop.disabled=false;
+      }
+      active=value==='STARTUP'||value==='RUNNING';
+      drawStop();
+    };
+    stop.textContent='Stop';
+    stop.setAttribute('aria-label','Stop engine');
+    stop.onclick=function(){
+      stop.disabled=true;
+      fetch('/api/stop',{method:'POST',signal:AbortSignal.timeout(2500)}).then(function(r){return r.ok?r.json():null;}).then(function(d){
+        if(!d||d.ok!==true)throw Error();
+      }).catch(function(){
+        stop.disabled=false;
+        window.alert('STOP unconfirmed. Check the ECU state or use physical STOP.');
+      });
+    };
+    var pageStop=document.getElementById('btn-stop');
+    if(pageStop&&window.IntersectionObserver)new IntersectionObserver(function(e){stopInView=e[e.length-1].isIntersecting;drawStop();}).observe(pageStop);
+    drawStop();
   }
 
+  // Shared short-viewport controls: all persistent save bars use one policy.
   function initializeScrollControls() {
     if (window.OTScrollControls) return;
     var bar = document.querySelector('.save-bar,.seq-save-bar');
@@ -539,7 +562,7 @@
     function update() {
       var manual = !autoScrollControls();
       var short = manual || window.innerHeight <= 1000;
-      saveHandle.textContent = dirty() ? 'Unsaved changes · Show save controls' : 'Show save controls';
+      saveHandle.textContent = dirty() ? 'Unsaved changes · Save' : 'Show save controls';
       if (manual) saveHandle.textContent = manualOpen ? 'Hide controls' : (dirty() ? 'Unsaved changes · Show controls' : 'Show controls');
       saveHandle.setAttribute('aria-expanded', String(manual ? manualOpen : !document.body.classList.contains('ot-controls-collapsed')));
       document.body.classList.toggle('ot-manual-controls',manual);

@@ -66,14 +66,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 </head>
 <body>
 <nav>
-  <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
-  <a href="/hardware.html" class="active" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
-  <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
-  <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
-  <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
-  <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
+  <a href="/" title="State, START and STOP, live readings">Dashboard</a>
+  <a href="/hardware.html" class="active" title="Sensors, outputs and wiring">Hardware</a>
+  <a href="/controllers.html" title="What drives each output">Controllers</a>
+  <a href="/calibration.html" title="Match readings to the real engine">Calibration</a>
+  <a href="/sequence.html" title="Startup and shutdown steps">Sequence</a>
+  <a href="/log.html" title="Past runs, faults and graphs">Log</a>
+  <a href="/tools.html" title="Test outputs while the engine is stopped">Tools</a>
+  <a href="/system.html" title="Wi-Fi, appearance, backup and updates">System</a>
   <span id="conn" class="conn-dot loading"></span><span id="conn-label" class="conn-label" aria-live="polite">Loading…</span>
 </nav>
 
@@ -125,7 +125,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
     </div>
   </div>
-  <div id="standby-warn" class="error-banner" style="display:none">⚠ Hardware changes require STANDBY or FAULT. <a data-ot-warning-link href="/index.html" style="color:inherit">Review engine state on Dashboard &rarr;</a></div>
+  <div id="standby-warn" class="error-banner" style="display:none">Read-only while the engine is running. Stop the engine to change hardware.</div>
   <div id="pin-conflict-banner" class="error-banner" style="display:none;margin-bottom:.75rem"></div>
 
   <!-- ── Features ─────────────────────────────────────── -->
@@ -899,6 +899,7 @@ function applyHardwareTelemetry(d) {
   const compact = d.cv === 2;
   const modes = ['STANDBY','STARTUP','RUNNING','SHUTDOWN','FAULT'];
   engineMode = (compact ? modes[d.m] : d.mode) || 'UNKNOWN';
+  window.OTShowMode?.(engineMode);
   window.OTUpdatePcbResetBanner?.((compact ? d.pbr : d.pcb_reset_required) === true);
   updateSaveButton();
   const channels = compact ? cfg?.di_channels : d.di_channels;
@@ -6246,7 +6247,8 @@ function checkPinConflicts() {
   _pinConflictBlocking = conflicts.length > 0;
   const cards=[...document.querySelectorAll('.registry-card[data-registry-id]')];
   for(const card of cards) delete card.dataset.pinConflict;
-  banner.innerHTML = conflicts.map(({pin, names, panels, owners}) => {
+  const open = banner.querySelector('details')?.open || conflicts.length < 4;
+  banner.innerHTML = `<details${open?' open':''}><summary><strong>${conflicts.length} pin conflict${conflicts.length===1?'':'s'}</strong> · each pin can have one job</summary>` + conflicts.map(({pin, names, panels, owners}) => {
     const links = names.map((name,i) => {
       const card=owners[i]&&cards.find(c=>c.dataset.registryId===owners[i]&&c.dataset.registryDirection+'s'===panels[i]);
       if(card){
@@ -6257,7 +6259,7 @@ function checkPinConflicts() {
       return `<a data-ot-warning-link href="#${target}" style="color:inherit">${escapeHtmlText(name)}</a>`;
     });
     return `<div><strong>Pin conflict: GPIO ${pin}</strong><br>${links.join(' · ')}</div>`;
-  }).join('');
+  }).join('') + '</details>';
   banner.style.display = _pinConflictBlocking ? '' : 'none';
   updateSaveButton();
 }

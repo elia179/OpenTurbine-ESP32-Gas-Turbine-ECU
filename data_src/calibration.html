@@ -65,14 +65,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 </head>
 <body>
 <nav>
-  <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
-  <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
-  <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" class="active" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
-  <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
-  <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
-  <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
+  <a href="/" title="State, START and STOP, live readings">Dashboard</a>
+  <a href="/hardware.html" title="Sensors, outputs and wiring">Hardware</a>
+  <a href="/controllers.html" title="What drives each output">Controllers</a>
+  <a href="/calibration.html" class="active" title="Match readings to the real engine">Calibration</a>
+  <a href="/sequence.html" title="Startup and shutdown steps">Sequence</a>
+  <a href="/log.html" title="Past runs, faults and graphs">Log</a>
+  <a href="/tools.html" title="Test outputs while the engine is stopped">Tools</a>
+  <a href="/system.html" title="Wi-Fi, appearance, backup and updates">System</a>
   <span id="conn" class="conn-dot loading"></span><span id="conn-label" class="conn-label" aria-live="polite">Loading…</span>
 </nav>
 <main>
@@ -114,7 +114,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ⚠ In STANDBY with ignition disabled, route fuel safely back to the tank or use a dry line. Click <b>Start sweep</b>; output rises by 0.25% every 0.25 seconds. As soon as the pump turns or the valve begins metering repeatably, click <b>Metering started — stop</b>. Fine-adjust if needed, run the three-cycle restart test, then save the lowest repeatable value. Leave 0% when the metering device does not need a nonzero starting output.
       </div>
       <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.5rem 0">
-        <span style="font-size:.78rem;color:var(--dim)">Metering %</span>
+        <span style="font-size:.8rem;color:var(--dim)">Metering %</span>
         <input type="range" id="fp-min-slider" min="0" max="40" step="0.25" value="0" style="flex:1;min-width:120px" oninput="fpMinSlide()">
         <span class="sv-val" id="fp-min-live" style="min-width:3.2rem">0.0%</span>
         <button id="btn-fp-sweep" onclick="fpMinSweepStart()">Start 1%/s sweep</button>
@@ -123,9 +123,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.4rem">
         <button onclick="fpMinTest()" id="btn-fp-test">Test restart</button>
         <button onclick="fpMinSave()" id="btn-fp-min-save">Save this % as minimum</button>
-        <span style="font-size:.75rem;color:var(--dim)">Saved minimum: <span id="fp-min-saved">—</span>%</span>
+        <span style="font-size:.8rem;color:var(--dim)">Saved minimum: <span id="fp-min-saved">—</span>%</span>
       </div>
-      <div id="fp-min-status" style="font-size:.75rem;color:var(--yellow);min-height:1rem"></div>
+      <div id="fp-min-status" style="font-size:.8rem;color:var(--yellow);min-height:1rem"></div>
       <div id="fp-min-restart-note" class="cfg-desc" hidden>Saving a different minimum will restart the ECU.</div>
     </div>
   </div>
@@ -167,7 +167,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         </label>
         <button type="button" id="btn-oil-start" onclick="oilCalStart()">Capture ambient</button>
       </div>
-        <div id="oil-zero-status" style="font-size:.75rem;color:var(--yellow);margin-top:.4rem;display:none"></div>
+        <div id="oil-zero-status" style="font-size:.8rem;color:var(--yellow);margin-top:.4rem;display:none"></div>
       </div>
 
       <!-- Step 2: Add points at different pump speeds -->
@@ -178,7 +178,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         </div>
         <!-- Pump speed control -->
         <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.5rem 0">
-          <span style="font-size:.78rem;color:var(--dim)">Pump output: <b id="cal-oil-pct">—</b></span>
+          <span style="font-size:.8rem;color:var(--dim)">Pump output: <b id="cal-oil-pct">—</b></span>
           <label for="oil-pump-pct2">Set output (%)</label>
           <input type="number" id="oil-pump-pct2" value="0" min="0" max="100" step="0.25" style="width:80px">
           <button onclick="oilSetPump()">Set pump</button>
@@ -186,7 +186,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           <button id="btn-oil-sweep-stop" onclick="oilMinimumFound()" disabled>Pump started — capture minimum</button>
           <button onclick="oilCalStop()" style="color:var(--dim)">Stop pump</button>
         </div>
-        <div id="oil-min-pct-status" style="font-size:.75rem;color:var(--yellow);margin-bottom:.65rem">Minimum pump output not captured yet.</div>
+        <div id="oil-min-pct-status" style="font-size:.8rem;color:var(--yellow);margin-bottom:.65rem">Minimum pump output not captured yet.</div>
         </div>
         <div class="wizard-steps">
           Apply a known pressure. Once stable, enter the gauge reading and capture it. Capture at least two points including ambient for a straight-line fit, or four for a curved fit.
@@ -198,13 +198,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button type="button" onclick="captureOilPoint()">Capture point</button>
         <label>Fit <select id="oil-fit-mode"><option value="auto">Automatic</option><option value="linear">Straight-line sensor</option><option value="cubic">Curved sensor</option></select></label>
       </div>
-        <details style="margin:.55rem 0;font-size:.75rem;color:var(--dim)"><summary style="cursor:pointer">Use the sensor datasheet instead of gauge points</summary>
+        <details style="margin:.55rem 0;font-size:.8rem;color:var(--dim)"><summary style="cursor:pointer">Use the sensor datasheet instead of gauge points</summary>
           <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.5rem">
             <label>Sensor sensitivity at the ECU ADC pin <input id="oil-mv-bar" data-pressure-entry="inverse" type="number" min="0.1" step="0.1" style="width:6rem"> mV/<span data-unit="press">bar</span></label>
             <button onclick="oilUseDatasheet()">Use datasheet value</button>
           </div>
         </details>
-        <pre id="oil-pts" style="font-size:.7rem;color:var(--dim);background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:.5rem;min-height:2.5rem">Waiting for first point…</pre>
+        <pre id="oil-pts" style="font-size:.8rem;color:var(--dim);background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:.5rem;min-height:2.5rem">Waiting for first point…</pre>
         <div style="display:flex;gap:.5rem;margin-top:.5rem">
           <button id="btn-oil-to-3" onclick="oilGoStep3()" disabled>Compute Fit →</button>
           <button type="button" onclick="clearOilPoints()">Clear reference points</button>
@@ -247,7 +247,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         Only disable this if your igniter is not yet installed. “Last run average” is a low-rate reference from the previous engine run; it is not used automatically as the ignition threshold.</span>
       </div>
       <div style="display:flex;align-items:center;gap:.55rem;margin:.55rem 0;flex-wrap:wrap">
-        <label style="font-size:.75rem;color:var(--dim)">Noise capture method
+        <label style="font-size:.8rem;color:var(--dim)">Noise capture method
           <select id="flame-noise-mode">
             <option value="igniter">Fire igniter while sampling (recommended)</option>
             <option value="quiet">Keep igniter off / use external flame source</option>
@@ -260,16 +260,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button id="btn-flame-clear" onclick="clearFlame()" style="color:var(--dim)">Clear</button>
       </div>
       <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:.4rem;flex-wrap:wrap">
-        <span style="font-size:.75rem;color:var(--dim)">multiplier:</span>
+        <span style="font-size:.8rem;color:var(--dim)">multiplier:</span>
         <input type="number" id="flame-multiplier" value="3" min="1" max="10" step="0.5" style="width:70px"
                oninput="recomputeFlameThreshold()">
       </div>
-      <div id="flame-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="flame-status" style="font-size:.8rem;color:var(--dim)"></div>
       <div style="margin-top:.5rem;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
-        <span style="font-size:.75rem;color:var(--dim)">Or set threshold directly:</span>
-        <label style="font-size:.75rem;color:var(--dim)"><input type="number" id="flame-thr-direct" min="0" max="3300" step="0.1" style="width:90px"
+        <span style="font-size:.8rem;color:var(--dim)">Or set threshold directly:</span>
+        <label style="font-size:.8rem;color:var(--dim)"><input type="number" id="flame-thr-direct" min="0" max="3300" step="0.1" style="width:90px"
                placeholder="0–3300"> mV</label>
-        <label style="font-size:.75rem;color:var(--dim)">hysteresis
+        <label style="font-size:.8rem;color:var(--dim)">hysteresis
           <input type="number" id="flame-hyst-direct" min="0" max="1650" step="0.1" value="52" style="width:80px"> mV
         </label>
         <select id="flame-active-high" aria-label="Main flame active state"><option value="1">Flame above threshold</option><option value="0">Flame below threshold</option></select>
@@ -299,16 +299,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         Tune this with the afterburner off first, then confirm that a real AB flame clears the threshold.
       </div>
       <div style="margin-top:.5rem;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
-        <span style="font-size:.75rem;color:var(--dim)">Detection threshold:</span>
-        <label style="font-size:.75rem;color:var(--dim)"><input type="number" id="ab-flame-thr-direct" min="0" max="3300" step="0.1" style="width:90px"
+        <span style="font-size:.8rem;color:var(--dim)">Detection threshold:</span>
+        <label style="font-size:.8rem;color:var(--dim)"><input type="number" id="ab-flame-thr-direct" min="0" max="3300" step="0.1" style="width:90px"
                placeholder="0–3300"> mV</label>
-        <label style="font-size:.75rem;color:var(--dim)">hysteresis
+        <label style="font-size:.8rem;color:var(--dim)">hysteresis
           <input type="number" id="ab-flame-hyst-direct" min="0" max="1650" step="0.1" value="52" style="width:80px"> mV
         </label>
         <select id="ab-flame-active-high" aria-label="Afterburner flame active state"><option value="1">Flame above threshold</option><option value="0">Flame below threshold</option></select>
         <button onclick="saveAbFlameThresholdDirect()">Set threshold</button>
       </div>
-      <div id="ab-flame-status" style="font-size:.75rem;color:var(--dim);margin-top:.4rem"></div>
+      <div id="ab-flame-status" style="font-size:.8rem;color:var(--dim);margin-top:.4rem"></div>
     </div>
     <div id="ab-flame-digital-note" class="cal-note" style="display:none">Digital AB flame input uses its direct On/Off state. Set active-high or active-low on the Hardware page; no ADC threshold is needed.</div>
   </div>
@@ -350,12 +350,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         </label>
         <button type="button" onclick="fpCapRef()">Capture reference</button>
       </div>
-      <div id="fp-pts-status" style="font-size:.75rem;color:var(--dim);margin-bottom:.5rem"></div>
+      <div id="fp-pts-status" style="font-size:.8rem;color:var(--dim);margin-bottom:.5rem"></div>
       <div class="wiz-buttons">
         <button onclick="fpSaveCal()" id="btn-fp-save" disabled>Save Calibration</button>
         <button onclick="fpClearCal()" style="color:var(--dim)">Clear</button>
       </div>
-      <div id="fp-save-status" style="font-size:.75rem;color:var(--dim);margin-top:.4rem"></div>
+      <div id="fp-save-status" style="font-size:.8rem;color:var(--dim);margin-top:.4rem"></div>
     </div>
   </div>
 
@@ -371,8 +371,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div class="wizard">
       <div class="wizard-title" id="p1-cal-wizard-title">Pressure 1 Two-Point Calibration</div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem">
-        <button style="font-size:.72rem;padding:.25rem .6rem" onclick="p12CalMode('p1','physical')" id="p1-mode-physical" class="primary">Physical capture</button>
-        <button style="font-size:.72rem;padding:.25rem .6rem" onclick="p12CalMode('p1','factory')"  id="p1-mode-factory">Factory spec (datasheet)</button>
+        <button style="font-size:.8rem;padding:.25rem .6rem" onclick="p12CalMode('p1','physical')" id="p1-mode-physical" class="primary">Physical capture</button>
+        <button style="font-size:.8rem;padding:.25rem .6rem" onclick="p12CalMode('p1','factory')"  id="p1-mode-factory">Factory spec (datasheet)</button>
       </div>
       <div class="pressure-cal-controls">
         <label>Pressure reference
@@ -404,7 +404,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button class="primary" id="p1-cal-save" onclick="p12Save('p1')">Save Pressure 1 Calibration</button>
         <button onclick="p12Clear('p1')" style="color:var(--dim)">Reset to default</button>
       </div>
-      <div id="p1-cal-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
+      <div id="p1-cal-status" style="font-size:.8rem;color:var(--dim);margin-top:.3rem"></div>
     </div>
   </div>
 
@@ -420,8 +420,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div class="wizard">
       <div class="wizard-title" id="p2-cal-wizard-title">Pressure 2 Two-Point Calibration</div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem">
-        <button style="font-size:.72rem;padding:.25rem .6rem" onclick="p12CalMode('p2','physical')" id="p2-mode-physical" class="primary">Physical capture</button>
-        <button style="font-size:.72rem;padding:.25rem .6rem" onclick="p12CalMode('p2','factory')"  id="p2-mode-factory">Factory spec (datasheet)</button>
+        <button style="font-size:.8rem;padding:.25rem .6rem" onclick="p12CalMode('p2','physical')" id="p2-mode-physical" class="primary">Physical capture</button>
+        <button style="font-size:.8rem;padding:.25rem .6rem" onclick="p12CalMode('p2','factory')"  id="p2-mode-factory">Factory spec (datasheet)</button>
       </div>
       <div class="pressure-cal-controls">
         <label>Pressure reference
@@ -453,7 +453,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button class="primary" id="p2-cal-save" onclick="p12Save('p2')">Save Pressure 2 Calibration</button>
         <button onclick="p12Clear('p2')" style="color:var(--dim)">Reset to default</button>
       </div>
-      <div id="p2-cal-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
+      <div id="p2-cal-status" style="font-size:.8rem;color:var(--dim);margin-top:.3rem"></div>
     </div>
   </div>
 
@@ -475,7 +475,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button id="btn-idle-cap-max" onclick="captureIdleMax()">Capture Max</button>
         <button onclick="saveIdle()" id="btn-idle-save" disabled>Save</button>
       </div>
-      <div id="idle-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="idle-status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
   </div>
 
@@ -496,23 +496,23 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;margin:.5rem 0">
         <div>
-          <div style="font-size:.72rem;color:var(--dim);margin-bottom:.2rem">Beta coefficient</div>
+          <div style="font-size:.8rem;color:var(--dim);margin-bottom:.2rem">Beta coefficient</div>
           <input type="number" id="ntc-beta" min="1000" max="10000" step="1" placeholder="3950">
         </div>
         <div>
-          <div style="font-size:.72rem;color:var(--dim);margin-bottom:.2rem">R₀ at 25 °C (Ω)</div>
+          <div style="font-size:.8rem;color:var(--dim);margin-bottom:.2rem">R₀ at 25 °C (Ω)</div>
           <input type="number" id="ntc-r0" min="100" max="1000000" step="100" placeholder="10000">
         </div>
         <div>
-          <div style="font-size:.72rem;color:var(--dim);margin-bottom:.2rem">Pull-up R (Ω)</div>
+          <div style="font-size:.8rem;color:var(--dim);margin-bottom:.2rem">Pull-up R (Ω)</div>
           <input type="number" id="ntc-rfixed" min="100" max="1000000" step="100" placeholder="10000">
         </div>
       </div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
         <button onclick="saveNtcCal()">Save and use datasheet values</button>
       </div>
-      <div id="ntc-active-method" style="font-size:.75rem;color:var(--dim)"></div>
-      <div id="ntc-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="ntc-active-method" style="font-size:.8rem;color:var(--dim)"></div>
+      <div id="ntc-status" style="font-size:.8rem;color:var(--dim)"></div>
       <hr style="border:0;border-top:1px solid var(--border);margin:.8rem 0">
       <div class="wizard-title">Known temperature points</div>
       <div class="wizard-steps">For an NTC divider or analog sensor, capture four steady, well-spaced temperatures across the working range. Enter each reference in the selected unit, review the points, then save.</div>
@@ -524,7 +524,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button id="btn-ntc-use-curve" onclick="useSavedNtcCurve()" hidden>Use saved curve</button>
         <button onclick="clearOilTempKnown()">Clear points</button>
       </div>
-      <div id="oilt-known-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="oilt-known-status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
     <div class="wizard" id="oiltemp-fixed-note" style="display:none">
       <div class="wizard-title">Oil Temperature Calibration</div>
@@ -551,14 +551,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         3. Review the calculated divider ratio and click <b>Save</b>.
       </div>
       <div style="display:flex;align-items:center;gap:.5rem;margin:.5rem 0;flex-wrap:wrap">
-        <label for="bv-known-v" style="font-size:.72rem;color:var(--dim)">Measured voltage (V)</label>
+        <label for="bv-known-v" style="font-size:.8rem;color:var(--dim)">Measured voltage (V)</label>
         <input type="number" id="bv-known-v" min="0" max="60" step="0.001" inputmode="decimal" placeholder="12.000" style="width:6rem">
       </div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
         <button onclick="captureBattVolt()" id="btn-bv-capture">Capture &amp; Compute</button>
         <button onclick="saveBattVoltDivider()" id="btn-bv-save" disabled>Save</button>
       </div>
-      <div id="bv-status" role="status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="bv-status" role="status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
   </div>
 
@@ -585,7 +585,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button onclick="captureTorqueZero()">Capture Zero</button>
         <button onclick="saveTorqueScale()" id="btn-torque-save">Save Scale</button>
       </div>
-      <div id="torque-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="torque-status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
     <div class="wizard" id="torque-phase-wizard" style="display:none">
       <div class="wizard-title">Shaft torsion calibration (phase difference)</div>
@@ -599,7 +599,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button onclick="savePhaseTorqueKnown()">Capture known torque</button>
         <button id="torque-phase-pending-save" style="display:none" onclick="savePendingPhaseTorqueCalibration()">Save captured calibration in STANDBY</button>
       </div>
-      <div id="torque-phase-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="torque-phase-status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
     <div id="torque-loadcell-wizard"></div>
   </div>
@@ -621,7 +621,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button id="btn-th-cap-max" onclick="captureThMax()">Capture Max</button>
         <button onclick="saveThrottle()" id="btn-th-save" disabled>Save</button>
       </div>
-      <div id="th-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="th-status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
   </div>
 
@@ -649,7 +649,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button class="primary" onclick="ffSave()">Save Calibration</button>
         <button onclick="ffClear()" style="color:var(--dim)">Reset to default</button>
       </div>
-      <div id="ff-cal-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
+      <div id="ff-cal-status" style="font-size:.8rem;color:var(--dim);margin-top:.3rem"></div>
     </div>
   </div>
 
@@ -677,7 +677,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button class="primary" onclick="curSave('glow')">Save Calibration</button>
         <button onclick="curClear('glow')" style="color:var(--dim)">Reset to default</button>
       </div>
-      <div id="glow-cur-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
+      <div id="glow-cur-status" style="font-size:.8rem;color:var(--dim);margin-top:.3rem"></div>
     </div>
   </div>
 
@@ -706,7 +706,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button class="primary" onclick="curSave('oilpump')">Save Calibration</button>
         <button onclick="curClear('oilpump')" style="color:var(--dim)">Reset to default</button>
       </div>
-      <div id="oilpump-cur-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
+      <div id="oilpump-cur-status" style="font-size:.8rem;color:var(--dim);margin-top:.3rem"></div>
     </div>
   </div>
 
@@ -734,7 +734,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button class="primary" onclick="curSave('ign')">Save Calibration</button>
         <button onclick="curClear('ign')" style="color:var(--dim)">Reset to default</button>
       </div>
-      <div id="ign-cur-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
+      <div id="ign-cur-status" style="font-size:.8rem;color:var(--dim);margin-top:.3rem"></div>
     </div>
   </div>
 
@@ -762,7 +762,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button class="primary" onclick="curSave('ign2')">Save Calibration</button>
         <button onclick="curClear('ign2')" style="color:var(--dim)">Reset to default</button>
       </div>
-      <div id="ign2-cur-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
+      <div id="ign2-cur-status" style="font-size:.8rem;color:var(--dim);margin-top:.3rem"></div>
     </div>
   </div>
 
@@ -2181,7 +2181,7 @@ function renderEscCalibration(hw) {
       <option value="hlm">High → Low → Mid</option><option value="mhl">Mid → High → Low</option></select></label>
       <div data-esc="rows"></div><button type="button" data-esc="add">+ Step</button>
       <p class="esc-note">The motor may start during calibration. Make sure it can run safely before sending a pulse.</p>
-      <div class="wiz-buttons"><button type="button" class="primary" data-esc="next" style="text-transform:none">Start teaching</button>
+      <div class="wiz-buttons"><button type="button" class="primary" data-esc="next" style="">Start teaching</button>
       <button type="button" data-esc="cancel" disabled>End test</button></div>
     </details><p data-esc="status" role="status"></p></div>`;
   const field = name => card.querySelector(`[data-esc="${name}"]`);
@@ -3665,7 +3665,7 @@ function adcSwitchCards() {
 }
 function adcSwitchControl(labelText, control) {
   const label = document.createElement('label');
-  label.style.cssText = 'font-size:.75rem;color:var(--dim);display:flex;gap:.35rem;align-items:center';
+  label.style.cssText = 'font-size:.8rem;color:var(--dim);display:flex;gap:.35rem;align-items:center';
   label.append(document.createTextNode(labelText + ' '), control);
   return label;
 }
@@ -3694,7 +3694,7 @@ function renderAdcSwitchCalibration() {
     polarity.append(new Option('Active above','1'), new Option('Active below','0'));
     polarity.value = c.active_high === false ? '0' : '1';
     const save = document.createElement('button'); save.textContent='Save';
-    const status = document.createElement('div'); status.dataset.adcStatus=''; status.style.cssText='font-size:.75rem;color:var(--dim);min-height:1rem';
+    const status = document.createElement('div'); status.dataset.adcStatus=''; status.style.cssText='font-size:.8rem;color:var(--dim);min-height:1rem';
     inactive.onclick = () => captureAdcSwitchState(c.id, false, inactive);
     active.onclick = () => captureAdcSwitchState(c.id, true, active);
     save.onclick = () => saveAdcSwitchCondition(c.id, box);
@@ -3803,7 +3803,7 @@ function renderOilTempKnownPoints(){
     label.textContent=`${i+1}. ${adcMvText(p.raw, 'oil_temperature')} = ${toDispTemp(p.b).toFixed(1)} ${dispTempUnit()}`;
     const remove=document.createElement('button');
     remove.type='button'; remove.textContent='Remove';
-    remove.style.cssText='font-size:.65rem;padding:.15rem .45rem';
+    remove.style.cssText='font-size:.8rem;padding:.15rem .45rem';
     remove.onclick=()=>{_oilTempKnownPts.splice(i,1);renderOilTempKnownPoints();};
     line.append(label,remove); rows.appendChild(line);
   });
@@ -4005,7 +4005,7 @@ function renderLoadCellWizard(kind, channel) {
     </div>
     <div class="wiz-buttons"><button onclick="captureLoadCellZero('${kind}')">Capture zero</button>${torque?'':`<button onclick="saveLoadCellKnown('${kind}',true)">Add intermediate load</button>`}<button onclick="saveLoadCellKnown('${kind}')">Capture known load &amp; save</button></div>
     ${torque?'':`<div class="wizard-steps">Optional: add up to four increasing loads, then capture the largest and save. ${mode==='analog'?'Saves a curve through all points.':'Fits one scale through zero using all loads.'} Capture zero again to reset.</div><div id="${kind}-loads">${loadList(state.points)}</div>`}
-    <div id="${kind}-lc-status" role="status" style="font-size:.75rem;color:var(--dim);margin-top:.4rem"></div>
+    <div id="${kind}-lc-status" role="status" style="font-size:.8rem;color:var(--dim);margin-top:.4rem"></div>
   </div>`;
 }
 function forceAdcText(kind, raw) {

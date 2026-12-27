@@ -296,7 +296,7 @@ function runValidation() {
     if (!w.links) div.href = INLINE_WARNING_DESTINATIONS[w.key] || '#' + targetSection.id;
     div.setAttribute('data-ot-warning-link', '');
     div.setAttribute('data-warnkey', w.key);
-    div.style.cssText = 'display:block;font-size:.75rem;color:var(--yellow);background:rgba(255,196,0,.08);border:1px solid rgba(255,196,0,.3);border-radius:5px;padding:.28rem .65rem;margin:.3rem 0 .4rem;line-height:1.4';
+    div.style.cssText = 'display:block;font-size:.8rem;color:var(--yellow);background:rgba(255,196,0,.08);border:1px solid rgba(255,196,0,.3);border-radius:5px;padding:.28rem .65rem;margin:.3rem 0 .4rem;line-height:1.4';
     div.textContent = w.msg + (w.links ? ' ' : ' Review configuration →');
     if (w.links) w.links.forEach((link,index)=>{
       if(index)div.append(' · ');
@@ -735,7 +735,7 @@ async function saveConfig() {
 
   const rows = changes.map(c =>
     `<tr>
-      <td>${_escHtml(c.label)}${c.inactive ? '<br><span style="color:var(--yellow);font-size:.68rem">Inactive with current hardware</span>' : ''}</td>
+      <td>${_escHtml(c.label)}${c.inactive ? '<br><span style="color:var(--yellow);font-size:.8rem">Inactive with current hardware</span>' : ''}</td>
       <td class="val-was">${_escHtml(c.was)}</td>
       <td class="val-now">${_escHtml(c.now)}</td>
     </tr>`

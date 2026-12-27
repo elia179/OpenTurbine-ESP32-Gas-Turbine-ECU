@@ -9,7 +9,8 @@ function checkPinConflicts() {
   _pinConflictBlocking = conflicts.length > 0;
   const cards=[...document.querySelectorAll('.registry-card[data-registry-id]')];
   for(const card of cards) delete card.dataset.pinConflict;
-  banner.innerHTML = conflicts.map(({pin, names, panels, owners}) => {
+  const open = banner.querySelector('details')?.open || conflicts.length < 4;
+  banner.innerHTML = `<details${open?' open':''}><summary><strong>${conflicts.length} pin conflict${conflicts.length===1?'':'s'}</strong> · each pin can have one job</summary>` + conflicts.map(({pin, names, panels, owners}) => {
     const links = names.map((name,i) => {
       const card=owners[i]&&cards.find(c=>c.dataset.registryId===owners[i]&&c.dataset.registryDirection+'s'===panels[i]);
       if(card){
@@ -20,7 +21,7 @@ function checkPinConflicts() {
       return `<a data-ot-warning-link href="#${target}" style="color:inherit">${escapeHtmlText(name)}</a>`;
     });
     return `<div><strong>Pin conflict: GPIO ${pin}</strong><br>${links.join(' · ')}</div>`;
-  }).join('');
+  }).join('') + '</details>';
   banner.style.display = _pinConflictBlocking ? '' : 'none';
   updateSaveButton();
 }

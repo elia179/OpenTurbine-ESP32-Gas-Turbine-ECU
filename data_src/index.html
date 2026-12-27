@@ -65,14 +65,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 </head>
 <body data-page="dashboard">
 <nav>
-  <a href="/" class="active" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
-  <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
-  <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
-  <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
-  <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
-  <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
+  <a href="/" class="active" title="State, START and STOP, live readings">Dashboard</a>
+  <a href="/hardware.html" title="Sensors, outputs and wiring">Hardware</a>
+  <a href="/controllers.html" title="What drives each output">Controllers</a>
+  <a href="/calibration.html" title="Match readings to the real engine">Calibration</a>
+  <a href="/sequence.html" title="Startup and shutdown steps">Sequence</a>
+  <a href="/log.html" title="Past runs, faults and graphs">Log</a>
+  <a href="/tools.html" title="Test outputs while the engine is stopped">Tools</a>
+  <a href="/system.html" title="Wi-Fi, appearance, backup and updates">System</a>
   <span id="conn" class="conn-dot loading" title="ECU connection"></span><span id="conn-label" class="conn-label" aria-live="polite">Loading…</span>
 </nav>
 
@@ -185,7 +185,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div class="card" style="padding:.75rem 1rem">
       <div class="label">Sequence step <span id="seq-step-text" style="color:var(--text);font-size:.85rem;margin-left:.5rem"></span></div>
       <div style="font-size:1rem;font-weight:600;margin:.2rem 0;color:var(--yellow)" id="seq-block-name">—</div>
-      <div id="seq-wait-reason" style="font-size:.77rem;color:var(--dim);margin-bottom:.3rem;min-height:1em"></div>
+      <div id="seq-wait-reason" style="font-size:.8rem;color:var(--dim);margin-bottom:.3rem;min-height:1em"></div>
       <div class="seq-progress-bar-wrap">
         <div class="seq-progress-bar" id="seq-progress-bar" style="width:0%"></div>
       </div>
@@ -202,7 +202,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
       <div id="run-summary-stats" style="display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;font-size:.83rem;margin-bottom:.5rem"></div>
       <div id="run-summary-timeline" style="display:none;margin-top:.4rem">
-        <div style="font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--dim);margin-bottom:.3rem">Sequence</div>
+        <div style="font-size:.8rem;color:var(--dim);margin-bottom:.3rem">Sequence</div>
         <div id="run-summary-timeline-strip" style="display:flex;flex-wrap:wrap;gap:.3rem"></div>
       </div>
     </div>
@@ -394,7 +394,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <!-- Governor status (shown only when governor enabled) -->
   <section id="governor-section" style="display:none;margin-bottom:.5rem">
     <div class="card small" id="governor-card">
-      <div class="label">Automatic <span data-input-name="n2_speed">N2 Speed</span> Control <span id="gov-mode" style="display:none;font-size:.6rem;padding:.05rem .4rem;border-radius:999px;border:1px solid var(--border);color:var(--dim);vertical-align:middle;letter-spacing:.03em"></span></div>
+      <div class="label">Automatic <span data-input-name="n2_speed">N2 Speed</span> Control <span id="gov-mode" style="display:none;font-size:.8rem;padding:.05rem .4rem;border-radius:999px;border:1px solid var(--border);color:var(--dim);vertical-align:middle"></span></div>
       <div class="oil-sub"><span data-input-name="n2_speed">N2</span> configured target: <span id="gov-target-rpm">—</span> RPM &nbsp;|&nbsp; <span data-input-name="n2_speed">N2</span> actual: <span id="gov-n2-actual">—</span> RPM &nbsp;|&nbsp; <span id="gov-state">Off</span></div>
     </div>
   </section>
@@ -403,7 +403,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <section id="adv-act-section" style="display:none;margin-bottom:.5rem">
     <div class="card small" id="actuator-outputs-card" style="gap:.45rem">
       <div class="label">Actuator Outputs</div>
-      <div style="display:flex;gap:1.2rem;flex-wrap:wrap;font-size:.78rem;color:var(--dim)">
+      <div style="display:flex;gap:1.2rem;flex-wrap:wrap;font-size:.8rem;color:var(--dim)">
         <div id="adv-starter" style="display:none">
           <span data-output-name="starter">Starter</span> <span id="starter-pct" style="color:var(--text);font-weight:600">0</span><span id="starter-unit">%</span>
           <div class="gauge-bar-wrap" style="width:80px;display:inline-block;vertical-align:middle;margin-left:.3rem">
@@ -619,8 +619,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     <p id="start-confirm-text">This will begin the startup sequence. Make sure the area is clear and the engine is ready to run.</p>
     <div id="start-confirm-checks" class="start-confirm-checks" aria-live="polite"></div>
     <div class="btns">
-      <button class="danger" onclick="cancelStart()">Cancel</button>
-      <button id="btn-confirm-start" onclick="confirmStart()">Confirm Start</button>
+      <button onclick="cancelStart()">Cancel</button>
+      <button id="btn-confirm-start" class="save" onclick="confirmStart()">Confirm Start</button>
     </div>
   </div>
 </div>

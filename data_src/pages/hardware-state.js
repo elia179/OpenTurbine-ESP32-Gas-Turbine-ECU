@@ -172,6 +172,7 @@ function applyHardwareTelemetry(d) {
   const compact = d.cv === 2;
   const modes = ['STANDBY','STARTUP','RUNNING','SHUTDOWN','FAULT'];
   engineMode = (compact ? modes[d.m] : d.mode) || 'UNKNOWN';
+  window.OTShowMode?.(engineMode);
   window.OTUpdatePcbResetBanner?.((compact ? d.pbr : d.pcb_reset_required) === true);
   updateSaveButton();
   const channels = compact ? cfg?.di_channels : d.di_channels;

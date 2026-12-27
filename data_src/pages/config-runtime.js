@@ -143,13 +143,13 @@ window.applyData = function(d) {
   if (badge) {
     if (runtimeMode === 'STARTUP' || runtimeMode === 'SHUTDOWN') {
       badge.textContent  = 'Read-only (engine active)';
-      badge.style.color  = 'var(--red)';
+      badge.style.color  = 'var(--dim)';
     } else if (liveRun) {
       badge.textContent  = 'Limited live tuning';
-      badge.style.color  = 'var(--yellow)';
+      badge.style.color  = 'var(--dim)';
     } else if (locked) {
       badge.textContent  = 'Locked';
-      badge.style.color  = 'var(--red)';
+      badge.style.color  = 'var(--dim)';
     } else {
       badge.textContent  = 'Editable';
       badge.style.color  = 'var(--green)';
@@ -1026,7 +1026,7 @@ function applyHwConditions() {
     if (!oilNote) {
       oilNote = document.createElement('div');
       oilNote.id = 'hw-oil-no-sensor-note';
-      oilNote.style.cssText = 'font-size:.72rem;color:var(--yellow);background:rgba(255,196,0,.07);border:1px solid rgba(255,196,0,.3);border-radius:5px;padding:.35rem .65rem;margin:.15rem 0 .45rem;line-height:1.5;grid-column:1/-1';
+      oilNote.style.cssText = 'font-size:.8rem;color:var(--yellow);background:rgba(255,196,0,.07);border:1px solid rgba(255,196,0,.3);border-radius:5px;padding:.35rem .65rem;margin:.15rem 0 .45rem;line-height:1.5;grid-column:1/-1';
       oilNote.textContent = 'No oil pressure sensor — closed-loop running-pressure settings are inactive. Set startup oil-pump duty in Sequence > Build Oil Pressure.';
       // Insert after the oil-pressure controller title.
       const oilGrid = oilMpEl?.closest('.cfg-grid');
