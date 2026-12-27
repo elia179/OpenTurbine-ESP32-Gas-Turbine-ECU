@@ -434,7 +434,7 @@ For an illustrated example, follow [creating a controller]({{ '/guided-builds/in
 
 Use **Hardware → Communications → MAVLink connection** to assign TX and, when receiving commands or throttle, RX. Save Hardware first. A PCB profile supplies named UART defaults; expand its advanced connection settings to inspect or change exposed pins. Unused UART pins can serve other GPIO functions. Bare development boards use 3.3 V UART signals and shared ground.
 
-Then open **System → Connections & runtime → MAVLink connection**. Match the receiver's baud rate. TX alone supports monitoring. Add RX to reveal sender IDs and throttle timeout; enable **Remote engine commands** only when Start, Stop, fault acknowledgement or fitted afterburner controls are required. IDs filter a trusted sender; they are not authentication.
+Then open **System → Connections and runtime → MAVLink connection**. Match the receiver's baud rate. TX alone supports monitoring. Add RX to reveal sender IDs and throttle timeout; enable **Remote engine commands** only when Start, Stop, fault acknowledgement or fitted afterburner controls are required. IDs filter a trusted sender; they are not authentication.
 
 {% include build-screen.html file="mavlink-monitoring" step="Monitoring with TX only" alt="MAVLink monitoring setup with receiver-only fields hidden and engine commands unavailable without RX." caption="Match baud rate at both ends. TX alone sends data; it cannot receive engine commands or throttle demand." %}
 
@@ -464,7 +464,7 @@ Enable the checks this engine needs. Numeric checks accept minimum and maximum l
 
 <figure><img class="screenshot" src="{{ '/assets/images/sequence-final-startup-checks.png' | relative_url }}" width="872" height="664" loading="lazy" alt="Final Startup Checks with an N1 minimum, temperature range, timing and output shutoff options"><figcaption>Simulated Final Startup Checks with an example temperature range.</figcaption></figure>
 
-See the [block picker and expanded action/wait screenshots]({{ '/guided-builds/basic/#sequence' | relative_url }}) before building your first path. The picker uses friendly names such as Set Starter or Set Igniter; read the ACTION/UNTIL explanation when labels are similar.
+See the [block picker and expanded action/wait screenshots]({{ '/guided-builds/basic/#sequence' | relative_url }}) before building your first path. The picker uses friendly names such as Set Starter or Set Igniter; each entry is marked **Action**, **Wait**, **Delay** or **Check**, so read the mark when names are similar.
 
 Proportional **Set Starter** action cards can ramp from the current demand to a new demand over a selected time. A following starter action takes over from the demand already reached. On a fixed timeline the editor flags an overlap and estimates the new ramp rate in percentage points per second.
 

@@ -670,7 +670,7 @@ function registryRangeEditor(direction, c, index) {
     return `<div class="hw-field"><span class="hw-label">Flame calibration</span><span class="hw-desc">${c.active_high === false ? 'Below' : 'Above'} ${millivolts(threshold)} mV means flame present. Hysteresis: ${millivolts(hysteresis)} mV.</span><a href="/calibration.html#${calAnchor}">Open flame calibration</a></div>`;
   }
   if (direction === 'input' && Number(c.driver) === 2 && String(c.role) === 'speed')
-    return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Speed plausibility range</span><span class="hw-desc">Automatic: up to twice the applicable N1 or N2 hard shutdown speed set under Controllers -> Engine Limits &amp; Protection. This avoids a second conflicting RPM limit here.</span></div>`;
+    return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Speed plausibility range</span><span class="hw-desc">Automatic: up to twice the applicable N1 or N2 hard shutdown speed set under Safety. This avoids a second conflicting RPM limit here.</span></div>`;
   if (direction === 'input' && Number(c.driver) === 9 &&
       (registryIsSwitchRole(c.role) || ['start_switch','stop_switch'].includes(registryDerivedPurpose(direction,c)))) return '';
   if (direction === 'input' && String(c.role||'') === 'temperature' &&
@@ -1205,7 +1205,7 @@ function registryOilFlowMonitorEditor(c, index) {
       ${connection}${pinEditor}${deviceEditor}${calibration}
       <div class="hw-field"><span class="hw-label">Low-flow monitoring</span><span class="hw-desc">Check this sensor whenever the pump is commanded on.</span><label class="hw-toggle"><input type="checkbox" ${c.has_flow_monitor?'checked':''} onchange="updateRegistryChannel('output',${index},'has_flow_monitor',this.checked)"><span></span> Monitor low flow</label></div>
       <div class="hw-field"><span class="hw-label">Minimum flow (L/min)</span><span class="hw-desc">Flow below this value is considered a fault while this pump is on.</span><input type="number" min="0.001" max="10000" step="0.01" value="${registryFormatValue(c.minimum_flow_l_min ?? 0.1)}" onchange="updateRegistryChannel('output',${index},'minimum_flow_l_min',Math.max(0.001,+this.value||0.1))"></div>
-      <div class="hw-field"><span class="hw-label">Protection behavior</span><span class="hw-desc">Confirmation time and optional shutdown are in <a href="/controllers.html#oil-config-section">Controllers → Safety &amp; Limits → Oil Pressure Safety</a>.</span></div>
+      <div class="hw-field"><span class="hw-label">Protection behavior</span><span class="hw-desc">Confirmation time and optional shutdown are in <a href="/safety.html#oil-pressure-protection">Safety → Oil pressure</a>.</span></div>
     </div></div>` : `<div class="hw-desc" style="margin-top:.45rem">Enable this subcard to add and calibrate the pump's matching flow meter.</div>`}
   </div>`;
 }

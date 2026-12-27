@@ -59,7 +59,7 @@ Start with raw signal voltage/counts and input health, then check the selected e
 
 ## A sequence waits or times out
 
-Open the active card and read its completion condition, input health and timeout result. An ACTION command and an UNTIL wait can have similar names but different behavior. Resolve the missing evidence; do not bypass a condition just to advance the sequence. The [picker and card examples]({{ '/guided-builds/basic/#sequence' | relative_url }}) show where to look.
+Open the active card and read its completion condition, input health and timeout result. An **Action** and a **Wait** can have similar names but different behavior. Resolve the missing evidence; do not bypass a condition just to advance the sequence. The [picker and card examples]({{ '/guided-builds/basic/#sequence' | relative_url }}) show where to look.
 
 ## Fuel does not fall to zero at low throttle
 

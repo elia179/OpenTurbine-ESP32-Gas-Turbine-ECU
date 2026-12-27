@@ -50,7 +50,7 @@ An **input** reports a measurement or request. An **output** sends a command to 
 
 Set up N1 speed, exhaust temperature, and throttle in any order. Save each input in **Hardware** so it appears in **Calibration** or on the **Dashboard**. Check its reading before using it for control or protection.
 
-**Choose your own names.** Use names that make sense on your engine; **N1 Speed** (or simply **N1**) and **Main TOT** are suggestions. Screenshots use these example names. In later selectors, choose the corresponding device you named.
+**Choose your own names.** Use names that make sense on your engine; **N1 Speed** (or simply **N1**) and **TOT** are suggestions. Screenshots use these example names. In later selectors, choose the corresponding device you named.
 
 <h3 id="n1-setup">2.1 · N1 speed</h3>
 
@@ -72,9 +72,9 @@ In **Hardware → Shared sensor buses → Edit buses**, enable SPI, assign **SCK
 
 {% include build-screen.html file="spi-configured" step="Configure the shared SPI bus first" alt="Hardware shared SPI bus editor with the bus enabled and clock and MISO pins assigned." caption="Use GPIO 18 for SCK and GPIO 19 for MISO. These bus signals are shared; each converter gets a separate CS pin." %}
 
-Add **TOT / EGT**, enter your chosen name (suggested: **Main TOT**), choose **MAX31855** and assign its separate **CS** pin.
+Add **TOT / EGT**, enter your chosen name (for example **TOT**), choose **MAX31855** and assign its separate **CS** pin.
 
-{% include build-screen.html file="tot-configured" step="Check the saved temperature interface" alt="Main TOT card with MAX31855, shared SPI pins and unique chip-select." caption="Enable the bus first. Use the Classic ESP32 pin table." %}
+{% include build-screen.html file="tot-configured" step="Check the saved temperature interface" alt="TOT card with MAX31855, shared SPI pins and unique chip-select." caption="Enable the bus first. Use the Classic ESP32 pin table." %}
 
 **Check:** a healthy room-temperature reading, rising with gentle warming and falling with cooling. Check probe polarity if incorrect. This proves basic response, not high-temperature accuracy.
 
@@ -216,14 +216,14 @@ Open **Controllers → Shutdown & Protection**. These are **assumed teaching thr
 | Card | Value and enable state |
 | --- | --- |
 | N1 core speed | Maximum N1 Speed {{ e.n1_trip_rpm }} RPM; overspeed ON |
-| Temperature protection | Temperature Source for Safeties = Turbine outlet temperature (TOT), using Main TOT; outlet limit {{ e.tot_trip_c }} °C; running shutdown ON |
+| Temperature protection | Temperature Source for Safeties = Turbine outlet temperature (TOT), using TOT; outlet limit {{ e.tot_trip_c }} °C; running shutdown ON |
 | Oil circuit pressure protection → Oil Pump · low pressure | Threshold {{ e.oil_min_bar }} bar; confirmation {{ e.oil_confirm_ms }} ms; Normal fault shutdown. This is the setting from step 5.2. |
 
 Startup's oil check comes next. It permits pressure to build before ignition without treating zero Standby pressure as a running fault. With separate startup-temperature guard OFF, normal temperature shutdown applies during Startup too. Build 2 teaches a separate guard.
 
 {% include build-screen.html file="n1-warnings-configured" step="Enable protection separately from its limit" alt="N1 protection with the teaching speed limit and enabled shutdown." caption="The 60000 RPM operating example and higher assumed trip are distinct values." %}
 
-{% include build-screen.html file="temperature-warnings-configured" step="Check the temperature source and shutdown" alt="Main TOT temperature protection with normal shutdown on and the separate startup guard and its two trips off." caption="Normal temperature shutdown covers Startup and Running in Build 1. Build 2 shows how to set separate startup limits." %}
+{% include build-screen.html file="temperature-warnings-configured" step="Check the temperature source and shutdown" alt="TOT temperature protection with normal shutdown on and the separate startup guard and its two trips off." caption="Normal temperature shutdown covers Startup and Running in Build 1. Build 2 shows how to set separate startup limits." %}
 
 {% include build-screen.html file="oil-circuit-protection" step="Verify the running low-pressure protection" alt="Oil Pump low-pressure card showing the threshold, confirmation time and Normal fault shutdown response." caption="This card uses the analogue pressure reading. The separate Oil-pressure switch protection card requires a fitted switch." %}
 
@@ -233,18 +233,18 @@ Startup's oil check comes next. It permits pressure to build before ignition wit
 
 <h3 id="startup">7.1 · Startup</h3>
 
-Open **Sequence → Startup**, reviewing any defaults before replacement. Choose **+ Add block**, add the stated type, open its card and set the fields. Use the grip to reorder. Device commands are **ACTION** entries; **Set Starter — UNTIL** waits for N1.
+Open **Sequence → Startup**, reviewing any defaults before replacement. Choose **+ Add block**, add the stated type, open its card and set the fields. Use the grip to reorder. Device commands are marked **Action**. The **Set Starter** entry marked **Wait** also waits for N1.
 
 | Order | Startup block | Teaching setting / purpose |
 | --- | --- | --- |
 | 1 | Build Oil Pressure | Target {{ e.oil_target_bar }} bar; minimum {{ e.oil_min_bar }}; timeout {{ e.prime_timeout_ms }} ms |
-| 2 | Set Starter — UNTIL | {{ e.starter_pct }}%, ramp {{ e.starter_ramp_pct_s }}%/s; N1 {{ e.n1_crank_rpm }}; timeout {{ e.crank_timeout_ms }} ms |
-| 3 | Set Igniter — ACTION | ON |
-| 4 | Set Main Fuel Metering — ACTION | {{ e.fuel_idle_pct }}% assumed starting fuel |
+| 2 | Set Starter (Wait) | {{ e.starter_pct }}%, ramp {{ e.starter_ramp_pct_s }}%/s; N1 {{ e.n1_crank_rpm }}; timeout {{ e.crank_timeout_ms }} ms |
+| 3 | Set Igniter (Action) | ON |
+| 4 | Set Main Fuel Metering (Action) | {{ e.fuel_idle_pct }}% assumed starting fuel |
 | 5 | Wait for Temperature Threshold | {{ e.tot_lightoff_c }} °C; timeout {{ e.lightoff_timeout_ms }} ms |
 | 6 | Final Startup Checks | Require N1 ≥ {{ e.n1_final_min_rpm }} RPM, oil ≥ {{ e.oil_min_bar }} bar, TOT ≥ {{ e.tot_lightoff_c }} °C; stable {{ e.stable_ms }} ms; timeout {{ e.stable_timeout_ms }} ms |
-| 7 | Set Starter — ACTION | 0% |
-| 8 | Set Igniter — ACTION | OFF |
+| 7 | Set Starter (Action) | 0% |
+| 8 | Set Igniter (Action) | OFF |
 | 9 | Final Startup Checks | Repeat after starter release to verify sustained operation |
 
 Both Final Startup Checks instances share settings. Leave their optional output-release switches off: explicit actions perform release. The second check must pass without starter assistance. This path uses an explicit fuel command instead of **Accelerate to Idle**, whose built-in fuel behavior is different.

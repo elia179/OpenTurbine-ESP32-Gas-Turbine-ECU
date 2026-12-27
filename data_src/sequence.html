@@ -289,9 +289,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="cblk-field">
           <label>Type</label>
           <select id="cblk-type" onchange="updateCustomBlockTypeUI()">
-            <option value="action">ACTION - instant</option>
-            <option value="wait">WAIT - fixed timer</option>
-            <option value="while">WHILE - wait for condition</option>
+            <option value="action">Action, runs at once</option>
+            <option value="wait">Delay, fixed time</option>
+            <option value="while">Wait for a condition</option>
           </select>
         </div>
       </div>
@@ -732,7 +732,7 @@ const BLOCKS = {
     label:'Set Main Fuel for Idle', type:'action', badgeClass:'badge-action',
     visibleIf: hw => actuatorHasProportionalOutput('throttle'),
     condition: null, timeout_action:null,
-    desc:'Sets startup fuel from the fitted Idle Input, mapping its calibrated travel from the minimum reliable fuel output to Max%. Without an Idle Input, uses Max% as a fixed startup demand. Completes immediately. After startup, Controllers > Fuel-metering support > Idle determines the Running fuel floor, including whether the retained startup demand is used.',
+    desc:'Sets startup fuel from the fitted Idle Input, mapping its calibrated travel from the minimum reliable fuel output to Max%. Without an Idle Input, uses Max% as a fixed startup demand. Completes immediately. After startup, Controllers → Fuel-metering support → Idle determines the Running fuel floor, including whether the retained startup demand is used.',
     params:[
       {key:'fp_idle_max_pct', label:'Maximum / fixed idle metering output', unit:'%', type:'float', min:0, max:100, step:0.5, def:50, configKey:'fp_idle_max_pct',
         desc:'Upper end of the idle-input range. With no idle input fitted, this is the fixed idle demand. Nonzero values are constrained between the calibrated minimum reliable output and this idle limit.'},
@@ -1079,7 +1079,7 @@ const BLOCKS = {
     label:'Afterburner Fuel Pump On', type:'action', badgeClass:'badge-action',
     visibleIf: hw => actuatorEnabled('ab_pump'),
     condition: null, timeout_action:null,
-    desc:'Enables the afterburner fuel pump at the light-up demand configured under Controllers -> Afterburner.',
+    desc:'Enables the afterburner fuel pump at the light-up demand configured under Controllers → Afterburner.',
     params:[]
   },
   ABPumpOff: {
@@ -1127,7 +1127,7 @@ const BLOCKS = {
   ABIgnite: {
     label:'Ignite Afterburner', type:'wait', badgeClass:'badge-wait',
     condition: () => `Wait ${seqRound(Number(cfg?.afterburner?.torch_duration_ms ?? 400) / 1000)} s ignition`, timeout_action:null,
-    desc:'Fires the method selected under Controllers -> Afterburner Ignition: torch, afterburner igniter, or both. The block completes after the configured ignition duration.',
+    desc:'Fires the method selected under Controllers → Afterburner Ignition: torch, afterburner igniter, or both. The block completes after the configured ignition duration.',
     params:[]
   },
   ABFlameConfirm: {
@@ -2139,14 +2139,21 @@ async function loadAll() {
     syncControllerSequenceBlocks();
     migrateLegacyDeviceTargets();
     buildParamVals();
+    // Draw from the stored setup first. The live snapshot only adds the idle
+    // input reading, so a slow or missing snapshot must not hold back the page.
+    const drawSequences = () => {
+      renderStartupOilProtection();
+      render('startup', lastIdleRaw);
+      render('shutdown', lastIdleRaw);
+      render('afterburner', lastIdleRaw);
+      render('ab-shut', lastIdleRaw);
+      populateAddSelects();
+      renderPendingControllers();
+    };
+    drawSequences();
+    const drawnIdleRaw = lastIdleRaw;
     await refreshSequenceLiveData();
-    renderStartupOilProtection();
-    render('startup', lastIdleRaw);
-    render('shutdown', lastIdleRaw);
-    render('afterburner', lastIdleRaw);
-    render('ab-shut', lastIdleRaw);
-    populateAddSelects();
-    renderPendingControllers();
+    if (lastIdleRaw !== drawnIdleRaw) drawSequences();
     buildAbCriteriaHtml();
     // Show/hide afterburner tab based on hardware feature flag
     const abTabBtn = document.getElementById('tab-btn-afterburner');

@@ -1,10 +1,8 @@
-> **UI development preview** · [Run the simulator, review screenshots and start contributing](preview/README.md). Hardware validation is pending.
-
 <p align="center"><img src="site/assets/images/openturbine-logo.png" width="128" height="128" alt="OpenTurbine turbine-wheel logo"></p>
 
 <h1 align="center">OpenTurbine</h1>
 
-<p align="center">OpenTurbine 2.8.0 — open-source ESP32 turbine ECU with guided Windows setup and a browser-based dashboard.</p>
+<p align="center">OpenTurbine 2.9.0 — open-source ESP32 turbine ECU with guided Windows setup and a browser-based dashboard.</p>
 
 <p align="center">
   <a href="https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/latest/download/OpenTurbineSetupTool.exe"><strong>Download for Windows</strong></a>
@@ -29,7 +27,7 @@ The normal Windows installation does not require Git, PlatformIO, or source-code
 - Build startup/shutdown sequences, calibrate signals and run bounded output tests before operating.
 - Monitor readings, inspect event/run logs and back up the complete engine configuration.
 
-Setup order: **Hardware → Controllers → System → Calibration → Sequence → Tools → Dashboard**. The [guided builds](https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/guided-builds/) show wiring, configured cards and checks for each addition.
+Setup order: **Hardware → Calibration → Controllers → Safety → Sequence → Tools**. Set the engine name and Wi-Fi password in **System**. The [guided builds](https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/guided-builds/) show wiring, configured cards and checks for each addition.
 
 ## What you need
 
@@ -80,10 +78,11 @@ Configure only the hardware you actually fitted, then verify inputs, limits, cal
 - [Troubleshooting](https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/troubleshooting/)
 - [Safety](https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/safety/)
 - [Developer documentation](docs/README.md)
+- [Contributing](CONTRIBUTING.md)
 - [PCB profile authoring](pcb_profiles/README.md)
 
 ## Help and status
 
 Use [Setup Help](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/issues/new?template=setup_help.yml) for Windows, installation, USB, Wi-Fi, and dashboard issues. Use [Bug reports](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/issues/new?template=bug_report.yml) only for reproducible software behavior, and [Discussions](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/discussions) for hardware and wiring questions.
 
-OpenTurbine is experimental, not a certified engine-control system. Contributions are welcome; read the developer documentation before building source. Released under the [MIT License](LICENSE).
+OpenTurbine is experimental, not a certified engine-control system. Contributions are welcome; start with the [contributing guide](CONTRIBUTING.md). Released under the [MIT License](LICENSE).

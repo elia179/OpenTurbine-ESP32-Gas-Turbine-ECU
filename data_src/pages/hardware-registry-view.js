@@ -1103,9 +1103,9 @@ function controllerInlineEditor() {
   return `<div class="registry-card-editor" style="display:block">
     ${cb('oil_loop', 'Oil pressure loop', 'Closed-loop oil pressure control. Requires oil pressure input and oil pump output.', !!c.oil_loop, "setController('oil_loop',this.checked)")}
     ${c.oil_loop ? oilLoopInlineEditor() : ''}
-    ${hasThrottle ? `<div class="hw-item-card" style="grid-column:1/-1"><div class="registry-card-summary"><div><strong>Fuel response &amp; limit protection</strong><div class="hw-desc">Automatic with Main Fuel. Configure normal opening/closing response and N1, N2, temperature, P1, P2 or torque protection in <a href="/safety.html#engine-limits">Controllers → Engine Limits &amp; Protection</a>.</div></div><span class="registry-status registry-status-ok">Ready</span></div></div>` : ''}
-    ${cb('dynamic_idle', 'Automatic idle control', 'Regulates the Running fuel floor using shaft speed or experimental pressure feedback. Configure it under Controllers > Fuel-metering support > Idle.', !!c.dynamic_idle, "setController('dynamic_idle',this.checked)")}
-    ${cb('governor', 'Automatic N2 speed control', 'Generator/turboshaft: proportional main fuel controls N2. Prop Pitch uses proportional control or deliberate relay fine/coarse control. Set its target and response under Controllers -> Automatic N2 Speed Control.', !!c.governor, "setController('governor',this.checked)")}
+    ${hasThrottle ? `<div class="hw-item-card" style="grid-column:1/-1"><div class="registry-card-summary"><div><strong>Fuel response &amp; limit protection</strong><div class="hw-desc">Automatic with Main Fuel. Configure normal opening/closing response and N1, N2, temperature, P1, P2 or torque protection in <a href="/safety.html#engine-limits">Safety</a>.</div></div><span class="registry-status registry-status-ok">Ready</span></div></div>` : ''}
+    ${cb('dynamic_idle', 'Automatic idle control', 'Regulates the Running fuel floor using shaft speed or experimental pressure feedback. Configure it under Controllers → Fuel-metering support → Idle.', !!c.dynamic_idle, "setController('dynamic_idle',this.checked)")}
+    ${cb('governor', 'Automatic N2 speed control', 'Generator/turboshaft: proportional main fuel controls N2. Prop Pitch uses proportional control or deliberate relay fine/coarse control. Set its target and response under Controllers → Automatic N2 Speed Control.', !!c.governor, "setController('governor',this.checked)")}
   </div>`;
 }
 function renderControllerSummary() {
@@ -1177,7 +1177,7 @@ function safetyInlineEditor() {
   };
   return `<div class="registry-card-editor" style="display:block">
     ${cb('overspeed', 'N1 overspeed', 'Requires primary N1 speed input.', s.overspeed !== false)}
-    ${cb('n2_overspeed', 'N2 overspeed', 'Independent hard shutdown for the free power-turbine/output shaft. Set its RPM limit under Controllers -> Engine Limits & Protection.', !!s.n2_overspeed)}
+    ${cb('n2_overspeed', 'N2 overspeed', 'Independent hard shutdown for the free power-turbine/output shaft. Set its RPM limit under Safety.', !!s.n2_overspeed)}
     ${cb('overtemp', 'Turbine gas overtemperature', 'Watches the configured TOT/TIT temperature limits.', s.overtemp !== false)}
     ${cb('low_oil', 'Oil pressure protection', 'Requires oil-pressure input or oil-pressure switch.', s.low_oil !== false)}
     ${cb('flameout', 'Flameout', 'Requires flame, N1, TOT or TIT confirmation.', s.flameout !== false)}

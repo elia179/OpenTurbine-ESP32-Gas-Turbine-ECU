@@ -10,6 +10,17 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
+## [2.9.0] — Unreleased
+
+- New look for every page, made for both phones and computers: one clear heading, larger text and controls, and the save controls always in the same place.
+- Simpler wording. **Main TOT** is now **TOT** by default, and each sequence step is marked **Wait**, **Delay**, **Action** or **Check**.
+- Safety has its own page. A fault message now has a button that opens the exact setting behind it.
+- Sequence cards stay short. Select **Info** on a card to read what it does.
+- Log has three views: **Runs**, **Events** and **Graphs**.
+- The Sequence page appears without waiting for live readings.
+- Setup Tool 0.9.0 has the same look, shorter safety texts, the step you are on, keyboard use, and one place for every action. Long folder paths are no longer cut off.
+- Existing setups, names and engine files are kept. Engine control and protection work as in 2.8.0.
+
 ## [2.8.0] — 2026-12-24
 
 - Add up to five internal variables with configurable ranges, initial values and reset points. Share targets between controllers and sequences without adding a second controller for the same pump.

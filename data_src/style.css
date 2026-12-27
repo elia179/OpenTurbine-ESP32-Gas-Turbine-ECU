@@ -2417,7 +2417,7 @@ html.ot-in-setup {--nav:calc(var(--bar) + 45px)}
   .ot-nav {min-height:var(--bar);padding:0 14px}
   .ot-links {position:fixed;z-index:101;inset:auto 0 0;height:var(--dock);padding:0 2px env(safe-area-inset-bottom,0px);background:var(--surface);border-top:1px solid var(--border);gap:0}
   .ot-links svg {display:block}
-  .ot-nav .ot-links>* {justify-content:center;flex-direction:column;flex:1 1 0;min-width:0;height:100%;gap:4px;border:0;font-size:clamp(.7rem,3.1vw,.82rem);line-height:1.2;color:var(--dim)}
+  .ot-nav .ot-links>* {justify-content:center;flex-direction:column;flex:1 1 0;min-width:0;height:100%;gap:4px;border:0;font-size:clamp(.64rem,3.1vw,.82rem);letter-spacing:-.01em;line-height:1.2;color:var(--dim)}
   .ot-nav .ot-links>:is(.active,[aria-expanded=true]) {color:var(--accent)}
   #ot-more-pages {position:fixed;z-index:101;inset:auto 0 var(--dock);width:auto;border-width:1px 0 0;border-radius:16px 16px 0 0;max-height:calc(100dvh - var(--dock) - var(--bar));overflow:auto}
   .ot-in-setup #ot-more-pages {justify-content:space-between;gap:0;margin:1px -8px 0}
@@ -2663,7 +2663,7 @@ main #tools-status-row{margin-bottom:.4rem!important;color:var(--dim)}
 .hardware-pair .hw-item-card:not(.registry-card-open) .registry-card-summary {position:relative;min-height:48px}
 .hardware-pair .hw-item-card:not(.registry-card-open) .registry-card-summary:has([data-card-edit]) .registry-status-ok {display:none}
 .hardware-pair .hw-item-card:not(.registry-card-open) [data-card-edit] {font-size:0;display:grid;place-items:center;background:none;border:0;padding:0;width:36px;min-height:44px}
-.hardware-pair .hw-item-card:not(.registry-card-open) [data-card-edit]:after {content:"›";font-size:1.25rem;display:grid;place-items:center;line-height:1}
+.hardware-pair .hw-item-card:not(.registry-card-open) [data-card-edit]:after {content:"›";content:"›"/"";font-size:1.25rem;display:grid;place-items:center;line-height:1}
 .hardware-pair .hw-item-card:not(.registry-card-open) .registry-card-summary:has([data-card-edit])>div:first-child {flex:1;min-width:0}
 .hardware-pair .hw-item-card:not(.registry-card-open) .hw-desc:has(.hw-pin) {display:flex;justify-content:space-between;align-items:center;gap:.45rem}
 .hw-pin {flex:none;max-width:45%;text-align:right;color:var(--text-2)}

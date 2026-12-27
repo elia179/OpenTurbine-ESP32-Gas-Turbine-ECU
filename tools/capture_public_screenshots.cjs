@@ -23,7 +23,7 @@ async function installPublicExample(page) {
   const keepInput = new Set(['n1_main', 'tot_main', 'oil_pressure_main', 'oil_temperature', 'battery_voltage', 'operator_throttle']);
   const keepOutput = new Set(['main_fuel', 'starter', 'oil_pump', 'fuel_shutoff', 'igniter', 'cooling_fan']);
 
-  hardware.profile_id = 'public-single-shaft-example';
+  hardware.profile_id = 'Example turbine';
   hardware.profile_desc = 'Example single-shaft turbine';
   hardware.spi = { enabled: true, clk_pin: 18, miso_pin: 19, mosi_pin: -1 };
   hardware.i2c = { enabled: false, sda_pin: -1, scl_pin: -1, interrupt_pin: -1, frequency_hz: 400000 };
@@ -98,7 +98,7 @@ async function installPublicExample(page) {
 async function setRunState(page, patch = {}) {
   await page.request.post(`${base}/__sim/scenario/full`);
   await page.request.post(`${base}/__sim/data`, { data: {
-    mode: 'RUNNING', fw_version: firmwareVersion, uptime_s: 847, last_event: 'RUNNING',
+    mode: 'RUNNING', profile_id: 'Example turbine', fw_version: firmwareVersion, uptime_s: 847, last_event: 'RUNNING',
     n1: 58200, n2: 0, n1_rpm_accel: 120, n2_rpm_accel: 0, tot: 592, oil: 2.35, oil_temp: 74, batt_voltage: 12.4,
     throttle_demand: 0.36, throttle_input_us: 1360, throttle_input_norm: 0.36, rc_throttle_norm: 0.36,
     throttle_command_owner:'Main Fuel',oil_command_owner:'Oil Pump',throttle_feedback_inhibited:false,min_oil:2.1,
@@ -151,7 +151,15 @@ async function capture(page, route, file, selector, scrollToSelector = false) {
   // Dashboard gauges animate from zero. Capture only after their displayed
   // width has caught up with the already-updated numeric value.
   await page.waitForTimeout(450);
-  if (route === 'index.html') await page.waitForTimeout(2100);
+  if (route === 'index.html') {
+    // The trends keep one sample a second. Give them a believable run to draw.
+    for (let i = 0; i < 24; i++) {
+      const wave = Math.sin((i - 23) / 3), drift = Math.sin((i - 23) / 5);
+      await setRunState(page, { n1: 58200 + Math.round(900 * wave), tot: 592 + Math.round(9 * drift),
+        oil: 2.35 + 0.08 * wave, oil_temp: 74 + 0.8 * drift, batt_voltage: 12.4 + 0.1 * drift });
+      await page.waitForTimeout(1000);
+    }
+  }
   if (scrollToSelector) {
     await page.locator(selector).scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, -72));

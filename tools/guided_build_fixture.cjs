@@ -15,7 +15,7 @@ function guidedFixture(original, level, {board='esp32', workshop='', fuelShutoff
   const classic={n1_main:27,n2_main:22,operator_throttle:34,oil_pressure_main:35,p1_main:36,starter:32,main_fuel:25,igniter:33,oil_pump:26,fuel_shutoff:21,oil_temperature:4,battery_voltage:39,torque_main:16,cooling_fan:21};
   const pins=board==='esp32'?classic:s3;
   h.platform=board;h.profile_id=`guide-build-${level}`;h.profile_desc=`${e.name}, Build ${level}`;
-  h.labels={...h.labels,n1:'N1 Speed',n2:'N2 Power Shaft',tot:'Main TOT',p1:'Combustor Pressure'};
+  h.labels={...h.labels,n1:'N1 Speed',n2:'N2 Power Shaft',tot:'TOT',p1:'Combustor Pressure'};
   h.channel_registry.inputs=h.channel_registry.inputs.filter(c=>ids.has(c.id));
   h.channel_registry.outputs=h.channel_registry.outputs.filter(c=>outs.has(c.id));
   h.channel_registry.bindings=h.channel_registry.bindings.filter(b=>ids.has(b.channel)||outs.has(b.channel));
@@ -27,7 +27,7 @@ function guidedFixture(original, level, {board='esp32', workshop='', fuelShutoff
   if(input('p1_main'))input('p1_main').name='Combustor Pressure';
   if(input('n2_main'))input('n2_main').name='N2 Power Shaft';
   const spi=board==='esp32'?{sck_pin:18,miso_pin:19,cs:23}:{sck_pin:12,miso_pin:13,cs:14};
-  Object.assign(input('tot_main'),{spi_clk:spi.sck_pin,spi_miso:spi.miso_pin,spi_cs:spi.cs,spi_mosi:-1,temp_interface:2});
+  Object.assign(input('tot_main'),{name:'TOT',spi_clk:spi.sck_pin,spi_miso:spi.miso_pin,spi_cs:spi.cs,spi_mosi:-1,temp_interface:2});
   h.spi={enabled:true,sck_pin:spi.sck_pin,miso_pin:spi.miso_pin,mosi_pin:-1};
   h.controls={start_pin:board==='esp32'?13:9,stop_pin:board==='esp32'?14:10,start_active_h:false,stop_active_h:false,start_pullup:true,stop_pullup:true};
   h.di_channels=[];h.i2c={enabled:workshop==='thrust',sda_pin:workshop==='thrust'?16:-1,scl_pin:workshop==='thrust'?17:-1,interrupt_pin:-1,frequency_hz:100000};

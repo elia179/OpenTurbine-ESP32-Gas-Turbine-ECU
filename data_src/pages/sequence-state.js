@@ -412,14 +412,21 @@ async function loadAll() {
     syncControllerSequenceBlocks();
     migrateLegacyDeviceTargets();
     buildParamVals();
+    // Draw from the stored setup first. The live snapshot only adds the idle
+    // input reading, so a slow or missing snapshot must not hold back the page.
+    const drawSequences = () => {
+      renderStartupOilProtection();
+      render('startup', lastIdleRaw);
+      render('shutdown', lastIdleRaw);
+      render('afterburner', lastIdleRaw);
+      render('ab-shut', lastIdleRaw);
+      populateAddSelects();
+      renderPendingControllers();
+    };
+    drawSequences();
+    const drawnIdleRaw = lastIdleRaw;
     await refreshSequenceLiveData();
-    renderStartupOilProtection();
-    render('startup', lastIdleRaw);
-    render('shutdown', lastIdleRaw);
-    render('afterburner', lastIdleRaw);
-    render('ab-shut', lastIdleRaw);
-    populateAddSelects();
-    renderPendingControllers();
+    if (lastIdleRaw !== drawnIdleRaw) drawSequences();
     buildAbCriteriaHtml();
     // Show/hide afterburner tab based on hardware feature flag
     const abTabBtn = document.getElementById('tab-btn-afterburner');

@@ -420,7 +420,7 @@ A Main Fuel or propeller-pitch controller that holds shaft speed can select **Va
 6. **Review N2 overspeed in Safety.** Hardware records the fitted N2 input; Safety exposes the enable switch and RPM limit together. START is blocked if the safety is enabled with no fitted N2 source or a zero hard limit.
 7. **Prove the shutdown path without fuel.** Apply an N2 test signal first below and then above the configured trip. Verify the ECU enters shutdown/fault and physically removes fuel, ignition, and relevant actuator demand.
 
-The Dashboard N2 gauge uses the configured hard-limit value as its scale, even when N2 overspeed protection is disabled. In that case its colors are a **visual advisory only**: no red shutdown marker is drawn and the ECU does not trip at that value. The gradual governor and pullback settings remain separate. The Event Log records an N2 over-speed fault separately from N1 overspeed only when the N2 protection is enabled.
+The Dashboard N2 gauge uses the configured hard-limit value as its scale, even when N2 overspeed protection is disabled. In that case its colors are a **visual advisory only**: no red shutdown marker is drawn and the ECU does not trip at that value. The gradual governor and pullback settings remain separate. The event list in **Log** records an N2 over-speed fault separately from N1 overspeed only when the N2 protection is enabled.
 
 ### Controller and limiter behavior
 
@@ -492,17 +492,17 @@ In **Tools → Settings**, choose the duration for each timed test and the outpu
 
 The Dashboard names timed steps by duration (for example **5 s delay**). The counter below each startup or shutdown step shows tenths of a second since the step began, including time before you opened the page. The run summary uses the ECU’s time in RUNNING, excluding startup and shutdown. An attempt that never reached RUNNING shows 0 s. Changing pages does not reset this duration.
 
-Open **Log → Run Summary → Details** to follow a run in elapsed minutes and seconds. Each step shows its recorded outcome. Durations use whole seconds and appear when the start and end fall in different seconds. Expand **Sensor snapshots and event details** for individual records with timestamps since boot. **All Events** lists the newest records first. A missing end record can mean the ECU restarted or the recorded window is incomplete.
+Open **Log → Runs** and expand a run to follow it in elapsed minutes and seconds. Each step shows its recorded outcome. Durations use whole seconds and appear when the start and end fall in different seconds. Expand **Sensor snapshots and event details** for individual records with timestamps since boot. **Events** lists the newest records first. A missing end record can mean the ECU restarted or the recorded window is incomplete.
 
 New custom steps retain their names in the event log even after a rename. Older records without a stored name show **Custom step**. The original ID remains in Event NDJSON. During a custom sensor wait, the dashboard shows the reading and target beside the timer. Relative waits show the change since step entry. A timed-out startup wait can include the last reading in its run details.
 
 After a run, the summary reports available duration, peaks, and the minimum healthy oil pressure measured while RUNNING. Select the run summary to open the latest completed run in **Log**, even if it lasted less than a second. New **Set Output** entries show the device name and requested state or percentage at the time of the command. A completed command does not prove that the device responded. Older entries may show only **Set Output**.
 
-Use **Log** to review fault and configuration events and configure Session Data. CSV row interval, event-snapshot interval, standby snapshots, and all session channel selection—including P1/P2, torque and calculated shaft power, and starter demand—are owned by this page. The ECU buffers samples in RAM and writes the CSV to flash after reaching Standby or Fault. If the full buffer is unavailable, the ECU tries a smaller one. When the buffer fills, the newest samples replace the oldest. If capture cannot start, the dashboard reports the CSV problem separately from engine faults. Temperatures are stored to 0.1 °C, pressures/voltages/currents to 0.01 of their base unit, torque/thrust to 0.01 Nm/N, and normalized output demand to 0.1%. RPM, timestamps, timing diagnostics, flow, calculated shaft power and general calibrated channels retain their original representation. A compact field outside its encodable range, or an invalid reading, retains its original float instead of clipping or wrapping. Fewer selected channels and a longer interval extend the captured time. The **Recording memory** field shows the approximate maximum duration in minutes for the selected channels and interval, including unsaved edits. Float fallbacks consume more bytes and shorten that window. Event records also share a fixed byte budget rather than reserving worst-case space per event. Choose an interval that covers the part of the run you need, and export important evidence before factory reset or a clean installation.
+Use **Log** to review fault and configuration events and choose what the **Graphs** tab records. CSV row interval, event-snapshot interval, standby snapshots, and all session channel selection—including P1/P2, torque and calculated shaft power, and starter demand—are owned by this page. The ECU buffers samples in RAM and writes the CSV to flash after reaching Standby or Fault. If the full buffer is unavailable, the ECU tries a smaller one. When the buffer fills, the newest samples replace the oldest. If capture cannot start, the dashboard reports the CSV problem separately from engine faults. Temperatures are stored to 0.1 °C, pressures/voltages/currents to 0.01 of their base unit, torque/thrust to 0.01 Nm/N, and normalized output demand to 0.1%. RPM, timestamps, timing diagnostics, flow, calculated shaft power and general calibrated channels retain their original representation. A compact field outside its encodable range, or an invalid reading, retains its original float instead of clipping or wrapping. Fewer selected channels and a longer interval extend the captured time. The **Recording memory** field shows the approximate maximum duration in minutes for the selected channels and interval, including unsaved edits. Float fallbacks consume more bytes and shorten that window. Event records also share a fixed byte budget rather than reserving worst-case space per event. Choose an interval that covers the part of the run you need, and export important evidence before factory reset or a clean installation.
 
 Opening a session preview selects all recorded chart channels. Clear individual checkboxes to focus on fewer traces. Opening another recording selects all its channels again.
 
-Select named switches and generic automation inputs under **Additional readings** in Session Data. Switches record `0` for OFF and `1` for ON. Generic numeric inputs record their normalized 0–1 value. An unavailable input leaves an empty CSV cell.
+Select named switches and generic automation inputs under **Additional readings** on the **Graphs** tab. Switches record `0` for OFF and `1` for ON. Generic numeric inputs record their normalized 0–1 value. An unavailable input leaves an empty CSV cell.
 
 The **2.7.1 N8R2 build** supports exactly 2 MB of Quad PSRAM and can use up to 1 MiB of it for session capture, with memory reserved for other work. Larger PSRAM capacities are not used; without supported PSRAM it retains the internal recording buffer. This extra RAM is temporary recording space, not extra flash storage. After stopping, the ECU measures the CSV size, makes room by removing older sessions when needed, and keeps the newest captured tail if the whole run cannot fit. Dropped samples are reported. Export important logs before resetting or reinstalling.
 
@@ -590,7 +590,7 @@ For a custom startup wait, **Abort sequence** stops startup. If ignition was att
 
 The dashboard reports the failed wait, required condition and last reading. With **Threshold is change from block entry** selected, it shows the change since entry. If the starting reading is unavailable, the ECU aborts immediately because it cannot calculate the change.
 
-For a separate startup pressure gate, select **+ Custom block → WHILE – wait for condition**, then choose the fitted oil-pressure input, comparison, threshold, hold time, and timeout action. Create a separate block for each checkpoint that needs its own settings. Use the block's **Edit** button to change those settings. The automatic oil-pressure shutdown may monitor Running only while these gates verify pressure during Startup.
+For a separate startup pressure gate, select **+ Custom block**, choose the type **Wait for a condition**, then choose the fitted oil-pressure input, comparison, threshold, hold time, and timeout action. Create a separate block for each checkpoint that needs its own settings. Use the block's **Edit** button to change those settings. The automatic oil-pressure shutdown may monitor Running only while these gates verify pressure during Startup.
 
 Custom conditions can also use fitted temperature channels, including SPI thermocouples. If MAVLink receive is configured, select **MAVLink throttle demand** and enter its threshold as a percentage. If a custom condition blocks START, use **Review configuration** on its warning to find the block and the input it references.
 
@@ -758,7 +758,7 @@ For a first light, use conservative fuel, short attempts, immediate abort criter
 
 ### Back up
 
-In **System → Maintenance → Backup & restore**, select **Download backup** before an update. Confirm the `.json` file appears in Downloads. It contains hardware, settings, sequences, calibration, and the ECU Wi-Fi AP password; treat it as sensitive. Live ECU timing is under **Connections & runtime**; factory reset is a separate Maintenance card. Tools remains focused on commissioning and physical tests.
+In **System → Maintenance → Backup & restore**, select **Download backup** before an update. Confirm the `.json` file appears in Downloads. It contains hardware, settings, sequences, calibration, and the ECU Wi-Fi AP password; treat it as sensitive. Live ECU timing is under **Connections and runtime**; factory reset is a separate Maintenance card. Tools remains focused on commissioning and physical tests.
 
 To restore, isolate load power and stop tests, keep the ECU in STANDBY or FAULT, select **Upload & restore…**, and choose the complete matching engine file. Back up the current setup before confirming **Restore and reboot**. Rejoin the restored Wi-Fi network if necessary, reopen the interface and inspect the saved hardware, calibration, controllers and sequences before dry-testing again. Current event/session logs remain on the ECU; browser-only Dashboard scales/layout are not in the engine file.
 
@@ -843,7 +843,7 @@ Use the repository’s [Issues page](https://github.com/elia179/OpenTurbine-ESP3
 - What hardware is actually fitted
 - The exact operating mode and sequence block
 - Expected and observed behavior
-- Relevant Event Log or Session Data
+- Relevant events or session CSV from **Log**
 - A sanitized engine file when safe to share—remove the Wi-Fi password first
 
 Do not publish secrets, personal network information, or an unreviewed engine file.
@@ -888,7 +888,7 @@ After a latched run fault, **START** first offers fault acknowledgment when the 
 How missing readings affect a run depends on where you use them.
 
 - A display-only reading can be unavailable without blocking START.
-- A custom **WHILE** block with an absolute threshold waits for a valid reading that meets the condition. If the timer expires, the block follows its selected timeout action. **Continue** can run the following actions without a confirmed reading.
+- A custom **Wait for a condition** block with an absolute threshold waits for a valid reading that meets the condition. If the timer expires, the block follows its selected timeout action. **Continue** can run the following actions without a confirmed reading.
 - **Change from block entry** needs a valid initial reading. Without it the block aborts immediately because there is no baseline. If the reading disappears later, the original timer continues.
 - A custom controller with an unavailable required input uses its configured off or safe demand. Review that value when setting up the controller.
 - **Final Startup Checks** require every selected check to pass together. An unavailable reading resets the stable timer. The overall timeout still leads to a fault.
