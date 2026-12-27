@@ -809,11 +809,13 @@ function installedBrowser() {
     assert.equal(await text(page, '#fault-desc-text'), longFault);
     assert.equal(await page.locator('#fault-desc-text').evaluate(el =>
       ['anywhere', 'break-word'].includes(getComputedStyle(el).overflowWrap)), true);
-    for (const route of ['/log.html', '/calibration.html', '/tools.html'])
-      assert.equal(await page.locator(`#fault-card a[href^="${route}"]:visible`).count(), 1);
+    // Free text names no known fault, so only the event log can help.
+    assert.equal(await page.locator('#fault-card a[href^="/log.html"]:visible').count(), 1);
+    assert.equal(await page.locator('#fault-card a:visible').count(), 1);
     assert.equal(await page.locator('#fault-limits-link').isVisible(), false);
     await page.request.post(`${base}/__sim/data`, { data: { fault_description: 'N2_OVERSPEED' } });
     await page.locator('#fault-limits-link[href="/safety.html#cf-n2_rpm_limit"]').waitFor();
+    await page.locator('#fault-calibration-link[href="/hardware.html#input-n2_speed"]').waitFor();
     results.push('fault scenario exposes the current diagnosis and direct investigation routes');
 
     await scenario(page, 'full');
@@ -1968,7 +1970,7 @@ function installedBrowser() {
     results.push('completed-run summary recovers from the bounded event window even when START_ATTEMPT is older');
 
     await page.evaluate(() => renderSummary([], 8));
-    assert.match(await page.locator('#runs-container').textContent(), /No engine runs in the currently loaded log\. 8 diagnostic events are still available under All Events\./);
+    assert.match(await page.locator('#runs-container').textContent(), /No engine runs in the currently loaded log\. 8 diagnostic events are still available under Events\./);
     await page.evaluate(() => renderSummary([], 0));
     assert.match((await page.locator('#runs-container').textContent()).trim(), /^No engine runs in the currently loaded log\..*return to STANDBY and click Refresh\.$/s);
     results.push('empty run summary distinguishes diagnostic events from engine runs');

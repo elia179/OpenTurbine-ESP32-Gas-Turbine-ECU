@@ -297,7 +297,7 @@ function registryPinSummary(c) {
     return `Reference GPIO${c.pin} / phase GPIO${c.phase_pin ?? 'not set'}`;
   if (registryLoadCellIsHx711(c)) return `DOUT GPIO${c.pin} / SCK GPIO${c.hx711_clk ?? 'not set'}`;
   if (registryTemperatureIsSpi(c)) {
-    return `Shared SPI bus / CS GPIO${c.spi_cs}`;
+    return `SPI · CS GPIO ${c.spi_cs}`;
   }
   if (String(c.role||'') === 'temperature' && Number(c.temp_interface) === 5)
     return (c.pin ?? -1) >= 0 ? `OneWire GPIO ${c.pin}` : 'OneWire GPIO not set';

@@ -64,7 +64,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    const shared=page.locator('#built-in-subsystems.system-category');
    assert.equal(await shared.locator('.config-group[data-group="safety"]').count(),0,'Protection belongs on Safety');
    assert.equal(await shared.evaluate(el=>{
-    const probe=document.createElement('span');probe.style.color='var(--accent)';el.append(probe);
+    const probe=document.createElement('span');probe.style.color='var(--text)';el.append(probe);
     const matches=getComputedStyle(el).borderTopWidth==='1px' && getComputedStyle(el.querySelector(':scope > summary .group-title')).color===getComputedStyle(probe).color;
     probe.remove();return matches;
    }),true);

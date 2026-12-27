@@ -144,10 +144,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div class="wizard">
       <div class="wizard-title">Set the pressure reference</div>
 
-      <label id="oil-pump-assisted-option" hidden><input type="checkbox" id="oil-pump-assisted" onchange="oilCalibrationModeChanged()"> Also calibrate the oil pump’s minimum output</label>
+      <label id="oil-pump-assisted-option" class="wizard-steps" hidden><input type="checkbox" id="oil-pump-assisted" onchange="oilCalibrationModeChanged()"> Also calibrate the oil pump’s minimum output</label>
       <p id="oil-cal-mode-note" hidden>Keep this page open while running the oil pump.</p>
       <!-- Step indicator -->
-      <div id="oil-steps" style="display:flex;gap:.4rem;align-items:center;margin-bottom:.75rem">
+      <div id="oil-steps" style="display:flex;gap:.4rem;align-items:center;margin:.75rem 0">
         <span id="oil-step-ind-1" class="step-dot active">1</span>
         <span id="oil-step-ind-2" class="step-dot">2</span>
         <span id="oil-step-ind-3" class="step-dot">3</span>

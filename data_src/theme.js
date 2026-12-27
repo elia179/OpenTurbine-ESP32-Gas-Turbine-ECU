@@ -562,7 +562,7 @@
     function update() {
       var manual = !autoScrollControls();
       var short = manual || window.innerHeight <= 1000;
-      saveHandle.textContent = dirty() ? 'Unsaved changes · Save' : 'Show save controls';
+      saveHandle.textContent = dirty() ? 'Unsaved changes · Show save controls' : 'Show save controls';
       if (manual) saveHandle.textContent = manualOpen ? 'Hide controls' : (dirty() ? 'Unsaved changes · Show controls' : 'Show controls');
       saveHandle.setAttribute('aria-expanded', String(manual ? manualOpen : !document.body.classList.contains('ot-controls-collapsed')));
       document.body.classList.toggle('ot-manual-controls',manual);

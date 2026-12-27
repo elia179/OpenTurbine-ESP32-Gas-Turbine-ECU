@@ -242,6 +242,7 @@ const { chromium } = require('playwright');
       cfg.controls.start_pin = cfg.controls.stop_pin; checkPinConflicts();
     });
     const conflict = page.locator('#pin-conflict-banner a[data-ot-warning-link]').first();
+    if (!await conflict.isVisible()) await page.locator('#pin-conflict-banner summary').click();
     await conflict.click();
     await page.waitForFunction(() => location.hash === '#hardware-inputs-panel');
     await page.goto(base + `/index.html?v=${webRevision}`);

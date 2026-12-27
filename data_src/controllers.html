@@ -1375,7 +1375,7 @@ function renderControllerOverview() {
     if(extra && !extra.parentElement.matches("details")){
       const drawer=document.createElement('details');
       drawer.className='protection-card';
-      drawer.innerHTML='<summary>Shared fuel limits<span class="group-chevron">›</span></summary>';
+      drawer.innerHTML='<summary><span class="protection-card-title">Shared fuel limits</span><span class="group-chevron">›</span></summary>';
       extra.before(drawer);
       drawer.append(extra);
     }
@@ -2134,13 +2134,13 @@ function renderSimpleControls() {
     const variableName=key=>hwCfg.variables?.find(v=>v.id===rule[key+'_variable'])?.name;
     const targetValue=key=>{
       const display=controllerInputDisplay(rule.source);
-      return variableName(key)||[Number(controllerValueToDisplay(rule[key]??0,rule.source).toPrecision(6)),display.unit].join(' ').trim();
+      return variableName(key)||[Number(controllerValueToDisplay(rule[key]??0,rule.source).toPrecision(6)).toLocaleString('en-US',{maximumFractionDigits:6}),display.unit].join(' ').trim();
     };
     const methodName = kind === 3 ? (variableName('high')||'Fixed output') : (kind === 2 ? 'Feedback target' : (kind === 1 ? 'Mapped input' : switchInput?'Switch state':'On / off with hysteresis'));
     const summaryLine = kind === 3 ? `Commands ${outputName} ${window.OTControllerTiming?.scheduled(rule)?'while active':'in selected operating states'}` : (kind === 2 ? `Holds ${sourceName} by controlling ${outputName}` : `${sourceName} → ${outputName}`);
     const targetSummary = kind === 2 && targetSourceType === 1
       ? `${targetName} selects ${targetValue('target_low')} when OFF or ${targetValue('target_high')} when ON`
-      : kind===2 && targetSourceType===0 ? 'Target · '+targetValue('target_fixed') : methodName;
+      : kind===2 && targetSourceType===0 ? 'Target '+targetValue('target_fixed') : methodName;
     return `<details class="control-definition-card config-group" id="rule-${index}" data-group="controller-${index}" data-purpose="${esc(target?.purpose || '')}" data-always-visible="1" data-controller-card data-controller-rule="${index}" data-controller-id="${rule.controller_id||index}" data-controller-output="${esc(rule.target || '')}">
       <summary><span class="group-heading"><span class="group-title">${esc(rule.name || outputName)}</span><span class="control-path">${esc(summaryLine)}</span><span class="group-desc">${esc(targetSummary)}</span></span><span class="controller-summary-status ${rule.enabled!==false?'enabled':'disabled'}">${rule.enabled!==false?'Enabled':'Disabled'}</span><span class="group-chevron" aria-hidden="true">›</span></summary>
       <div class="controller-card-body"><div class="controller-card-actions"><label class="controller-enabled"><input aria-label="Controller enabled" type="checkbox" ${rule.enabled!==false?'checked':''} onchange="updateSimpleControl(${index},'enabled',this.checked)"> Enabled</label></div>

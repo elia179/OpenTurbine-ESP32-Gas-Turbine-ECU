@@ -68,16 +68,16 @@ const {guidedFixture,example:e}=require('./guided_build_fixture.cjs');
       const node=page.locator('#list-'+tab+' > .block-card').last();if(!await node.locator('.param-field:visible').count())await node.locator('.block-header').click();return node;
     };
     const field=(node,label)=>node.locator('.param-field').filter({has:page.locator('.param-label').filter({hasText:new RegExp('^(?:.* — )?'+label+'(?: \\(|$)')})}).first().locator('input,select').first();
-    const oil=await add('startup','Build Oil Pressure','UNTIL');await fill(field(oil,'Oil pressure target'),e.oil_target_bar);await fill(field(oil,'Minimum pressure before ignition'),e.oil_min_bar);await fill(field(oil,'Timeout'),e.prime_timeout_ms);
-    const crank=await add('startup','Set Starter','UNTIL');await fill(field(crank,'Starter demand'),e.starter_pct);await fill(field(crank,'Pre-ignition N1 target'),e.n1_crank_rpm);await fill(field(crank,'Timeout'),e.crank_timeout_ms);
+    const oil=await add('startup','Build Oil Pressure','Wait');await fill(field(oil,'Oil pressure target'),e.oil_target_bar);await fill(field(oil,'Minimum pressure before ignition'),e.oil_min_bar);await fill(field(oil,'Timeout'),e.prime_timeout_ms);
+    const crank=await add('startup','Set Starter','Wait');await fill(field(crank,'Starter demand'),e.starter_pct);await fill(field(crank,'Pre-ignition N1 target'),e.n1_crank_rpm);await fill(field(crank,'Timeout'),e.crank_timeout_ms);
     for(const [title,value]of [['Set Igniter','1'],['Set Main Fuel Metering',e.fuel_idle_pct]]){
-      const node=await add('startup',title,'ACTION'),control=field(node,title==='Set Main Fuel Metering'?'Demand':'Command');
+      const node=await add('startup',title,'Action'),control=field(node,title==='Set Main Fuel Metering'?'Demand':'Command');
       if(title==='Set Main Fuel Metering')await fill(control,value);else await control.selectOption(value);
     }
-    const temp=await add('startup','Wait for Temperature Threshold','UNTIL');await fill(field(temp,'Target EGT'),e.tot_lightoff_c);await fill(field(temp,'Timeout'),e.lightoff_timeout_ms);
+    const temp=await add('startup','Wait for Temperature Threshold','Wait');await fill(field(temp,'Target temperature'),e.tot_lightoff_c);await fill(field(temp,'Timeout'),e.lightoff_timeout_ms);
     const checks=await add('startup','Final Startup Checks','CHECK');
     await field(checks,'Require N1').check();await fill(field(checks,'Minimum accepted N1'),e.n1_final_min_rpm);await field(checks,'Require oil pressure').check();await field(checks,'Require engine temperature').check();await fill(field(checks,'Minimum accepted EGT'),e.tot_lightoff_c);await fill(field(checks,'Stable time required'),e.stable_ms);await fill(field(checks,'Overall timeout'),e.stable_timeout_ms);
-    for(const title of ['Set Starter','Set Igniter']){const node=await add('startup',title,'ACTION');if(title==='Set Starter')await fill(field(node,'Demand'),0);else await field(node,'Command').selectOption('0');}
+    for(const title of ['Set Starter','Set Igniter']){const node=await add('startup',title,'Action');if(title==='Set Starter')await fill(field(node,'Demand'),0);else await field(node,'Command').selectOption('0');}
     await add('startup','Final Startup Checks','CHECK');
     assert.equal(await page.locator('#list-startup > .block-card').count(),9);
     // Read-only inspection: compare the ordinary UI's edited state with the guide.

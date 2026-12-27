@@ -43,7 +43,10 @@ assert.equal(malformedClear.accepted,false);
 assert.match(malformedClear.message,/did not confirm the command/);
 const modern=await p.evaluate(()=>({oil:faultDescriptionText({fault_description:'OIL_SWITCH: Oil 2'}),input:faultDescriptionText({fault_description:'INPUT_FAULT: Safety switch'}),lost:faultDescriptionText({fault_description:'INPUT_UNAVAILABLE: Remote oil switch'})}));assert.match(modern.oil,/Oil 2.*oil-pressure switch/);assert.match(modern.input,/Safety switch.*Hardware/);assert.match(modern.lost,/became unavailable/);
 // Non-switch faults retain the existing calibration/limit/tool actions.
-await p.evaluate(()=>applyData({mode:'FAULT',fault_description:'OVERSPEED',fault_latched:true,fault_clear_allowed:false}));assert(!(await p.locator('#fault-hardware-link').isVisible()));assert(await p.locator('#fault-calibration-link').isVisible());assert(await p.locator('#fault-tools-link').isVisible());
+await p.evaluate(()=>applyData({mode:'FAULT',fault_description:'OVERSPEED',fault_latched:true,fault_clear_allowed:false}));assert(!(await p.locator('#fault-hardware-link').isVisible()));assert(await p.locator('#fault-calibration-link[href="/hardware.html#input-n1_speed"]').isVisible());assert(await p.locator('#fault-limits-link').isVisible());
+// An overspeed has no output test. Low oil pressure does.
+assert(!(await p.locator('#fault-tools-link').isVisible()));
+await p.evaluate(()=>applyData({mode:'FAULT',fault_description:'LOW_OIL',fault_latched:true,fault_clear_allowed:false}));assert(await p.locator('#fault-tools-link[href="/tools.html#card-OIL_PRIME"]').isVisible());
 for(const width of [1280,800,390]){await p.setViewportSize({width,height:960});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
 assert.deepEqual(errors,[]);console.log(engine.name()+' '+(compressed?'gzip':'source')+': named switch diagnostics, contextual links, acknowledgment/cancel, fresh-state verification, separate reduced-start confirmation, blocked clear and mobile passed');
 }finally{await browser.close();}}})().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)});

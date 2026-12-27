@@ -46,6 +46,7 @@ const finalCheckSensors = Object.fromEntries([
 }));
 const anyFinalCheckSensorFitted = () => Object.values(finalCheckSensors).some(p => p.visibleIf());
 
+const sequenceRpm = v => Number(v).toLocaleString('en-US') + ' RPM';
 const BLOCKS = {
   SetOutput: {
     label:'Set Output', type:'action', badgeClass:'badge-action',
@@ -87,7 +88,7 @@ const BLOCKS = {
   StarterSpin: {
     label:'Set Starter', type:'while', badgeClass:'badge-while',
     visibleIf: hw => actuatorEnabled('starter') && sensorEnabled('n1_rpm'),
-    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} ≥ ${hw.pre_ign_rpm ?? 5000} rpm`,
+    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} ≥ ${sequenceRpm(hw.pre_ign_rpm ?? 5000)}`,
     timeout_action:'fault',
     desc:'Asserts the starter-enable output when fitted, then drives the starter until N1 reaches the pre-ignition target. A relay switches fully on; a proportional starter can ramp to its requested demand. The device enable delay is applied first. Normal completion preserves starter demand for the next block; timeout causes a fault shutdown and cuts the starter.',
     hwWarnings:[
@@ -169,7 +170,7 @@ const BLOCKS = {
         level: 'error' },
     ],
     params:[
-      {key:'temp_confirm_target',  label:'Target EGT', unitType:'temp', type:'float', min:0, max:1000, step:10, def:200,  configKey:'temp_confirm_target'},
+      {key:'temp_confirm_target',  label:'Target temperature', unitType:'temp', type:'float', min:0, max:1000, step:10, def:200,  configKey:'temp_confirm_target'},
       {key:'temp_confirm_timeout', label:'Timeout',   unit:'ms', type:'int',   min:1000, max:60000, step:1000, def:10000, configKey:'temp_confirm_timeout'},
     ]
   },
@@ -204,7 +205,7 @@ const BLOCKS = {
   Spool: {
     label:'Accelerate to Idle', type:'while', badgeClass:'badge-while',
     visibleIf: hw => actuatorHasProportionalOutput('throttle') && sensorEnabled('n1_rpm'),
-    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} ≥ ${hw.rpm_target ?? 32000} rpm`,
+    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} ≥ ${sequenceRpm(hw.rpm_target ?? 32000)}`,
     timeout_action:'fault',
     desc:'Sets main fuel demand to the calibrated minimum reliable metering output and holds until N1 reaches the idle-entry target. The automatic combustion-loss trip starts in Running. Choose Startup and Running in oil protection if you need that general pressure trip during spool-up.',
     hwWarnings:[
@@ -384,7 +385,7 @@ const BLOCKS = {
   },
   RPMDrop: {
     label:'Wait for Rotor to Slow', type:'while', badgeClass:'badge-while',
-    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} < ${hw.rpm_drop_threshold ?? 5000} rpm`,
+    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} < ${sequenceRpm(hw.rpm_drop_threshold ?? 5000)}`,
     timeout_action:'continue',
     desc:'Waits for N1 to fall below the threshold RPM before proceeding to cooldown. Ensures the starter motor is not fighting against residual turbine spin. On timeout -> continues anyway. No actuator changes.',
     hwWarnings:[
@@ -489,7 +490,7 @@ const BLOCKS = {
     timeout_action:null,
     desc:'Holds until selected EGT is healthy and below the target. In STARTUP, an unhealthy/hot timeout aborts the start. In SHUTDOWN, timeout permits completion so shutdown cannot hang indefinitely.',
     params:[
-      {key:'wait_tot_target',  label:'Target EGT', unitType:'temp', type:'float', min:0,    max:500,    step:10,   def:150,    configKey:'wait_tot_target'},
+      {key:'wait_tot_target',  label:'Target temperature', unitType:'temp', type:'float', min:0,    max:500,    step:10,   def:150,    configKey:'wait_tot_target'},
       {key:'wait_tot_timeout', label:'Timeout',    unit:'ms', type:'int',  min:5000, max:600000, step:5000, def:120000, configKey:'wait_tot_timeout'},
     ]
   },

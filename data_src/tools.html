@@ -78,8 +78,8 @@ main #tool-area,#tool-area .tool-component-grid{align-items:stretch}
 .tool-edit{background:none;border:0;padding:0;min-height:32px;text-align:left;color:inherit;font:inherit;letter-spacing:inherit}
 .tool-edit:disabled{opacity:1;color:var(--text)}
 .tool-edit:disabled::after{display:none}
-.tool-edit::after{content:" ▾";color:var(--accent)}
-.tool-edit[aria-expanded=true]::after{content:" ▴"}
+.tool-edit::after{content:"Edit";margin-left:.6rem;color:var(--dim);font-weight:500;font-size:.8rem;text-decoration:underline;text-underline-offset:.2em}
+.tool-edit[aria-expanded=true]::after{content:"Close"}
 #test-editor{border-top:1px solid var(--border);margin-top:.7rem;padding-top:.7rem}
 #test-editor button{font:600 .86rem var(--font-ui)}.test-setting-help:empty{display:none}.test-setting-help:empty+.test-setting-fields{margin-top:0}#test-settings-status{font-size:.82rem;color:var(--yellow)}
 .test-setting-row+.test-setting-row{margin-top:.4rem}
@@ -528,7 +528,7 @@ function renderTools() {
 
   // Dev mode — always-visible card so it's easy to find before the dev section appears
   const devToggleHtml = `
-  <hr class="tool-divider" style="margin-top:1.4rem">
+  <hr class="tool-divider">
   <div class="tool-card" style="border-color:var(--red);margin-top:.75rem;opacity:.75" id="card-dev-mode" title="Developer Mode unlocks Bench Mode for dry testing. Never use during engine operation.">
     <div class="tool-header">
       <div class="tool-name" style="color:var(--red)">Developer Mode</div>

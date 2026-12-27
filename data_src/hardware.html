@@ -138,7 +138,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <div class="hardware-pair">
   <div class="hw-section" id="hardware-inputs-panel">
     <div class="hw-title">Inputs<button type="button" onclick="addRegistryChannel('input')">+ Add input</button></div>
-    <div class="hw-desc" style="margin-bottom:.6rem">Sensors, switches and operator inputs physically wired to this ECU.</div>
+    <div class="hw-desc" style="margin-bottom:.6rem">Sensors and switches wired to this ECU.</div>
     <div class="warning-banner" id="required-controls-note" style="margin-bottom:.65rem">
       <strong>Physical controls:</strong> assign a Stop switch before saving Hardware. Assign a Start switch if you use one. Dashboard STOP is also available.
       <a data-ot-warning-link href="#builtin-inputs" style="color:inherit">Review Start and Stop inputs &rarr;</a>
@@ -150,7 +150,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   <div class="hw-section" id="hardware-outputs-panel">
     <div class="hw-title">Outputs<button type="button" onclick="addRegistryChannel('output')">+ Add output</button></div>
-    <div class="hw-desc" style="margin-bottom:.6rem">Actuators and writable outputs. PWM and servo drivers keep proportional 0-100% demand.</div>
+    <div class="hw-desc" style="margin-bottom:.6rem">Pumps, valves, ignition and other devices this ECU drives.</div>
 
     <div id="registry-outputs"></div>
     <div id="registry-bindings" class="registry-bindings-panel"></div>
@@ -158,16 +158,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   </div>
   <div class="hw-section" id="hardware-comms-panel">
-    <div class="hw-title">Communications and indicators</div>
-    <div class="hw-desc" style="margin-bottom:.6rem">Installed external communication links and local indication devices.</div>
-    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.65rem"><button id="btn-edit-comms" type="button" onclick="toggleWorkflowEditor('comms')">Edit devices</button></div>
+    <div class="hw-title">Communications and indicators<button id="btn-edit-comms" type="button" onclick="toggleWorkflowEditor('comms')">Edit devices</button></div>
+    <div class="hw-desc" style="margin-bottom:.6rem">External links and status lights.</div>
     <div id="hardware-comms-summary"></div>
   </div>
 
   <div class="hw-section" id="hardware-buses-panel">
-    <div class="hw-title">Shared sensor buses</div>
-    <div class="hw-desc" style="margin-bottom:.6rem">I2C and SPI wiring shared by sensor and expansion cards. Open Edit buses only when fitting or changing bus devices.</div>
-    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.65rem"><button id="btn-edit-buses" type="button" onclick="toggleWorkflowEditor('buses')">Edit buses</button></div>
+    <div class="hw-title">Shared sensor buses<button id="btn-edit-buses" type="button" onclick="toggleWorkflowEditor('buses')">Edit buses</button></div>
+    <div class="hw-desc" style="margin-bottom:.6rem">I2C and SPI wiring shared by several sensors. Change it only when fitting a bus device.</div>
     <div id="hardware-buses-summary"></div>
     <div id="hardware-buses-editor" style="display:none">
     <details class="control-setup-guide" id="supported-bus-devices" style="margin-bottom:.65rem">
@@ -2080,25 +2078,25 @@ const REGISTRY_PRESET_HELP = {
   input: {
     n1_speed:'Core or gas-generator shaft RPM. Used for overspeed protection, startup and idle control.',
     n2_speed:'Free power-turbine or propeller shaft RPM. Required by the power-turbine governor.',
-    shaft_speed:'A repeatable user-named shaft-speed channel for dashboard data, logging, controllers, rules and sequencing. Pulse inputs use scarce ESP32 PCNT hardware; the ECU rejects configurations that exceed the board limit.',
-    tot:'Turbine-outlet thermocouple or temperature transmitter. A K-type thermocouple with MAX31855 is the default starting point; other supported interfaces remain selectable. Used for temperature limits and hot-start protection.',
-    tit:'Turbine-inlet thermocouple or temperature transmitter. A K-type thermocouple with MAX31855 is the default starting point; other supported interfaces remain selectable. Use when the engine limit is specified as TIT rather than exhaust temperature.',
+    shaft_speed:'Speed of any other shaft. You name it.',
+    tot:'Turbine-outlet (exhaust) temperature. Used for temperature limits and hot-start protection.',
+    tit:'Turbine-inlet temperature. Use it when the engine limit is given as TIT.',
     oil_pressure:'Oil-system pressure feedback for protection and optional closed-loop pump control.',
     fuel_pressure:'Fuel-manifold pressure feedback for low-pressure protection and diagnostics.',
-    p1_pressure:'General calibrated pressure channel 1. Rename it for the actual measurement; it can feed display, logging, rules, idle feedback, fuel limiting, or shutdown protection.',
-    p2_pressure:'General calibrated pressure channel 2. Rename it for the actual measurement; it can feed display, logging, rules, idle feedback, fuel limiting, or shutdown protection.',
+    p1_pressure:'Any pressure, such as combustor or compressor. Can limit fuel, hold idle or shut down. Rename it after adding.',
+    p2_pressure:'A second pressure with the same uses as Pressure 1.',
     coolant_pressure:'Liquid-cooling circuit pressure for custom rules, sequencing and logging.',
     oil_temperature:'Oil or gearbox temperature for overtemperature protection and calibration.',
     coolant_temp:'Liquid-cooling temperature for fan/pump rules and protection logic.',
     intake_temperature:'Ambient or compressor-inlet air temperature for logging and custom rules.',
     fuel_flow:'Fuel flow-meter signal for consumption logging and custom limits.',
-    general_temperature:'A repeatable user-named temperature measurement with temperature units and calibration. Available to dashboard data, logging, controllers, rules and sequencing.',
-    general_pressure:'A repeatable user-named pressure measurement with pressure units and calibration. Available to dashboard data, logging, controllers, rules and sequencing.',
-    general_flow:'A repeatable user-named flow measurement for coolant, air, auxiliary fluids, or any other circuit. It does not imply a pump link and is available to dashboard data, logging, controllers, rules and sequencing.',
-    general_current:'A repeatable user-named current measurement for a bus or accessory. It is not tied to an output and creates no automatic shutdown; use a controller or protection rule when an action is required.',
-    general_voltage:'A repeatable user-named voltage measurement with voltage-divider calibration. Available to dashboard data, logging, controllers, rules and sequencing.',
-    general_torque:'A repeatable user-named additional torque measurement. It does not replace or combine with the primary shaft torque used for power.',
-    general_thrust:'A repeatable user-named thrust or load measurement. Available to dashboard data, logging, controllers, rules and sequencing.',
+    general_temperature:'Any other temperature. You name it.',
+    general_pressure:'Any other pressure. You name it.',
+    general_flow:'Any other flow, such as coolant or air. You name it.',
+    general_current:'Current of a bus or accessory. It causes no shutdown by itself.',
+    general_voltage:'Any other voltage, with voltage-divider calibration.',
+    general_torque:'An additional torque. Shaft power still uses the main torque sensor.',
+    general_thrust:'Any other thrust or load. You name it.',
     oil_flow:'Flow meter for the main oil-pump circuit. It can warn about low or missing flow while that pump is commanded on.',
     scavenge_flow:'Flow meter for the scavenge/return circuit. It can warn about low or missing flow while that pump is commanded on.',
     flame:'Main combustor flame detector used to confirm light-off and detect flameout.',
@@ -3399,7 +3397,7 @@ function registryPinSummary(c) {
     return `Reference GPIO${c.pin} / phase GPIO${c.phase_pin ?? 'not set'}`;
   if (registryLoadCellIsHx711(c)) return `DOUT GPIO${c.pin} / SCK GPIO${c.hx711_clk ?? 'not set'}`;
   if (registryTemperatureIsSpi(c)) {
-    return `Shared SPI bus / CS GPIO${c.spi_cs}`;
+    return `SPI · CS GPIO ${c.spi_cs}`;
   }
   if (String(c.role||'') === 'temperature' && Number(c.temp_interface) === 5)
     return (c.pin ?? -1) >= 0 ? `OneWire GPIO ${c.pin}` : 'OneWire GPIO not set';

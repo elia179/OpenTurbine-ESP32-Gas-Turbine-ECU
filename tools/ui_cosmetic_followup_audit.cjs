@@ -96,7 +96,8 @@ async function text(page, selector) {
     assert.equal(response.status(), 400);
 
     await page.goto(`${base}/sequence.html`);
-    await page.waitForSelector('#sequence-save-bar');
+    // The save bar appears only once there is something to save.
+    await page.waitForSelector('#sequence-save-bar', {state:'attached'});
     await page.evaluate(() => startRebootCountdown());
     assert.match(await page.locator('#reboot-overlay').getAttribute('class'), /rebooting-overlay.*show/);
     assert.match(await text(page, '#reboot-overlay'), /ECU restarting.*Checking connection in \d+s/is);

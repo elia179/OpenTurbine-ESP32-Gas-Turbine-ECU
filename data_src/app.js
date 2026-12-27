@@ -1869,7 +1869,7 @@ function applyData(d) {
       const context = inputFaultContext(d);
       setText('fault-title', limitedAllowed ? 'Reduced-power start available' :
         d.fault_latched ? (d.mode === 'SHUTDOWN' ? 'Fault shutdown' : 'Fault latched') :
-        d.fault_description?.startsWith('STARTUP_ABORT:') ? (d.mode === 'SHUTDOWN' ? 'Startup aborted — shutting down' : 'Startup aborted') : '⚠ Startup locked — exact reason');
+        d.fault_description?.startsWith('STARTUP_ABORT:') ? (d.mode === 'SHUTDOWN' ? 'Startup aborted — shutting down' : 'Startup aborted') : d.mode === 'FAULT' ? 'Fault' : 'Cannot start');
       faultCard.classList.toggle('reduced-start-available', limitedAllowed);
       const hardwareLink = document.getElementById('fault-hardware-link');
       if (hardwareLink) hardwareLink.hidden = !context;

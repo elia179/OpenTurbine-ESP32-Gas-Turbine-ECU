@@ -147,7 +147,7 @@ function buildCard(bname, idx, tab) {
     ? `<span class="timeout-pill abort" title="A hot or unhealthy temperature reading aborts startup after the maximum wait.">Timeout: abort</span>`
     : `<span class="timeout-pill cont" title="Shutdown continues after the maximum wait, even without a cool reading.">Timeout: continue</span>`;
 
-  const kindLabel = {while:'Wait', wait:'Delay', action:'Action', check:'Check'}[def?.type] || def?.type;
+  const kindLabel = _typeLabel[def?.type] || def?.type;
   const badgeClass = def?.type === 'wait' ? 'badge-delay' : def?.badgeClass;
   const badge = def ? `<span class="block-badge ${esc(badgeClass)}">${esc(kindLabel)}</span>` : '';
   const condHtml = condText ? `<span class="block-cond">${esc(condText)}</span>` : '';
@@ -465,7 +465,7 @@ function wetGlowTimingWarning(bname, idx, tab, targetId) {
   if (waitMs >= delayMs) return '';
   const delayS = (delayMs / 1000).toFixed(delayMs % 1000 ? 1 : 0);
   const waitS = (waitMs / 1000).toFixed(waitMs % 1000 ? 1 : 0);
-  return `<span class="param-desc" style="display:block;font-size:.8rem;color:var(--yellow);line-height:1.35;margin-top:.22rem">Wet-glow pilot-fuel delay starts when this plug is turned on (${delayS} s), but the next fuel or confirmation step is about ${waitS} s away. Add a Timed Delay after this On command if pilot fuel must be flowing first.</span>`;
+  return `<span class="param-desc" style="color:var(--yellow)">Wet-glow pilot-fuel delay starts when this plug is turned on (${delayS} s), but the next fuel or confirmation step is about ${waitS} s away. Add a Timed Delay after this On command if pilot fuel must be flowing first.</span>`;
 }
 
 function buildDeviceTargetHtml(bname, idx, tab) {
@@ -497,7 +497,7 @@ function buildDeviceTargetHtml(bname, idx, tab) {
   return `<div class="param-field" style="margin-bottom:.55rem">
     <span class="param-label">Output device</span>
     <select class="param-input" onchange="setDeviceTarget('${tab}',${idx},this.value)">${missing}${choose}${opts}</select>
-    <span class="param-desc" style="display:block;font-size:.8rem;color:${target && !exists ? '#f06060' : 'var(--dim)'};line-height:1.35;margin-top:.18rem">${esc(deviceTargetInfo(target))}</span>
+    <span class="param-desc"${target && !exists ? ' style="color:#f06060"' : ''}>${esc(deviceTargetInfo(target))}</span>
     ${wetWarn}
   </div>`;
 }
@@ -590,14 +590,14 @@ function buildParamsHtml(bname, idx, tab) {
       const opts = (p.options || []).map(o =>
         `<option value="${o.v}" ${val == o.v ? 'selected' : ''}>${o.l}</option>`
       ).join('');
-      const selDescHtml = p.desc ? `<span class="param-desc" style="display:block;font-size:.8rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">${p.desc}</span>` : '';
+      const selDescHtml = p.desc ? `<span class="param-desc">${p.desc}</span>` : '';
       return `<div class="param-field" id="pf-${tab}-${idx}-${bname}-${p.key}" data-bname="${bname}" data-pkey="${p.key}"${hiddenStyle}>
         <span class="param-label">${esc(sequenceParamLabel(p))}</span>
         ${selDescHtml}<select class="param-input" id="p-${tab}-${idx}-${bname}-${p.key}"
           onchange="onParamChangeSelect('${bname}','${p.key}','${p.configKey??''}',this.value)">${opts}</select>
       </div>`;
     }
-    const descHtml = p.desc ? `<span class="param-desc" style="display:block;font-size:.8rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">${p.desc}</span>` : '';
+    const descHtml = p.desc ? `<span class="param-desc">${p.desc}</span>` : '';
     const displayVal = seqDisplayValue(p, val);
     const unitLabel = seqUnitLabel(p);
     return `<div class="param-field" id="pf-${tab}-${idx}-${bname}-${p.key}" data-bname="${bname}" data-pkey="${p.key}"${hiddenStyle}>
@@ -941,9 +941,11 @@ function openBlockPicker(tab) {
     const title = document.createElement('strong');
     title.textContent = option.textContent.replace(/^\[[^\]]+\]\s*/, '');
     const detail = document.createElement('small');
-    const kind = option.textContent.match(/^\[([^\]]+)\]/)?.[1] || 'BLOCK';
-    detail.textContent = `${kind} — ${def.desc || 'Add this block to the sequence.'}`;
-    button.append(title, detail);
+    const kind = document.createElement('small');
+    kind.className = 'block-picker-kind';
+    kind.textContent = option.textContent.match(/^\[([^\]]+)\]/)?.[1] || '';
+    detail.textContent = value.includes('::') ? 'Set this output and move straight on.' : (def.desc || '').split(/(?<=\.) /)[0];
+    button.append(title, kind, detail);
     button.addEventListener('click', () => {
       closeBlockPicker();
       const index = hwCfg[seqKey(tab)]?.length || 0;
@@ -971,7 +973,7 @@ function openBlockPicker(tab) {
   list.querySelector('button')?.focus();
 }
 
-const _typeLabel = {while:'UNTIL', action:'ACTION', wait:'TIMED', check:'CHECK'};
+const _typeLabel = {while:'Wait', wait:'Delay', action:'Action', check:'Check'};
 
 function populateAddSelects() {
   const lists = {startup: STARTUP_BLOCKS, shutdown: SHUTDOWN_BLOCKS, afterburner: AFTERBURNER_BLOCKS, 'ab-shut': AB_SHUT_BLOCKS};
@@ -986,7 +988,7 @@ function populateAddSelects() {
         getEnabledActuators().filter(meta => !meta.component).forEach(meta => {
           const o = document.createElement('option');
           o.value = `SetOutput::${meta.target}`;
-          o.text = `[ACTION] Set ${meta.label}`;
+          o.text = `[Action] Set ${meta.label}`;
           sel.appendChild(o);
         });
         return;
@@ -1004,24 +1006,10 @@ function populateAddSelects() {
     });
     Object.entries(customBlocks).forEach(([k, def]) => {
       const o = document.createElement('option');
-      o.value = k; o.text = '[CUSTOM] ' + def.label;
+      o.value = k; o.text = '[Custom] ' + def.label;
       sel.appendChild(o);
     });
   });
-}
-
-function updateBlockPreview(tab) {
-  const sel   = document.getElementById('add-' + tab + '-sel');
-  const prev  = document.getElementById('preview-' + tab);
-  if (!prev) return;
-  const bname = sel?.value?.split('::')[0];
-  const def   = bname ? (BLOCKS[bname] || customBlocks[bname]) : null;
-  if (!bname || !def) { prev.innerHTML = ''; return; }
-  const typeMap = {while:'UNTIL - waits for a condition', action:'ACTION - completes after commanding an output', wait:'TIMED - waits for a set duration', check:'CHECK - verifies a condition before proceeding'};
-  const typeStr = typeMap[def.type] ?? def.type.toUpperCase();
-  const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  prev.innerHTML = `<strong style="color:var(--text)">${esc(typeStr)}</strong> &nbsp;*&nbsp; ${esc(def.desc ?? '')}`;
 }
 
 // ------ Custom block dialog ------------------------------------------------------------------------------------------------------------------------------------------------------------

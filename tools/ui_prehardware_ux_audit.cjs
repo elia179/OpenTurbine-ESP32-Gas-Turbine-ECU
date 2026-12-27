@@ -297,11 +297,11 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
       if (inputAddChoices[label]?.disabled) assert.match(inputAddChoices[label]?.detail || '', /capacity full/i);
     }
     assert.match(inputAddChoices['N2 speed']?.description || '', /power-turbine|propeller shaft/i);
-    assert.match(inputAddChoices['TOT / EGT']?.description || '', /MAX31855.*default/i);
-    assert.match(inputAddChoices['TIT']?.description || '', /MAX31855.*default/i);
+    assert.match(inputAddChoices['TOT / EGT']?.description || '', /exhaust.*temperature.*hot-start/i);
+    assert.match(inputAddChoices['TIT']?.description || '', /turbine-inlet temperature/i);
     assert.match(inputAddChoices['AB flame']?.description || '', /afterburner.*flame/i);
-    assert.match(inputAddChoices['General flow']?.description || '', /repeatable user-named flow measurement/i);
-    assert.match(inputAddChoices['General current']?.description || '', /not tied to an output/i);
+    assert.match(inputAddChoices['General flow']?.description || '', /any other flow.*you name it/i);
+    assert.match(inputAddChoices['General current']?.description || '', /no shutdown by itself/i);
     assert.equal(inputAddChoices['Main oil-pump flow'], undefined, 'main oil flow belongs inside the oil-pump card');
     assert.equal(inputAddChoices['Scavenge-pump flow'], undefined, 'scavenge flow belongs inside the scavenge-pump card');
     await page.locator('#registry-add-modal button[onclick="closeRegistryAddDialog()"]' ).click();
@@ -1362,7 +1362,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await reset(page);
     await goto(page, 'tools.html', '#tool-area');
     assert.match(await text(page, '#lock-warn'), /Stop engine/i);
-    assert.match(await text(page, '#state-OIL_PRIME'), /Locked.*RUNNING/i);
+    assert.match(await text(page, '#state-OIL_PRIME'), /^Locked$/);
     assert.equal(await page.locator('#btn-OIL_PRIME').isDisabled(), true);
     results.push('running-engine tool cards say they are locked instead of contradicting disabled controls with Ready');
 

@@ -137,7 +137,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <div class="hardware-pair">
   <div class="hw-section" id="hardware-inputs-panel">
     <div class="hw-title">Inputs<button type="button" onclick="addRegistryChannel('input')">+ Add input</button></div>
-    <div class="hw-desc" style="margin-bottom:.6rem">Sensors, switches and operator inputs physically wired to this ECU.</div>
+    <div class="hw-desc" style="margin-bottom:.6rem">Sensors and switches wired to this ECU.</div>
     <div class="warning-banner" id="required-controls-note" style="margin-bottom:.65rem">
       <strong>Physical controls:</strong> assign a Stop switch before saving Hardware. Assign a Start switch if you use one. Dashboard STOP is also available.
       <a data-ot-warning-link href="#builtin-inputs" style="color:inherit">Review Start and Stop inputs &rarr;</a>
@@ -149,7 +149,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   <div class="hw-section" id="hardware-outputs-panel">
     <div class="hw-title">Outputs<button type="button" onclick="addRegistryChannel('output')">+ Add output</button></div>
-    <div class="hw-desc" style="margin-bottom:.6rem">Actuators and writable outputs. PWM and servo drivers keep proportional 0-100% demand.</div>
+    <div class="hw-desc" style="margin-bottom:.6rem">Pumps, valves, ignition and other devices this ECU drives.</div>
 
     <div id="registry-outputs"></div>
     <div id="registry-bindings" class="registry-bindings-panel"></div>
@@ -157,16 +157,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   </div>
   <div class="hw-section" id="hardware-comms-panel">
-    <div class="hw-title">Communications and indicators</div>
-    <div class="hw-desc" style="margin-bottom:.6rem">Installed external communication links and local indication devices.</div>
-    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.65rem"><button id="btn-edit-comms" type="button" onclick="toggleWorkflowEditor('comms')">Edit devices</button></div>
+    <div class="hw-title">Communications and indicators<button id="btn-edit-comms" type="button" onclick="toggleWorkflowEditor('comms')">Edit devices</button></div>
+    <div class="hw-desc" style="margin-bottom:.6rem">External links and status lights.</div>
     <div id="hardware-comms-summary"></div>
   </div>
 
   <div class="hw-section" id="hardware-buses-panel">
-    <div class="hw-title">Shared sensor buses</div>
-    <div class="hw-desc" style="margin-bottom:.6rem">I2C and SPI wiring shared by sensor and expansion cards. Open Edit buses only when fitting or changing bus devices.</div>
-    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.65rem"><button id="btn-edit-buses" type="button" onclick="toggleWorkflowEditor('buses')">Edit buses</button></div>
+    <div class="hw-title">Shared sensor buses<button id="btn-edit-buses" type="button" onclick="toggleWorkflowEditor('buses')">Edit buses</button></div>
+    <div class="hw-desc" style="margin-bottom:.6rem">I2C and SPI wiring shared by several sensors. Change it only when fitting a bus device.</div>
     <div id="hardware-buses-summary"></div>
     <div id="hardware-buses-editor" style="display:none">
     <details class="control-setup-guide" id="supported-bus-devices" style="margin-bottom:.65rem">

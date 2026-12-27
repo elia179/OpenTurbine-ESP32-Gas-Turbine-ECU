@@ -115,10 +115,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 }
 .block-picker-list{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;overflow-x:hidden;overflow-y:auto;padding:.15rem;max-height:62vh}
 .block-picker-custom{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem}
-.block-picker-option{display:block;width:100%;min-width:0;max-width:100%;text-align:left;white-space:normal;overflow:hidden;overflow-wrap:anywhere;min-height:68px;padding:.65rem .75rem}
-.block-picker-option strong,.block-picker-option small{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere}
-.block-picker-option strong{font-size:.8rem;color:var(--text)}
-.block-picker-option small{margin-top:.2rem;font-size:.8rem;line-height:1.4;color:var(--dim);font-weight:400}
+.block-picker-option{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .75rem;width:100%;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:60px;padding:.65rem .75rem}
+.block-picker-option strong{font-size:.9rem;color:var(--text)}
+.block-picker-option small:last-child{grid-column:1/-1}
+.block-picker-option small{font-size:.8rem;line-height:1.4;color:var(--dim);font-weight:400}
 .controller-pending-list{display:grid;gap:.6rem;margin-top:.8rem}
 .controller-pending-card{display:flex;align-items:center;gap:.8rem;width:100%;padding:.75rem;text-align:left;white-space:normal;cursor:grab;touch-action:none}
 .controller-pending-card strong,.controller-pending-card small{display:block;overflow-wrap:anywhere}
@@ -167,7 +167,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     <button class="add-btn" onclick="openCustomBlockDialog('startup')">+ Custom block</button>
   </div>
   <div class="block-list" id="list-startup"></div>
-  <div id="preview-startup" hidden></div>
 </div>
 <div id="tab-shutdown" style="display:none">
   <div class="add-row" style="margin-top:.75rem">
@@ -177,7 +176,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     <button class="add-btn" onclick="openCustomBlockDialog('shutdown')">+ Custom block</button>
   </div>
   <div class="block-list" id="list-shutdown"></div>
-  <div id="preview-shutdown" hidden></div>
 </div>
 <div id="tab-afterburner" style="display:none">
   <div class="ab-criteria-box" style="margin-bottom:.85rem">
@@ -202,7 +200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
       <div class="param-field" id="ab-edit-input-wrap" style="display:none">
         <span class="param-label">AB Input Trigger <span class="param-unit">(%)</span></span>
-        <span class="param-desc" style="display:block;font-size:.8rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">Works for ADC or servo-PWM AB input; signal type and GPIO stay in Hardware.</span>
+        <span class="param-desc">Works for ADC or servo-PWM AB input; signal type and GPIO stay in Hardware.</span>
         <input class="param-input" id="ab-edit-input-pct" type="number" min="0" max="100" step="1"
           oninput="setAbInputEntryPercent(this.value)">
       </div>
@@ -247,7 +245,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     <button class="add-btn" onclick="openBlockPicker('afterburner')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('afterburner')">+ Custom block</button>
   </div>
-  <div id="preview-afterburner" hidden></div>
 
   <!-- Light Off section -->
   <div class="ab-section-hdr" style="margin-top:1.75rem">Light Off Sequence</div>
@@ -261,7 +258,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     <button class="add-btn" onclick="openBlockPicker('ab-shut')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('ab-shut')">+ Custom block</button>
   </div>
-  <div id="preview-ab-shut" hidden></div>
 </div>
 
 <div id="block-picker-dlg" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:220;align-items:center;justify-content:center;padding:1rem">
