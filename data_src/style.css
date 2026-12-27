@@ -2385,14 +2385,11 @@ html.ot-in-setup {--nav:calc(var(--bar) + 45px)}
 .ot-nav :is(a,.ot-more):hover {color:var(--text)}
 .ot-nav :is(a,.ot-more).active,.ot-more[aria-expanded=true] {color:var(--text);border-color:var(--accent)}
 .ot-nav .conn-label {display:block;margin:0 0 0 .45rem}
-.ot-mode {display:flex;align-items:center;gap:.5rem;min-height:32px;padding:0 .8rem;margin-left:.9rem;border:1px solid var(--border-light);border-radius:99px;font-weight:650;font-size:.86rem;color:var(--text)}
-.ot-mode::before {content:"";width:8px;height:8px;border-radius:50%;background:var(--dim)}
-.ot-mode:empty,.ot-mode[hidden],.conn-dot:not(.connected)~.ot-mode,.conn-dot.connected:has(~.ot-mode:not(:empty)),.conn-dot.connected~.conn-label:has(~.ot-mode:not(:empty)) {display:none}
-.ot-nav .conn-dot.connected~.ot-mode {margin-left:auto}
-.ot-mode[data-mode=RUNNING]::before {background:var(--green)}
-.ot-mode:is([data-mode=STARTUP],[data-mode=SHUTDOWN])::before {background:var(--yellow)}
+.ot-mode {display:flex;align-items:center;min-height:32px;padding:0 .8rem;margin-left:.9rem;border:1px solid var(--border-light);border-radius:99px;font-weight:650;font-size:.86rem;color:var(--text)}
+.ot-mode:empty,.ot-mode[hidden],.conn-dot:not(.connected)~.ot-mode {display:none}
+.ot-mode[data-mode=RUNNING] {border-color:var(--green);color:var(--green)}
+.ot-mode:is([data-mode=STARTUP],[data-mode=SHUTDOWN]) {border-color:var(--yellow);color:var(--yellow)}
 .ot-mode[data-mode=FAULT] {border-color:var(--red);color:var(--red)}
-.ot-mode[data-mode=FAULT]::before {background:var(--red)}
 .ot-stop {min-width:76px;margin-left:.6rem;background:var(--red);border-color:var(--red);color:color-mix(in srgb,var(--red) 22%,#000);font-weight:700}
 .ot-stop:hover {background:color-mix(in srgb,var(--red) 85%,#000);border-color:var(--red);color:#000}
 .ot-shade {position:fixed;inset:var(--bar) 0 var(--dock);background:#0009}
@@ -2407,7 +2404,15 @@ html.ot-in-setup {--nav:calc(var(--bar) + 45px)}
 .ot-in-setup #ot-more-pages a::after {content:none}
 .ot-in-setup .ot-nav {background:linear-gradient(var(--border) 0 0) 0 var(--bar)/100% 1px no-repeat var(--surface)}
 @media(max-width:960px){
-  html.ot-has-nav {--bar:54px;--dock:calc(62px + env(safe-area-inset-bottom,0px))}
+  html.ot-has-nav {--bar:54px}
+  .ot-nav {padding:0 16px}
+  .ot-links {gap:clamp(.8rem,2.6vw,1.6rem)}
+  .ot-nav .conn-dot.connected+.conn-label {display:none}
+  .ot-stop {min-height:42px}
+}
+/* The bottom bar is for thumbs: phones and touch tablets only. */
+@media(max-width:520px),(max-width:960px) and (pointer:coarse){
+  html.ot-has-nav {--bar:54px;--dock:calc(58px + env(safe-area-inset-bottom,0px))}
   .ot-page-name {display:block;font-weight:700;font-size:1.15rem;line-height:var(--bar)}
   main .page-heading {margin-top:0}
   /* Keep the semantic heading for screen readers. The sticky bar shows the page name. */
@@ -2417,7 +2422,6 @@ html.ot-in-setup {--nav:calc(var(--bar) + 45px)}
   .ot-links svg {display:block}
   .ot-nav .ot-links>* {justify-content:center;flex-direction:column;flex:1 1 0;min-width:0;height:100%;gap:4px;border:0;font-size:clamp(.7rem,3.1vw,.82rem);line-height:1.2;color:var(--dim)}
   .ot-nav .ot-links>:is(.active,[aria-expanded=true]) {color:var(--accent)}
-  .ot-stop {min-height:42px}
   #ot-more-pages {position:fixed;z-index:101;inset:auto 0 var(--dock);width:auto;border-width:1px 0 0;border-radius:16px 16px 0 0;max-height:calc(100dvh - var(--dock) - var(--bar));overflow:auto}
   .ot-in-setup #ot-more-pages {justify-content:space-between;gap:0;margin:1px -8px 0}
   .ot-in-setup #ot-more-pages a {flex:1 1 auto;justify-content:center;font-size:clamp(.69rem,3.25vw,.92rem)}
@@ -2445,6 +2449,10 @@ main .hw-title {padding-inline:.2rem}
 main .sensor-val,main strong,#dashboard-footer * {font-family:var(--font-ui)}
 
 main .card .value,main .card.small .value {font-family:var(--font-ui)}
+
+.conn-dot {flex:none;margin-left:auto}
+/* Step texts wait behind the Info button. Warnings always show. */
+.block-card:not(:has(.bip-btn[aria-expanded=true])) .block-params :is(.param-desc,.block-desc):not([style*=yellow],[style*=f06060],[data-final-check-status],[data-starter-ramp-previous],[data-starter-ramp-preview]) {display:none}
 
 /* Page hierarchy */
 main .page-heading,main .cfg-workspace-card {padding:0;background:none;box-shadow:none;border:none;border-radius:0;overflow:visible}

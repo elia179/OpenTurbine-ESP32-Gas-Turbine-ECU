@@ -2001,8 +2001,8 @@ const REGISTRY_INPUT_PRESETS=[
   {group:'Engine sensors',purpose:'n1_speed',role:'speed',label:'N1 speed',id:'n1_main',name:'N1 Speed',driver:2},
   {group:'Engine sensors',purpose:'n2_speed',role:'speed',label:'N2 speed',id:'n2_main',name:'N2 Speed',driver:2},
   {group:'General-purpose sensors',purpose:'shaft_speed',role:'speed',label:'General / additional shaft speed',id:'shaft_speed',name:'Shaft Speed',driver:2},
-  {group:'Engine sensors',purpose:'tot',role:'temperature',label:'TOT / EGT',id:'tot_main',name:'Main TOT',driver:1,temp_interface:2},
-  {group:'Engine sensors',purpose:'tit',role:'temperature',label:'TIT',id:'tit_main',name:'Main TIT',driver:1,temp_interface:2},
+  {group:'Engine sensors',purpose:'tot',role:'temperature',label:'TOT / EGT',id:'tot_main',name:'TOT',driver:1,temp_interface:2},
+  {group:'Engine sensors',purpose:'tit',role:'temperature',label:'TIT',id:'tit_main',name:'TIT',driver:1,temp_interface:2},
   {group:'Engine sensors',purpose:'oil_pressure',role:'pressure',label:'Oil pressure',id:'oil_pressure_main',name:'Oil Pressure',driver:1},
   {group:'Engine sensors',purpose:'p1_pressure',role:'pressure',label:'Pressure 1',id:'p1_main',name:'Pressure 1',driver:1},
   {group:'Engine sensors',purpose:'p2_pressure',role:'pressure',label:'Pressure 2',id:'p2_main',name:'Pressure 2',driver:1},
@@ -3117,6 +3117,17 @@ function toggleRegistryEdit(direction, index) {
   renderRegistryInventory();
 }
 function revealHardwareSafeDemand() {
+  // Fault links name the job of an input, because its ID differs per engine.
+  const purpose = /^#input-(\w+)$/.exec(location.hash)?.[1];
+  if (purpose && cfg && !_hwLoading) {
+    const row = registryRoot().inputs.findIndex(input => input.purpose === purpose);
+    if (row < 0) return;
+    if (!_registryEditOpen.has(registryEditKey('input', row))) toggleRegistryEdit('input', row);
+    const input = [...document.querySelectorAll('[data-registry-direction="input"]')].find(el => el.dataset.registryId === registryRoot().inputs[row].id);
+    input?.classList.add('deep-link-target');
+    input?.scrollIntoView({block:'center'});
+    return;
+  }
   const id = new URLSearchParams(location.hash.slice(1)).get('safe-demand');
   if (!id || !cfg || _hwLoading) return;
   const index = registryRoot().outputs.findIndex(output => output.id === id);

@@ -3569,8 +3569,8 @@ void HardwareConfig::applyDefaults() {
     };
     if (hasN1Rpm) addDefaultInput("n1_main", "N1 Speed", "speed", "n1_speed", n1RpmPin, ChannelRegistry::Pulse, n1RpmPpr);
     if (hasN2Rpm) addDefaultInput("n2_main", "N2 Speed", "speed", "n2_speed", n2RpmPin, ChannelRegistry::Pulse, n2RpmPpr);
-    if (hasTot) addDefaultTemperature("tot_main", "Main TOT", "tot", totChip, totTcType, -1, totClk, totCs, totMiso, totMosi, 12, 3950, 10000, 10000);
-    if (hasTit) addDefaultTemperature("tit_main", "Main TIT", "tit", titChip, titTcType, -1, titClk, titCs, titMiso, titMosi, 12, 3950, 10000, 10000);
+    if (hasTot) addDefaultTemperature("tot_main", "TOT", "tot", totChip, totTcType, -1, totClk, totCs, totMiso, totMosi, 12, 3950, 10000, 10000);
+    if (hasTit) addDefaultTemperature("tit_main", "TIT", "tit", titChip, titTcType, -1, titClk, titCs, titMiso, titMosi, 12, 3950, 10000, 10000);
     if (hasOilPress) addDefaultInput("oil_pressure_main", "Oil Pressure", "pressure", "oil_pressure", oilPressPin, ChannelRegistry::Analog);
     if (hasFlame) addDefaultInput("flame_main", "Flame", "flame", "flame", flamePin, ChannelRegistry::Analog);
     if (hasFuelFlow) addDefaultInput("fuel_flow", "Fuel Flow", "flow", "fuel_flow", fuelFlowPin,

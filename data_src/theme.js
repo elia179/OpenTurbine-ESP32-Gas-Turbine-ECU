@@ -428,7 +428,7 @@
   // copied, so navigation guards and the current-page state keep working.
   function setupNavigation(nav) {
     if (!nav || nav.classList.contains('ot-nav')) return;
-    var paths={Dashboard:'M3 19a10 10 0 1 1 18 0H3ZM12 15l5-6M6 13h1M12 6v1M18 13h1',Setup:'M4 7h16M4 17h16M8 4v6m8 4v6',Tools:'M14 5a5 5 0 0 1 6-2l-4 4 2 2 4-4a5 5 0 0 1-7 7L6 21a2 2 0 0 1-3-3l10-9z',Log:'M4 20V4m0 16h16M7 15l4-6 4 3 5-7',System:'M4 5h16v6H4zM4 14h16v6H4zM8 8h.1M8 17h.1'};
+    var paths={Dashboard:'M4 4h7v9H4zM15 4h5v5h-5zM15 13h5v7h-5zM4 17h7v3H4z',Setup:'M4 7h16M4 17h16M8 4v6m8 4v6',Tools:'M14 5a5 5 0 0 1 6-2l-4 4 2 2 4-4a5 5 0 0 1-7 7L6 21a2 2 0 0 1-3-3l10-9z',Log:'M4 20V4m0 16h16M7 15l4-6 4 3 5-7',System:'M4 5h16v6H4zM4 14h16v6H4zM8 8h.1M8 17h.1'};
     var main=['Dashboard','Tools','Log','System'], group=['Hardware','Calibration','Controllers','Safety','Sequence'];
     function icon(name) {
       var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');

@@ -15,6 +15,17 @@ function toggleRegistryEdit(direction, index) {
   renderRegistryInventory();
 }
 function revealHardwareSafeDemand() {
+  // Fault links name the job of an input, because its ID differs per engine.
+  const purpose = /^#input-(\w+)$/.exec(location.hash)?.[1];
+  if (purpose && cfg && !_hwLoading) {
+    const row = registryRoot().inputs.findIndex(input => input.purpose === purpose);
+    if (row < 0) return;
+    if (!_registryEditOpen.has(registryEditKey('input', row))) toggleRegistryEdit('input', row);
+    const input = [...document.querySelectorAll('[data-registry-direction="input"]')].find(el => el.dataset.registryId === registryRoot().inputs[row].id);
+    input?.classList.add('deep-link-target');
+    input?.scrollIntoView({block:'center'});
+    return;
+  }
   const id = new URLSearchParams(location.hash.slice(1)).get('safe-demand');
   if (!id || !cfg || _hwLoading) return;
   const index = registryRoot().outputs.findIndex(output => output.id === id);

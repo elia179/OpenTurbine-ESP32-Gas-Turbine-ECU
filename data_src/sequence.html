@@ -2788,7 +2788,7 @@ function buildCard(bname, idx, tab) {
   ${buildParamsHtml(bname, idx, tab)}
   <div class="block-actions">
       ${customBlocks[bname] ? `<button class="blk-btn" onclick="editCustomBlock('${bname}','${tab}')">Edit</button>` : ''}
-      <button type="button" class="blk-btn bip-btn" aria-label="Explain ${esc(sequenceBlockLabel(bname, tab, idx))}" aria-expanded="false" title="Explain this block" onclick="showBlockInfo('${bname}',this)">Help</button>
+      <button type="button" class="blk-btn bip-btn" aria-label="Explain ${esc(sequenceBlockLabel(bname, tab, idx))}" aria-expanded="false" title="Explain this block" onclick="showBlockInfo('${bname}',this)">Info</button>
       <button class="blk-btn del" title="Remove this sequence block" aria-label="Remove this sequence block" onclick="removeBlock('${tab}',${idx})">Remove</button>
   </div>
   <div class="block-info-panel" hidden></div>`;
@@ -3155,7 +3155,7 @@ function buildParamsHtml(bname, idx, tab) {
         fault:'Startup stops and fault shutdown begins. The fault stays latched until acknowledged.',
         continue:choice ? 'End actions run and startup continues without the input signal.' : 'The block runs its steps and startup continues even if the condition was not met.'})[choice?.action || def.timeout_action || 'abort'] : '';
   const warningHtml = unavailableHtml + _buildHwWarningHtml(def) +
-    (outcome ? '<div class="block-desc"><strong>On timeout</strong> · '+outcome+'</div>' : '');
+    (outcome ? '<div class="block-desc" data-help><strong>On timeout</strong> · '+outcome+'</div>' : '');
   const resolvedHtml = bname === 'SafetyHold' ? '' :
     `<div class="resolved-block-actions">${buildResolvedActionsHtml(bname,idx,tab)}</div>`;
   const sideHtml = resolvedHtml + buildSideActionsHtml(tab, idx);
@@ -3180,7 +3180,7 @@ function buildParamsHtml(bname, idx, tab) {
   }
   const hasSharedParams = !!def?.params?.some(p => p.configKey && !(bname === 'TimedDelay' && p.key === 'timed_delay_ms'));
   const sharedNoteHtml = hasSharedParams
-    ? `<div style="font-size:.8rem;color:var(--dim);line-height:1.35;margin:.35rem 0 .55rem">Typed settings are shared across matching blocks. Variable selections, timed delays and output devices apply to this card only.</div>`
+    ? `<div class="block-desc">${(hwCfg[seqKey(tab)] || []).filter(name => name === bname).length > 1 ? '<strong style="color:var(--text-2)">Shared with the other steps of this type.</strong> ' : ''}Typed settings are shared across matching blocks. Variable selections, timed delays and output devices apply to this card only.</div>`
     : '';
   if (!def || def.params.length === 0) {
     const settingsLinks = def?.settingsInControllers ? BLOCK_INFO[bname]?.links : null;

@@ -160,11 +160,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div class="fault-title" id="fault-title">⚠ Startup locked — exact reason</div>
     <div class="fault-desc" id="fault-desc-text"></div>
     <div class="fault-actions" aria-label="Fault investigation">
-      <a id="fault-event-link" href="/log.html?view=events">Open event log</a>
-      <a id="fault-hardware-link" href="/hardware.html" hidden>Review switch input</a>
-      <a id="fault-calibration-link" href="/calibration.html">Check calibration</a>
-      <a id="fault-limits-link" href="/safety.html">Review limits</a>
-      <a id="fault-tools-link" href="/tools.html">Standby diagnostics</a>
+      <a id="fault-limits-link" href="/safety.html">Open limit</a>
+      <a id="fault-calibration-link" href="/calibration.html" hidden>Check sensor</a>
+      <a id="fault-tools-link" href="/tools.html" hidden>Run test</a>
+      <a id="fault-hardware-link" href="/hardware.html#hardware-inputs-panel" hidden>Review switch input</a>
+      <a id="fault-event-link" href="/log.html?view=events">Event log</a>
       <button id="btn-clear-fault" type="button" style="display:none" onclick="clearFault()" title="Correct the cause and verify the engine and outputs are stopped before acknowledging the fault.">Clear fault</button>
     </div>
   </div>

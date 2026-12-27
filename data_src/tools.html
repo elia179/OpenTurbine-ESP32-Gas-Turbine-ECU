@@ -1152,8 +1152,8 @@ window.OTConfigEditor.load(['/api/config', '/api/hardware']).then(([cfg, hw]) =>
   syncDynamicToolText();
   renderTools();
   toolConfigLoaded = true;
-  if (location.hash === '#card-dev-mode') requestAnimationFrame(() =>
-    document.getElementById('card-dev-mode')?.scrollIntoView({block:'center'}));
+  const linked = /^#card-[\w-]+$/.test(location.hash) && document.querySelector(location.hash);
+  if (linked) requestAnimationFrame(() => { linked.classList.add('deep-link-target'); linked.scrollIntoView({block:'center'}); });
 }).catch(() => {
   document.getElementById('tool-area').textContent = 'Tool settings and fitted hardware could not be loaded. Reload Tools to retry.';
 }).finally(startToolsTelemetry);
