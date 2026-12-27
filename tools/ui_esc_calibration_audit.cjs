@@ -37,6 +37,7 @@ const {gunzipSync} = require('node:zlib');
         await page.goto(`${base}/calibration.html`);
         await page.waitForFunction(() => Number.isInteger(calibrationFrameBoot) && !!window.OTConnectedEcuId());
         const card = page.locator('#esc-calibration');
+        await card.locator('.sensor-name[aria-expanded=false]').click();
         const field = name => card.locator(`[data-esc="${name}"]`);
         await field('output').selectOption('main_fuel');
         assert.equal(await field('stop').inputValue(), '1000');

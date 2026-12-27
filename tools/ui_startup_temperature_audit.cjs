@@ -9,7 +9,7 @@ const {waitForEditorBaseline}=require('./save_controls_helper.cjs');
    await p.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(k,'1');});
    globalThis.OT_UI_PACKAGED_ASSETS=gzip;
    await p.request.post(base+'/__sim/reset');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});await p.request.patch(base+'/api/config',{data:{sequence:{startup:{startup_egt_guard_enabled:false,startup_egt_limit_c:900,startup_egt_dwell_c:800,startup_egt_dwell_ms:1000}}}});
-   await p.goto(base+'/controllers.html');await waitForEditorBaseline(p,'controllers');await p.evaluate(()=>openProtection('egt'));
+   await p.goto(base+'/safety.html');await waitForEditorBaseline(p,'controllers');await p.evaluate(()=>openProtection('egt'));
    const card=p.locator('[data-protection="egt"]');await card.waitFor({state:'visible'});
    assert.equal(await card.locator('.protection-part').count(),4);assert.equal(await p.locator('#cf-sf_st').isDisabled(),false);
    const startup=card.locator('.protection-part-startup').filter({has:p.locator('#cf-sf_sg_en')});

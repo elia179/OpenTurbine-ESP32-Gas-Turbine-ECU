@@ -8,7 +8,7 @@ const {chromium,firefox,webkit}=require('playwright');
    const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(k,'1');});
    globalThis.OT_UI_PACKAGED_ASSETS=gzip;
-   await p.request.post(base+'/__sim/reset');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});await p.goto(base+'/controllers.html');await p.waitForFunction(()=>document.querySelector('#cf-sf_p1t'));
+   await p.request.post(base+'/__sim/reset');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});await p.goto(base+'/safety.html');await p.waitForFunction(()=>document.querySelector('#cf-sf_p1t'));
    await p.evaluate(()=>openProtection('egt'));
    for(const width of [1280,800,390]){
     await p.setViewportSize({width,height:960});

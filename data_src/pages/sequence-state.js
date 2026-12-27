@@ -191,7 +191,7 @@ function revealSequenceDeepLink() {
   if(slot){
     switchTab(slot[1]==='ab-shut'?'afterburner':slot[1]);
     const card=document.querySelector('#list-'+slot[1]+' [data-idx="'+slot[2]+'"]');
-    card?.querySelector('.block-params')?.classList.add('open');
+    setBlockOpen(card?.querySelector('.block-params'));
     card?.scrollIntoView({block:'center'});
     return;
   }
@@ -206,7 +206,7 @@ function revealSequenceDeepLink() {
     });
     const card = lightUp || cards[0];
     if (card) {
-      card.querySelector('.block-params')?.classList.add('open');
+      setBlockOpen(card.querySelector('.block-params'));
       card.classList.add('deep-link-target');
       requestAnimationFrame(()=>card.scrollIntoView({behavior:'smooth',block:'center'}));
       return;
@@ -218,7 +218,7 @@ function revealSequenceDeepLink() {
     const link = Array.from(document.querySelectorAll('#tab-startup [data-shared-oil-limit]'))
       .find(anchor => !anchor.closest('[hidden]'));
     if (link) {
-      link.closest('.block-params')?.classList.add('open');
+      setBlockOpen(link.closest('.block-params'));
       link.classList.add('deep-link-target');
       requestAnimationFrame(()=>link.scrollIntoView({behavior:'smooth',block:'center'}));
     } else showMissingSequenceLink('startup');
@@ -231,7 +231,7 @@ function revealSequenceDeepLink() {
     switchTab('startup');
     const field = fieldKey.map(key => document.querySelector(`#tab-startup .param-field[data-pkey="${key}"]`)).find(Boolean);
     if (field) {
-      field.closest('.block-params')?.classList.add('open');
+      setBlockOpen(field.closest('.block-params'));
       field.classList.add('deep-link-target');
       requestAnimationFrame(() => field.scrollIntoView({behavior:'smooth', block:'center'}));
       return;
@@ -596,7 +596,7 @@ function renderStartupOilProtection() {
   if (notice.hidden) return;
   const link = document.createElement('a');
   link.className = 'seq-val-warn';
-  link.href = '/controllers.html#protection-low_oil';
+  link.href = '/safety.html#protection-low_oil';
   const conditions = [];
   if (analog) conditions.push(`Pressure below ${seqRound(limit)} bar`);
   if (switchFitted) conditions.push(analog ? 'oil-pressure switch active' : 'Oil-pressure switch active');
@@ -610,6 +610,8 @@ function renderStartupOilProtection() {
 function render(tab, idleRaw, openKeys = new Set()) {
   const key = seqKey(tab);
   const seq  = hwCfg[key] || [];
+  const count = document.getElementById('count-' + tab);
+  if (count) count.textContent = seq.length + (seq.length === 1 ? ' step' : ' steps');
   ensureDelaySlots(tab);
   ensureIgnitionTargetSlots(tab);
   ensureDeviceTargetSlots(tab);
@@ -620,7 +622,7 @@ function render(tab, idleRaw, openKeys = new Set()) {
   seq.forEach((bname, idx) => {
     const card = buildCard(bname, idx, tab);
     linkStepFields(card,tab,idx,bname);
-    if (openKeys.has(`${bname}:${idx}`)) card.querySelector('.block-params')?.classList.add('open');
+    if (openKeys.has(`${bname}:${idx}`)) setBlockOpen(card.querySelector('.block-params'));
     list.appendChild(card);
   });
   window.OTVariableLinks?.(list,hwCfg.variables,true);

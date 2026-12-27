@@ -9,7 +9,7 @@ const {chromium,firefox,webkit}=require('playwright');
    globalThis.OT_UI_PACKAGED_ASSETS=gzip;
    await p.request.post(base+'/__sim/reset');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});
    await p.request.patch(base+'/api/config',{data:{safety:{p1_trip_bar:4.1,p2_trip_bar:5,torque_trip_nm:100},sequence:{startup:{startup_egt_guard_enabled:false,startup_egt_limit_c:900,startup_egt_dwell_c:800,startup_egt_dwell_ms:1000}}}});
-   await p.goto(base+'/controllers.html');await p.waitForFunction(()=>document.querySelector('#cf-sf_p1en'));
+   await p.goto(base+'/safety.html');await p.waitForFunction(()=>document.querySelector('#cf-sf_p1en'));
    async function toggle(selector, checked){
     // Exercise native keyboard activation after focus. Pointer navigation is
     // covered separately; smooth scrolling can otherwise move the label

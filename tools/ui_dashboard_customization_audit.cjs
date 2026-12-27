@@ -52,7 +52,20 @@ const {chromium} = require('playwright');
       };
       await page.request.post(base+'/__sim/data',{data:fixture});
       await page.goto(base+'/index.html');
+      await page.waitForSelector('#p1-card .sparkline');
+      const chart=id=>page.locator('#'+id+' [data-dashboard-setting="chart"]');
+      const edit=page.locator('#dashboard-card-edit-btn');
+      await edit.click();
+      await chart('p1-card').selectOption('both');
+      await chart('p2-card').selectOption('bar');
+      await chart('registry-card-aux').selectOption('trend');
+      await edit.click();
+      await page.reload();
       await page.waitForSelector('#p1-card .sensor-view');
+      await page.waitForSelector('#p2-card .gauge-bar-wrap');
+      assert.equal(await page.locator('#p2-card canvas').isVisible(),false);
+      await page.waitForSelector('#registry-card-aux canvas');
+      assert.equal(await page.locator('#registry-card-aux .gauge-bar-wrap').isVisible(),false);
       assert.equal(await page.locator('#adv-starter [data-output-name]').textContent(),'Test stand starter');
       assert.match(await page.locator('#starter-current').textContent(),/Current 18.2 A/);
       assert.match(await page.locator('#registry-output-card-starter .output-current').textContent(),/Current 3.0 A/);
@@ -131,6 +144,18 @@ const {chromium} = require('playwright');
       for (const width of [1280,768,390,320]) {
         await page.setViewportSize({width,height:900});
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1),`${bundle}/${width} overflow`);
+        const uneven = await page.locator('#dashboard-custom-cards').evaluate(grid=>{
+          const rows=new Map();
+          for(const card of grid.children){
+            const r=card.getBoundingClientRect();
+            if(!r.width||!r.height)continue;
+            if(!rows.has(r.y))rows.set(r.y,[]);
+            rows.get(r.y).push(r);
+          }
+          return [...rows.values()].filter(row=>Math.abs(row.at(-1).right-grid.getBoundingClientRect().right)>1 ||
+            row.some(r=>Math.abs(r.height-row[0].height)>1||Math.abs(r.width-row[0].width)>1)).map(row=>row.map(r=>[r.width,r.height]));
+        });
+        assert.deepEqual(uneven,[],`${bundle}/${width} uneven dashboard rows: ${JSON.stringify(uneven)}`);
       }
       await page.locator('#dashboard-card-edit-btn').click();
       for (const select of await page.locator('[data-dashboard-setting="size"]:visible').all())

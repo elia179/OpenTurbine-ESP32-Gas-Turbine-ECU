@@ -82,7 +82,7 @@ const { chromium } = require('playwright');
       assert.match(cards[0].summary,/ms overall deadline/);
       assert.match(cards[1].summary,/Hold .* ms/);
       assert.deepEqual(cards[0].links,['/controllers.html#ab-flame-section']);
-      assert.deepEqual(cards[1].links,['/controllers.html#cf-ab_sms','/controllers.html#cf-ab_smt']);
+      assert.deepEqual(cards[1].links,['/controllers.html#cf-ab_sms','/safety.html#cf-ab_smt']);
     }
     const firmware = fs.readFileSync(path.join(__dirname, '../src/main.cpp'), 'utf8');
     const blocks = [...new Set([...firmware.matchAll(/addIssue\("([^"]+)"/g)].map(match => match[1]))];
@@ -92,6 +92,14 @@ const { chromium } = require('playwright');
       // A poll already in flight can otherwise erase the injected warnings.
       const assertTelemetryIdle = await window.OTWaitForPageTelemetryIdle(10000);
       if (!assertTelemetryIdle) throw new Error('Sequence telemetry did not become idle');
+      const card=document.querySelector('.block-card');
+      const issue={block:card.dataset.block,msg:'Review input',error:true};
+      _applySeqValidation({seq_issues:[issue]});
+      if(card.dataset.issue!=='error')throw Error('Missing local error');
+      _applySeqValidation({seq_issues:[{...issue,error:false}]});
+      if(card.dataset.issue!=='warn')throw Error('Missing local warning');
+      _applySeqValidation({seq_issues:[]});
+      if(document.querySelector('.block-card[data-issue]'))throw Error('Stale warning');
       window.warningFixture = {seq_has_errors:true, seq_issues:[
         {block:'P2 Hard Trip', msg:'P2 hard trip is configured without a P2 sensor', error:true},
         {block:'Oil Safety', msg:'No oil pressure sensor is configured', error:true},
@@ -107,7 +115,9 @@ const { chromium } = require('playwright');
     const notes = page.locator('#seq-validation-banner details');
     const timed = notes.getByRole('link');
     assert.equal(await notes.evaluate(el=>el.open),false);
+    if (!liveBase) assert.match(await notes.locator('summary').innerText(),/1 new/);
     await notes.locator('summary').click();
+    await page.waitForFunction(()=>document.querySelector('#seq-validation-banner summary')?.textContent==='Setup notes');
     assert.match(await timed.getAttribute('href'),/#step-startup-TimedDelay$/);
     await timed.focus();
     await page.evaluate(()=>_applySeqValidation(structuredClone(warningFixture)));
@@ -123,7 +133,7 @@ const { chromium } = require('playwright');
     }
     await notes.locator('summary').click();
     const trip = warnings.first();
-    assert.match(await trip.getAttribute('href'), /^\/controllers\.html(?:\?v=\w+)?#cf-sf_p2t$/);
+    assert.match(await trip.getAttribute('href'), /^\/safety\.html(?:\?v=\w+)?#cf-sf_p2t$/);
     assert.match(await trip.textContent(), /switch off Fault shutdown/);
     assert.doesNotMatch(await trip.textContent(), /limit to 0/);
     assert.equal(await page.locator('#seq-validation-banner img, #seq-validation-banner script').count(), 0);
@@ -142,7 +152,7 @@ const { chromium } = require('playwright');
     await page.evaluate(() => clearSequenceDirty());
     await trip.focus();
     await page.keyboard.press('Enter');
-    await page.waitForURL('**/controllers.html*#cf-sf_p2t');
+    await page.waitForURL('**/safety.html*#cf-sf_p2t');
     await page.waitForFunction(() => document.querySelector('#cf-sf_p2t')?.closest('.cfg-field')?.classList.contains('deep-link-target'));
     assert.equal(await page.locator('#cf-sf_p2t').isVisible(), true);
     assert.equal(await page.locator('[data-protection="p2"]').getAttribute('open'), '');
@@ -162,7 +172,7 @@ const { chromium } = require('playwright');
           console.log('Live profile has no afterburner field; its destination is covered by the full-profile mock audit.');
           continue;
         }
-        if (pathname === '/controllers.html' && target.id==='oil-pressure-protection') {
+        if (pathname === '/safety.html' && target.id==='oil-pressure-protection') {
           await page.evaluate(hash=>{location.hash=hash;},target.id);
           await page.waitForFunction(()=>document.querySelector('.deep-link-target'));
           continue;
@@ -184,7 +194,7 @@ const { chromium } = require('playwright');
     }
     await page.goto(base + `/system.html?v=${webRevision}#system-backup-restore`);
     await page.locator('#cfg-backup-btn').waitFor({state:'visible'});
-    await page.goto(base + `/controllers.html?v=${webRevision}`);
+    await page.goto(base + `/safety.html?v=${webRevision}`);
     // Controls can exist before the asynchronous config/hardware load finishes.
     // Wait for its completion event so loading cannot overwrite this fixture.
     await page.waitForFunction(() => window.__warningAuditConfigReady === true);

@@ -31,11 +31,11 @@
   // key, display name, tag, and a few colors for the swatch previews
   var THEMES = [
     { k: 'carbon',   n: 'Carbon',        t: 'clean',     bg: '#101012', tx: '#f5f5f7', dm: '#a0a0a8', ac: '#ee7620', gr: '#33cf7a', ye: '#ffcf4d', rd: '#ff4d5f' },
-    { k: 'ember',    n: 'Ember',         t: 'warm',      bg: '#14110d', tx: '#f7f4ee', dm: '#a79f94', ac: '#ec7a22', gr: '#34d07a', ye: '#ffcf4d', rd: '#ff4d61' },
-    { k: 'slate',    n: 'Slate Teal',    t: 'cool',      bg: '#101416', tx: '#f1f5f6', dm: '#97a4a7', ac: '#2fb6b0', gr: '#38d29a', ye: '#ffce55', rd: '#ff5a6b' },
-    { k: 'midnight', n: 'Midnight',      t: 'deep blue', bg: '#0e1120', tx: '#f4f5ff', dm: '#8890c0', ac: '#00f0a0', gr: '#00f0a0', ye: '#ffc400', rd: '#ff4466' },
-    { k: 'contrast', n: 'High Contrast', t: 'bright',    bg: '#000000', tx: '#ffffff', dm: '#b8b8c0', ac: '#ff8a1e', gr: '#00e676', ye: '#ffd000', rd: '#ff3b5c' },
-    { k: 'daylight', n: 'Daylight',      t: 'light',     bg: '#f4f2ee', tx: '#1b1917', dm: '#7c766b', ac: '#c65d12', gr: '#12a150', ye: '#b47f00', rd: '#db2f43' }
+    { k: 'ember',    n: 'Ember',         t: 'warm',      bg: '#14100e', tx: '#fff6ea', dm: '#beb09f', ac: '#ffaa57', gr: '#54d992', ye: '#ffda65', rd: '#ff7477' },
+    { k: 'slate',    n: 'Slate Teal',    t: 'cool',      bg: '#0e1519', tx: '#f1f7f9', dm: '#a6bbc5', ac: '#49d5cf', gr: '#64dc92', ye: '#ffd16a', rd: '#ff7683' },
+    { k: 'midnight', n: 'Midnight',      t: 'deep blue', bg: '#0d1020', tx: '#f3f5ff', dm: '#a6b1d6', ac: '#aab5ff', gr: '#4fdfa7', ye: '#ffd46a', rd: '#ff768d' },
+    { k: 'contrast', n: 'High Contrast', t: 'bright',    bg: '#000000', tx: '#ffffff', dm: '#c6c6d0', ac: '#ff982e', gr: '#00ed7f', ye: '#ffda00', rd: '#ff6579' },
+    { k: 'daylight', n: 'Daylight',      t: 'light',     bg: '#f4f3f0', tx: '#1b1917', dm: '#615c54', ac: '#c65d12', gr: '#08773b', ye: '#896000', rd: '#bf2a3e' }
   ];
   var VALID = THEMES.map(function (t) { return t.k; });
   function meta(k) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i].k === k) return THEMES[i]; return THEMES[0]; }
@@ -47,12 +47,18 @@
   function apply(k) {
     if (VALID.indexOf(k) < 0) k = 'carbon';
     document.documentElement.setAttribute('data-theme', k);
+    var preview=document.querySelector('#appearance-section .setting-preview');
+    if(preview) preview.textContent=THEMES.find(function(t){return t.k===k;}).n;
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', meta(k).bg);
   }
   function markActive(k) {
     var all = document.querySelectorAll('[data-theme-key]');
-    for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i].getAttribute('data-theme-key') === k);
+    for (var i = 0; i < all.length; i++) {
+      var selected = all[i].getAttribute('data-theme-key') === k;
+      all[i].classList.toggle('active', selected);
+      all[i].setAttribute('aria-pressed',String(selected));
+    }
   }
   function set(k, silent) {
     if (VALID.indexOf(k) < 0) return;
@@ -149,10 +155,10 @@
   var css =
     '.ot-appx-label{font-size:.66rem;text-transform:uppercase;letter-spacing:.1em;color:var(--dim);font-weight:600;margin-bottom:9px}' +
     '.ot-appx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:9px}' +
-    '.ot-tile{padding:0;border:1px solid var(--border-light);border-radius:9px;overflow:hidden;cursor:pointer;text-align:left;display:flex;flex-direction:column;transition:transform .08s}' +
+    '.ot-tile{letter-spacing:0;text-transform:none;white-space:normal;padding:0;border:1px solid var(--border-light);border-radius:9px;overflow:hidden;cursor:pointer;text-align:left;display:flex;flex-direction:column;transition:transform .08s}' +
     '.ot-tile:hover{transform:translateY(-2px)}' +
     '.ot-tile.active{box-shadow:0 0 0 2px var(--accent);border-color:var(--accent)}' +
-    '.ot-tile-top{display:block;height:24px}' +
+    '.ot-tile-top{display:grid;place-items:center end;height:24px;padding-right:8px}.ot-tile.active .ot-tile-top:after{content:"✓";font:bold 1rem/1 var(--font-ui);color:#111}' +
     '.ot-tile-dots{display:flex;gap:4px;padding:8px 9px 0}' +
     '.ot-tile-dots i{width:12px;height:12px;border-radius:3px;display:block}' +
     '.ot-tile-name{display:block;padding:6px 9px 9px;font-size:.73rem;font-weight:600;line-height:1.25}' +
@@ -336,13 +342,9 @@
     update();
   }
   apply(get());
-  // Classic ESP32 cannot reliably serve four cold browser requests in
-  // parallel. theme.js is the one parser-blocking bootstrap; it then loads
-  // CSS, dialogs and (where requested) the shared app strictly in sequence.
-  // Synchronous same-origin reads are intentional here: they keep the parser
-  // and preload scanner from creating parallel TCP clients on the ECU, and
-  // ensure DOMContentLoaded still means the UI code is ready.
-  function loadBootAssets() {
+  // Start one transfer at a time. Page editors wait for ot-ready so a
+  // retry cannot race their initial configuration reads on Classic.
+  async function loadBootAssets() {
     var version = (bootScript && bootScript.getAttribute('data-ot-version')) || '';
     var suffix = version ? '?v=' + encodeURIComponent(version) : '';
     // HTML documents are immutable within one installed web release, just
@@ -368,43 +370,11 @@
       new MutationObserver(function (records) {
         records.forEach(function (record) {
           Array.prototype.forEach.call(record.addedNodes, function (node) {
-            if (node.nodeType === 1) versionLocalLinks(node);
+            // Telemetry replaces text and leaf indicators frequently.
+            if (node.nodeType === 1 && node.isConnected && (node.childElementCount || node.localName === 'a')) versionLocalLinks(node);
           });
         });
       }).observe(document.documentElement, { childList: true, subtree: true });
-    }
-    function read(url) {
-      // One synchronous attempt preserves the normal single-request Classic
-      // boot path. Repeating a blocked synchronous read can starve the very
-      // connection that must serve it, so recovery below is asynchronous.
-      try {
-        var xhr = new XMLHttpRequest();
-        xhr.open('GET', url, false);
-        xhr.send(null);
-        if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText)
-          return xhr.responseText;
-      } catch (e) {}
-      return '';
-    }
-    function readAsync(url, attempts) {
-      return new Promise(function (resolve) {
-        function tryRead(left) {
-          var xhr = new XMLHttpRequest();
-          xhr.open('GET', url, true);
-          xhr.timeout = 5000;
-          xhr.onload = function () {
-            if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) resolve(xhr.responseText);
-            else retry(left);
-          };
-          xhr.onerror = xhr.ontimeout = function () { retry(left); };
-          function retry(remaining) {
-            if (remaining <= 1) return resolve('');
-            setTimeout(function () { tryRead(remaining - 1); }, 450);
-          }
-          try { xhr.send(null); } catch (e) { retry(left); }
-        }
-        tryRead(attempts);
-      });
     }
     function installCss(text) {
       if (!text) return;
@@ -429,65 +399,107 @@
       script.textContent = text;
       document.head.appendChild(script);
     }
-    var sharedCss = read('/style.css' + suffix);
-    if (sharedCss) {
-      installCss(sharedCss);
+    const read = window.OTReadAsset;
+    installCss(await read('/style.css' + suffix));
+    installScript(await read('/ui_dialog.js' + suffix), 'data-ot-dialog');
+    if (!window.OTDialog) throw Error('Dialog script unavailable');
+    if (bootScript.hasAttribute('data-ot-app')) {
+      installScript(await read('/app.js' + suffix), 'data-ot-shared-app');
+      if (!window.OTSaveConfigPatch) throw Error('Application script unavailable');
     }
-    var dialogs = read('/ui_dialog.js' + suffix);
-    if (dialogs) {
-      installScript(dialogs, 'data-ot-dialog');
+    reconcileFromDevice();
+    renderPicker(document.getElementById('appearance-picker'));
+    initializeFullscreen();
+    setupNavigation(document.querySelector('nav'));
+    var activePage = document.querySelector('nav a.active');
+    if (activePage) {
+      activePage.setAttribute('aria-current', 'page');
+      var nav = activePage.closest('nav');
+      var linkBounds = activePage.getBoundingClientRect();
+      var navBounds = nav.getBoundingClientRect();
+      if (linkBounds.right > navBounds.right) nav.scrollLeft += linkBounds.right - navBounds.right + 8;
     }
-    if (bootScript && bootScript.getAttribute('data-ot-app') === 'true') {
-      var app = read('/app.js' + suffix);
-      if (app) {
-        installScript(app, 'data-ot-shared-app');
-      }
-    }
-    function finishBoot() {
-      if (!sharedCss || !window.OTDialog ||
-          (bootScript && bootScript.getAttribute('data-ot-app') === 'true' && !window.OTSaveConfigPatch)) return false;
-      reconcileFromDevice();
-      renderPicker(document.getElementById('appearance-picker'));
-      initializeFullscreen();
-      var activePage = document.querySelector('nav a.active');
-      if (activePage) {
-        activePage.setAttribute('aria-current', 'page');
-        var nav = activePage.closest('nav');
-        var linkBounds = activePage.getBoundingClientRect();
-        var navBounds = nav.getBoundingClientRect();
-        if (linkBounds.right > navBounds.right) nav.scrollLeft += linkBounds.right - navBounds.right + 8;
-      }
-      document.documentElement.classList.add('ot-theme-ready');
-      document.documentElement.removeAttribute('data-ot-assets-retrying');
-      return true;
-    }
-    if (finishBoot()) return;
-
-    // A page change can overlap the previous flash response on Classic. Let
-    // that connection close, then fetch only the missing assets in sequence.
-    // This avoids both parallel requests and the former infinite blank reload.
-    document.documentElement.setAttribute('data-ot-assets-retrying', 'true');
-    var recovery = Promise.resolve();
-    if (!sharedCss) recovery = recovery.then(function () {
-      return readAsync('/style.css' + suffix, 5).then(function (text) { sharedCss = text; installCss(text); });
-    });
-    if (!dialogs) recovery = recovery.then(function () {
-      return readAsync('/ui_dialog.js' + suffix, 5).then(function (text) { dialogs = text; installScript(text, 'data-ot-dialog'); });
-    });
-    if (bootScript && bootScript.getAttribute('data-ot-app') === 'true' && !app) recovery = recovery.then(function () {
-      return readAsync('/app.js' + suffix, 5).then(function (text) { app = text; installScript(text, 'data-ot-shared-app'); });
-    });
-    recovery.then(function () {
-      if (finishBoot()) return;
-      document.documentElement.classList.add('ot-theme-ready');
-      document.documentElement.setAttribute('data-ot-assets-failed', 'true');
-      var notice = document.createElement('div');
-      notice.setAttribute('style', 'position:fixed;z-index:99999;left:12px;right:12px;top:12px;padding:14px 16px;background:#311;color:#fff;border:1px solid #f66;border-radius:8px;font:16px sans-serif');
-      notice.innerHTML = 'Web interface files could not be loaded. The ECU is still running. <button style="margin-left:12px;padding:6px 10px" onclick="location.reload()">Reload interface</button>';
-      document.body.insertBefore(notice, document.body.firstChild);
-    });
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.inert = false;
+    document.dispatchEvent(new Event('ot-ready'));
   }
   // Shared short-viewport controls: all persistent save bars use one policy.
+  // Keep the original links (including navigation guards and current-page state).
+  function setupNavigation(nav) {
+    if (!nav || nav.classList.contains('ot-nav')) return;
+    var paths={Safety:'M12 2l9 4v6q-1 6-9 10Q4 18 3 12V6zM8 12l3 3 5-6',Dashboard:'M3 19a10 10 0 1 1 18 0H3ZM12 15l5-6M6 13h1M12 6v1M18 13h1',Hardware:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',Sequence:'M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3',Tools:'M14 5a5 5 0 0 1 6-2l-4 4 2 2 4-4a5 5 0 0 1-7 7L6 21a2 2 0 0 1-3-3l10-9z',More:'M4 12h.2M12 12h.2M20 12h.2',Calibration:'M4 7h16M4 17h16M8 4v6m8 4v6',Controllers:'M3 5h6v6H3zM15 13h6v6h-6zM9 8h9v5',Log:'M4 20V4m0 16h16M7 15l4-6 4 3 5-7',System:'M4 5h16v6H4zM4 14h16v6H4zM8 8h.1M8 17h.1'};
+    function icon(name) {
+      var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');
+      svg.setAttribute('aria-hidden','true');
+      var path=document.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d',paths[name]);
+      svg.appendChild(path);
+      return svg;
+    }
+    var title=document.createElement('span'), bar=document.createElement('div');
+    var panel=document.createElement('div'), more=document.createElement('button');
+    var links=Array.from(nav.querySelectorAll('a'));
+    var names=['Dashboard','Hardware','Calibration','Controllers','Safety','Sequence','Tools','Log','System'];
+    var byName={};
+    links.forEach(function(a){byName[a.textContent.trim()]=a;});
+    if (!byName.Controllers) return;
+    var safety=byName.Safety=document.createElement('a');
+    safety.href=byName.Controllers.getAttribute('href').replace('controllers.html','safety.html');
+    safety.textContent='Safety';
+    safety.title='Shutdown limits, fuel limiting and response to lost signals';
+    if(location.pathname==='/safety.html'){
+      byName.Controllers.classList.remove('active');
+      safety.className='active';
+      document.title='OpenTurbine — Safety';
+    }
+    byName.Controllers.title='Output controllers, engine functions and internal variables';
+    byName.Controllers.after(safety);
+    if (names.some(function(n){return !byName[n];})) return;
+    names.forEach(function(n){byName[n].prepend(icon(n));});
+    title.className='ot-page-name';
+    title.setAttribute('aria-hidden','true');
+    var current=nav.querySelector('a.active');
+    title.textContent=current ? current.textContent.trim() : '';
+    document.documentElement.classList.add('ot-has-nav');
+    var shade=document.createElement('div');
+    shade.className='ot-shade';
+    shade.onclick=function(){show(false);more.focus();};
+    panel.id='ot-more-pages';
+    panel.setAttribute('aria-label','More pages');
+    bar.className='ot-links';
+    more.type='button';
+    more.className='ot-more';
+    more.append(icon('More'),'More');
+    more.setAttribute('aria-controls',panel.id);
+    nav.classList.add('ot-nav');
+    nav.prepend(title,bar);
+    var narrow=matchMedia('(max-width: 960px)');
+    function show(open) {
+      more.setAttribute('aria-expanded',String(open));
+      shade.hidden=panel.hidden=!open;
+    }
+    function layout() {
+      show(false);
+      if (narrow.matches) {
+        ['Dashboard','Hardware','Sequence','Tools'].forEach(function(n){bar.appendChild(byName[n]);});
+        ['Calibration','Controllers','Safety','Log','System'].forEach(function(n){panel.appendChild(byName[n]);});
+        more.classList.toggle('active',!!panel.querySelector('.active'));
+        bar.append(more,shade,panel);
+      } else {
+        names.forEach(function(n){bar.appendChild(byName[n]);});
+        more.remove();shade.remove();panel.remove();
+      }
+    }
+    layout();
+    narrow.addListener(layout);
+    more.onclick=function(){show(panel.hidden);};
+    document.addEventListener('click',function(e){if(!panel.hidden&&!more.contains(e.target))show(false);});
+    document.addEventListener('focusin',function(e){if(!panel.hidden&&!bar.contains(e.target))show(false);});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!panel.hidden){show(false);more.focus();}});
+    window.addEventListener('pagehide',function(){show(false);});
+  }
+
   function initializeScrollControls() {
     if (window.OTScrollControls) return;
     var bar = document.querySelector('.save-bar,.seq-save-bar');
@@ -570,5 +582,5 @@
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initializeScrollControls,{once:true});
   else initializeScrollControls();
-  loadBootAssets();
+  window.OTBoot = loadBootAssets();
 })();

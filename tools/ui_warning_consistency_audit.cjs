@@ -6,11 +6,11 @@ const {chromium,firefox,webkit}=require('playwright'),{guidedFixture}=require('.
  fixture.hardware.controllers.dynamic_idle=false;fixture.settings.dynamic_idle.fuel_mode=1;
  for(const engine of [chromium,firefox,webkit])for(const packed of [false,true]){
   const browser=await engine.launch();try{
-   const p=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
+   const p=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];p.on('pageerror',e=>errors.push(p.url()+' '+e.message));
    await p.addInitScript(()=>{for(const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1','ot_gs_dismissed'])localStorage.setItem(key,'1');});
    globalThis.OT_UI_PACKAGED_ASSETS=packed;
    await p.request.post(base+'/api/ecu_config',{data:fixture});await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false,dev_mode:false,fault_latched:false,fault_description:''}});
-   await p.goto(base+'/controllers.html');await p.locator('#protection-egt').waitFor({state:'attached'});
+   await p.goto(base+'/safety.html');await p.locator('#protection-egt').waitFor({state:'attached'});
    const count=await p.evaluate(async()=>{
     const savedCfg=JSON.parse(JSON.stringify(cfg)),savedHw=JSON.parse(JSON.stringify(hwCfg)),alert=OTDialog.alert,confirm=OTDialog.confirm;
     let dialogs=[];OTDialog.alert=async(message,options)=>{dialogs.push({message,options,error:true});};OTDialog.confirm=async(message,options)=>{dialogs.push({message,options});return false;};
@@ -54,7 +54,7 @@ const {chromium,firefox,webkit}=require('playwright'),{guidedFixture}=require('.
     ['LOW_OIL','#protection-low_oil'],['OIL_ZERO','#protection-low_oil'],['PCB_OUTPUT_STAGE_FAULT','#hardware-buses-editor'],['OUTPUT_OVERCURRENT','#hardware-outputs-panel'],['STARTUP_TEMP_SENSOR','#hardware-inputs-panel']
    ].map(([code,expected])=>({code,expected,url:faultSettingsDestination({fault_description:code,egt_source:1}).url})));
    for(const route of routes)assert.equal(new URL(route.url,base).hash,route.expected,route.code);
-   assert.equal(await p.evaluate(()=>faultSettingsDestination({fault_description:'OVERTEMP',egt_source:0,has_tot:false,has_tit:true}).url),'/controllers.html#cf-sf_tit');
+   assert.equal(await p.evaluate(()=>faultSettingsDestination({fault_description:'OVERTEMP',egt_source:0,has_tot:false,has_tit:true}).url),'/safety.html#cf-sf_tit');
    assert.equal(await p.evaluate(()=>faultSettingsDestination({fault_description:'PCB output stage: Gate driver setup/readback failed'}).url),'/hardware.html#hardware-buses-editor');
    assert.equal(await p.evaluate(()=>faultSettingsDestination({fault_description:'STOP input device remained unavailable.'}).url),'/hardware.html#hardware-inputs-panel');
    assert.equal(await p.evaluate(()=>faultSettingsDestination({fault_description:'Startup sequence fault at Final Startup Checks.'}).url),'/sequence.html');
@@ -75,7 +75,7 @@ const {chromium,firefox,webkit}=require('playwright'),{guidedFixture}=require('.
 
    if(engine===chromium&&!packed){
     await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',fault_description:'',fault_latched:false}});
-    await p.goto(base+'/controllers.html');await p.locator('#protection-egt').waitFor({state:'attached'});
+    await p.goto(base+'/safety.html');await p.locator('#protection-egt').waitFor({state:'attached'});
     await p.evaluate(()=>{hwCfg.safety.hot_start=true;hwCfg.safety.overtemp=true;cfg.sequence.startup.pre_start_egt_limit_c=1000;cfg.sequence.startup.startup_egt_guard_enabled=false;renderForm(false);runValidation();document.querySelector('[data-group="safety"]').open=true;document.getElementById('protection-egt').open=false;});
     for(const width of [390,800,1280]){
      await p.setViewportSize({width,height:900});

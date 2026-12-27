@@ -237,6 +237,7 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
         await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY',[role+'_input_type']:'adc',[role+'_input_raw']:1000}});
         await page.goto(base+'/calibration.html');
         await page.waitForFunction(role=>calibrationConnected()&&live[role+'_input_raw']===1000&&live[role+'_input_type']==='adc',role);
+        await page.locator('#calibration-jump').selectOption(role+'-cal-row');
         const captured=async ([value,maximum])=>{
           await page.waitForFunction(role=>!_operatorCaptureBusy[role],role);
           const actual=await page.evaluate(({role,maximum})=>

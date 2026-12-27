@@ -49,7 +49,7 @@ const {chromium,firefox,webkit}=require('playwright');
     const file=new URL(r.request().url()).pathname.split('/').pop();await r.fulfill({status:200,contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});
    });
    await p.request.post(base+'/__sim/scenario/full');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false,dev_mode:false}});await p.goto(base+'/'+surface+'.html');
-   const key=surface==='system'?'tm_lh':'tot_limit',id='cf-'+key;
+   const key=surface==='system'?'tm_lh':'th_ru',id='cf-'+key;
    await p.waitForFunction(id=>typeof cfg!=='undefined'&&document.getElementById(id)&&typeof OTSaveConfigPatch==='function'&&runtimeMode==='STANDBY'&&!isLocked,id);
    await p.waitForFunction(()=>!_statusHeartbeatInFlight);
    await p.evaluate(async()=>{
@@ -149,7 +149,7 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.match(wrongBoot,/restarted before apply was confirmed/);
    if (surface==='system') await p.setViewportSize({width:1280,height:720});
    // A mixed save must carry both edits in one request and keep the draft on a false acknowledgement.
-   await p.evaluate(surface=>{if(surface==='system'){setSystemHardware('profile_id','Pending test');}else{hwCfg.safety.overtemp=!hwCfg.safety.overtemp;_controllerHardwareDirty=true;_markDirty();}},surface);
+   await p.evaluate(surface=>{if(surface==='system'){setSystemHardware('profile_id','Pending test');}else{hwCfg.controllers.dynamic_idle=!hwCfg.controllers.dynamic_idle;_controllerHardwareDirty=true;_markDirty();}},surface);
    await start(value+15);
    const mixed=await captured(hardware,1),body=mixed.request().postDataJSON();
    assert.equal(new URL(mixed.request().url()).searchParams.get('source'),surface);
@@ -158,8 +158,9 @@ const {chromium,firefox,webkit}=require('playwright');
     assert.equal(body.profile_id,'Pending test');
     assert.equal(body._settings_patch.telemetry.control_loop_hz,value+15);
    }else{
-    assert.equal(typeof body.safety.overtemp,'boolean');
-    assert.equal(body._settings_patch.engine.tot_limit,value+15);
+    assert.equal(body.safety,undefined);
+    assert.equal(typeof body.controllers.dynamic_idle,'boolean');
+    assert.equal(body._settings_patch.throttle.ramp_up_ms,value+15);
    }
    await mixed.fulfill({status:200,contentType:'application/json',body:'{}'});await p.evaluate(()=>__save);
    assert.ok(await p.evaluate(()=>_cfgDirty));assert.equal(writes.length,4);assert.match(await p.locator('#save-msg').textContent(),/unconfirmed/i);

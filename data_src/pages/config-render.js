@@ -1,3 +1,4 @@
+// OT_CONTROLLERS_ONLY_BEGIN
 function startupGuardHasTrip(){
   const hard=document.getElementById('cf-sf_st_en')?.checked?Number(document.getElementById('cf-sf_st')?.value):0;
   const timed=document.getElementById('cf-sf_sd_en')?.checked?Number(document.getElementById('cf-sf_sd')?.value):0;
@@ -56,8 +57,11 @@ function refreshProtectionCount(){
   badge.title='Enabled protection functions with fitted prerequisites, including fuel limiting. Incomplete startup setup is excluded; a valid startup guard counts once. Operation also depends on engine state and each protection’s conditions.';
 }
 function openProtection(key){
-  window.OTScrollControls?.reveal();
   const card=document.querySelector(`[data-protection="${key}"]`);if(!card)return;
+  revealControllerCard(card);
+}
+function revealControllerCard(card){
+  window.OTScrollControls?.reveal();
   for(let node=card;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;
   requestAnimationFrame(()=>{
     // The desktop workspace wraps with viewport width and browser zoom.
@@ -82,6 +86,12 @@ function refreshStartupGuardUi(){
   }
 }
 // ── JSON path helpers ─────────────────────────────────────────
+// OT_CONTROLLERS_ONLY_END
+// OT_SYSTEM_ONLY_BEGIN
+function refreshProtectionCount(){}
+function refreshProtectionSummaries(){}
+function refreshStartupGuardUi(){}
+// OT_SYSTEM_ONLY_END
 function getPath(obj, path) {
   return path.reduce((cur, k) => (cur != null && typeof cur === 'object' ? cur[k] : undefined), obj);
 }
@@ -94,6 +104,7 @@ function setPath(obj, path, val) {
   cur[path[path.length - 1]] = val;
 }
 
+// OT_CONTROLLERS_ONLY_BEGIN
 function _independentFittedOutputs() {
   return (hwCfg?.channel_registry?.outputs || []).filter(row =>
     registryChannelInstalled(row) && !String(row?.mirror_of || ''));
@@ -119,6 +130,7 @@ function _installedIgnitionOutputs() {
   return _independentFittedOutputs().filter(row => wanted.has(String(row?.purpose || '')));
 }
 
+// OT_CONTROLLERS_ONLY_END
 const workspaceCategory = (title, desc, body, open=false, id='') => `<details${id?` id="${id}"`:''} class="system-category"${open?' open':''}><summary><span class="group-heading"><span class="group-title">${title}</span><span class="group-desc">${desc}</span></span><span class="group-chevron" aria-hidden="true">›</span></summary><div class="system-category-body"><div class="system-subcard-grid">${body}</div></div></details>`;
 
 // OT_CONTROLLERS_ONLY_BEGIN
@@ -131,6 +143,7 @@ function outputOptionsForPurpose(path, purpose, chooseLabel) {
 }
 
 // OT_CONTROLLERS_ONLY_END
+// OT_CONTROLLERS_ONLY_BEGIN
 function migrateBuiltInOutputIds() {
   const migrate = (path, legacyPath) => {
     if (getPath(cfg, path)) return;
@@ -150,6 +163,7 @@ function migrateBuiltInOutputIds() {
     setPath(cfg, ['standby_oil','output_id'], String(oilOutputs[0].id || ''));
 }
 
+// OT_CONTROLLERS_ONLY_END
 function controllerChannelName(row) {
   if (!row) return '';
   const purposeNames = {
@@ -342,7 +356,7 @@ function renderControllerOverview() {
   root.innerHTML = sequenceNotice +
     workspaceCategory('Output controllers','Only one active controller per output.',
       oilLoopCards + orphanOilCards + availableHtml,true,'output-controllers') +
-    workspaceCategory('Built-in turbine subsystems','These functions can request output when needed. They do not prevent a separate normal output controller.',
+    workspaceCategory('Engine functions','These functions temporarily control outputs. They do not prevent a separate normal output controller.',
       builtIns,true,'built-in-subsystems');
   const list = root.querySelector('#output-controllers .system-subcard-grid');
   list.id = 'configured-controller-cards';
@@ -353,12 +367,25 @@ function renderControllerOverview() {
   document.getElementById('simple-controls')?.remove();
   root.style.display = '';
   _mountControllerLocalSettings(outputs);
-  // Keep protection inputs inside the validated settings form.
   const form=document.getElementById('cfg-form');
   const safety=form.querySelector('[data-group="safety"]');
-  form.insertAdjacentHTML('afterbegin',workspaceCategory('Shared settings',
-    'Manage shared values and engine protection.',renderInternalVariables(esc),true,'shared-settings'));
-  if(safety)form.querySelector('#shared-settings .system-subcard-grid').append(safety);
+  if (safetyPage) {
+    // Keep dependency inputs available to validation, outside the editor.
+    root.hidden=true;
+    for(const node of form.children) if(node!==safety && node.id!=='cfg-empty') node.hidden=true;
+    safety.open=true;
+    const extra=form.querySelector('#fuel-limiting-settings');
+    if(extra && !extra.parentElement.matches("details")){
+      const drawer=document.createElement('details');
+      drawer.className='protection-card';
+      drawer.innerHTML='<summary>Shared fuel limits<span class="group-chevron">›</span></summary>';
+      extra.before(drawer);
+      drawer.append(extra);
+    }
+  } else {
+    safety.hidden=true;
+    root.querySelector('#built-in-subsystems').insertAdjacentHTML('beforebegin',renderInternalVariables(esc));
+  }
 }
 
 function _mountControllerLocalSettings(outputs) {
@@ -428,7 +455,7 @@ function _mountControllerLocalSettings(outputs) {
       <label class="cfg-field"><span class="cfg-label">If pressure feedback is lost</span><select onchange="updateControllerOilLoop(${loopIndex},'feedback_loss_response',+this.value)">${responseOptions(feedbackResponse,true)}</select><span class="cfg-desc">${feedbackResponse===3?'Stops all other outputs and holds this pump at its feedback-loss command for the pump-only time.':feedbackResponse===2?'Uses the feedback-loss pump command and requests fault shutdown.':feedbackResponse===1?'Uses the feedback-loss pump command and reports a warning.':'Uses the feedback-loss pump command without requesting a warning or shutdown.'}</span></label>
       ${feedbackResponse===3?number('immediate_pump_run_s','Pump-only time after immediate stop (s)',loop.immediate_pump_run_s??10,.5,0,120):''}
       ${feedbackResponse===3?'<div class="cfg-field"><span class="cfg-label">Immediate dry-oil behavior</span><span class="cfg-desc">All other outputs stop. This pump holds its feedback-loss command for the time above. Clear the fault before restarting.</span></div>':''}
-      <div class="cfg-field"><span class="cfg-desc">This is the running pressure target. Startup pressure and the minimum before ignition are set in <a href="/sequence.html#oil-arm-min">Sequence → Build Oil Pressure / Set Starter</a>.</span><a href="#oil-loop-protection-${loopIndex}">Low-pressure protection → Shutdown &amp; Protection</a></div>
+      <div class="cfg-field"><span class="cfg-desc">This is the running pressure target. Startup pressure and the minimum before ignition are set in <a href="/sequence.html#oil-arm-min">Sequence → Build Oil Pressure / Set Starter</a>.</span><a href="/safety.html#oil-loop-protection-${loopIndex}">Low-pressure protection → Shutdown &amp; Protection</a></div>
       <div class="cfg-field"><button type="button" class="danger" onclick="removeControllerOilLoop(${loopIndex})">Remove pressure controller</button></div>
     </div></div>`;
     host.appendChild(card);
@@ -458,7 +485,7 @@ function _mountControllerLocalSettings(outputs) {
         ${number('low_pressure_confirm_ms','Low-pressure confirmation (ms)',loop.low_pressure_confirm_ms??500,50,0,60000)}
         <label class="cfg-field"><span class="cfg-label">If running pressure stays low</span><select onchange="updateControllerOilLoop(${loopIndex},'low_pressure_response',+this.value)">${responseOptions(lowResponse)}</select><span class="cfg-desc">${lowResponse===3?'Stops all other outputs and holds this pump at its feedback-loss command for the pump-only time.':lowResponse===2?'Cuts combustion and follows the configured shutdown sequence.':lowResponse===1?'Reports low pressure while the pump remains under normal control.':'Low-pressure monitoring is off; the threshold is retained.'}</span></label>
         ${lowResponse===3&&feedbackResponse!==3?number('immediate_pump_run_s','Pump-only time after immediate stop (s)',loop.immediate_pump_run_s??10,.5,0,120):''}
-        <div class="cfg-field"><a href="#oil-loop-controller-${loopIndex}">Pump target and feedback-loss fallback → Oil Pressure Control</a></div>
+        <div class="cfg-field"><a href="/controllers.html#oil-loop-controller-${loopIndex}">Pump target and feedback-loss fallback → Oil Pressure Control</a></div>
       </div></div>`;
       for (const field of protection.querySelectorAll('.cfg-field')) field.dataset.search = `${controllerChannelName(channel)} oil pressure protection shutdown ${field.textContent}`.toLowerCase();
       section.appendChild(protection);
@@ -501,6 +528,7 @@ function _mountControllerLocalSettings(outputs) {
 }
 
 // OT_CONTROLLERS_ONLY_END
+// OT_CONTROLLERS_ONLY_BEGIN
 function simpleControlInputs() {
   const rows=(hwCfg?.channel_registry?.inputs || []).filter(row => row && row.installed !== false);
   for (const variable of hwCfg?.variables || []) rows.push({...variable,purpose:"variable",installed:true});
@@ -523,14 +551,12 @@ function controllerSwitchSettingsReady(rule) {
   const threshold=Number(rule.threshold),op=Number(rule.op||0);
   return Number(rule.hysteresis||0)===0 && (op===0?threshold>=0&&threshold<1:op===1&&threshold>0&&threshold<=1);
 }
-// OT_CONTROLLERS_ONLY_BEGIN
 function setControllerSwitchState(index,op) {
   const rule=cfg.rules?.[index];if(!rule)return;
   rule.threshold=.5;rule.hysteresis=0;
   updateSimpleControl(index,'op',Number(op));
 }
 
-// OT_CONTROLLERS_ONLY_END
 // Presentation only: controller configuration keeps its existing engineering units.
 function controllerInputDisplay(id) {
   const row = simpleControlInputs().find(input => String(input.id) === String(id)) ||
@@ -583,7 +609,6 @@ function automaticIdleRequirements() {
   if (!controllerInputs(purpose).length) missing.push(`a fitted ${name} input`);
   return missing.length ? `Automatic Idle needs ${missing.join(' and ')}. Configure it in Hardware before saving.` : '';
 }
-// OT_CONTROLLERS_ONLY_BEGIN
 function configuredIdleSource() {
   const mode = Number(cfg?.dynamic_idle?.fuel_mode || 0);
   const minimum = Number(cfg?.throttle?.fuel_pump_min_pct || 0);
@@ -616,7 +641,7 @@ function configuredIdleSource() {
     const endpoints = explicitId ? `${Number(controllerValueToDisplay(cfg.dynamic_idle.input_low??0,input.id).toFixed(4))}–${Number(controllerValueToDisplay(cfg.dynamic_idle.input_high??1,input.id).toFixed(4))}${display.unit ? ' '+display.unit : ''}` : '0–100% calibrated travel';
     return {active:true,title:`Idle input · ${controllerChannelName(input)}`,description:`Maps ${endpoints} to ${range} fuel for the Running floor and active linked controllers. If the input is unavailable, the idle source uses retained startup idle within this range when available.`};
   }
-  if (mode === 3) return {active:false,title:explicitId ? 'Selected input unavailable' : 'No Idle Input configured',description:'Choose a fitted input below or add an Idle Input in Hardware. No other sensor is selected silently.'};
+  if (mode === 3) return {active:false,title:explicitId ? 'Selected input unavailable' : 'No Idle Input configured',description:'Choose a fitted input in Idle Input Channel or add an Idle Input in Hardware. No other sensor is selected silently.'};
   if (displayedIdleMode() === 0)
     return {active:(hwCfg?.startup_seq || []).some(step => step === 'FuelPumpIdle' || step?.type === 'FuelPumpIdle'),title:'Choose an idle mode',description:'This file retains Startup idle (zero if not established). Choose an Idle Mode before changing Idle settings. Other settings can be saved without changing the current behavior.'};
   return {active:false,title:'No configured idle source',description:'No automatic feedback, idle input, or Set Main Fuel for Idle startup action is configured. The Main Fuel controller’s Output low still defines its mapped minimum.'};
@@ -827,6 +852,7 @@ function controllerOutputs(purpose) {
   return (hwCfg?.channel_registry?.outputs || []).filter(row => registryChannelInstalled(row) &&
     !String(row.mirror_of || '') && String(row.purpose || '') === purpose);
 }
+// OT_CONTROLLERS_ONLY_BEGIN
 function markControllerHardwareDirty() {
   collectConfigFields();
   _controllerHardwareDirty = true;
@@ -851,7 +877,6 @@ function controllerSafetyToggle(key, label, available, requirement, locked = fal
   const reason = available ? (key==='hot_start' ? 'Blocks START while the engine is already hot. Does not monitor the ignition rise.' : 'Enables this fault-shutdown protection. Gradual fuel limiting has its own setting and remains independent.') : requirement;
   return `<div class="safety-local-toggle protection-enable" data-safety-key="${key}" data-safety-available="${!!available}" title="${_escHtml(reason)}"><label><span class="cfg-label">Enable ${_escHtml(label)}</span><input aria-label="Enable ${_escHtml(label)}" type="checkbox" ${checked?'checked':''} ${(available||checked)&&!locked?'':'disabled'} onchange="setSafetyEnabled('${key}',this.checked)"><b data-toggle-state>${checked?(available?'ON':'CHECK'):'OFF'}</b></label>${available?'':`<small>${_escHtml(requirement)}</small>`}</div>`;
 }
-// OT_CONTROLLERS_ONLY_BEGIN
 function variableReferenced(id) {
   // IDs start with $, which hardware IDs cannot contain. Exact string matches
   // preserve references across controller/sequence edits.
@@ -1100,24 +1125,35 @@ function renderSystemSetup() {
         <div id="assets-prog-track" class="maintenance-progress" style="display:none"><div id="assets-prog-fill" class="maintenance-progress-fill"></div></div><div id="assets-msg" class="cfg-desc" style="display:none;margin-top:.45rem"></div>
       </div>`;
   root.innerHTML =
-    workspaceCategory('Identity & access','Engine name, Wi-Fi connection, and dashboard appearance',
-      group('Engine identity','Name used by the dashboard, Wi-Fi AP, and saved engine file',identity,true) +
-      group('Wi-Fi access','Password and radio settings for the local ECU network',wifi,false,'system-wifi-access') +
-      group('Appearance','Interface theme and dashboard decoration',appearanceFields,false),true,'system-identity-access') +
-    workspaceCategory('Connections & runtime','External telemetry links and ECU execution diagnostics',
-      group('MAVLink connection','Engine data and optional remote controls',mavFields,false) +
-      group('ECU runtime','Control-loop scheduling and device-wide execution',runtimeFields,false) +
-      group('ECU loop timing','Main ECU loop speed and execution timing diagnostics',loopTimingFields,false,'loop-diag-card'),true,'system-connections-runtime') +
+    workspaceCategory('Identity and access','Engine name, Wi-Fi connection, and dashboard appearance',
+      group('Engine name','Dashboard and saved engine file',identity,false,'system-engine-identity') +
+      group('Wi-Fi access','Network and password',wifi,false,'system-wifi-access') +
+      group('Appearance','Theme and Dashboard style',appearanceFields,false,'appearance-section'),true,'system-identity-access') +
+    workspaceCategory('Connections and runtime','External telemetry links and ECU execution diagnostics',
+      group('MAVLink','Telemetry and remote controls',mavFields,false) +
+      group('ECU runtime','Loop scheduling',runtimeFields,false) +
+      group('Loop timing','Live diagnostics',loopTimingFields,false,'loop-diag-card'),true,'system-connections-runtime') +
     workspaceCategory('Maintenance','Backups, advanced updates, and recovery actions',
-      group('Backup & restore','Download or restore the complete configuration file',backupRestoreFields,false,'system-backup-restore') +
-      group('Manual firmware & web update','Advanced update controls for matching compiled files',manualUpdateFields,false,'manual-update-tools') +
-      group('Factory reset','Permanently erase all configuration and logs to restore factory defaults',factoryResetFields,false,'card-factory-reset'),true,'system-maintenance');
+      group('Backup and restore','Export or load a complete engine file',backupRestoreFields,false,'system-backup-restore') +
+      group('Manual update','Firmware and web interface',manualUpdateFields,false,'manual-update-tools') +
+      group('Factory reset','Erase settings and logs',factoryResetFields,false,'card-factory-reset'),true,'system-maintenance');
   root.querySelectorAll('details.config-group').forEach(card => {
     const title = card.querySelector('.group-title')?.textContent.trim();
     if (openGroups.size) card.open = openGroups.has(title);
   });
   root.querySelectorAll('details.system-category').forEach(card=>{if(categoryState.has(card.id))card.open=categoryState.get(card.id);});
+  const overview=(id,value)=>{
+    const label=document.createElement('span');
+    label.className='setting-preview';
+    label.textContent=value;
+    root.querySelector('#'+id+' > summary .group-chevron').before(label);
+    return label;
+  };
+  const name=root.querySelector('#system-engine-name');
+  const current=overview('system-engine-identity',name.value);
+  name.oninput=()=>current.textContent=name.value.trim()||'OpenTurbine';
   if (window.OTTheme?.renderPicker) {
+    overview('appearance-section',OTTheme.THEMES.find(t=>t.k===OTTheme.get())?.n||'');
     window.OTTheme.setDashboardAccents(cfg.dashboard_accents === true, true);
     window.OTTheme.renderPicker(document.getElementById('appearance-picker'));
   }
@@ -1303,8 +1339,8 @@ function renderSimpleControls() {
       : kind===2 && targetSourceType===0 ? 'Target · '+targetValue('target_fixed') : methodName;
     return `<details class="control-definition-card config-group" id="rule-${index}" data-group="controller-${index}" data-purpose="${esc(target?.purpose || '')}" data-always-visible="1" data-controller-card data-controller-rule="${index}" data-controller-id="${rule.controller_id||index}" data-controller-output="${esc(rule.target || '')}">
       <summary><span class="group-heading"><span class="group-title">${esc(rule.name || outputName)}</span><span class="control-path">${esc(summaryLine)}</span><span class="group-desc">${esc(targetSummary)}</span></span><span class="controller-summary-status ${rule.enabled!==false?'enabled':'disabled'}">${rule.enabled!==false?'Enabled':'Disabled'}</span><span class="group-chevron" aria-hidden="true">›</span></summary>
-      <div class="controller-card-body"><div class="controller-card-actions"><label class="controller-enabled"><input aria-label="Controller enabled" type="checkbox" ${rule.enabled!==false?'checked':''} onchange="updateSimpleControl(${index},'enabled',this.checked)"> Enabled</label><button type="button" class="danger" onclick="removeSimpleControl(${index})">Delete controller</button></div>
-      <section class="controller-form-section"><div class="cfg-grid controller-function-list">${flowBlock('01','Output and method',kind===2?'Choose the device this controller adjusts.':'Choose the device and how the controller commands it.',`<label class="cfg-field"><span class="cfg-label">Controller name</span><input aria-label="Controller name" value="${esc(rule.name || '')}" maxlength="23" onchange="updateSimpleControl(${index},'name',this.value)"></label><label class="cfg-field"><span class="cfg-label">Controlled output</span><select onchange="updateSimpleControl(${index},'target',this.value)">${optionRows(outputs,rule.target,window.OTControllerTiming?.scheduled(rule)?new Set():new Set([...usedByOthers].filter(id=>!outputs.find(o=>o.id===id)?.virtual)))}</select></label>${kind===2||actionTarget?'':methodChoice}`)}</div></section><section class="controller-form-section controller-behavior-section"><div class="cfg-grid controller-function-list">${topology}</div></section>${actionTarget?`<p>${rule.target==='request_fault'?'Fault shutdown cuts fuel, ignition and starter immediately and records the controller name as the fault. Protective cooling and oil handling remain active.':'The normal shutdown sequence is requested once the condition becomes true. This does not create a latched FAULT.'}</p>`:''}${controllerTimingHtml(rule,index)}${window.OTControllerTiming?.scheduled(rule)?'':`<section class="controller-form-section" style="margin-top:.65rem"><b>When this controller is active</b><div class="cfg-grid"><label class="cfg-field"><span class="cfg-label">Operating states</span><span class="automation-states">${operatingStates}</span><span class="cfg-desc">${actionTarget?(rule.target==='request_fault'?'Fault shutdown is requested when the input condition is met while monitoring.':'Normal shutdown is requested when the input condition is met while monitoring.'):'The controller owns this output only in checked states. It is always released in FAULT, and STOP/shutdown safety remains authoritative.'}</span></label></div></section>`}<div class="controller-local-settings" data-controller-settings="${esc(rule.target || '')}"></div></div>
+      <div class="controller-card-body"><div class="controller-card-actions"><label class="controller-enabled"><input aria-label="Controller enabled" type="checkbox" ${rule.enabled!==false?'checked':''} onchange="updateSimpleControl(${index},'enabled',this.checked)"> Enabled</label></div>
+      <section class="controller-form-section"><div class="cfg-grid controller-function-list">${flowBlock('01','Output and method',kind===2?'Choose the device this controller adjusts.':'Choose the device and how the controller commands it.',`<label class="cfg-field"><span class="cfg-label">Controller name</span><input aria-label="Controller name" value="${esc(rule.name || '')}" maxlength="23" onchange="updateSimpleControl(${index},'name',this.value)"></label><label class="cfg-field"><span class="cfg-label">Controlled output</span><select onchange="updateSimpleControl(${index},'target',this.value)">${optionRows(outputs,rule.target,window.OTControllerTiming?.scheduled(rule)?new Set():new Set([...usedByOthers].filter(id=>!outputs.find(o=>o.id===id)?.virtual)))}</select></label>${kind===2||actionTarget?'':methodChoice}`)}</div></section><section class="controller-form-section controller-behavior-section"><div class="cfg-grid controller-function-list">${topology}</div></section>${actionTarget?`<p>${rule.target==='request_fault'?'Fault shutdown cuts fuel, ignition and starter immediately and records the controller name as the fault. Protective cooling and oil handling remain active.':'The normal shutdown sequence is requested once the condition becomes true. This does not create a latched FAULT.'}</p>`:''}${controllerTimingHtml(rule,index)}${window.OTControllerTiming?.scheduled(rule)?'':`<section class="controller-form-section" style="margin-top:.65rem"><b>When this controller is active</b><div class="cfg-grid"><label class="cfg-field"><span class="cfg-label">Operating states</span><span class="automation-states">${operatingStates}</span><span class="cfg-desc">${actionTarget?(rule.target==='request_fault'?'Fault shutdown is requested when the input condition is met while monitoring.':'Normal shutdown is requested when the input condition is met while monitoring.'):'The controller owns this output only in checked states. It is always released in FAULT, and STOP/shutdown safety remains authoritative.'}</span></label></div></section>`}<div class="controller-local-settings" data-controller-settings="${esc(rule.target || '')}"></div><button type="button" class="danger" onclick="removeSimpleControl(${index})">Delete controller</button></div>
     </details>`;
   }).join('');
   const used = new Set(rules.map(rule => String(rule.target || '')));
@@ -1322,7 +1358,7 @@ const ALL_WORKSPACE_GROUPS = [
   { id:'oil', title:'Oil & Lubrication Controllers', desc:'Normal pressure response and windmilling oil behavior', sections:['Oil Pressure Control','Windmilling Oil Protection'] },
   { id:'recovery', title:'Start & Recovery Controllers', desc:'Automatic and manual relight behavior', sections:['Automatic Relight','Manual Relight'] },
   { id:'safety', title:'Shutdown & Protection', desc:'Fuel limiting, fault shutdowns and response to lost inputs', sections:['Shared Fuel-Limiting Settings','Engine Protection Limits','Gradual Fuel Limit Protection','Oil Pressure Safety','Afterburner Protection','Combustion & Startup Protection','Auxiliary Protection','RPM Sensor Fault Detection','RC / Servo Signal Loss Detection'] },
-  { id:'runtime', title:'ECU Runtime', desc:'Control-loop scheduling and device-wide execution', sections:['ECU Runtime'] },
+  { id:'runtime', title:'ECU Runtime', desc:'Loop scheduling', sections:['ECU Runtime'] },
   { id:'display', title:'External Display Thresholds', desc:'Display-only warning zones for the optional instrument cluster', sections:['External display references'] },
 ];
 const WORKSPACE_GROUPS = ALL_WORKSPACE_GROUPS
@@ -1538,7 +1574,7 @@ function applyView() {
   // after the section/group pass so hidden governor/afterburner children never
   // inflate the result total or create an apparently empty expandable group.
   visibleFields = Array.from(document.querySelectorAll('.cfg-field:not(.filter-hidden)'))
-    .filter(field => !field.closest('.cfg-section')?.classList.contains('filter-hidden') &&
+    .filter(field => !field.closest('[hidden]') && !field.closest('.cfg-section')?.classList.contains('filter-hidden') &&
                      !field.closest('.config-group')?.classList.contains('filter-hidden')).length;
 
   const empty = document.getElementById('cfg-empty');
@@ -1568,7 +1604,7 @@ function initWorkspaceControls() {
   document.querySelectorAll('.config-group').forEach(group => {
     // A fresh Controllers/System view starts as a compact overview. Search
     // and explicit deep links reopen only the card the user asked for.
-    group.open = false;
+    group.open = safetyPage && group.dataset.group==='safety';
   });
   if (!document.documentElement.dataset.cfgKeysBound) {
     document.documentElement.dataset.cfgKeysBound = '1';
@@ -1650,7 +1686,9 @@ function updateIdleSourceFields() {
 }
 
 function _fieldToDisplay(f, value) {
+// OT_CONTROLLERS_ONLY_BEGIN
   if (['fi_low','fi_high'].includes(f.key)) return controllerValueToDisplay(value,cfg?.dynamic_idle?.input_id);
+// OT_CONTROLLERS_ONLY_END
   let out = value;
   if (f.zeroOff && Number(out) === 0) return 0;
   if (f.unitType === 'temp') out = toDispTemp(out);
@@ -1660,7 +1698,9 @@ function _fieldToDisplay(f, value) {
 }
 
 function _fieldFromDisplay(f, value) {
+// OT_CONTROLLERS_ONLY_BEGIN
   if (['fi_low','fi_high'].includes(f.key)) return controllerValueFromDisplay(value,cfg?.dynamic_idle?.input_id);
+// OT_CONTROLLERS_ONLY_END
   if (f.zeroOff && Number(value) === 0) return 0;
   let out = f.scale ? value / f.scale : value;
   if (f.unitType === 'temp') return fromDispTemp(out);
@@ -1670,7 +1710,9 @@ function _fieldFromDisplay(f, value) {
 }
 
 function _fieldStepToDisplay(f, value) {
+// OT_CONTROLLERS_ONLY_BEGIN
   if (['fi_low','fi_high'].includes(f.key)) return value * controllerInputDisplay(cfg?.dynamic_idle?.input_id).scale;
+// OT_CONTROLLERS_ONLY_END
   let out = value;
   if (f.unitType === 'temp' || f.unitType === 'temp_delta' || f.unitType === 'temp_rate') {
     out = tempUnit() === 'F' ? out * 9 / 5 : out;
@@ -1755,14 +1797,14 @@ function renderForm(preserveControllerOpenState = true) {
   const controllerOpenState = preserveControllerOpenState ? _captureControllerOpenState() : [];
   document.body.classList.toggle('system-surface', CONFIG_SURFACE === 'system');
   const workspaceTitle = document.querySelector('.cfg-workspace-title');
-  if (workspaceTitle) workspaceTitle.textContent = CONFIG_SURFACE === 'system' ? 'System' : 'Controllers';
+  if (workspaceTitle) workspaceTitle.textContent = CONFIG_SURFACE === 'system' ? 'System' : safetyPage ? 'Safety' : 'Controllers';
+// OT_CONTROLLERS_ONLY_BEGIN
   const configuredOilPumps = (hwCfg?.channel_registry?.outputs || []).filter(channel =>
     channel?.installed !== false && !String(channel?.mirror_of || '') &&
     String(channel.purpose || channel.role || '') === 'oil_pump');
   const oilPumpIsBinary = channel => [4, 11].includes(Number(channel?.driver));
   const allOilPumpsBinary = configuredOilPumps.length > 0 && configuredOilPumps.every(oilPumpIsBinary);
   const mixedOilPumpDrivers = configuredOilPumps.some(oilPumpIsBinary) && configuredOilPumps.some(channel => !oilPumpIsBinary(channel));
-// OT_CONTROLLERS_ONLY_BEGIN
   const protectionGroups = [
     {id:'n1', title:`${controllerPurposeNames(['n1_speed']) || 'N1'} · core speed`, desc:'Dashboard reference, optional gradual fuel limiting, and separately enabled overspeed shutdown.',
       keys:['sf_us_en','pb_n1e','pb_n1s','pb_n1h','rpm_limit','min_rpm'], advanced:['pb_n1l','pb_n1str','rl_ramp','rl_zone','rl_acc']},
@@ -1785,7 +1827,9 @@ function renderForm(preserveControllerOpenState = true) {
     let val = getPath(cfg, f.path);
     if (val===undefined && ["sf_oil_modes","sf_fp_modes"].includes(f.key)) val=4;
     if(val===undefined&&f.legacyThreshold)val=Number(getPath(cfg,f.legacyThreshold))>0;
+// OT_CONTROLLERS_ONLY_BEGIN
     if (f.key === 'fi_mode') val = displayedIdleMode();
+// OT_CONTROLLERS_ONLY_END
     if (f.key === 'fi_input' && !Number(cfg?.dynamic_idle?.fuel_mode || 0)) val = '';
     const isCb  = f.type === 'checkbox';
     const binaryOilFallback = f.key === 'oil_fp' && allOilPumpsBinary;
@@ -1795,8 +1839,13 @@ function renderForm(preserveControllerOpenState = true) {
       : (typeof f.options === 'function' ? f.options() : (f.options || []));
     if (f.key === 'fi_mode' && val === 0) runtimeOptions = [{v:0,l:'Choose idle mode',hidden:true},...runtimeOptions];
     if (binaryOilFallback) val = Number(val) > 0 ? 100 : 0;
+// OT_CONTROLLERS_ONLY_BEGIN
     const idleRange = ['fi_low','fi_high'].includes(f.key);
     const idleUnit = idleRange ? controllerInputDisplay(cfg?.dynamic_idle?.input_id).unit : '';
+// OT_CONTROLLERS_ONLY_END
+// OT_SYSTEM_ONLY_BEGIN
+    const idleRange = false, idleUnit = '';
+// OT_SYSTEM_ONLY_END
     const fieldLabel = binaryOilFallback ? 'Pump State After Pressure-Sensor Failure' : configuredFieldLabel(f) + (idleUnit ? ` (${idleUnit})` : '');
     const fieldDesc = f.key === 'oil_fp' && mixedOilPumpDrivers
       ? `${f.desc} Binary pumps use 0% as Off and any positive value as On.`
@@ -1836,9 +1885,14 @@ function renderForm(preserveControllerOpenState = true) {
       ? `<select id="cf-${f.key}"${aria}${isLocked ? ' disabled' : ''}>${renderOptions(runtimeOptions)}</select>`
       : `<input type="number" id="cf-${f.key}"${aria} value="${val !== undefined ? val : ''}"
         step="${step}"${min}${max}${isLocked ? ' disabled' : ''}>`;
+// OT_CONTROLLERS_ONLY_BEGIN
     const link={di_tr:'idle_rpm_variable',di_tp:'idle_pressure_variable',fi_fixed:'idle_fuel_variable'}[f.key];
     const choice=link&&typeof variableNumber==='function'?variableNumber(inp,fieldLabel,hwCfg.controllers?.[link],
       `hwCfg.controllers.${link}=this.value;markControllerHardwareDirty()`,0,f.key==='di_tr'?1e6:f.key==='di_tp'?1000:100,f.key==='di_tp'?' bar':''):inp;
+// OT_CONTROLLERS_ONLY_END
+// OT_SYSTEM_ONLY_BEGIN
+    const choice=inp;
+// OT_SYSTEM_ONLY_END
     const wid = f.wrapId ? ` id="${f.wrapId}"` : '';
     const level = f.basic ? 'essential' : 'advanced';
     const searchText = `${f.key} ${fieldLabel} ${fieldDesc} ${sec.title} ${sec.sectionNote || ''} ${group.title}`.toLowerCase();
@@ -1920,7 +1974,7 @@ function renderForm(preserveControllerOpenState = true) {
       const summaryState = item.key||item.configToggle?`<span class="protection-modes"><span data-enabled="${!!active}" data-state="${attention?'check':''}" ${item.configToggle?`data-config-safety="${item.configToggle}"`:''}>${item.key==='hot_start'?'Start interlock':'Fault shutdown'}: ${active?'ON':attention?'unavailable':'OFF'}${_escHtml(phaseSummary)}</span></span>`:'';
       return `<details id="protection-${item.key || item.configToggle || item.id || item.keys[0]}" class="protection-card" data-protection="${item.key || item.id || item.label.toLowerCase().replace(/[^a-z0-9]+/g,'-')}">
         <summary><span><span class="protection-card-title">${item.label}</span><span class="protection-card-desc">${_escHtml(item.available ? item.desc : item.requirement)}${fittedNames ? ' · Fitted inputs: ' + _escHtml(fittedNames) : ''}</span>${summaryState}</span><span class="protection-card-chevron">›</span></summary>
-        <div class="protection-local-body"><div class="protection-local-toolbar">${toggle}</div>${item.key==='low_oil'?'<p class="protection-dashboard-note">The startup minimum before ignition is set in <a href="/sequence.html#oil-arm-min">Sequence → Build Oil Pressure / Set Starter</a>. For another pressure-controlled pump, <a href="#controller-overview">create an oil-pressure controller</a> under Output controllers. A switch-only condition can use a custom controller with Request Fault Shutdown.</p>':''}${['low_oil','oil_zero'].includes(item.key)&&!controllerInputs('oil_pressure').length?'<p class="protection-dashboard-note">Switch contacts have a built-in 20 ms debounce. Set any additional fault confirmation time below; 0 adds no delay. Switch polarity is set in Hardware. Analogue pressure limits do not apply to this switch.</p>':''}${({low_oil:'oil_rm',oil_zero:'oil_rm',oil_temp_high:'sf_ot',fuel_press_low:'sf_fp',batt_low:'sf_bv'})[item.key]&&(!['low_oil','oil_zero'].includes(item.key)||(!namedOilControl&&controllerInputs('oil_pressure').length))?`<p class="protection-dashboard-note">Dashboard colours use the retained <a href="#cf-${({low_oil:'oil_rm',oil_zero:'oil_rm',oil_temp_high:'sf_ot',fuel_press_low:'sf_fp',batt_low:'sf_bv'})[item.key]}">advisory limit</a> even when automatic shutdown is off. Also available from Dashboard → Edit cards → Edit limit &amp; safety.</p>`:''}<div class="cfg-grid">${fields.filter(field=>field.key!==item.configToggle).map(field => renderField(field, sec, group)).join('')}</div></div>
+        <div class="protection-local-body"><div class="protection-local-toolbar">${toggle}</div>${item.key==='low_oil'?'<p class="protection-dashboard-note">The startup minimum before ignition is set in <a href="/sequence.html#oil-arm-min">Sequence → Build Oil Pressure / Set Starter</a>. For another pressure-controlled pump, <a href="/controllers.html#controller-overview">create an oil-pressure controller</a> under Output controllers. A switch-only condition can use a custom controller with Request Fault Shutdown.</p>':''}${['low_oil','oil_zero'].includes(item.key)&&!controllerInputs('oil_pressure').length?'<p class="protection-dashboard-note">Switch contacts have a built-in 20 ms debounce. Set any additional fault confirmation time below; 0 adds no delay. Switch polarity is set in Hardware. Analogue pressure limits do not apply to this switch.</p>':''}${({low_oil:'oil_rm',oil_zero:'oil_rm',oil_temp_high:'sf_ot',fuel_press_low:'sf_fp',batt_low:'sf_bv'})[item.key]&&(!['low_oil','oil_zero'].includes(item.key)||(!namedOilControl&&controllerInputs('oil_pressure').length))?`<p class="protection-dashboard-note">Dashboard colours use the retained <a href="#cf-${({low_oil:'oil_rm',oil_zero:'oil_rm',oil_temp_high:'sf_ot',fuel_press_low:'sf_fp',batt_low:'sf_bv'})[item.key]}">advisory limit</a> even when automatic shutdown is off. Also available from Dashboard → Edit cards → Edit limit &amp; safety.</p>`:''}<div class="cfg-grid">${fields.filter(field=>field.key!==item.configToggle).map(field => renderField(field, sec, group)).join('')}</div></div>
       </details>`;
     }).join('')}</div>` : '';
     let fieldHtml = isProtection
@@ -1987,13 +2041,14 @@ function renderForm(preserveControllerOpenState = true) {
     return `
     <section class="cfg-section"${sec.id ? ` id="${sec.id}"` : ''} data-section="${_escHtml(sec.title)}">
       <div class="cfg-title">${displayTitle}<span class="cfg-title-count"></span></div>
-      ${noteHtml}${fieldHtml}
+      ${safetyPage && noteHtml ? '<details class=limit-help><summary>About these settings</summary>'+noteHtml+'</details>' : noteHtml}${fieldHtml}
     </section>`;
   };
 
   const sectionByTitle = new Map(SCHEMA.map(section => [section.title, section]));
   const renderGroups = groups => groups.map((group, index) => {
     const sections = group.sections.map(title => sectionByTitle.get(title)).filter(Boolean);
+    if(group.id==='safety')sections.push(sections.shift());
     return `<details class="config-group" data-group="${group.id}">
       <summary>
         <span class="group-heading"><span class="group-title">${group.title}</span><span class="group-desc">${group.desc}</span></span>
@@ -2017,7 +2072,14 @@ function renderForm(preserveControllerOpenState = true) {
   // settings can be mounted inside the correct output card.
   if (typeof renderControllerOverview === 'function') renderControllerOverview();
   initWorkspaceControls();
+  if(CONFIG_SURFACE==='controllers') document.getElementById('cfg-search').placeholder='Search controllers…';
   _restoreControllerOpenState(controllerOpenState);
+  if(safetyPage){
+    document.body.classList.add('safety-page');
+    document.getElementById('cfg-search').placeholder='Search safety settings…';
+    document.getElementById('btn-save').textContent='Save safety settings';
+    document.querySelector('[data-group="safety"]').open=true;
+  }
 // OT_CONTROLLERS_ONLY_BEGIN
   window.OTVariableLinks?.(document,hwCfg?.variables);
 // OT_CONTROLLERS_ONLY_END

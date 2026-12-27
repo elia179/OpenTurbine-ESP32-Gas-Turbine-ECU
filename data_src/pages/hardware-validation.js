@@ -7,9 +7,16 @@ function checkPinConflicts() {
   const conflicts = _checkGpioConflicts();
   const banner = document.getElementById('pin-conflict-banner');
   _pinConflictBlocking = conflicts.length > 0;
-  banner.innerHTML = conflicts.map(({pin, names, panels}) => {
+  const cards=[...document.querySelectorAll('.registry-card[data-registry-id]')];
+  for(const card of cards) delete card.dataset.pinConflict;
+  banner.innerHTML = conflicts.map(({pin, names, panels, owners}) => {
     const links = names.map((name,i) => {
-      const target = panels[i] === 'profile' ? 'hardware-profile-section' : `hardware-${panels[i]}-panel`;
+      const card=owners[i]&&cards.find(c=>c.dataset.registryId===owners[i]&&c.dataset.registryDirection+'s'===panels[i]);
+      if(card){
+        card.dataset.pinConflict=pin;
+        if(!card.id)card.id='pin-owner-'+cards.indexOf(card);
+      }
+      const target = card?card.id:panels[i] === 'profile' ? 'hardware-profile-section' : `hardware-${panels[i]}-panel`;
       return `<a data-ot-warning-link href="#${target}" style="color:inherit">${escapeHtmlText(name)}</a>`;
     });
     return `<div><strong>Pin conflict: GPIO ${pin}</strong><br>${links.join(' · ')}</div>`;

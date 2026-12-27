@@ -13,6 +13,7 @@ const {chromium,firefox,webkit}=require('playwright');
    });
    await p.request.post(base+'/__sim/reset');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',oil_raw:400,oil_healthy:true,stop_switch_active:false}});
    await p.goto(base+'/calibration.html');await p.waitForFunction(()=>cfg.hardware&&live.mode==='STANDBY');
+   await p.locator('#calibration-jump-wrap button').click();
    assert.equal(await p.locator('#oil-pump-assisted').isVisible(),true);
    assert.equal(await p.locator('#oil-pump-assisted').isChecked(),false);
    assert.equal(await p.locator('#cal-oil-pct').isVisible(),false);
@@ -86,6 +87,7 @@ const {chromium,firefox,webkit}=require('playwright');
    await p.request.post(base+'/__sim/data',{data:{mock_ecu_id:'0123456789ab'}});
    await p.reload();
    await p.waitForFunction(()=>cfg.hardware&&live.mode==='STANDBY');
+   await p.locator('#calibration-jump-wrap button').click();
    const telemetry=/\/api\/(?:telemetry|data)$/;
    const paused=route=>route.fulfill({status:503,json:{error:'intentional telemetry stall'}});
    await p.route(telemetry,paused);
@@ -200,6 +202,7 @@ const {chromium,firefox,webkit}=require('playwright');
    p.on('request',recordPumpCommand);
    await p.reload();
    await p.waitForFunction(()=>cfg.hardware?.actuators?.oil_pump?.enabled===false&&calibrationConnected());
+   await p.locator('#calibration-jump-wrap button').click();
    assert.equal(await p.locator('#oil-pump-assisted').isVisible(),false);
    assert.equal(await p.getByText('Use pump for calibration',{exact:true}).count(),0);
    assert.equal(await p.locator('#oil-cal-mode-note').isVisible(),false);
@@ -257,6 +260,7 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.doesNotMatch(duplicate,/Test oil switch/);
    await p.route('**/api/log',r=>r.fulfill({status:200,contentType:'application/json',body:'{damaged'}));
    // Follow the app's navigation so it can finish the current telemetry read.
+   if(!await p.getByRole('link',{name:'Log',exact:true}).isVisible())await p.locator('.ot-more').click();
    await Promise.all([
     p.waitForURL(/\/log\.html(?:\?.*)?$/),
     p.getByRole('link',{name:'Log',exact:true}).click()

@@ -1061,7 +1061,7 @@ expect('normal-shutdown rules are threshold-only, omit idle modes, and call the 
   rulesEngine.includes('case REQUEST_SHUTDOWN:') &&
   rulesEngine.includes('if (dem >= 0.5f && _shutdownCb) _shutdownCb();'));
 expect('built-in auxiliary requests remain authoritative beside optional user controllers',
-  configHtml.includes('Built-in turbine subsystems') &&
+  configHtml.includes('Engine functions') &&
   configHtml.includes('They do not prevent a separate normal output controller') &&
   rulesEngine.includes('_usesAdditiveSubsystemAuthority') &&
   rulesEngine.includes('demand = max(demand, baseDemand)'));

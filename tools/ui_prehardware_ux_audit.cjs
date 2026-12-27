@@ -27,6 +27,7 @@ async function goto(page, route, selector = 'body') {
   await page.goto(`${base}/${route}`);
   await page.waitForSelector(selector, { state: 'attached' });
   await page.waitForTimeout(150);
+  if(route==='calibration.html' && await page.locator('#calibration-jump-wrap button').isVisible()) await page.locator('#calibration-jump-wrap button').click();
 }
 
 async function text(page, selector) {
@@ -252,7 +253,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
 
     await goto(page, 'calibration.html', '#calibration-jump');
     const calibrationTargets = await page.locator('#calibration-jump option').allTextContents();
-    for (const expected of ['Minimum Reliable Fuel-Metering Output', 'Oil Pressure', 'Flame', 'Throttle Input', 'Battery'])
+    for (const expected of ['Minimum reliable output', 'Oil Pressure', 'Flame', 'Throttle Input', 'Battery'])
       assert.ok(calibrationTargets.some(label => label.includes(expected)), `calibration jump list should include ${expected}`);
     assert.equal(await page.locator('.calibration-workspace').locator('#calibration-jump, #unit-temp-btn, #unit-press-btn').count(), 3);
     await page.locator('#calibration-jump').selectOption('oil-press-cal-row');
@@ -666,14 +667,17 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     const editRestColor = await mainFuelEdit.evaluate(el => getComputedStyle(el).color);
     const removeRestColor = await mainFuelRemove.evaluate(el => getComputedStyle(el).color);
     assert.equal(removeRestColor, editRestColor);
+    assert.equal(await mainFuelRemove.isVisible(),false);
+    await mainFuelEdit.click();
     await mainFuelRemove.hover();
     await page.waitForTimeout(180);
     assert.notEqual(await mainFuelRemove.evaluate(el => getComputedStyle(el).color), removeRestColor);
     const actionRowsAligned = await page.locator('#registry-outputs .registry-card-actions').evaluateAll(groups => groups.every(group => {
-      const tops = Array.from(group.querySelectorAll('button')).map(item => Math.round(item.getBoundingClientRect().top));
+      const tops = Array.from(group.querySelectorAll('button')).filter(item=>item.getClientRects().length).map(item => Math.round(item.getBoundingClientRect().top));
       return !tops.length || Math.max(...tops) - Math.min(...tops) <= 2;
     }));
     assert.equal(actionRowsAligned, true);
+    await mainFuelCard.locator('[data-card-edit]').click();
     assert.equal(await page.getByText('Advanced stable ID', { exact: true }).count(), 0);
     const installedOutputCards = page.locator('#registry-outputs .registry-card');
     const hardwareFieldsWithoutHelp = [];
@@ -1050,7 +1054,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await reset(page);
     await patchData(page, { mode:'STANDBY', config_locked:false });
 
-    await goto(page, 'config.html', '#cf-rpm_limit');
+    await goto(page, 'safety.html', '#cf-rpm_limit');
     await page.locator('#btn-view-expert').click();
     await page.locator('#cf-rpm_limit').evaluate(el => {
       let parent = el.parentElement;
@@ -1087,6 +1091,15 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
       checkPinConflicts();
     });
     assert.equal(await page.locator('#pin-conflict-banner a[href="#hardware-outputs-panel"]').filter({hasText:/First pump|Second pump/}).count(), 2);
+    assert(await page.evaluate(()=>{
+      renderRegistryInventory();checkPinConflicts();
+      const links=[...document.querySelectorAll('#pin-conflict-banner a')].filter(a=>/First pump|Second pump/.test(a.textContent));
+      const marked=links.length===2&&links.every(a=>document.getElementById(a.hash.slice(1))?.dataset.pinConflict==='17');
+      // GPIO 17 may also be claimed by an input. Unassign both test outputs.
+      cfg.channel_registry.outputs.forEach(c=>c.pin=-1);
+      checkPinConflicts();
+      return marked&&links.every(a=>!document.getElementById(a.hash.slice(1))?.hasAttribute('data-pin-conflict'));
+    }));
     results.push('pin conflicts name the exact GPIO and devices, and block save');
 
     await reset(page);
@@ -1257,7 +1270,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await patchHardware(page, { channel_registry: registryAbHardware.channel_registry });
     await goto(page, 'sequence.html', '#save-btn');
     assert.equal((await page.evaluate(() => getEnabledSensors().filter(row => row.key === 'ab_input').length)), 1);
-    await goto(page, 'controllers.html', '#rc-pwm-section');
+    await goto(page, 'safety.html', '#rc-pwm-section');
     await page.locator('#btn-view-expert').click();
     // Controller groups deliberately start collapsed for page navigation. Open
     // the owning group before asserting viewport visibility of this configured

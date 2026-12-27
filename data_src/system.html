@@ -6,7 +6,28 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101012">
 <title>OpenTurbine — System</title>
-<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}@media(min-width:701px){.config-group[open] [data-variable-index]>.cfg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+<style data-ot-loading>
+html { background:#101012; color:#f5f5f7 }
+html[data-theme=ember] { background:#14100e }
+html[data-theme=slate] { background:#0e1519 }
+html[data-theme=midnight] { background:#0d1020 }
+html[data-theme=contrast] { background:#000 }
+html[data-theme=daylight] { background:#f4f3f0; color:#1b1917 }
+html:not(.ot-theme-ready) body { visibility:hidden }
+html:not(.ot-theme-ready)::before {
+  content:"Loading…";
+  position:fixed;
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  font:600 .94rem system-ui,sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.ot-theme-ready)::before { animation:otLoading 1s ease-in-out infinite alternate }
+  @keyframes otLoading { to { opacity:.55 } }
+}
+@media (scripting:none) { html:not(.ot-theme-ready)::before { content:"Enable JavaScript to use the ECU interface." } }
+</style>
+<style>@media(min-width:701px){.config-group[open] [data-variable-index]>.cfg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:1200px){.config-group[open] [data-variable-index]>.cfg-grid{grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr))}}
 </style>
 <style>
@@ -16,22 +37,22 @@
 <style data-ot-config-workspace>
 /* Configuration workspace */
 main{max-width:var(--page-width);padding:1.1rem 1.5rem 5.5rem}
-.cfg-workspace{position:sticky;top:48px;z-index:80;margin:-1.1rem 0 .8rem;padding:.9rem 0 .65rem;background:linear-gradient(180deg,var(--bg) 82%,transparent)}
+.cfg-workspace{position:sticky;top:64px;z-index:80;margin:-1.1rem 0 .8rem;padding:.9rem 0 .65rem;background:linear-gradient(180deg,var(--bg) 82%,transparent)}
 .cfg-workspace-card{background:linear-gradient(135deg,var(--surface-2),var(--surface));border:1px solid var(--border);border-radius:14px;padding:.85rem 1rem;box-shadow:0 14px 38px rgba(0,0,0,.2)}
 .cfg-workspace-head{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem}.cfg-workspace-title{margin:0;font-size:1.05rem;letter-spacing:.02em}.cfg-status{font-size:.68rem;padding:.2rem .55rem;border:1px solid var(--border);border-radius:999px;color:var(--dim);background:var(--surface)}
-.cfg-header-actions{display:flex;align-items:center;gap:.45rem;margin-left:auto;flex-wrap:wrap}.unit-controls{display:flex;align-items:center;gap:.3rem;color:var(--dim);font-size:.7rem}.unit-controls button,.compact-action{min-height:34px;padding:.28rem .65rem;font-size:.69rem}.compact-action{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:6px;background:var(--surface-3);color:var(--dim);text-decoration:none}.compact-action:hover{color:var(--text);border-color:var(--border-light)}
+.cfg-header-actions{display:flex;align-items:center;gap:.45rem;margin-left:auto;flex-wrap:wrap}.compact-action{min-height:34px;padding:.28rem .65rem;font-size:.69rem}.compact-action{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:6px;background:var(--surface-3);color:var(--dim);text-decoration:none}.compact-action:hover{color:var(--text);border-color:var(--border-light)}
 .cfg-search-wrap{position:relative}.cfg-search{width:100%;height:48px;padding:.65rem 5.2rem .65rem 2.7rem!important;border-color:var(--border-light);background:var(--bg);font-family:var(--font-ui);font-size:.92rem}.cfg-search:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent)}.cfg-search-icon{position:absolute;left:.95rem;top:50%;transform:translateY(-50%);color:var(--dim);font-size:1rem;pointer-events:none}.cfg-search-key{position:absolute;right:.75rem;top:50%;transform:translateY(-50%);font:600 .68rem var(--font-mono);color:var(--dim);border:1px solid var(--border);border-radius:4px;padding:.08rem .35rem}
 .cfg-toolbar{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin-top:.7rem}.cfg-filters{display:flex;gap:.35rem;overflow:auto}.cfg-filter{min-height:34px;padding:.28rem .72rem;border-radius:999px;font-size:.68rem;white-space:nowrap;text-transform:none;letter-spacing:.01em}.cfg-filter.active{background:var(--accent);border-color:var(--accent);color:#271306}.cfg-result-count{margin-left:auto;font-size:.72rem;color:var(--dim)}
-.config-group{display:block;margin-bottom:.75rem;border:1px solid var(--border);border-radius:13px;background:var(--surface);overflow:hidden}.config-group.group-changed{border-color:var(--yellow);box-shadow:0 0 0 2px color-mix(in srgb,var(--yellow) 16%,transparent)}.config-group>summary{display:flex;align-items:center;gap:.65rem;min-height:78px;padding:.85rem 1rem;cursor:pointer;list-style:none;user-select:none}.config-group>summary::-webkit-details-marker{display:none}.config-group>summary:hover{background:color-mix(in srgb,var(--surface-3) 45%,transparent)}.group-heading{display:block;min-width:0;flex:1;overflow-wrap:anywhere}.group-title,.group-desc{display:block}.group-title{font-size:.88rem;font-weight:750}.group-desc{font-size:.72rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.group-meta{font-size:.68rem;color:var(--dim);white-space:nowrap}.group-chevron{font-size:1.15rem;color:var(--dim);transition:transform .15s}.config-group[open]>summary>.group-chevron{transform:rotate(90deg)}.group-content{padding:0 .8rem .8rem;border-top:1px solid var(--border)}
+.config-group{display:block;margin-bottom:.75rem;border:1px solid var(--border);border-radius:13px;background:var(--surface);overflow:hidden}.config-group.group-changed{border-color:var(--yellow);box-shadow:0 0 0 2px color-mix(in srgb,var(--yellow) 16%,transparent)}.config-group>summary{display:flex;align-items:center;gap:.65rem;min-height:78px;padding:.85rem 1rem;cursor:pointer;list-style:none;user-select:none}.config-group>summary::-webkit-details-marker{display:none}.config-group>summary:hover{background:color-mix(in srgb,var(--surface-3) 45%,transparent)}.group-heading{display:block;min-width:0;flex:1;overflow-wrap:anywhere}.group-title,.group-desc{display:block}.group-title{font-size:.88rem;font-weight:750}.group-desc{font-size:.72rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.group-meta{font-size:.68rem;color:var(--dim);white-space:nowrap}.group-chevron{margin-right:4px;display:grid;place-items:center;flex:none;width:1em;height:1em;line-height:1;font-size:1.15rem;color:var(--dim);transition:transform .15s}.config-group[open]>summary>.group-chevron{transform:rotate(90deg)}.group-content{padding:0 .8rem .8rem;border-top:1px solid var(--border)}
 .system-category{display:block;margin-bottom:1rem;border:1px solid var(--border-light);border-radius:14px;background:linear-gradient(145deg,var(--surface),var(--surface-2));overflow:hidden}.system-category>summary{display:flex;align-items:center;gap:.7rem;padding:1rem 1.1rem;cursor:pointer;list-style:none}.system-category>summary::-webkit-details-marker{display:none}.system-category[open]>summary>.group-chevron{transform:rotate(90deg)}.system-category-body{padding:0 .8rem .8rem;border-top:1px solid var(--border)}.system-subcard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;padding-top:.8rem}#system-identity-access .system-subcard-grid{grid-template-columns:minmax(0,1fr)}.system-subcard-grid>.config-group{margin:0;align-self:start}.system-maintenance-card{grid-column:1/-1}.wifi-access-state{font-size:.82rem;font-weight:750;color:var(--text-2)}.wifi-access-state.open{color:var(--yellow)}.wifi-access-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.35rem}.wifi-access-actions button{min-height:36px;padding:.3rem .7rem;font-size:.68rem}.maintenance-upload{display:flex;align-items:flex-start;justify-content:space-between;gap:.8rem;flex-wrap:wrap}.maintenance-upload-copy{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.maintenance-upload>*{max-width:100%}.maintenance-upload button{white-space:normal}.maintenance-progress{height:4px;background:var(--border);border-radius:4px;overflow:hidden;margin-top:.6rem}.maintenance-progress-fill{height:100%;width:0;background:var(--accent);transition:width .15s}.maintenance-state{font-size:.65rem;color:var(--dim);border:1px solid var(--border);border-radius:999px;padding:.15rem .5rem}.maintenance-state.done{color:var(--green);border-color:var(--green)}.maintenance-state.fault{color:var(--red);border-color:var(--red)}@media(max-width:850px){.system-subcard-grid{grid-template-columns:1fr}.system-maintenance-card{grid-column:auto}}
 .cfg-section{background:transparent;border:0;border-radius:0;padding:.85rem .25rem .2rem;margin:0}.cfg-section+.cfg-section{border-top:1px solid var(--border)}.cfg-title{font-size:.72rem;color:var(--text-2);margin:0 0 .65rem;display:flex;align-items:center;gap:.45rem}.cfg-title-count{font-size:.63rem;color:var(--dim);font-weight:500;letter-spacing:0;text-transform:none}.cfg-grid{grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:.65rem}
 .cfg-field{position:relative;gap:.38rem;padding:.75rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);transition:border-color .15s,opacity .15s,transform .15s}.cfg-field:hover{border-color:var(--border-light)}.cfg-field.search-hit{border-color:color-mix(in srgb,var(--accent) 65%,var(--border));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent)}.cfg-field-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.65rem;min-width:0}.cfg-label{font-size:.68rem;color:var(--text-2);letter-spacing:.055em;min-height:1.05rem;min-width:0}.cfg-field input,.cfg-field select{min-height:42px;font-size:.86rem;background:var(--bg)}.cfg-field input[type=checkbox]{width:22px;height:22px;min-height:22px;align-self:flex-start}.cfg-help{font-size:.69rem;color:var(--dim)}.cfg-help summary{cursor:pointer;display:inline;color:var(--dim);list-style:none}.cfg-help summary::-webkit-details-marker{display:none}.cfg-help summary::before{content:'ⓘ ';color:var(--accent)}.cfg-help[open] summary{color:var(--text-2)}.cfg-desc{padding-top:.35rem;font-size:.72rem;line-height:1.45}.field-level{flex:0 0 auto;font-size:.58rem;text-transform:uppercase;letter-spacing:.05em;color:var(--blue)}.cfg-empty{padding:2.5rem 1rem;text-align:center;border:1px dashed var(--border-light);border-radius:12px;color:var(--dim)}
 .cfg-field.cfg-field-inactive{border-color:color-mix(in srgb,var(--yellow) 58%,var(--border));box-shadow:inset 3px 0 0 color-mix(in srgb,var(--yellow) 68%,transparent);background:color-mix(in srgb,var(--yellow) 4%,var(--surface-2))}.cfg-field.cfg-field-inactive:not(.inactive-editable){opacity:.62}.cfg-inactive-badge{display:none;flex:0 0 auto;padding:.08rem .36rem;border:1px solid color-mix(in srgb,var(--yellow) 55%,transparent);border-radius:999px;color:var(--yellow);font-size:.55rem;font-weight:750;letter-spacing:.055em;text-transform:uppercase}.cfg-field.cfg-field-inactive .cfg-inactive-badge{display:inline-flex}.cfg-inactive-note{display:none;color:var(--yellow);font-size:.65rem;line-height:1.35}.cfg-field.cfg-field-inactive .cfg-inactive-note{display:block}.automatic-idle-settings .cfg-inactive-note{display:none!important}.cfg-field.cfg-field-inactive.inactive-editable{opacity:1;border-color:color-mix(in srgb,var(--yellow) 82%,var(--border));box-shadow:inset 3px 0 0 var(--yellow),0 0 0 1px color-mix(in srgb,var(--yellow) 10%,transparent)}
 .cfg-explore-note{display:none;margin-top:.7rem;padding:.55rem .7rem;border:1px solid color-mix(in srgb,var(--yellow) 45%,var(--border));border-radius:8px;background:color-mix(in srgb,var(--yellow) 6%,var(--surface));color:var(--text-2);font-size:.71rem;line-height:1.45}.cfg-explore-note strong{color:var(--yellow)}.cfg-workspace.explore-active .cfg-explore-note{display:block}
-.save-bar{position:fixed;z-index:90;left:1rem;right:1rem;bottom:14px;transform:none;width:auto;max-width:calc(var(--page-width) - 3rem);margin:0 auto;padding:.65rem .8rem;border-radius:12px;box-shadow:0 16px 45px rgba(0,0,0,.45)}.save-bar .save-spacer{margin-left:auto}.save-change-count{font-size:.76rem;color:var(--text-2);font-weight:650}.save-bar:not(.is-dirty) .save-change-count{color:var(--dim)}.save-bar a{font-size:.72rem}.save-bar .save-msg:empty{display:none}.filter-hidden{display:none!important}.idle-tuning-stack{margin-top:.75rem}.system-surface .cfg-search-wrap,.system-surface .cfg-toolbar,.system-surface #dev-mode-tools-link{display:none}.system-surface .cfg-workspace-head{margin-bottom:0}.system-surface .save-bar:not(.is-dirty){display:none}
+.save-bar{position:fixed;z-index:90;left:1rem;right:1rem;bottom:14px;transform:none;width:auto;max-width:calc(var(--page-width) - 3rem);margin:0 auto;padding:.65rem .8rem;border-radius:12px;box-shadow:0 16px 45px rgba(0,0,0,.45)}.save-bar .save-spacer{margin-left:auto}.save-change-count{font-size:.76rem;color:var(--text-2);font-weight:650}.save-bar:not(.is-dirty) .save-change-count{color:var(--dim)}.save-bar a{font-size:.72rem}.save-bar .save-msg:empty{display:none}.filter-hidden{display:none!important}.idle-tuning-stack{margin-top:.75rem}.system-surface .cfg-search-wrap,.system-surface .cfg-toolbar{display:none}.system-surface .cfg-workspace-head{margin-bottom:0}.system-surface .save-bar:not(.is-dirty){display:none}
 .cfg-section.feature-unavailable{border:1px dashed color-mix(in srgb,var(--yellow) 52%,var(--border-light));border-radius:9px;margin:.6rem 0;padding:.75rem}.cfg-section.feature-unavailable>.cfg-title{cursor:pointer;margin:0}.cfg-section.feature-unavailable>.cfg-title::after{content:'Inactive with current hardware — show prerequisites and saved values';margin-left:auto;color:var(--yellow);font-size:.62rem;text-transform:none;letter-spacing:0}.cfg-section.feature-unavailable>.cfg-grid,.cfg-section.feature-unavailable>div:not(.cfg-title){display:none}.cfg-section.feature-unavailable.unavailable-open>.cfg-grid,.cfg-section.feature-unavailable.search-reveal>.cfg-grid,.config-explore .cfg-section.feature-unavailable>.cfg-grid{display:grid}.cfg-section.feature-unavailable.unavailable-open>div:not(.cfg-title):not(.cfg-grid),.cfg-section.feature-unavailable.search-reveal>div:not(.cfg-title):not(.cfg-grid),.config-explore .cfg-section.feature-unavailable>div:not(.cfg-title):not(.cfg-grid){display:block}.config-explore .cfg-section.feature-unavailable>.cfg-title{margin-bottom:.65rem}.config-explore .cfg-section.feature-unavailable>.cfg-title::after{content:'Inactive with current hardware — values are editable but will not operate yet'}
 .system-category>summary .group-desc{white-space:normal;display:block}.control-definition-card>summary .group-desc,[data-group="safety"]>summary .group-desc{white-space:normal;display:block}.config-group[data-group="safety"]>summary{min-height:72px}.config-group[data-group="safety"]:not([open])>summary>.group-meta{display:none}.control-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:.8rem}.control-summary-card{border:1px solid var(--border);border-radius:11px;background:var(--surface);padding:.9rem}.control-summary-card h3{margin:0;font-size:.8rem;color:var(--text-2)}.control-path{margin:.6rem 0;font-family:var(--font-mono);font-size:.75rem;color:var(--text);line-height:1.5}.control-path .arrow{color:var(--accent);padding:0 .28rem}.control-summary-meta{font-size:.68rem;color:var(--dim)}.control-summary-card a{display:inline-block;margin-top:.55rem;color:var(--accent);font-size:.7rem}.control-layer-list{display:grid;gap:.4rem;margin-top:.7rem;padding-top:.6rem;border-top:1px solid var(--border)}.control-summary-card .control-layer{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin:0;padding:.45rem .5rem;border-radius:7px;background:var(--surface-2);color:var(--text-2);text-decoration:none}.control-summary-card .control-layer:hover{background:var(--surface-3);color:var(--text)}.control-layer span{display:grid;min-width:0}.control-layer strong{font-size:.68rem}.control-layer small{font-size:.61rem;color:var(--dim);line-height:1.35}.control-layer em{flex:0 0 auto;font-style:normal;font-size:.58rem;font-weight:750;text-transform:uppercase;letter-spacing:.04em}.control-layer em.on{color:var(--green)}.control-layer em.off{color:var(--dim)}.control-empty{padding:1rem;border:1px dashed var(--border-light);border-radius:10px;color:var(--dim);font-size:.76rem}
-.controller-definition-list{display:grid;gap:.65rem;grid-template-columns:minmax(0,1fr)}.control-definition-card{margin:0}.control-definition-card>summary{min-height:72px}.control-definition-card .control-path{display:inline;margin:0;font:inherit;color:inherit;white-space:normal}.control-definition-card>summary .control-path+.group-desc{display:inline}.control-definition-card .control-path+.group-desc:before{content:" · "}.control-definition-card>summary>.group-heading{font-size:.72rem;color:var(--dim)}.control-definition-card>summary .group-title{color:var(--text)}.controller-card-body{padding:1rem;border-top:1px solid var(--border);background:color-mix(in srgb,var(--surface-2) 35%,transparent)}.controller-card-actions{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.85rem;padding-bottom:.75rem;border-bottom:1px solid var(--border)}.controller-enabled{display:flex;align-items:center;gap:.45rem;font-weight:700}.controller-local-settings{display:grid;gap:.75rem;margin-top:.75rem}.controller-option-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem;border:1px solid var(--border);border-radius:9px;background:var(--surface)}.controller-option-row label{display:flex;align-items:center;gap:.45rem;font-weight:750}.controller-option-row span{font-size:.68rem;color:var(--dim)}.controller-local-settings>.cfg-section{padding:1rem 0 0;border-top:1px solid var(--border)}.controller-local-settings>.cfg-section:first-child{margin-top:.2rem}.controller-create-card{border:1px dashed var(--accent);border-radius:11px;background:var(--surface)}.controller-create-title{padding:.85rem 1rem .2rem;color:var(--accent);font-weight:750}.controller-create-body{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;padding:.45rem 1rem 1rem}.controller-create-body>.cfg-field,.controller-create-body>.cfg-grid{flex:1 1 16rem;min-width:0;max-width:100%}.controller-create-body>button{max-width:100%;white-space:normal;overflow-wrap:anywhere}.controller-create-body .cfg-field{flex:1;margin:0}.controller-create-body button{min-height:44px}.control-definition-card .control-layer{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin:0;padding:.45rem .5rem;border-radius:7px;background:var(--surface-2);color:var(--text-2);text-decoration:none}
+.controller-definition-list{display:grid;gap:.65rem;grid-template-columns:minmax(0,1fr)}.control-definition-card{margin:0}.control-definition-card>summary{min-height:72px}.control-definition-card .control-path{display:inline;margin:0;font:inherit;color:inherit;white-space:normal}.control-definition-card>summary .control-path+.group-desc{display:inline}.control-definition-card .control-path+.group-desc:before{content:" · "}.control-definition-card>summary>.group-heading{font-size:.72rem;color:var(--dim)}.control-definition-card>summary .group-title{color:var(--text)}.controller-card-body{padding:1rem;border-top:1px solid var(--border);background:color-mix(in srgb,var(--surface-2) 35%,transparent)}.controller-card-body>button.danger,[id^=oil-loop-controller-] button.danger{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;letter-spacing:0;text-transform:none;font-size:.86rem}.controller-card-body>button.danger{margin-top:1rem}.controller-enabled{display:flex;align-items:center;gap:.45rem;font-weight:700}.controller-local-settings{display:grid;gap:.75rem;margin-top:.75rem}.controller-option-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem;border:1px solid var(--border);border-radius:9px;background:var(--surface)}.controller-option-row label{display:flex;align-items:center;gap:.45rem;font-weight:750}.controller-option-row span{font-size:.68rem;color:var(--dim)}.controller-local-settings>.cfg-section{padding:1rem 0 0;border-top:1px solid var(--border)}.controller-local-settings>.cfg-section:first-child{margin-top:.2rem}.controller-create-card{border:1px dashed var(--accent);border-radius:11px;background:var(--surface)}.controller-create-title{padding:.85rem 1rem .2rem;color:var(--accent);font-weight:750}.controller-create-body{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;padding:.45rem 1rem 1rem}.controller-create-body>.cfg-field,.controller-create-body>.cfg-grid{flex:1 1 16rem;min-width:0;max-width:100%}.controller-create-body>button{max-width:100%;white-space:normal;overflow-wrap:anywhere}.controller-create-body .cfg-field{flex:1;margin:0}.controller-create-body button{min-height:44px}.control-definition-card .control-layer{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin:0;padding:.45rem .5rem;border-radius:7px;background:var(--surface-2);color:var(--text-2);text-decoration:none}
 .control-definition-card[data-controller-card]>summary:hover{background:var(--surface-2)}.controller-summary-status,.config-group>summary>.protection-active-count{flex:0 0 auto;padding:.18rem .48rem;border:1px solid var(--border);border-radius:999px;color:var(--dim);font-size:.58rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em}.controller-summary-status.enabled,.config-group>summary>.protection-active-count[data-active="true"]{color:var(--green);border-color:color-mix(in srgb,var(--green) 42%,var(--border));background:color-mix(in srgb,var(--green) 6%,transparent)}.controller-card-body{background:var(--surface);padding:.85rem 1rem}.controller-form-section{padding:.9rem 0}.controller-form-section+.controller-form-section{border-top:1px solid var(--border)}.controller-form-heading{margin-bottom:.7rem}.controller-form-heading b{display:block;font-size:.76rem;color:var(--text)}.controller-form-heading span{display:block;margin-top:.12rem;color:var(--dim);font-size:.68rem;line-height:1.4}.controller-switch-target{padding:.75rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}.controller-switch-target>.cfg-field{padding:0;border:0;background:transparent}.controller-switch-target-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.45rem}.controller-switch-target-head b{font-size:.68rem}.controller-switch-target-head span{padding:.12rem .4rem;border:1px solid var(--border-light);border-radius:999px;color:var(--dim);font-size:.57rem;font-weight:800;letter-spacing:.05em}.controller-switch-target-head span.on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--border));background:color-mix(in srgb,var(--accent) 7%,transparent)}.controller-warning{display:flex;align-items:flex-start;gap:.55rem;margin-top:.7rem;padding:.55rem 0;border-left:3px solid var(--yellow);color:var(--yellow);font-size:.68rem;line-height:1.45}.controller-warning b{padding-left:.65rem;text-transform:uppercase;letter-spacing:.05em}.controller-warning span{color:var(--yellow)}
 .controller-function-list{gap:.7rem}.controller-function-block{display:grid;grid-template-columns:110px minmax(0,1fr);grid-column:1/-1;min-width:0;overflow:hidden;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)}.controller-function-heading{padding:.75rem;background:color-mix(in srgb,var(--accent) 10%,var(--surface-3));border-right:1px solid color-mix(in srgb,var(--accent) 22%,var(--border))}.controller-function-heading b{display:block;color:var(--accent);font-size:.68rem;text-transform:uppercase;letter-spacing:.055em}.controller-function-heading b span{margin-right:.3rem}.controller-function-heading b span::after{content:' ·'}.controller-function-heading>span{display:block;margin-top:.18rem;color:var(--dim);font-size:.61rem;line-height:1.35}.controller-function-block>.cfg-grid{align-items:start;padding:.65rem;gap:.65rem}.controller-function-block .cfg-field{background:var(--bg)}.controller-behavior-section{padding-top:0;border-top:0!important}.loop-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:.45rem}.loop-stage-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr));margin-top:.8rem;padding-top:.75rem;border-top:1px solid var(--border)}.loop-metric{min-width:0;padding:.5rem .55rem;border:1px solid var(--border);border-radius:7px;background:var(--surface-2)}.loop-metric .cfg-desc{min-width:0;overflow-wrap:anywhere}.loop-metric-value{min-width:0;margin-top:.18rem;font:700 clamp(.68rem,1.7vw,.78rem)/1.35 var(--font-mono);color:var(--text);overflow-wrap:anywhere}
 .system-subcard-grid>.controller-create-card{border:0;border-top:1px solid var(--border);border-radius:0;background:transparent}.system-subcard-grid>.controller-create-card>summary{padding-inline:.15rem}.controller-create-title{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:54px;padding:.75rem 1rem;cursor:pointer;list-style:none}.controller-create-title::-webkit-details-marker{display:none}.controller-create-card[open] .controller-create-title{border-bottom:1px solid var(--border)}.controller-create-card[open] .controller-create-title .group-chevron{transform:rotate(90deg)}.controller-create-body{padding:1rem}
@@ -39,7 +60,7 @@ main{max-width:var(--page-width);padding:1.1rem 1.5rem 5.5rem}
 main .system-category{border-color:color-mix(in srgb,var(--accent) 24%,var(--border));background:var(--surface);border-radius:13px}main .system-category>summary{min-height:82px;padding:.9rem 1rem;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 10%,transparent),transparent 62%);border-left:3px solid var(--accent)}main .system-category>summary .group-title{color:var(--accent)}main .system-category-body{padding:0 1rem 1rem}main .system-subcard-grid{grid-template-columns:minmax(0,1fr);gap:0;padding-top:0}main .system-subcard-grid>.config-group{border:0;border-radius:0;border-top:1px solid var(--border);background:transparent}main .system-subcard-grid>.config-group:first-child{border-top:0}main .system-subcard-grid>.config-group>summary{padding:.8rem .15rem;min-height:68px}main .system-subcard-grid>.config-group[open]>.group-content{padding:0 0 .8rem}main .system-subcard-grid>.config-group[open] .cfg-section{padding:.35rem 0 0}
 .automation-states{display:flex;gap:.4rem;flex-wrap:wrap}.automation-state{display:flex;align-items:center;gap:.3rem;min-height:34px;padding:.18rem .5rem;border:1px solid var(--border);border-radius:999px;font-size:.68rem;color:var(--text-2);cursor:pointer}.automation-state:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text)}.automation-state input{margin:0}
 .idle-mapping-number{display:flex;flex-direction:column;gap:inherit}.idle-mapping-toggle{display:flex;align-items:center;gap:.45rem;min-height:32px;font-size:.73rem;cursor:pointer}.cfg-field .idle-mapping-toggle input[type=checkbox]{width:16px;height:16px;min-height:16px;margin:0;align-self:center;flex:none}.idle-mapping-field>.cfg-desc{min-height:0}.cfg-field .idle-mapping-number input:disabled{opacity:.72}
-.protection-nav{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0 .8rem}.protection-nav button{font-size:.75rem;min-height:36px;padding:.3rem .7rem}.protection-card{border-top:3px solid var(--accent)!important;scroll-margin-top:80px}.protection-card-title{color:var(--text)!important}.protection-part{--protection-accent:var(--accent);border:1px solid var(--border);border-top:3px solid var(--protection-accent)!important;margin:.7rem;padding:.8rem;background:var(--surface-2);border-radius:10px}.protection-part-trip{--protection-accent:var(--red)}.protection-part-startup{--protection-accent:var(--yellow)}.protection-part{position:relative}.protection-part::before{content:"";position:absolute;top:-3px;left:0;right:0;height:3px;background:var(--protection-accent);border-radius:10px 10px 0 0;pointer-events:none;forced-color-adjust:none}.protection-part h4{margin:0 0 .35rem;color:var(--text);font-size:.88rem}.protection-part p{margin:.35rem 0 .6rem;color:var(--dim);font-size:.76rem;line-height:1.5}.protection-part .cfg-grid{padding:.5rem 0!important;border-top:0!important}.protection-modes{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.4rem}.protection-modes [data-enabled="true"]{color:var(--green);font-weight:700}.protection-modes>span{border:1px solid var(--border);padding:.12rem .4rem;border-radius:4px;font-size:.67rem;color:var(--text-2)}.protection-dormant{opacity:.5}.protection-note{font-size:.73rem!important}.protection-card[data-state="unavailable"]{border-top-color:var(--yellow)!important}
+.protection-nav{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0 .8rem}.protection-nav button{font-size:.75rem;min-height:36px;padding:.3rem .7rem}.protection-card{scroll-margin-top:80px}.protection-card[open]{border-top:3px solid var(--accent)}.protection-card-title{color:var(--text)!important}.protection-part{--protection-accent:var(--accent);border:1px solid var(--border);border-top:3px solid var(--protection-accent)!important;margin:.7rem;padding:.8rem;background:var(--surface-2);border-radius:10px}.protection-part-trip{--protection-accent:var(--red)}.protection-part-startup{--protection-accent:var(--yellow)}.protection-part{position:relative}.protection-part::before{content:"";position:absolute;top:-3px;left:0;right:0;height:3px;background:var(--protection-accent);border-radius:10px 10px 0 0;pointer-events:none;forced-color-adjust:none}.protection-part h4{margin:0 0 .35rem;color:var(--text);font-size:.88rem}.protection-part p{margin:.35rem 0 .6rem;color:var(--dim);font-size:.76rem;line-height:1.5}.protection-part .cfg-grid{padding:.5rem 0!important;border-top:0!important}.protection-modes{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.4rem}.protection-modes [data-enabled="true"]{color:var(--green);font-weight:700}.protection-modes>span{border:1px solid var(--border);padding:.12rem .4rem;border-radius:4px;font-size:.67rem;color:var(--text-2)}.protection-dormant{opacity:.5}.protection-note{font-size:.73rem!important}.protection-card[data-state="unavailable"]{border-top-color:var(--yellow)!important}
 .protection-part-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.7rem;flex-wrap:wrap}.protection-enable{border:0;background:none;padding:.2rem 0}.protection-enable label{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;cursor:pointer}.protection-enable input[type=checkbox]{width:22px;height:22px;flex:0 0 auto;accent-color:var(--accent)}.protection-enable b{font-size:.75rem;color:var(--text)}.protection-part-head .safety-local-toggle{margin:0;max-width:100%}.protection-dashboard-note{font-size:.75rem;margin:.6rem .8rem;color:var(--dim)}.protection-dashboard-note a{color:var(--accent)}
 .safety-local-toggle.protection-enable{display:block;border:0;background:none;padding:.2rem 0;margin:0}.safety-local-toggle.protection-enable small{display:block;font-size:.7rem;color:var(--dim)}.protection-part-head .protection-enable{width:auto;max-width:100%}.startup-trip-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin-top:.75rem}.startup-trip-card{border:1px solid var(--border);border-top:3px solid var(--yellow);border-radius:9px;padding:.75rem;min-width:0}.startup-trip-card .cfg-grid{grid-template-columns:minmax(0,1fr)}.startup-trip-card>.protection-enable{margin-bottom:.65rem}.startup-trip-card .protection-enable label{justify-content:flex-end}.startup-trip-card .protection-enable .cfg-label{margin-right:auto}.protection-active-count{font-size:.75rem;font-weight:700;color:var(--dim);white-space:nowrap}.protection-active-count[data-active="true"]{color:var(--green)}@media(max-width:700px){.startup-trip-grid{grid-template-columns:minmax(0,1fr)}.protection-active-count{font-size:.7rem}}
 .protection-card>summary>span:first-child{flex:1;min-width:0}.protection-card>summary>.controller-state{flex:0 0 auto;margin-left:auto}.protection-card>summary>.protection-card-chevron{flex:0 0 auto;margin-left:.25rem}.protection-local-body{padding:.75rem}.protection-local-toolbar{display:flex;justify-content:flex-end;gap:.5rem}.protection-local-body>.cfg-grid{padding:.7rem 0!important;border-top:0!important}.protection-local-body>.protection-dashboard-note{margin:.5rem 0}.dashboard-field-note{margin:.25rem 0 0;line-height:1.5;padding:.35rem .45rem;border-left:2px solid var(--accent)}
@@ -72,7 +93,41 @@ main .system-category{border-color:color-mix(in srgb,var(--accent) 24%,var(--bor
 .field-changed{border-color:var(--accent)!important;box-shadow:none}
 </style>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
+/* OT_BOOT */
+// Inlined by build_web_sources.py. Keep the first request behind the HTML
+// transfer, including when a browser preloads ordinary script tags.
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.inert = true;
+  window.OTReadAsset = async url => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 450));
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(8000)});
+        if (response.ok) {
+          const text = await response.text();
+          if (text) return text;
+        }
+      } catch {}
+    }
+    throw Error(url);
+  };
+  try {
+    const s = document.createElement('script');
+    s.setAttribute('data-ot-version','20261127a');
+    s.setAttribute('data-ot-app','true');
+    s.text = await OTReadAsset('/theme.js?v=20261127a');
+    document.head.appendChild(s);
+    if (!window.OTBoot) throw Error('Theme unavailable');
+    await OTBoot;
+  } catch {
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.replaceChildren(document.querySelector('nav'));
+    document.body.insertAdjacentHTML('beforeend', '<p role="alert">Could not load the ECU interface. Check the connection.</p><button onclick="location.reload()">Reload interface</button>');
+  } finally {
+    document.body.inert = false;
+  }
+}, {once:true});
+/* OT_END */</script>
 </head>
 <body>
 <nav>
@@ -94,17 +149,18 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <span id="cfg-lock-badge" class="cfg-status">—</span>
         <span id="cfg-state-badge" class="cfg-status" aria-live="polite">Loading</span>
         <div class="cfg-header-actions">
-          <div class="unit-controls">Units
+          <div class="unit-controls" role="group" aria-label="Display units">Units
             <button id="unit-temp-btn" onclick="setConfigTempUnit(tempUnit()==='C'?'F':'C')">°C</button>
             <button id="unit-press-btn" onclick="setConfigPressUnit(pressUnit()==='bar'?'psi':'bar')">bar</button>
           </div>
-          <a id="dev-mode-tools-link" href="/tools.html#card-dev-mode" class="btn compact-action" title="Developer Mode and its safety warning are managed from Tools.">Developer controls</a>
         </div>
       </div>
-      <div class="cfg-search-wrap">
+      <div class="cfg-find">
+        <div class="cfg-search-wrap">
         <span class="cfg-search-icon" aria-hidden="true">⌕</span>
         <input id="cfg-search" class="cfg-search" type="search" autocomplete="off" placeholder="Search system…" aria-label="Search configuration settings" title="Search controller and protection settings by name, purpose, or signal.">
         <span class="cfg-search-key">/</span>
+        </div>
       </div>
       <div class="cfg-toolbar">
         <div class="cfg-filters" role="group" aria-label="Configuration filter">
@@ -178,6 +234,7 @@ for(const section of ALL_CONFIG_SCHEMA)section.fields=section.fields.flatMap(fie
 // The old all-in-one Config page is intentionally split by ownership. Keep a
 // single field definition source so labels, validation, live-edit rules and
 // serialization cannot drift between the two pages.
+const safetyPage = location.pathname === '/safety.html';
 const CONFIG_SURFACE = 'system';
 const SYSTEM_SECTIONS = new Set([
   'ECU Runtime',
@@ -279,6 +336,7 @@ function _buildChanges() {
     .forEach(el => {
       if (['cf-fi_input','cf-fi_low','cf-fi_high'].includes(el.id)) return;
       if (!(el.id in _fieldSnap)) return;
+      if (CONFIG_SURFACE==='controllers' && !!el.closest('[data-group="safety"]')!==safetyPage) return;
       const cur  = (el.type === 'checkbox') ? el.checked : el.value;
       const snap = _fieldSnap[el.id];
       if (OTFieldValueEqual(el,cur,snap)) return;
@@ -325,6 +383,7 @@ function _refreshChangedBorders() {
   document.querySelectorAll('input[id^="cf-"], select[id^="cf-"]')
     .forEach(el => {
       if (!(el.id in _fieldSnap)) return;
+      if (CONFIG_SURFACE==='controllers' && !!el.closest('[data-group="safety"]')!==safetyPage) return;
       const cur = (el.type === 'checkbox') ? el.checked : el.value;
       const changed = !OTFieldValueEqual(el,cur,_fieldSnap[el.id]);
       el.classList.toggle('field-changed', changed);
@@ -394,90 +453,12 @@ async function reloadConfigPage() {
 }
 
 // Source: data_src/pages/config-render.js
-function startupGuardHasTrip(){
-  const hard=document.getElementById('cf-sf_st_en')?.checked?Number(document.getElementById('cf-sf_st')?.value):0;
-  const timed=document.getElementById('cf-sf_sd_en')?.checked?Number(document.getElementById('cf-sf_sd')?.value):0;
-  return (hard>0||timed>0)&&(!document.getElementById('cf-sf_st_en')?.checked||hard>0)&&
-    (!document.getElementById('cf-sf_sd_en')?.checked||(timed>0&&Number(document.getElementById('cf-sf_sm')?.value)>0))&&
-    !(hard>0&&timed>=hard);
-}
-function refreshProtectionSummaries(){
-  for(const card of document.querySelectorAll('.protection-card[data-protection]')){
-    const key=card.dataset.protection,mode=card.querySelector('.protection-modes');if(!mode)continue;
-    const field={n1:'pb_n1e',n2:'pb_n2e',egt:'pb_egte',p1:'pb_p1e',p2:'pb_p2e',torque:'pb_tqe'}[key];
-    if(field){const checkbox=document.getElementById('cf-'+field+'_on'),available=checkbox?.closest('.cfg-field')?.dataset.hardwareUnavailable!=='1',enabled=!!checkbox?.checked;
-      mode.lastElementChild.dataset.enabled=String(enabled&&available);mode.lastElementChild.dataset.state=enabled&&!available?'check':'';
-      mode.lastElementChild.textContent='Fuel limiting: '+(!enabled?'OFF':!available?'unavailable':'ON — '+(Number(document.getElementById('cf-'+field)?.value)===1?'Predictive':'Simple'));}
-    const phaseField={low_oil:'sf_oil_modes',fuel_press_low:'sf_fp_modes'}[key];
-    if(phaseField){const status=mode.firstElementChild,phase=document.getElementById('cf-'+phaseField);
-      if(status&&phase)status.textContent=status.textContent.split(' · ')[0]+' · '+({2:'Startup',4:'Running',6:'Startup and Running'}[Number(phase.value)]||'Check monitoring phases');}
-    const trip=mode.querySelector('[data-trip-state]');
-    if(trip){
-      const prefix={p1:'sf_p1',p2:'sf_p2',torque:'sf_tq'}[key];
-      const threshold=document.getElementById('cf-'+prefix+'t'),delay=document.getElementById('cf-'+prefix+'d');
-      const limit=Number(threshold?.value),ms=Number(delay?.value);
-      const fitted=controllerInputs({p1:'p1_pressure',p2:'p2_pressure',torque:'torque'}[key]).length>0;
-      trip.textContent=!fitted?'Fault shutdown: unavailable — fit an input':
-        !Number.isFinite(limit)||limit<0?'Fault shutdown: check limit':
-        !document.getElementById('cf-'+prefix+'en')?.checked?'Fault shutdown: OFF — limit retained':
-        limit===0?'Fault shutdown: check limit':
-        'Fault shutdown: ON — '+limit+' '+(key==='torque'?'Nm':pressUnit())+
-        (Number.isFinite(ms)&&ms>=0?(ms===0?' · immediate':' · '+ms+' ms confirmation'):' · check confirmation time');
-      trip.dataset.enabled=String(fitted&&limit>0&&document.getElementById('cf-'+prefix+'en')?.checked);
-    }
-  }
-  for(const input of document.querySelectorAll('.protection-enable input')){const state=input.parentElement.querySelector('[data-toggle-state]');if(state)state.textContent=input.checked?((input.closest('[data-safety-available="false"]')||input.closest('.cfg-field')?.dataset.hardwareUnavailable==='1')?'CHECK':'ON'):'OFF';}
-  for(const badge of document.querySelectorAll('[data-config-safety]')){
-    const input=document.getElementById('cf-'+badge.dataset.configSafety),available=input?.closest('.cfg-field')?.dataset.hardwareUnavailable!=='1',on=!!input?.checked;
-    badge.textContent=on?(available?'Fault shutdown: ON':'Fault shutdown: unavailable'):'Fault shutdown: OFF';badge.dataset.enabled=String(on&&available);badge.dataset.state=on&&!available?'check':'';
-  }
-  const guard=document.getElementById('cf-sf_sg_en'),status=document.querySelector('[data-startup-guard-state]');
-  if(guard&&status){const ready=startupGuardHasTrip(),available=guard.closest('.cfg-field')?.dataset.hardwareUnavailable!=='1';
-    status.textContent='Startup guard: '+(!guard.checked?'OFF':!available?'unavailable':ready?'ON':'needs setup');
-    status.dataset.enabled=String(guard.checked&&available&&ready);status.dataset.state=guard.checked&&(!available||!ready)?'check':'';}
-  const underspeed=document.getElementById('cf-sf_us_en'),underStatus=document.querySelector('[data-underspeed-state]');
-  if(underspeed&&underStatus){const available=underspeed.closest('.cfg-field')?.dataset.hardwareUnavailable!=='1';underStatus.textContent='Underspeed: '+(!underspeed.checked?'OFF':available?'ON':'unavailable');underStatus.dataset.enabled=String(underspeed.checked&&available);underStatus.dataset.state=underspeed.checked&&!available?'check':'';}
-  refreshProtectionCount();
-}
-function refreshProtectionCount(){
-  const group=document.querySelector('[data-group="safety"]'),badge=group?.querySelector('[data-protection-active-count]');if(!badge)return;
-  // Count enabled functions, independent of filtering and engine edit locks.
-  // The startup envelope is one function; its two threshold choices are not double-counted.
-  const count=Array.from(group.querySelectorAll('.protection-enable input[type="checkbox"]')).filter(input=>
-    input.checked&&!['cf-sf_st_en','cf-sf_sd_en'].includes(input.id)&&(input.id!=='cf-sf_sg_en'||startupGuardHasTrip())&&
-    input.closest('.cfg-field')?.dataset.hardwareUnavailable!=='1'&&
-    !input.closest('[data-safety-available="false"]')).length +
-    group.querySelectorAll('[data-oil-loop-protection-active="true"]').length;
-  badge.textContent=count+' active';badge.dataset.active=String(count>0);
-  badge.title='Enabled protection functions with fitted prerequisites, including fuel limiting. Incomplete startup setup is excluded; a valid startup guard counts once. Operation also depends on engine state and each protection’s conditions.';
-}
-function openProtection(key){
-  window.OTScrollControls?.reveal();
-  const card=document.querySelector(`[data-protection="${key}"]`);if(!card)return;
-  for(let node=card;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;
-  requestAnimationFrame(()=>{
-    // The desktop workspace wraps with viewport width and browser zoom.
-    // Mobile uses a non-sticky workspace, so only the navigation overlaps.
-    let offset=0;
-    for(const header of document.querySelectorAll('body>nav,.cfg-workspace')){
-      const style=getComputedStyle(header);
-      if(style.position==='sticky'||style.position==='fixed')
-        offset=Math.max(offset,(parseFloat(style.top)||0)+header.getBoundingClientRect().height);
-    }
-    window.scrollTo({top:Math.max(0,scrollY+card.getBoundingClientRect().top-offset-12),behavior:'smooth'});
-  });
-}
-function refreshStartupGuardUi(){
-  const checkbox=document.getElementById('cf-sf_sg_en');if(!checkbox)return;
-  refreshProtectionSummaries();
-  const enabled=checkbox.checked,part=checkbox.closest('.protection-part');
-  if(part)part.querySelector('p').textContent=enabled&&!startupGuardHasTrip()?'Startup guard setup is incomplete. Enable an immediate or sustained trip below and set its positive limit.':enabled?'Separate startup guard is on. Normal temperature shutdown and temperature fuel limiting resume in Running.':'Separate startup guard is off. Normal temperature shutdown and temperature fuel limiting also apply during Startup.';
-  for(const key of ['sf_st','sf_sd','sf_sm']){
-    const field=document.getElementById('cf-'+key);if(!field)continue;
-    field.closest('.cfg-field')?.classList.toggle('protection-dormant',!enabled);
-  }
-}
-// ── JSON path helpers ─────────────────────────────────────────
+
+// OT_SYSTEM_ONLY_BEGIN
+function refreshProtectionCount(){}
+function refreshProtectionSummaries(){}
+function refreshStartupGuardUi(){}
+// OT_SYSTEM_ONLY_END
 function getPath(obj, path) {
   return path.reduce((cur, k) => (cur != null && typeof cur === 'object' ? cur[k] : undefined), obj);
 }
@@ -490,51 +471,8 @@ function setPath(obj, path, val) {
   cur[path[path.length - 1]] = val;
 }
 
-function _independentFittedOutputs() {
-  return (hwCfg?.channel_registry?.outputs || []).filter(row =>
-    registryChannelInstalled(row) && !String(row?.mirror_of || ''));
-}
-
-function _suggestedOutputOptions(path, purposes, chooseLabel) {
-  const current = String(getPath(cfg, path) || '');
-  const wanted = new Set((Array.isArray(purposes) ? purposes : [purposes]).map(String));
-  const outputs = _independentFittedOutputs();
-  const suggested = outputs.filter(row => wanted.has(String(row?.purpose || '')));
-  const other = outputs.filter(row => !wanted.has(String(row?.purpose || '')));
-  const options = [];
-  if (current && !outputs.some(row => String(row.id || '') === current))
-    options.push({v:current, l:`Missing device: ${current}`});
-  if (!current) options.push({v:'', l:chooseLabel || 'Choose output'});
-  suggested.forEach(row => options.push({v:String(row.id || ''), l:controllerChannelName(row), group:'Suggested'}));
-  other.forEach(row => options.push({v:String(row.id || ''), l:controllerChannelName(row), group:'Other fitted outputs'}));
-  return options;
-}
-
-function _installedIgnitionOutputs() {
-  const wanted = new Set(['igniter','ab_igniter','glow_plug']);
-  return _independentFittedOutputs().filter(row => wanted.has(String(row?.purpose || '')));
-}
-
 const workspaceCategory = (title, desc, body, open=false, id='') => `<details${id?` id="${id}"`:''} class="system-category"${open?' open':''}><summary><span class="group-heading"><span class="group-title">${title}</span><span class="group-desc">${desc}</span></span><span class="group-chevron" aria-hidden="true">›</span></summary><div class="system-category-body"><div class="system-subcard-grid">${body}</div></div></details>`;
 
-function migrateBuiltInOutputIds() {
-  const migrate = (path, legacyPath) => {
-    if (getPath(cfg, path)) return;
-    const outputs = _installedIgnitionOutputs();
-    if (!outputs.length) return;
-    const legacy = Number(getPath(cfg, legacyPath) || 0);
-    const purpose = legacy === 1 ? 'ab_igniter' : legacy === 2 ? 'glow_plug' : 'igniter';
-    const matching = outputs.filter(row => String(row.purpose || '') === purpose);
-    const choice = matching.length === 1 ? matching[0] : null;
-    if (choice) setPath(cfg, path, String(choice.id || ''));
-  };
-  migrate(['relight','output_id'], ['relight','ignition_target']);
-  migrate(['misc','igniter_on_start_output_id'], ['misc','igniter_on_start_target']);
-  const oilOutputs = (hwCfg?.channel_registry?.outputs || []).filter(row => row?.installed !== false &&
-    !String(row?.mirror_of || '') && String(row?.purpose || '') === 'oil_pump');
-  if (!getPath(cfg, ['standby_oil','output_id']) && oilOutputs.length === 1)
-    setPath(cfg, ['standby_oil','output_id'], String(oilOutputs[0].id || ''));
-}
 
 function controllerChannelName(row) {
   if (!row) return '';
@@ -578,80 +516,7 @@ function configuredSourceOptionLabel(key, option) {
   return names ? `${names} — ${option.l}` : option.l;
 }
 
-function simpleControlInputs() {
-  const rows=(hwCfg?.channel_registry?.inputs || []).filter(row => row && row.installed !== false);
-  for (const variable of hwCfg?.variables || []) rows.push({...variable,purpose:"variable",installed:true});
-  const phaseSpeed = window.OTPhaseSpeedInput(hwCfg);
-  if (phaseSpeed) rows.push(phaseSpeed);
-  for (const output of hwCfg?.channel_registry?.outputs || []) {
-    if (output.installed === false || !output.has_current || !((output.current_pin ?? -1) >= 0)) continue;
-    rows.push({id:'@'+output.id,name:controllerChannelName(output)+' current',purpose:'current'});
-  }
-  if(hwCfg?.mavlink?.enabled && Number(hwCfg.mavlink.rx_pin??-1)>=0) rows.push({id:'mavlink_throttle',name:'MAVLink throttle demand',purpose:'throttle',installed:true});
-  return rows;
-}
-function controllerSwitchInput(id) {
-  const variable=(hwCfg?.variables||[]).find(input=>input.id===id);
-  if(variable) return false;
-  const row=(hwCfg?.channel_registry?.inputs||[]).find(input=>String(input.id)===String(id));
-  return !!row && window.OTRegistryInputIsBinary(row);
-}
-function controllerSwitchSettingsReady(rule) {
-  const threshold=Number(rule.threshold),op=Number(rule.op||0);
-  return Number(rule.hysteresis||0)===0 && (op===0?threshold>=0&&threshold<1:op===1&&threshold>0&&threshold<=1);
-}
-// Presentation only: controller configuration keeps its existing engineering units.
-function controllerInputDisplay(id) {
-  const row = simpleControlInputs().find(input => String(input.id) === String(id)) ||
-    hwCfg?.channel_registry?.inputs?.find(input=>String(input.id)===String(id));
-  const purpose = String(row?.purpose || '');
-  if (purpose === 'variable') return {scale:1,unit:''};
-  if (['throttle','idle','ab_input'].includes(purpose)) return {scale:100,unit:'%'};
-  if (purpose.includes('pressure')) return {scale:toDispPress(1),unit:dispPressUnit()};
-  if (['n1_speed','n2_speed','shaft_speed'].includes(purpose)) return {scale:1,unit:'RPM'};
-  if (['tot','tit'].includes(purpose)||purpose.includes('temperature'))
-    return {scale:toDispTempDelta(1),offset:toDispTemp(0),unit:dispTempUnit()};
-  if (purpose === 'battery_voltage') return {scale:1,unit:'V'};
-  if (purpose.includes('current')) return {scale:1,unit:'A'};
-  if (purpose === 'torque') return {scale:1,unit:'Nm'};
-  if (purpose === 'thrust') return {scale:1,unit:'N'};
-  if (purpose.includes('flow')) return {scale:1,unit:'L/min'};
-  return {scale:1,unit:''};
-}
-function controllerValueToDisplay(value,id,delta=false) {
-  const meta=controllerInputDisplay(id);
-  return Number(value)*meta.scale+(delta?0:Number(meta.offset||0));
-}
-function controllerValueFromDisplay(value,id,delta=false) {
-  const meta=controllerInputDisplay(id);
-  return (Number(value)-(delta?0:Number(meta.offset||0)))/meta.scale;
-}
-function controllerFieldInput(rule,key) {
-  const sourceKeys=['input_min','input_max','threshold','hysteresis','target_fixed','target_low','target_high','deadband'];
-  return {id:sourceKeys.includes(key)?rule?.source:['target_input_min','target_input_max'].includes(key)?rule?.target_source:'',
-    delta:['hysteresis','deadband'].includes(key)};
-}
 
-// Interpret old files for display only. Never rewrite their behavior on load
-// or during unrelated saves. A retained Startup value needs an explicit choice.
-function displayedIdleMode() {
-  const mode = Number(cfg?.dynamic_idle?.fuel_mode || 0);
-  if (mode) return mode;
-  if (hwCfg?.controllers?.dynamic_idle) return 4;
-  if (controllerInputs('idle').length) return 3;
-  return 0;
-}
-function automaticIdleRequirements() {
-  const fuel = registryOutputByPurpose('main_fuel');
-  const source = Number(cfg?.dynamic_idle?.source || 0);
-  const purpose = ['n1_speed','n2_speed','p1_pressure','p2_pressure'][source];
-  const name = controllerChannelName(controllerInputs(purpose)[0]) ||
-    ['N1 speed','N2 speed','Pressure 1','Pressure 2'][source] || 'selected feedback';
-  const missing = [];
-  if (!fuel || ![5,6].includes(Number(fuel.driver))) missing.push('a proportional Main Fuel output (PWM or servo/ESC)');
-  if (!controllerInputs(purpose).length) missing.push(`a fitted ${name} input`);
-  return missing.length ? `Automatic Idle needs ${missing.join(' and ')}. Configure it in Hardware before saving.` : '';
-}
 function controllerInputs(purpose) {
   const rows = (hwCfg?.channel_registry?.inputs || []).filter(row => registryChannelInstalled(row) && String(row.purpose || '') === purpose);
   const phaseSpeed = window.OTPhaseSpeedInput(hwCfg);
@@ -661,30 +526,6 @@ function controllerInputs(purpose) {
 function controllerOutputs(purpose) {
   return (hwCfg?.channel_registry?.outputs || []).filter(row => registryChannelInstalled(row) &&
     !String(row.mirror_of || '') && String(row.purpose || '') === purpose);
-}
-function markControllerHardwareDirty() {
-  collectConfigFields();
-  _controllerHardwareDirty = true;
-  _markDirty();
-  renderForm(true);
-  _applyAllVisibility();
-  applyView();
-  runValidation();
-}
-function setControllerEnabled(key, enabled) {
-  hwCfg.controllers ||= {};
-  hwCfg.controllers[key] = !!enabled;
-  markControllerHardwareDirty();
-}
-function setSafetyEnabled(key, enabled) {
-  hwCfg.safety ||= {};
-  hwCfg.safety[key] = !!enabled;
-  markControllerHardwareDirty();
-}
-function controllerSafetyToggle(key, label, available, requirement, locked = false) {
-  const checked = !!hwCfg?.safety?.[key];
-  const reason = available ? (key==='hot_start' ? 'Blocks START while the engine is already hot. Does not monitor the ignition rise.' : 'Enables this fault-shutdown protection. Gradual fuel limiting has its own setting and remains independent.') : requirement;
-  return `<div class="safety-local-toggle protection-enable" data-safety-key="${key}" data-safety-available="${!!available}" title="${_escHtml(reason)}"><label><span class="cfg-label">Enable ${_escHtml(label)}</span><input aria-label="Enable ${_escHtml(label)}" type="checkbox" ${checked?'checked':''} ${(available||checked)&&!locked?'':'disabled'} onchange="setSafetyEnabled('${key}',this.checked)"><b data-toggle-state>${checked?(available?'ON':'CHECK'):'OFF'}</b></label>${available?'':`<small>${_escHtml(requirement)}</small>`}</div>`;
 }
 // OT_SYSTEM_ONLY_BEGIN
 function setSystemHardware(path, value) {
@@ -824,24 +665,35 @@ function renderSystemSetup() {
         <div id="assets-prog-track" class="maintenance-progress" style="display:none"><div id="assets-prog-fill" class="maintenance-progress-fill"></div></div><div id="assets-msg" class="cfg-desc" style="display:none;margin-top:.45rem"></div>
       </div>`;
   root.innerHTML =
-    workspaceCategory('Identity & access','Engine name, Wi-Fi connection, and dashboard appearance',
-      group('Engine identity','Name used by the dashboard, Wi-Fi AP, and saved engine file',identity,true) +
-      group('Wi-Fi access','Password and radio settings for the local ECU network',wifi,false,'system-wifi-access') +
-      group('Appearance','Interface theme and dashboard decoration',appearanceFields,false),true,'system-identity-access') +
-    workspaceCategory('Connections & runtime','External telemetry links and ECU execution diagnostics',
-      group('MAVLink connection','Engine data and optional remote controls',mavFields,false) +
-      group('ECU runtime','Control-loop scheduling and device-wide execution',runtimeFields,false) +
-      group('ECU loop timing','Main ECU loop speed and execution timing diagnostics',loopTimingFields,false,'loop-diag-card'),true,'system-connections-runtime') +
+    workspaceCategory('Identity and access','Engine name, Wi-Fi connection, and dashboard appearance',
+      group('Engine name','Dashboard and saved engine file',identity,false,'system-engine-identity') +
+      group('Wi-Fi access','Network and password',wifi,false,'system-wifi-access') +
+      group('Appearance','Theme and Dashboard style',appearanceFields,false,'appearance-section'),true,'system-identity-access') +
+    workspaceCategory('Connections and runtime','External telemetry links and ECU execution diagnostics',
+      group('MAVLink','Telemetry and remote controls',mavFields,false) +
+      group('ECU runtime','Loop scheduling',runtimeFields,false) +
+      group('Loop timing','Live diagnostics',loopTimingFields,false,'loop-diag-card'),true,'system-connections-runtime') +
     workspaceCategory('Maintenance','Backups, advanced updates, and recovery actions',
-      group('Backup & restore','Download or restore the complete configuration file',backupRestoreFields,false,'system-backup-restore') +
-      group('Manual firmware & web update','Advanced update controls for matching compiled files',manualUpdateFields,false,'manual-update-tools') +
-      group('Factory reset','Permanently erase all configuration and logs to restore factory defaults',factoryResetFields,false,'card-factory-reset'),true,'system-maintenance');
+      group('Backup and restore','Export or load a complete engine file',backupRestoreFields,false,'system-backup-restore') +
+      group('Manual update','Firmware and web interface',manualUpdateFields,false,'manual-update-tools') +
+      group('Factory reset','Erase settings and logs',factoryResetFields,false,'card-factory-reset'),true,'system-maintenance');
   root.querySelectorAll('details.config-group').forEach(card => {
     const title = card.querySelector('.group-title')?.textContent.trim();
     if (openGroups.size) card.open = openGroups.has(title);
   });
   root.querySelectorAll('details.system-category').forEach(card=>{if(categoryState.has(card.id))card.open=categoryState.get(card.id);});
+  const overview=(id,value)=>{
+    const label=document.createElement('span');
+    label.className='setting-preview';
+    label.textContent=value;
+    root.querySelector('#'+id+' > summary .group-chevron').before(label);
+    return label;
+  };
+  const name=root.querySelector('#system-engine-name');
+  const current=overview('system-engine-identity',name.value);
+  name.oninput=()=>current.textContent=name.value.trim()||'OpenTurbine';
   if (window.OTTheme?.renderPicker) {
+    overview('appearance-section',OTTheme.THEMES.find(t=>t.k===OTTheme.get())?.n||'');
     window.OTTheme.setDashboardAccents(cfg.dashboard_accents === true, true);
     window.OTTheme.renderPicker(document.getElementById('appearance-picker'));
   }
@@ -876,7 +728,7 @@ const ALL_WORKSPACE_GROUPS = [
   { id:'oil', title:'Oil & Lubrication Controllers', desc:'Normal pressure response and windmilling oil behavior', sections:['Oil Pressure Control','Windmilling Oil Protection'] },
   { id:'recovery', title:'Start & Recovery Controllers', desc:'Automatic and manual relight behavior', sections:['Automatic Relight','Manual Relight'] },
   { id:'safety', title:'Shutdown & Protection', desc:'Fuel limiting, fault shutdowns and response to lost inputs', sections:['Shared Fuel-Limiting Settings','Engine Protection Limits','Gradual Fuel Limit Protection','Oil Pressure Safety','Afterburner Protection','Combustion & Startup Protection','Auxiliary Protection','RPM Sensor Fault Detection','RC / Servo Signal Loss Detection'] },
-  { id:'runtime', title:'ECU Runtime', desc:'Control-loop scheduling and device-wide execution', sections:['ECU Runtime'] },
+  { id:'runtime', title:'ECU Runtime', desc:'Loop scheduling', sections:['ECU Runtime'] },
   { id:'display', title:'External Display Thresholds', desc:'Display-only warning zones for the optional instrument cluster', sections:['External display references'] },
 ];
 const WORKSPACE_GROUPS = ALL_WORKSPACE_GROUPS
@@ -1092,7 +944,7 @@ function applyView() {
   // after the section/group pass so hidden governor/afterburner children never
   // inflate the result total or create an apparently empty expandable group.
   visibleFields = Array.from(document.querySelectorAll('.cfg-field:not(.filter-hidden)'))
-    .filter(field => !field.closest('.cfg-section')?.classList.contains('filter-hidden') &&
+    .filter(field => !field.closest('[hidden]') && !field.closest('.cfg-section')?.classList.contains('filter-hidden') &&
                      !field.closest('.config-group')?.classList.contains('filter-hidden')).length;
 
   const empty = document.getElementById('cfg-empty');
@@ -1122,7 +974,7 @@ function initWorkspaceControls() {
   document.querySelectorAll('.config-group').forEach(group => {
     // A fresh Controllers/System view starts as a compact overview. Search
     // and explicit deep links reopen only the card the user asked for.
-    group.open = false;
+    group.open = safetyPage && group.dataset.group==='safety';
   });
   if (!document.documentElement.dataset.cfgKeysBound) {
     document.documentElement.dataset.cfgKeysBound = '1';
@@ -1204,7 +1056,6 @@ function updateIdleSourceFields() {
 }
 
 function _fieldToDisplay(f, value) {
-  if (['fi_low','fi_high'].includes(f.key)) return controllerValueToDisplay(value,cfg?.dynamic_idle?.input_id);
   let out = value;
   if (f.zeroOff && Number(out) === 0) return 0;
   if (f.unitType === 'temp') out = toDispTemp(out);
@@ -1214,7 +1065,6 @@ function _fieldToDisplay(f, value) {
 }
 
 function _fieldFromDisplay(f, value) {
-  if (['fi_low','fi_high'].includes(f.key)) return controllerValueFromDisplay(value,cfg?.dynamic_idle?.input_id);
   if (f.zeroOff && Number(value) === 0) return 0;
   let out = f.scale ? value / f.scale : value;
   if (f.unitType === 'temp') return fromDispTemp(out);
@@ -1224,7 +1074,6 @@ function _fieldFromDisplay(f, value) {
 }
 
 function _fieldStepToDisplay(f, value) {
-  if (['fi_low','fi_high'].includes(f.key)) return value * controllerInputDisplay(cfg?.dynamic_idle?.input_id).scale;
   let out = value;
   if (f.unitType === 'temp' || f.unitType === 'temp_delta' || f.unitType === 'temp_rate') {
     out = tempUnit() === 'F' ? out * 9 / 5 : out;
@@ -1309,18 +1158,11 @@ function renderForm(preserveControllerOpenState = true) {
   const controllerOpenState = preserveControllerOpenState ? _captureControllerOpenState() : [];
   document.body.classList.toggle('system-surface', CONFIG_SURFACE === 'system');
   const workspaceTitle = document.querySelector('.cfg-workspace-title');
-  if (workspaceTitle) workspaceTitle.textContent = CONFIG_SURFACE === 'system' ? 'System' : 'Controllers';
-  const configuredOilPumps = (hwCfg?.channel_registry?.outputs || []).filter(channel =>
-    channel?.installed !== false && !String(channel?.mirror_of || '') &&
-    String(channel.purpose || channel.role || '') === 'oil_pump');
-  const oilPumpIsBinary = channel => [4, 11].includes(Number(channel?.driver));
-  const allOilPumpsBinary = configuredOilPumps.length > 0 && configuredOilPumps.every(oilPumpIsBinary);
-  const mixedOilPumpDrivers = configuredOilPumps.some(oilPumpIsBinary) && configuredOilPumps.some(channel => !oilPumpIsBinary(channel));
+  if (workspaceTitle) workspaceTitle.textContent = CONFIG_SURFACE === 'system' ? 'System' : safetyPage ? 'Safety' : 'Controllers';
   const renderField = (f, sec, group) => {
     let val = getPath(cfg, f.path);
     if (val===undefined && ["sf_oil_modes","sf_fp_modes"].includes(f.key)) val=4;
     if(val===undefined&&f.legacyThreshold)val=Number(getPath(cfg,f.legacyThreshold))>0;
-    if (f.key === 'fi_mode') val = displayedIdleMode();
     if (f.key === 'fi_input' && !Number(cfg?.dynamic_idle?.fuel_mode || 0)) val = '';
     const isCb  = f.type === 'checkbox';
     const binaryOilFallback = f.key === 'oil_fp' && allOilPumpsBinary;
@@ -1330,8 +1172,9 @@ function renderForm(preserveControllerOpenState = true) {
       : (typeof f.options === 'function' ? f.options() : (f.options || []));
     if (f.key === 'fi_mode' && val === 0) runtimeOptions = [{v:0,l:'Choose idle mode',hidden:true},...runtimeOptions];
     if (binaryOilFallback) val = Number(val) > 0 ? 100 : 0;
-    const idleRange = ['fi_low','fi_high'].includes(f.key);
-    const idleUnit = idleRange ? controllerInputDisplay(cfg?.dynamic_idle?.input_id).unit : '';
+// OT_SYSTEM_ONLY_BEGIN
+    const idleRange = false, idleUnit = '';
+// OT_SYSTEM_ONLY_END
     const fieldLabel = binaryOilFallback ? 'Pump State After Pressure-Sensor Failure' : configuredFieldLabel(f) + (idleUnit ? ` (${idleUnit})` : '');
     const fieldDesc = f.key === 'oil_fp' && mixedOilPumpDrivers
       ? `${f.desc} Binary pumps use 0% as Off and any positive value as On.`
@@ -1371,9 +1214,9 @@ function renderForm(preserveControllerOpenState = true) {
       ? `<select id="cf-${f.key}"${aria}${isLocked ? ' disabled' : ''}>${renderOptions(runtimeOptions)}</select>`
       : `<input type="number" id="cf-${f.key}"${aria} value="${val !== undefined ? val : ''}"
         step="${step}"${min}${max}${isLocked ? ' disabled' : ''}>`;
-    const link={di_tr:'idle_rpm_variable',di_tp:'idle_pressure_variable',fi_fixed:'idle_fuel_variable'}[f.key];
-    const choice=link&&typeof variableNumber==='function'?variableNumber(inp,fieldLabel,hwCfg.controllers?.[link],
-      `hwCfg.controllers.${link}=this.value;markControllerHardwareDirty()`,0,f.key==='di_tr'?1e6:f.key==='di_tp'?1000:100,f.key==='di_tp'?' bar':''):inp;
+// OT_SYSTEM_ONLY_BEGIN
+    const choice=inp;
+// OT_SYSTEM_ONLY_END
     const wid = f.wrapId ? ` id="${f.wrapId}"` : '';
     const level = f.basic ? 'essential' : 'advanced';
     const searchText = `${f.key} ${fieldLabel} ${fieldDesc} ${sec.title} ${sec.sectionNote || ''} ${group.title}`.toLowerCase();
@@ -1416,13 +1259,14 @@ function renderForm(preserveControllerOpenState = true) {
     return `
     <section class="cfg-section"${sec.id ? ` id="${sec.id}"` : ''} data-section="${_escHtml(sec.title)}">
       <div class="cfg-title">${displayTitle}<span class="cfg-title-count"></span></div>
-      ${noteHtml}${fieldHtml}
+      ${safetyPage && noteHtml ? '<details class=limit-help><summary>About these settings</summary>'+noteHtml+'</details>' : noteHtml}${fieldHtml}
     </section>`;
   };
 
   const sectionByTitle = new Map(SCHEMA.map(section => [section.title, section]));
   const renderGroups = groups => groups.map((group, index) => {
     const sections = group.sections.map(title => sectionByTitle.get(title)).filter(Boolean);
+    if(group.id==='safety')sections.push(sections.shift());
     return `<details class="config-group" data-group="${group.id}">
       <summary>
         <span class="group-heading"><span class="group-title">${group.title}</span><span class="group-desc">${group.desc}</span></span>
@@ -1446,7 +1290,14 @@ function renderForm(preserveControllerOpenState = true) {
   // settings can be mounted inside the correct output card.
   if (typeof renderControllerOverview === 'function') renderControllerOverview();
   initWorkspaceControls();
+  if(CONFIG_SURFACE==='controllers') document.getElementById('cfg-search').placeholder='Search controllers…';
   _restoreControllerOpenState(controllerOpenState);
+  if(safetyPage){
+    document.body.classList.add('safety-page');
+    document.getElementById('cfg-search').placeholder='Search safety settings…';
+    document.getElementById('btn-save').textContent='Save safety settings';
+    document.querySelector('[data-group="safety"]').open=true;
+  }
 
   document.getElementById('btn-save').disabled = _cfgSavePending || isLocked || !_cfgDirty;
   document.getElementById('lock-warn').style.display = isLocked ? '' : 'none';
@@ -1612,7 +1463,7 @@ function runValidation() {
 
 // Hook runValidation into all number inputs after form render
 function hookValidation() {
-  document.querySelectorAll('#cfg-form input[type="number"]').forEach(inp => {
+  document.querySelectorAll(':is(#cfg-form,#internal-variables) input[type="number"]').forEach(inp => {
     inp.addEventListener('input', runValidation);
   });
 }
@@ -1671,7 +1522,7 @@ async function saveConfig() {
   if (CONFIG_SURFACE === 'system') {
     // Legacy or future-hardware values elsewhere on System must not block an
     // unrelated Appearance save. Validate only controls changed in this edit.
-    const invalid = Array.from(document.querySelectorAll('#cfg-form input:invalid, #cfg-form select:invalid'))
+    const invalid = Array.from(document.querySelectorAll('#cfg-form input:invalid, #cfg-form select:invalid, #internal-variables input:invalid'))
       .find(element => {
         if(!element.classList.contains('field-changed'))return false;
         const validity=element.validity;
@@ -1833,7 +1684,7 @@ async function _performConfigSave() {
     if (value !== undefined) setPath(payload, field.path, value);
 
   }));
-  if (_controllerRulesDirty) {
+  if (!safetyPage && _controllerRulesDirty) {
     payload.rules = JSON.parse(JSON.stringify(cfg.rules || []));
     payload.controller_schema = Number(cfg.controller_schema || 1);
   }
@@ -1865,7 +1716,7 @@ async function _performConfigSave() {
         ? 'Applying live changes…' : 'Saved — applying…';
       const applied = await window.OTConfirmConfigApply(d, expectedEcu);
       if (CONFIG_SURFACE === 'controllers' && d.persist !== 'deferred_until_safe') {
-        window.OTSetup?.mark('config', response);
+        window.OTSetup?.mark(safetyPage ? 'safety' : 'config', response);
       }
       // Firmware returns success after validation and queueing. Ordinary saves
       // are already durable; Developer-Mode live tuning is deliberately kept
@@ -1884,7 +1735,7 @@ async function _performConfigSave() {
         saveMsg.textContent = '✓ Saved — ECU rebooting…';
         saveMsg.style.color = 'var(--green)';
         if (cb) cb.disabled = true;
-        window.OTShowRebootOverlay?.({returnPath:CONFIG_SURFACE === 'system' ? '/system.html' : '/controllers.html', expectedEcu});
+        window.OTShowRebootOverlay?.({returnPath:location.pathname, expectedEcu});
         return;
       }
       window.OTShowSaveNotice(saveMsg, d.warn ? 'Saved — ' + d.warn :
@@ -2008,7 +1859,7 @@ let configTelemetryInstallAttempts = 0;
 function installConfigTelemetryExtension() {
 const _base = window.applyData;
 if (typeof _base !== 'function') {
-  // The shared bootstrap loads app.js from the ECU at DOMContentLoaded. On a
+  // The shared bootstrap loads app.js from the ECU before ot-ready. On a
   // cold/mobile connection that synchronous asset request can finish after
   // this page listener. Retry briefly instead of permanently missing the live
   // mode/lock extension for the lifetime of the page.
@@ -2085,9 +1936,10 @@ window.applyData = function(d) {
       badge.textContent  = 'Locked';
       badge.style.color  = 'var(--red)';
     } else {
-      badge.textContent  = 'Open';
+      badge.textContent  = 'Editable';
       badge.style.color  = 'var(--green)';
     }
+    badge.hidden=badge.textContent==='Editable';
   }
 
   // Loop diagnostics and factory reset / restore button state
@@ -2099,7 +1951,7 @@ window.applyData = function(d) {
   // Dev Mode button label
 };
 window.applyData._configExtended = true;
-// app.js is injected by the shared DOMContentLoaded bootstrap. Its compact
+// app.js is injected by the shared page bootstrap. Its compact
 // can deliver the first complete frame before this page-specific listener runs.
 // Replay the already merged snapshot immediately so mode locks, fitted-feature
 // visibility, and live badges are correct on the first rendered frame rather
@@ -2122,7 +1974,7 @@ if (CONFIG_SURFACE === 'system') {
   document.addEventListener('ot:config-loaded', refresh, {once:true});
 }
 }
-document.addEventListener('DOMContentLoaded', installConfigTelemetryExtension, { once:true });
+document.addEventListener('ot-ready', installConfigTelemetryExtension, { once:true });
 
 function updateLoopDiagnostics(d) {
   if (!d) return;
@@ -2811,74 +2663,12 @@ function hasActualAfterburnerHardware(hw = hwCfg) {
 }
 
 function applyHwConditions() {
-  const a  = hwCfg.actuators  || {};
   const hasOilPress    = hasRegistryInput('oil_pressure');
   const hasN1          = hasRegistryInput('n1_speed');
   const hasN2          = hasRegistryInput('n2_speed');
-  const hasOilTemp     = hasRegistryInput('oil_temperature');
-  const hasFuelPress   = hasRegistryInput('fuel_pressure');
-  const hasBattVolt    = hasRegistryInput('battery_voltage');
-  const hasFlame       = hasRegistryInput('flame');
   const hasTot         = hasRegistryInput('tot');
   const hasTit         = hasRegistryInput('tit');
-  const hasP1          = hasRegistryInput('p1_pressure');
-  const hasP2          = hasRegistryInput('p2_pressure');
-  const hasTorque      = hasRegistryInput('torque');
-  const hasAB          = hasActualAfterburnerHardware();
-  const hasAbFlame     = !!(hasAB && hasRegistryInput('ab_flame'));
-  const abTriggerSource = Number(hwCfg.ab_trigger?.source ?? hwCfg.abTriggerSource ?? 0);
-  const savedAbPumpSource = Number(getPath(cfg, ['afterburner', 'pump_control_mode']) ?? 0);
-  const hasAbInput     = !!(hasAB && (hasRegistryInput('ab_command') ||
-    ((hwCfg.ab_trigger?.input_pin ?? -1) >= 0 &&
-     (abTriggerSource === 3 || savedAbPumpSource === 2))));
-  const hasIgniter     = hasRegistryOutput('igniter');
-  const hasIgniter2    = hasRegistryOutput('ab_igniter');
-  const hasAbIgniter   = !!(hasAB && hasIgniter2);
-  const hasThrottleOut = hasRegistryOutput('main_fuel');
-  const hasThrottleInput = hasRegistryInput('throttle');
-  const hasOilPump     = hasRegistryOutput('oil_pump');
-  const oilPumpChannel = registryOutputByPurpose('oil_pump');
-  const hasOilPumpCurrent = !!(a.oil_pump?.has_current || oilPumpChannel?.has_current);
-  const hasStarter     = hasRegistryOutput('starter');
-  const hasFuelSol     = hasRegistryOutput('fuel_shutoff');
-  const hasPropPitch   = hasRegistryOutput('prop_pitch');
-  const hasGlowPlug    = hasRegistryOutput('glow_plug');
-  const hasFuelPump2   = hasRegistryOutput('fuel_pump');
-  const hasCoolFan     = hasRegistryOutput('cooling_fan');
-  const hasAirstarter  = hasRegistryOutput('air_starter');
-  const hasOilScavenge = hasRegistryOutput('scavenge_pump');
-  const oilScavengeChannel = registryOutputByPurpose('scavenge_pump');
-  const hasMonitoredOilFlow=hasMonitoredOilFlowInputs();
-  const hasBleedValve  = hasRegistryOutput('bleed_valve');
-  const hasStarterEn   = hasRegistryOutput('starter_enable');
-  const hasAbSol       = !!(hasAB && hasRegistryOutput('ab_valve'));
-  const hasAbPump      = !!(hasAB && hasRegistryOutput('ab_pump'));
-  const hasAbFuelHardware = hasAbSol || hasAbPump;
   const hasClusterSerial = !!hwCfg.mavlink?.enabled;
-  const mainFuelChannel = registryOutputByPurpose('main_fuel');
-  const driverIsOnOff = driver => [4,11].includes(Number(driver));
-  const driverIsProportional = driver => [5,6].includes(Number(driver));
-  const hasMeteringFuel = !!mainFuelChannel && driverIsProportional(mainFuelChannel.driver);
-  const hasDynamicIdle = !!(hwCfg.controllers?.dynamic_idle &&
-    hasMeteringFuel && (hasN1 || hasN2 || hasP1 || hasP2));
-  const hasGovernorRequested = !!hwCfg.controllers?.governor;
-  const registryPropPitch = registryOutputByPurpose('prop_pitch');
-  const hasPitchAuthority = hasPropPitch && (driverIsOnOff(registryPropPitch?.driver) || driverIsProportional(registryPropPitch?.driver));
-  const hasProportionalPropPitch = hasPropPitch && driverIsProportional(registryPropPitch?.driver);
-  const hasGovernorControl = hasMeteringFuel || hasPitchAuthority;
-  const hasGovernor = hasGovernorRequested && hasN2 && hasGovernorControl;
-  const actuatorPurposes = {
-    throttle: 'main_fuel', starter: 'starter', oil_pump: 'oil_pump', fuel_sol: 'fuel_shutoff',
-    prop_pitch: 'prop_pitch', glow_plug: 'glow_plug', fuel_pump2: 'fuel_pump', cool_fan: 'cooling_fan',
-    airstarter_sol: 'air_starter', oil_scavenge_pump: 'scavenge_pump', bleed_valve: 'bleed_valve',
-    starter_en: 'starter_enable', ab_sol: 'ab_valve', ab_pump: 'ab_pump'
-  };
-  const actuatorType = key => {
-    const driver = Number(registryOutputByPurpose(actuatorPurposes[key] || key)?.driver);
-    return driverIsOnOff(driver) ? 2 : (driver === 5 ? 1 : (driver === 6 ? 0 : NaN));
-  };
-  const isOnOffType = key => Number(actuatorType(key)) === 2;
-
   function showField(key, show) {
     setCfgFieldVisible(key, show);
   }
@@ -2931,66 +2721,6 @@ function applyHwConditions() {
     }
   }
 
-  // ── Oil system: hide pressure-control fields when no sensor ──────────────
-  // Without a sensor the closed-loop controller does not run; direct pump
-  // output during startup and shutdown is configured on the Sequence page.
-  const oilPressFields = ['oil_rm','oil_tm','oil_mm','oil_mx','oil_as','oil_mp','oa_db','oil_fd','oil_fp'];
-  oilPressFields.forEach(k =>
-    ghostField(k, hasOilPress, 'Oil pressure sensor is not configured in Hardware. Enable an oil pressure sensor to unlock closed-loop oil pressure settings.'));
-  ghostField('oil_ufd', hasMonitoredOilFlow,
-    'No pump has flow monitoring enabled with its matching flow-meter input in Hardware.');
-  ghostField('oil_ufs', hasMonitoredOilFlow,
-    'Configure and enable a pump flow monitor in Hardware before allowing low flow to request shutdown.');
-  const oilMpEl  = document.getElementById('cf-oil_mp');
-  const oilMmEl  = document.getElementById('cf-oil_mm');
-  if (oilMpEl) {
-    const label = oilMpEl.closest('.cfg-field')?.querySelector('.cfg-label');
-    if (label) label.textContent = 'Controller Minimum Duty %';
-  }
-  // Oil Target remains unavailable without pressure feedback; Advanced may
-  // display it ghosted as reference, but it must never become editable.
-
-  // Show/hide a no-sensor note inside the oil-pressure controller section.
-  let oilNote = document.getElementById('hw-oil-no-sensor-note');
-  if (!hasOilPress) {
-    if (!oilNote) {
-      oilNote = document.createElement('div');
-      oilNote.id = 'hw-oil-no-sensor-note';
-      oilNote.style.cssText = 'font-size:.72rem;color:var(--yellow);background:rgba(255,196,0,.07);border:1px solid rgba(255,196,0,.3);border-radius:5px;padding:.35rem .65rem;margin:.15rem 0 .45rem;line-height:1.5;grid-column:1/-1';
-      oilNote.textContent = 'No oil pressure sensor — closed-loop running-pressure settings are inactive. Set startup oil-pump duty in Sequence > Build Oil Pressure.';
-      // Insert after the oil-pressure controller title.
-      const oilGrid = oilMpEl?.closest('.cfg-grid');
-      if (oilGrid) oilGrid.prepend(oilNote);
-    }
-    oilNote.style.display = '';
-  } else if (oilNote) {
-    oilNote.style.display = 'none';
-  }
-
-  // ── Windmilling oil protection from N1/N2, no oil-pressure sensor required ─────
-  const hasStandbyOilSource = hasN1 || hasN2;
-  const hasStandbyOilActuator = _independentFittedOutputs().length > 0;
-  const standbyOilAvailable = hasStandbyOilActuator && hasStandbyOilSource;
-  const standbyOilEnabled = !!document.getElementById('cf-so_en')?.checked;
-  ghostSectionByTitle('Windmilling Oil Protection', standbyOilAvailable,
-    !hasStandbyOilActuator
-      ? 'No fitted output is available. Add an oil pump (recommended) or another usable output in Hardware.'
-      : 'No N1 or N2 RPM sensor is configured. Enable a shaft RPM sensor to unlock windmilling oil protection.');
-  ghostField('so_en', standbyOilAvailable,
-    'Windmilling oil protection needs a fitted output and at least one shaft RPM sensor.');
-  ghostField('so_src', standbyOilAvailable && standbyOilEnabled,
-    'Windmilling oil protection needs a fitted output and at least one shaft RPM sensor.');
-  ghostSelectOption('so_src', 0, hasN1,
-    'N1 RPM sensor is not configured in Hardware.');
-  ghostSelectOption('so_src', 1, hasN2,
-    'N2 RPM sensor is not configured in Hardware.');
-  ghostSelectOption('so_src', 2, hasStandbyOilSource,
-    'No N1 or N2 RPM sensor is configured in Hardware.');
-  ['so_oid','so_rl','so_fp','so_fb'].forEach(k => ghostField(k, standbyOilAvailable && standbyOilEnabled,
-    standbyOilEnabled
-      ? 'Windmilling oil protection needs a fitted output and at least one shaft RPM sensor.'
-      : 'Enable Windmilling Oil Protection to edit this setting.'));
-
   // ── Core sensor-dependent limits stay visible but ghosted so users can see
   // which common protections need hardware before they matter.
   const egtSel = Number((document.getElementById('cf-eg_src') || {}).value || 0);
@@ -2999,152 +2729,6 @@ function applyHwConditions() {
                  hasTot ? 1 :
                  hasTit ? 2 : 0;
   const hasEgt = egtSrc !== 0;
-  const usesTotEgt = egtSrc === 1;
-  const usesTitEgt = egtSrc === 2;
-  ghostField('eg_src', hasTot || hasTit, 'Primary engine temperature safety requires a configured TOT or TIT sensor.');
-  ghostSelectOption('eg_src', 1, hasTot, 'TOT sensor is not configured in Hardware.');
-  ghostSelectOption('eg_src', 2, hasTit, 'TIT sensor is not configured in Hardware.');
-  ghostField('tot_limit', usesTotEgt, usesTitEgt ? 'TIT is selected as primary EGT; TIT Limit is used instead.' : 'TOT sensor is not configured in Hardware.');
-  ['tot_safe_margin'].forEach(k =>
-    ghostField(k, hasEgt, 'Selected EGT safety requires a configured TOT or TIT sensor.'));
-  ghostField('sf_hs', hasEgt, 'Hot-start protection requires a configured TOT or TIT sensor.');
-  ghostField('sf_sg_en', hasEgt, 'Fit a TOT or TIT input before enabling startup temperature protection.');
-  ['sf_st_en','sf_sd_en','sf_st','sf_sd','sf_sm'].forEach(key=>ghostField(key,hasEgt,'Fit a TOT or TIT input. Disabled protection retains editable limits.'));
-  refreshStartupGuardUi();
-  ghostField('sf_ot', hasOilTemp, 'Oil temperature sensor is not configured in Hardware.');
-  ghostField('sf_ot_d', hasOilTemp, 'Oil-temperature confirmation has no effect without an oil-temperature sensor.');
-  ghostField('sf_fp', hasFuelPress, 'Fuel pressure sensor is not configured in Hardware.');
-  ghostField('sf_fp_modes', hasFuelPress, 'Fit a fuel-pressure sensor to select its monitoring phases.');
-  ghostField('sf_fp_d', hasFuelPress, 'Fuel-pressure confirmation has no effect without a fuel-pressure sensor.');
-  ghostField('sf_bv', hasBattVolt, 'Battery voltage sensor is not configured in Hardware.');
-  ghostField('sf_bv_d', hasBattVolt, 'Bus-voltage confirmation has no effect without a battery-voltage sensor.');
-  ghostField('sf_tit', usesTitEgt, !hasTit ? 'TIT sensor is not configured in Hardware.' : 'TIT is not the selected primary engine temperature.');
-  ghostField('sf_sg', hasN1, 'Surge detection requires an N1 RPM sensor.');
-  ghostField('rh_jt', hasN1||hasN2, 'RPM health checks require an N1 or N2 RPM sensor.');
-  ghostField('rh_zs', hasN1||hasN2, 'RPM health checks require an N1 or N2 RPM sensor.');
-  ghostField('rc_fs',rcPwmActive,'Configure an RC/servo pulse or PWM-duty input in Hardware to use this timeout.');
-  // Fuel response shaping and gradual protection are automatic whenever the
-  // main-fuel output exists; users configure the behavior here without a
-  // second internal-controller enable.
-  ghostField('th_ru', hasThrottleOut, 'Main fuel metering output is not configured in Hardware.');
-  ghostField('th_rd', hasThrottleOut, 'Main fuel metering output is not configured in Hardware.');
-  ghostField('th_mx', hasThrottleOut, 'Main fuel metering output is not configured in Hardware.');
-  ghostField('th_ex', hasThrottleOut && hasThrottleInput,
-    !hasThrottleOut
-      ? 'Main fuel metering output is not configured in Hardware.'
-      : 'Low-throttle sensitivity only applies to a physical throttle input configured in Hardware.');
-  const hasN1Pb = hasRegistryInput('n1_speed');
-  const hasEgtPb = hasRegistryInput('tot', 'tit');
-  ['pb_n1e','pb_n1s','pb_n1h','pb_n1l','pb_n1str','rl_ramp','rl_zone','rl_acc'].forEach(k =>
-    ghostField(k, hasThrottleOut && hasN1Pb,
-      !hasN1Pb ? 'N1 pullback requires an N1 RPM sensor in Hardware.' : 'Main fuel output is not configured in Hardware.'));
-  ['pb_n2e','pb_n2s','pb_n2h','pb_n2l','pb_n2str'].forEach(k =>
-    ghostField(k, hasThrottleOut && hasN2,
-      !hasN2 ? 'N2 pullback requires an N2 RPM sensor in Hardware.' : 'Main fuel output is not configured in Hardware.'));
-  ['pb_egte','pb_egts','pb_egth','pb_egtl','pb_egtstr'].forEach(k =>
-    ghostField(k, hasThrottleOut && hasEgtPb,
-      !hasEgtPb ? 'EGT pullback requires a TOT or TIT sensor in Hardware.' : 'Main fuel output is not configured in Hardware.'));
-  ['pb_p1e','pb_p1s','pb_p1h','pb_p1l','pb_p1str'].forEach(k =>
-    ghostField(k, hasThrottleOut && hasP1,
-      !hasP1 ? 'P1 pullback requires a P1 pressure sensor in Hardware.' : 'Main fuel output is not configured in Hardware.'));
-  ['pb_p2e','pb_p2s','pb_p2h','pb_p2l','pb_p2str'].forEach(k =>
-    ghostField(k, hasThrottleOut && hasP2,
-      !hasP2 ? 'P2 pullback requires a P2 pressure sensor in Hardware.' : 'Main fuel output is not configured in Hardware.'));
-  ['pb_tqe','pb_tqs','pb_tqh','pb_tql','pb_tqstr'].forEach(k =>
-    ghostField(k, hasThrottleOut && hasTorque,
-      !hasTorque ? 'Torque pullback requires a shaft-torque sensor in Hardware.' : 'Main fuel output is not configured in Hardware.'));
-  const hasAnyPullbackSource = hasN1Pb || hasN2 || hasEgtPb || hasP1 || hasP2 || hasTorque;
-  ['pb_min'].forEach(k =>
-    ghostField(k, hasThrottleOut && hasAnyPullbackSource,
-      !hasAnyPullbackSource ? 'Pullback floor has no effect until an N1, N2, TOT, TIT, P1, P2, or torque sensor is configured in Hardware.' : 'Main fuel output is not configured in Hardware.'));
-  const configurePullbackVisibility = (modeKey, normalKeys, predictiveKeys) => {
-    const mode = Number(document.getElementById('cf-' + modeKey)?.value || 0);
-    const enabled = true;
-    const predictive = mode === 1;
-    const checkbox=document.getElementById('cf-'+modeKey+'_on');
-    if(checkbox){const method=document.getElementById('cf-'+modeKey),wrap=method?.closest('.cfg-field');checkbox.disabled=!!method?.disabled;ghostField(modeKey+'_on',wrap?.dataset.hardwareUnavailable!=='1',wrap?.dataset.inactiveReason||'Fit the matching input and main fuel output in Hardware.');}
-    normalKeys.forEach(key => setCfgFieldHardHidden(key, !enabled));
-    predictiveKeys.forEach(key => setCfgFieldHardHidden(key, !enabled || !predictive));
-  };
-  configurePullbackVisibility('pb_n1e',['pb_n1s','pb_n1h'],['pb_n1l','pb_n1str','rl_ramp','rl_zone','rl_acc']);
-  configurePullbackVisibility('pb_n2e',['pb_n2s','pb_n2h'],['pb_n2l','pb_n2str']);
-  configurePullbackVisibility('pb_egte',['pb_egts','pb_egth'],['pb_egtl','pb_egtstr']);
-  configurePullbackVisibility('pb_p1e',['pb_p1s','pb_p1h'],['pb_p1l','pb_p1str']);
-  configurePullbackVisibility('pb_p2e',['pb_p2s','pb_p2h'],['pb_p2l','pb_p2str']);
-  configurePullbackVisibility('pb_tqe',['pb_tqs','pb_tqh'],['pb_tql','pb_tqstr']);
-  ghostField('lm_mt', hasThrottleOut, 'Reduced-power mode requires a throttle/fuel output.');
-  const hasAnyIgnitionOutput = hasIgniter || hasIgniter2 || hasGlowPlug;
-  ghostField('ms_is', hasAnyIgnitionOutput, 'Igniter-on-START requires Igniter 1, Secondary Igniter, or Glow/Wet Glow to be configured in Hardware.');
-  const manualRelightId = String((document.getElementById('cf-ms_oid') || {}).value || cfg?.misc?.igniter_on_start_output_id || '');
-  const hasManualRelightOutput = _installedIgnitionOutputs().some(row => String(row.id || '') === manualRelightId);
-  ghostField('ms_oid', hasAnyIgnitionOutput,
-    hasAnyIgnitionOutput
-      ? 'Choose the fitted ignition device controlled while START is held during RUNNING.'
-      : 'START relight requires an Igniter, Afterburner Igniter, or Glow/Wet Glow output in Hardware.');
-  ghostField('ms_is', hasManualRelightOutput,
-    hasAnyIgnitionOutput
-      ? 'Select a fitted START relight output first.'
-      : 'Igniter-on-START requires a fitted ignition output in Hardware.');
-  ghostField('tl_fp', hasFuelSol, 'Main Fuel Prime duration requires a main fuel shutoff output.');
-  ghostField('tl_fs', hasFuelSol, 'Main Fuel Shutoff Pulse duration requires a main fuel shutoff output.');
-  ghostField('tl_op', hasOilPump, 'Oil Prime duration requires an oil pump output.');
-  ghostField('tl_ig', hasIgniter, 'Igniter 1 Test duration requires Igniter 1 to be configured in Hardware.');
-  ghostField('tl_i2', hasIgniter2, 'Secondary Igniter Test duration requires Secondary Igniter to be configured in Hardware.');
-  ghostField('tl_gl', hasGlowPlug, 'Glow Test duration requires a glow plug output.');
-  ghostField('tl_gp', hasGlowPlug, 'Glow Test demand requires a glow plug output.');
-  ghostField('tl_st', hasStarter, 'Starter Test duration requires a starter output.');
-  ghostField('tl_sp', hasStarter && !isOnOffType('starter'), isOnOffType('starter')
-    ? 'Starter is configured as relay/on-off. Starter Test % is ignored; use Starter Test ms to control pulse length.'
-    : 'Starter Test demand requires a starter output.');
-  ghostField('tl_it', hasThrottleOut, 'Idle Test duration requires a throttle/fuel output.');
-  ghostField('tl_os', hasOilScavenge, 'Scavenge Test duration requires an oil scavenge pump output.');
-  ghostField('tl_cf', hasCoolFan, 'Fan Test duration requires a cooling fan output.');
-  ghostField('tl_as', hasAirstarter, 'Air Starter Valve Test duration requires an air starter valve output.');
-  ghostField('tl_bv', hasBleedValve, 'Bleed Test duration requires a bleed valve output.');
-  ghostField('tl_f2', hasFuelPump2, 'Secondary / Auxiliary Fuel Pump Test duration requires Secondary / Auxiliary Fuel Pump in Hardware.');
-  ghostField('tl_f2p', hasFuelPump2 && !isOnOffType('fuel_pump2'), isOnOffType('fuel_pump2')
-    ? 'Secondary / Auxiliary Fuel Pump is configured as relay/on-off. Test % is ignored; use test duration to control pulse length.'
-    : 'Secondary / Auxiliary Fuel Pump Test demand requires Secondary / Auxiliary Fuel Pump in Hardware.');
-  ghostField('tl_se', hasStarterEn, 'Starter Enable Test duration requires a starter enable output.');
-  ghostField('tl_pp', hasPropPitch, 'Prop Pitch Test duration requires a prop-pitch actuator.');
-  ghostField('tl_pq', hasPropPitch && !isOnOffType('prop_pitch'), isOnOffType('prop_pitch')
-    ? 'Prop pitch is configured as relay/on-off. Prop Pitch Test % is ignored; use Prop Pitch Test ms to control pulse length.'
-    : 'Prop Pitch Test demand requires a prop-pitch actuator.');
-  ghostField('tl_abs', hasAbSol, 'The valve test requires an installed afterburner fuel shutoff valve.');
-  ghostField('tl_abp', hasAbPump, 'The pump test requires an installed afterburner fuel pump.');
-  ghostField('tl_abq', hasAbPump && !isOnOffType('ab_pump'), isOnOffType('ab_pump')
-    ? 'The afterburner fuel pump is configured as relay/on-off. Pump Test % is ignored; use the test duration instead.'
-    : 'Pump-test demand requires an installed afterburner fuel pump.');
-  ['di_src','di_tr','di_tp','di_ru','di_rd','di_db','di_rl','di_pd','di_pl','di_mx','di_ig','di_im','di_mode','di_de','di_dd','di_lk','di_sb','di_fr','di_tu','di_td','di_lr','di_la','di_pde','di_psb','di_pfr','di_plr'].forEach(k =>
-    ghostField(k, hasDynamicIdle, automaticIdleRequirements() || 'Select Automatic Idle under Idle Mode to use these settings.'));
-  ghostSelectOption('di_src', 0, hasN1, 'N1 speed input is not configured in Hardware.');
-  ghostSelectOption('di_src', 1, hasN2, 'N2 speed input is not configured in Hardware.');
-  ghostSelectOption('di_src', 2, hasP1, 'P1 pressure input is not configured in Hardware.');
-  ghostSelectOption('di_src', 3, hasP2, 'P2 pressure input is not configured in Hardware.');
-  // Idle remains available for its normal fuel range even when automatic
-  // feedback is off. Individual Automatic Idle fields are gated above.
-
-  const starterAssistAvailable = _hasStarterSupportCfg;
-  ['sa_en','sa_pc','sa_er','sa_on','sa_off'].forEach(k => ghostField(k, starterAssistAvailable,
-    !hasStarter ? 'Pulsed Starter Assist requires a configured starter output.' :
-    !hasN1 ? 'Pulsed Starter Assist requires N1 speed feedback.' :
-    'Pulsed Starter Assist supports proportional servo/PWM starters only; relay/on-off starters are intentionally excluded.'));
-  ghostSectionByTitle('Pulsed Starter Assist', starterAssistAvailable,
-    'Requires a proportional servo/PWM starter output and N1 speed feedback. Relay/on-off starters are not supported.');
-
-  ghostSectionByTitle('Automatic N2 Speed Control', hasGovernor,
-    !hasGovernorRequested
-      ? 'Automatic N2 speed control is not enabled in Hardware > Controllers.'
-      : !hasN2
-      ? 'Automatic N2 speed control requires an N2 RPM sensor.'
-      : 'Automatic N2 speed control requires proportional main fuel or a supported proportional/relay prop-pitch actuator.');
-  ['gv_tr','gv_bd','gv_kp'].forEach(k =>
-    ghostField(k, hasGovernor, 'Automatic N2 speed control needs N2 RPM plus proportional main fuel or a supported prop-pitch actuator.'));
-  ['gv_pk','gv_pr'].forEach(k =>
-    ghostField(k, hasGovernor && hasProportionalPropPitch, hasProportionalPropPitch
-      ? 'Automatic N2 speed control needs N2 RPM plus a usable control output.'
-      : 'Prop-pitch governor fields require a proportional prop-pitch actuator in Hardware.'));
-
   // ── N2 / two-shaft fields ────────────────────────────────────────────────
   // N2 may be planned before a second shaft sensor is installed. Keep its
   // cluster threshold available in Explore, but inactive until N2 exists.
@@ -3160,83 +2744,8 @@ function applyHwConditions() {
   }
   ['rpm_limit','min_rpm','sf_us_en','cl_n1'].forEach(k =>
     ghostField(k, hasN1, 'N1 RPM sensor is not configured in Hardware. Standard timer/TOT setup does not use this value.'));
-  ghostField('n2_rpm_limit', hasN2, 'N2 RPM sensor is not configured in Hardware. This hard power-turbine shutdown limit does not apply.');
-  ghostField('sf_p1en', hasP1, 'Fit the matching sensor in Hardware before enabling this protection.');
-  ghostField('sf_p1t', hasP1, 'P1 pressure sensor is not configured in Hardware. This hard shutdown limit does not apply.');
-  ghostField('sf_p2en', hasP2, 'Fit the matching sensor in Hardware before enabling this protection.');
-  ghostField('sf_p2t', hasP2, 'P2 pressure sensor is not configured in Hardware. This hard shutdown limit does not apply.');
-  ghostField('sf_tqen', hasTorque, 'Fit the matching sensor in Hardware before enabling this protection.');
-  ghostField('sf_tqt', hasTorque, 'Shaft-torque sensor is not configured in Hardware. This hard shutdown limit does not apply.');
-  ghostField('sf_p1d', hasP1, 'Pressure 1 hard-trip confirmation has no fitted Pressure 1 input.');
-  ghostField('sf_p2d', hasP2, 'Pressure 2 hard-trip confirmation has no fitted Pressure 2 input.');
-  ghostField('sf_tqd', hasTorque, 'Torque hard-trip confirmation has no fitted torque input.');
-  ghostField('sf_oil_modes', hasOilPress || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit an oil-pressure sensor or switch to select its monitoring phases.');
-  ghostField('sf_lo_d', hasOilPress || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit an oil-pressure sensor or switch to use this confirmation time.');
   ghostField('cl_tw', hasEgt, 'Cluster EGT warning needs a fitted TOT or TIT sensor.');
   ghostField('cl_ow', hasOilPress, 'Cluster oil warning needs a fitted oil pressure sensor.');
-
-  ghostSelectOption('sf_fs', 1, hasFlame, 'Flame sensor is not configured in Hardware.');
-  ghostSelectOption('sf_fs', 2, hasN1, 'N1 RPM sensor is not configured in Hardware.');
-  ghostSelectOption('sf_fs', 3, hasEgt, 'No primary EGT source is configured in Hardware.');
-  const hasFlameoutSource = hasFlame || hasN1 || hasEgt;
-  ghostField('sf_fo', hasFlameoutSource, 'No flameout source is configured. Enable a flame sensor, N1 RPM sensor, or TOT/TIT EGT source in Hardware to unlock flameout monitoring.');
-  ghostField('sf_fs', hasFlameoutSource, 'No flameout source is configured. Enable a flame sensor, N1 RPM sensor, or TOT/TIT EGT source in Hardware to unlock flameout monitoring.');
-  ghostField('sf_fn', hasN1, 'N1 flameout threshold requires an N1 RPM sensor.');
-  ghostField('sf_eb', hasEgt, 'The EGT flameout threshold requires a configured TOT or TIT sensor.');
-  ghostField('sf_ef', hasEgt, 'The EGT flameout fall-rate condition requires a configured TOT or TIT sensor.');
-  ghostSelectOption('rl_cs', 1, hasFlame, 'Flame sensor is not configured in Hardware.');
-  ghostSelectOption('rl_cs', 2, hasN1, 'N1 RPM sensor is not configured in Hardware.');
-  ghostSelectOption('rl_cs', 3, hasEgt, 'No primary EGT source is configured in Hardware.');
-  ghostSelectOption('rl_ts', 1, hasFlame, 'Flame sensor is not configured in Hardware.');
-  ghostSelectOption('rl_ts', 2, hasN1, 'N1 RPM sensor is not configured in Hardware.');
-  ghostSelectOption('rl_ts', 3, hasEgt, 'No primary EGT source is configured in Hardware.');
-  const relightOutputId = String((document.getElementById('cf-rl_oid') || {}).value || cfg?.relight?.output_id || '');
-  const hasRelightIgnition = _installedIgnitionOutputs().some(row => String(row.id || '') === relightOutputId);
-  const hasAutoRelightHardware = hasN1 && hasRelightIgnition;
-  ghostField('rl_oid', hasN1 && hasAnyIgnitionOutput,
-    !hasN1
-      ? 'Auto-relight requires N1 RPM feedback so the ECU can prove the engine is still windmilling.'
-      : 'Auto-relight requires Igniter 1, Secondary Igniter, or Glow/Wet Glow to be configured in Hardware.');
-  ['rl_en','rl_ts','rl_td','rl_tb','rl_tf','rl_mr','rl_cs','rl_cr','rl_tr','rl_to'].forEach(k =>
-    ghostField(k, hasAutoRelightHardware,
-      !hasN1
-        ? 'Auto-relight requires N1 RPM feedback so the ECU can prove the engine is still windmilling.'
-        : 'Auto-relight requires the selected ignition output to be configured in Hardware.'));
-  ghostField('rl_tr', hasAutoRelightHardware && hasEgt, 'EGT relight recovery requires N1, the selected ignition output, and a configured TOT or TIT sensor.');
-  ghostField('rl_tb', hasAutoRelightHardware && hasEgt, 'An EGT relight trigger requires N1, the selected ignition output, and a configured TOT or TIT sensor.');
-  ghostField('rl_tf', hasAutoRelightHardware && hasEgt, 'An EGT relight trigger requires N1, the selected ignition output, and a configured TOT or TIT sensor.');
-
-  ghostSelectOption('ab_fm', 0, hasAbFlame, 'AB flame sensor is not configured in Hardware.');
-  ghostSelectOption('ab_fm', 1, hasEgt, 'No primary EGT source is configured in Hardware.');
-  ghostSelectOption('ab_pcm', 2, hasAbInput, 'Dedicated AB input is not configured in Hardware.');
-  ['ab_mn','ab_mx'].forEach(k =>
-    ghostField(k, hasN1, 'Afterburner N1 entry limits require an N1 RPM sensor.'));
-  ghostField('ab_tt', hasThrottleOut && abTriggerSource === 1,
-    abTriggerSource === 1
-      ? 'Afterburner throttle trigger requires a fitted throttle/fuel output.'
-      : 'Afterburner trigger source is not Throttle; change it in Hardware under Afterburner trigger and arm.');
-  ghostField('ab_ui', hasAbIgniter, 'AB igniter output is not configured in Hardware.');
-  ghostField('ab_ut', hasThrottleOut, 'Main throttle/fuel output is not configured in Hardware.');
-  ghostField('ab_mt', hasEgt, 'No primary EGT source is configured in Hardware.');
-  ghostField('ab_tpct', hasThrottleOut, 'Torch fuel spike requires a main throttle/fuel output.');
-  ghostField('ab_tms', hasThrottleOut, 'Torch duration requires a main throttle/fuel output.');
-  ghostField('ab_ttl', hasEgt && hasThrottleOut, 'Torch EGT protection needs a primary EGT source and a main fuel output.');
-  ghostField('ab_tr', hasEgt, 'AB EGT-rise confirmation requires a configured TOT or TIT sensor.');
-  ghostField('ab_tw', hasEgt, 'AB EGT-rise confirmation requires a configured TOT or TIT sensor.');
-  ghostField('ab_smt', hasEgt, 'No primary EGT source is configured in Hardware.');
-  ghostField('ab_fld', hasAbFlame, 'Running flame-loss shutdown requires a dedicated AB flame sensor.');
-  const hasProportionalAbPump = hasAbPump && !isOnOffType('ab_pump');
-  const relayAbPumpReason = 'The afterburner pump is configured as relay/on-off. It is ON during light-up and while the afterburner runs; percentage and command-source settings apply only to PWM or servo/ESC pumps.';
-  ghostField('ab_lpp', hasProportionalAbPump, hasAbPump ? relayAbPumpReason : 'Light-up pump demand requires afterburner hardware and an AB pump output.');
-  ['ab_pcm','ab_pmn','ab_pmx'].forEach(k =>
-    ghostField(k, hasProportionalAbPump, hasAbPump ? relayAbPumpReason : 'AB fuel pump output is not configured in Hardware.'));
-  ['ab_mo','ab_sms'].forEach(k =>
-    ghostField(k, hasAbPump, 'AB fuel pump output is not configured in Hardware.'));
-  // A lone igniter or flame sensor is not an operable afterburner. Apply this
-  // last so individual dependency checks cannot accidentally unlock a field.
-  ['Afterburner — Ignition Method','Afterburner — Flame Confirmation','Afterburner — Running'].forEach(title =>
-    ghostSectionByTitle(title, hasAbFuelHardware,
-      'Configure an afterburner fuel pump or fuel valve in Hardware before tuning afterburner operation.'));
 
   _refreshDependencyEditability();
 }
@@ -3277,6 +2786,21 @@ function revealConfigDeepLink() {
   const target = aliases[id] || document.getElementById(id);
   if (!target) return;
   if (_searchQuery) { const search = document.getElementById('cfg-search'); if (search) search.value = ''; setConfigSearch(''); }
+  if(CONFIG_SURFACE==='controllers' && !!target.closest('[data-group="safety"]')!==safetyPage){
+    const path=safetyPage?'/controllers.html':'/safety.html';
+    const url=path+location.search+location.hash;
+    if(!_cfgDirty) location.replace(url);
+    else {
+      // Use the same discard dialog as normal navigation for legacy bookmarks.
+      history.replaceState(null,'',location.pathname+location.search);
+      const a=document.createElement('a');
+      a.href=url;
+      document.body.append(a);
+      a.click();
+      a.remove();
+    }
+    return;
+  }
   const field = target.closest('.cfg-field');
   const revealTarget = field || target;
   const section = revealTarget.closest('.cfg-section');
@@ -3566,7 +3090,7 @@ function startSystemWebAssetsUpdate(input) {
 }
 // OT_SYSTEM_ONLY_END
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('ot-ready', () => {
 (async () => {
   // These are the ECU's two largest configuration documents and share one
   // bounded transfer buffer. Read them in order so an ordinary page open never
@@ -3576,8 +3100,8 @@ document.addEventListener('DOMContentLoaded', () => {
   .then(([c, hw]) => {
     cfg   = c;
     hwCfg = hw;
-    migrateBuiltInOutputIds();
-    const controllerMigrated = CONFIG_SURFACE === 'controllers' && migrateLegacyControllerDefinitions();
+
+    const controllerMigrated = CONFIG_SURFACE === 'controllers' && !safetyPage && migrateLegacyControllerDefinitions();
     renderForm();
     _applyAllVisibility();
     _clearDirty();       // baseline after dependency selectors finish normalizing

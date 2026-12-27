@@ -5,9 +5,63 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101012">
 <title>OpenTurbine — Log</title>
-<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}</style>
+<style data-ot-loading>
+html { background:#101012; color:#f5f5f7 }
+html[data-theme=ember] { background:#14100e }
+html[data-theme=slate] { background:#0e1519 }
+html[data-theme=midnight] { background:#0d1020 }
+html[data-theme=contrast] { background:#000 }
+html[data-theme=daylight] { background:#f4f3f0; color:#1b1917 }
+html:not(.ot-theme-ready) body { visibility:hidden }
+html:not(.ot-theme-ready)::before {
+  content:"Loading…";
+  position:fixed;
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  font:600 .94rem system-ui,sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.ot-theme-ready)::before { animation:otLoading 1s ease-in-out infinite alternate }
+  @keyframes otLoading { to { opacity:.55 } }
+}
+@media (scripting:none) { html:not(.ot-theme-ready)::before { content:"Enable JavaScript to use the ECU interface." } }
+</style>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
+/* OT_BOOT */
+// Inlined by build_web_sources.py. Keep the first request behind the HTML
+// transfer, including when a browser preloads ordinary script tags.
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.inert = true;
+  window.OTReadAsset = async url => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 450));
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(8000)});
+        if (response.ok) {
+          const text = await response.text();
+          if (text) return text;
+        }
+      } catch {}
+    }
+    throw Error(url);
+  };
+  try {
+    const s = document.createElement('script');
+    s.setAttribute('data-ot-version','20261127a');
+    s.setAttribute('data-ot-app','true');
+    s.text = await OTReadAsset('/theme.js?v=20261127a');
+    document.head.appendChild(s);
+    if (!window.OTBoot) throw Error('Theme unavailable');
+    await OTBoot;
+  } catch {
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.replaceChildren(document.querySelector('nav'));
+    document.body.insertAdjacentHTML('beforeend', '<p role="alert">Could not load the ECU interface. Check the connection.</p><button onclick="location.reload()">Reload interface</button>');
+  } finally {
+    document.body.inert = false;
+  }
+}, {once:true});
+/* OT_END */</script>
 <style>
 .run-line{display:grid;grid-template-columns:4em 1fr auto;gap:.7rem;align-items:center;padding:.85rem 1rem;border-bottom:1px solid var(--border);font-size:.85rem;overflow-wrap:anywhere}
 .run-line time,.run-line small,.run-detail summary{color:var(--dim);font-size:.78rem}
@@ -42,23 +96,16 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 <main>
   <div class="page-heading">
     <div class="page-heading-main">
-      <h1 class="page-title">Logs</h1>
-      <p class="page-subtitle">Review event history, fault snapshots and detailed per-run session data.</p>
+      <h1 class="page-title">Log</h1>
+
     </div>
     <div class="page-heading-actions">
       <button id="log-refresh" onclick="refreshLogView()" title="Refresh the selected log tab.">Refresh</button>
       <button class="event-log-action" onclick="downloadLog('raw')" title="Download the complete event log as newline-delimited JSON.">Event NDJSON</button>
       <button class="event-log-action" onclick="downloadLog('csv')" title="Download the recent event window as CSV.">Event CSV</button>
-      <button class="event-log-action danger" onclick="askClear('eventlog')" title="Permanently delete the event history after confirmation. Session CSV files are kept.">Clear event log</button>
+
     </div>
   </div>
-  <p class="event-log-action" style="font-size:.74rem;color:var(--dim)">Event history is available in STANDBY or FAULT with Standby Snapshot Logging off.</p>
-  <details style="font-size:.74rem;color:var(--dim);padding:.55rem .75rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);margin-bottom:.8rem;line-height:1.55">
-    <summary style="color:var(--text);cursor:pointer">About event and session logs</summary>
-    <p>Event Log records events and compact diagnostic snapshots. Event NDJSON downloads the complete event history. Session Data records selected values in a detailed CSV for each engine run. Standby snapshots are off by default.</p>
-    <p>The ECU blocks event-history reads and clearing while logging is active to avoid competing for flash access. Raw identifiers remain available in event tooltips and downloads.</p>
-  </details>
-
   <div class="tab-strip log-tabs">
     <button class="tab-btn active" id="tab-summary" aria-pressed="true" aria-controls="pane-summary" onclick="showTab('summary')" title="Completed engine runs and their outcomes.">Summary</button>
     <button class="tab-btn" id="tab-events" aria-pressed="false" aria-controls="pane-events" onclick="showTab('events')" title="Detailed event and fault records from the ECU.">All Events</button>
@@ -132,7 +179,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           <strong id="session-buffer-estimate" style="font-size:.9rem;color:var(--cyan)">Loading…</strong>
         </div>
         <div style="font-size:.72rem;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;margin-bottom:.6rem">Session CSV Channels</div>
-        <div style="display:flex;flex-wrap:wrap;gap:.5rem .9rem">
+        <div class="slog-channels">
           <label class="slog-chk"><input type="checkbox" data-bit="n1">N1 RPM</label>
           <label class="slog-chk"><input type="checkbox" data-bit="n2">N2 RPM</label>
           <label class="slog-chk"><input type="checkbox" data-bit="tot">TOT °C</label>
@@ -189,7 +236,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 
       <!-- Mini chart -->
       <div id="session-chart-wrap" style="display:none;margin-bottom:.75rem">
-        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.4rem;font-size:.72rem">
+        <div class="plot-choices">
           <span style="color:var(--dim)">Plot:</span>
           <label id="chart-lbl-n1"   style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-n1"   checked onchange="redrawChart()"> <span style="color:#4ea4f5">N1 kRPM</span></label>
           <label id="chart-lbl-tot"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-tot"  checked onchange="redrawChart()"> <span style="color:#f59c3a">TOT <span class="chart-tunit">°C</span></span></label>
@@ -237,6 +284,13 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       <div id="session-preview-empty" style="font-size:.78rem;color:var(--dim);display:none">No session data yet — data is recorded once the engine enters RUNNING.</div>
     </div>
   </div>
+  <details style="font-size:.74rem;color:var(--dim);padding:.55rem .75rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);margin-bottom:.8rem;line-height:1.55">
+    <summary style="color:var(--text);cursor:pointer;min-height:42px;padding-block:10px">About event and session logs</summary>
+    <p>Event Log records events and compact diagnostic snapshots. Event NDJSON downloads the complete event history. Session Data records selected values in a detailed CSV for each engine run. Standby snapshots are off by default.</p>
+    <p>The ECU blocks event-history reads and clearing while logging is active to avoid competing for flash access. Raw identifiers remain available in event tooltips and downloads.</p>
+  </details>
+
+  <div class="log-maintenance"><button class="event-log-action danger" onclick="askClear('eventlog')" title="Permanently delete the event history after confirmation. Session CSV files are kept.">Clear event log</button></div>
 </main>
 
 <script>
@@ -333,6 +387,13 @@ function readableLogName(value) {
   return String(value).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replaceAll('_', ' ')
     .toLowerCase().replace(/^./, c => c.toUpperCase());
 }
+function logFaultName(code) {
+  return ({__proto__:null,LOW_OIL:'Low oil pressure', OIL_ZERO:'No oil pressure', N2_OVERSPEED:'N2 overspeed',
+    OVERTEMP:'Overtemperature', OIL_TEMP_HIGH:'High oil temperature', FUEL_PRESS_LOW:'Low fuel pressure',
+    BATT_LOW:'Low supply voltage', P1_HIGH:'High P1 pressure', P2_HIGH:'High P2 pressure',
+    OIL_FLOW_LOW:'Low oil flow', STARTUP_TEMP_SENSOR:'Startup temperature sensor fault'})[code] ||
+    (/^[A-Z][A-Z_]+$/.test(code) ? readableLogName(code) : code);
+}
 function logBlockName(value) {
   return /^custom_/.test(value) ? 'Custom step' : sequenceBlockLabel(value);
 }
@@ -374,7 +435,7 @@ function runTimeline(run) {
     }
     const title = e.ev === 'BLOCK_ENTER' || e.ev === 'BLOCK_EXIT'
       ? escapeHtmlText(e.label || logBlockName(e.block)) : evBadge(e.ev,e);
-    const detail = end?.detail || e.desc || e.code;
+    const detail = end?.detail || e.desc || (e.code && logFaultName(e.code));
     return `<div class="run-line"><time>${time}</time><div><b>${title}</b>${detail?`<small>${escapeHtmlText(detail)}</small>`:''}</div><span class="${tone}">${escapeHtmlText(result)}</span></div>`;
   }).join('');
 }
@@ -521,7 +582,7 @@ function renderSummary(runs, eventCount = 0) {
         outClass = 'fault';
         // Find the FAULT event (not FAULT_SHUTDOWN) to show sensor values at fault time
         const faultEv = r.events.find(e => e.ev === 'FAULT');
-        let faultDetail = r.outCode || '?';
+        let faultDetail = logFaultName(r.outCode || faultEv?.code || 'Cause unavailable');
         if (faultEv) {
           const parts = [];
           const n1 = eventN1(faultEv), n2 = eventN2(faultEv), tot = eventTOT(faultEv), tit = eventTIT(faultEv), oil = eventOil(faultEv);
@@ -548,7 +609,7 @@ function renderSummary(runs, eventCount = 0) {
     return `<div class="run-card">
       <div class="run-header" onclick="toggleRun(${i})">
         <div class="run-num">Run #${r.num}</div>
-        <div class="run-outcome ${outClass}">${escapeHtmlText(outLabel)}</div>
+        <div class="run-outcome ${outClass}" title="${escapeHtmlText(r.outCode)}">${escapeHtmlText(outLabel)}</div>
         <div class="run-stats">${stats}</div>
         <button type="button" class="run-expand-btn" id="run-exp-${i}" aria-expanded="false" aria-controls="run-det-${i}" aria-label="Run #${r.num} details">Details ▾</button>
       </div>
@@ -1353,7 +1414,6 @@ let _sessionExtraChartCols = [];
 
 function _buildExtraChartControls() {
   const wrap = document.getElementById('session-extra-chart-controls');
-  const selected = new Set(_sessionExtraChartCols.filter(([, id]) => document.getElementById(id)?.checked).map(([header]) => header));
   _sessionExtraChartCols = [];
   wrap.replaceChildren();
   const standard = new Set(CHART_COLS.map(([header]) => header));
@@ -1379,7 +1439,7 @@ function _buildExtraChartControls() {
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.id = id;
-    checkbox.checked = selected.has(header);
+    checkbox.checked = true;
     checkbox.addEventListener('change', redrawChart);
     const text = document.createElement('span');
     text.style.color = color;
@@ -1396,9 +1456,10 @@ function _buildExtraChartControls() {
 function _updateChartControls() {
   _buildExtraChartControls();
   let hasAny = false;
-  CHART_COLS.forEach(([hdr,, lblId]) => {
+  CHART_COLS.forEach(([hdr, id, lblId]) => {
     const lbl = document.getElementById(lblId);
     const has = _sessionHeaders.includes(hdr);
+    document.getElementById(id).checked = has;
     if (lbl) lbl.style.display = has ? '' : 'none';
     if (has) hasAny = true;
   });
@@ -1609,7 +1670,7 @@ function previewSession(run) {
   });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('ot-ready', () => {
   const view = new URLSearchParams(location.search).get('view');
   showTab(view === 'session' || view === 'events' ? view : 'summary');
 }, { once:true });

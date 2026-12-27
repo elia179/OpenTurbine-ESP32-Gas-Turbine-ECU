@@ -31,11 +31,12 @@ const base=process.argv[2]||'http://192.168.4.1',target=process.argv[3]||'esp32d
    await p.addInitScript(()=>{for(const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1','ot_gs_dismissed'])localStorage.setItem(key,'1');});
    for(const [width,height] of [[1024,600],[800,1000],[390,844]]){
     await p.setViewportSize({width,height});
-    for(const page of ['index','hardware','controllers','calibration','sequence','log','tools','system']){
+    for(const page of ['index','hardware','controllers','safety','calibration','sequence','log','tools','system']){
      try {
      const route=page==='index'?'/':`/${page}.html`;
      const options={waitUntil:'domcontentloaded',timeout:45000};
      const link=p.locator(`nav a[href="${route}"], nav a[href^="${route}?"]`).first();
+     if (!await link.isVisible() && await p.locator('.ot-more').isVisible()) await p.locator('.ot-more').click();
      const response=p.url().startsWith(base+'/')
        ? (await Promise.all([p.waitForNavigation(options),link.click()]))[0]
        : await p.goto(base+route,options);
@@ -45,13 +46,13 @@ const base=process.argv[2]||'http://192.168.4.1',target=process.argv[3]||'esp32d
      if(page==='hardware')assert.deepEqual(await p.evaluate(()=>_checkGpioConflicts()),[], 'valid connector inventory must not report GPIO conflicts');
      if(page==='sequence')await p.waitForFunction(()=>typeof _seqLoading!=='undefined'&&!_seqLoading&&!document.querySelector('main').inert,null,{timeout:30000});
      if(page==='log')await p.waitForFunction(()=>{const body=document.getElementById('log-body');const empty=body?.querySelector('.empty-msg');return body?.querySelectorAll('tr').length>0&&(!empty||/^No events/i.test(empty.textContent));},null,{timeout:15000});
-     if(['system','controllers'].includes(page))await p.waitForFunction(()=>typeof cfg!=='undefined'&&cfg.profile_id&&typeof _fieldSnap!=='undefined'&&Object.keys(_fieldSnap).length>0,null,{timeout:30000});
+     if(['system','controllers','safety'].includes(page))await p.waitForFunction(()=>typeof cfg!=='undefined'&&cfg.profile_id&&typeof _fieldSnap!=='undefined'&&Object.keys(_fieldSnap).length>0,null,{timeout:30000});
      const loadMessage=await p.evaluate(()=>document.getElementById('save-msg')?.textContent||document.getElementById('save-status')?.textContent||'');assert(!/Load failed/i.test(loadMessage),`${page}: ${loadMessage}`);
      await p.waitForTimeout(600);
      const layout=await p.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,title:document.title}));
      assert(layout.title,`missing title ${page}`);assert(layout.scroll<=width+1,`${name} ${page} ${width}: horizontal overflow ${layout.scroll}`);
      assert.deepEqual(errors,[],`${name} ${page}: JS errors`);assert.deepEqual(writes,[],`${name} ${page}: unexpected write`);
-     if(width===1024&&['hardware','controllers','sequence','system'].includes(page))await p.screenshot({path:`${out}/${name}-${page}-landscape.png`});
+     if(width===1024&&['hardware','controllers','safety','sequence','system'].includes(page))await p.screenshot({path:`${out}/${name}-${page}-landscape.png`});
      results.push({browser:name,page,width,height,passed:true});console.log(`${target} ${name} ${width}x${height} ${page}: connected, clean layout, no JS errors/writes`);
      } catch(error) {
       const state=await p.evaluate(()=>({url:location.href,ready:document.readyState,connection:document.getElementById('conn-label')?.textContent,applyData:typeof applyData,config:typeof cfg,mode:typeof runtimeMode==='undefined'?null:runtimeMode,saveMessage:document.getElementById('save-msg')?.textContent,body:document.body.innerText.slice(0,1800),scripts:[...document.scripts].map(s=>({src:s.src,length:s.textContent.length}))})).catch(e=>({error:e.message}));

@@ -164,7 +164,7 @@ const port=12100+Math.floor(Math.random()*300),base=`http://127.0.0.1:${port}`;
     const remoteEdit=rx=>state=>{state.hardware.mavlink={enabled:true,tx_pin:17,rx_pin:rx,baud:115200,interval_ms:100,allow_commands:false,system_id:1,component_id:200,controller_system:255,controller_component:190,input_timeout_ms:500};};
     for(const [rx,name] of [[-1,'mavlink-monitoring'],[16,'mavlink-receiver']]){
       await load(1,'system',{edit:remoteEdit(rx)});
-      const selector='details.config-group:has(.group-title:text-is("MAVLink connection"))';
+      const selector='details.config-group:has(.group-title:text-is("MAVLink"))';
       await open(selector);await shot(name,selector);
     }
     // Verify both cumulative development-board plans in the actual Hardware UI.

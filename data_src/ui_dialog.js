@@ -769,7 +769,7 @@
     [/relight/i,'#cf-rl_en','Automatic relight'],
     [/Oil Arm|startup oil-pressure minimum/i,'/sequence.html#oil-arm-min','Startup oil pressure in Sequence'],
     [/Normal Running Oil Pressure|Running Oil \(/i,'/controllers.html#oil-pressure-control','Normal running oil pressure'],
-    [/Low-Pressure Limit|Running Low-Pressure (?:Limit|Shutdown)|Running Oil Min|oil pressure fault|General oil pressure protection/i,'/controllers.html#oil-pressure-protection','Running low-pressure limit'],
+    [/Low-Pressure Limit|Running Low-Pressure (?:Limit|Shutdown)|Running Oil Min|oil pressure fault|General oil pressure protection/i,'/safety.html#oil-pressure-protection','Running low-pressure limit'],
     [/Pre-Start EGT/i,'#cf-sf_hs','Pre-start temperature'],
     [/STARTUP EGT limit|startup hard EGT/i,'#cf-sf_st','STARTUP EGT limit'],
     [/EGT Soft/i,'#cf-tot_safe_margin','Temperature warning margin'],
@@ -785,9 +785,9 @@
   ];
   const relatedRoutes = [
     [/Pulsed Starter Assist threshold/i,'/sequence.html#starter-target','StarterSpin N1 target in Sequence'],
-    [/Startup oil-pressure minimum.*Running Low-Pressure (?:Limit|Shutdown)/i,'/controllers.html#oil-pressure-protection','Running low-pressure limit'],
+    [/Startup oil-pressure minimum.*Running Low-Pressure (?:Limit|Shutdown)/i,'/safety.html#oil-pressure-protection','Running low-pressure limit'],
     [/Normal Running Oil Pressure.*Full-Throttle Oil Pressure/i,'/controllers.html#oil-pressure-control','Full-throttle oil pressure'],
-    [/Normal Running Oil Pressure.*Running Low-Pressure (?:Limit|Shutdown)/i,'/controllers.html#oil-pressure-protection','Running low-pressure limit'],
+    [/Normal Running Oil Pressure.*Running Low-Pressure (?:Limit|Shutdown)/i,'/safety.html#oil-pressure-protection','Running low-pressure limit'],
     [/Governor target plus/i,'#controller-overview','N2 controller']
   ];
   window.OTValidationLinks = messages => {
@@ -858,7 +858,8 @@
         // Keep this conservative: these are browser activity marks, never a
         // substitute for the operator's physical verification.
         const invalidates = {
-          hardware: ['config', 'calibration', 'sequence', 'tools'],
+          hardware: ['config', 'calibration', 'sequence', 'tools', 'safety'],
+          safety: ['tools'],
           config: ['tools'],
           calibration: ['tools'],
           sequence: ['tools']

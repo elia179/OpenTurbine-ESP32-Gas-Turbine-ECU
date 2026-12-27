@@ -436,7 +436,7 @@ async function serveStatic(urlPath, res) {
     '/redirect',
     '/canonical.html'
   ]);
-  const requested = (urlPath === '/' || portalPaths.has(urlPath)) ? '/index.html' : urlPath;
+  const requested = (urlPath === '/' || portalPaths.has(urlPath)) ? '/index.html' : urlPath === '/safety.html' ? '/controllers.html' : urlPath;
   const cleaned = path.normalize(requested).replace(/^(\.\.[/\\])+/, '');
   const filePath = path.join(root, cleaned);
   if (!filePath.startsWith(root)) return sendText(res, 403, 'Forbidden');

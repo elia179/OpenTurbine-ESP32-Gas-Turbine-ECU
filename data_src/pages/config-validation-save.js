@@ -32,7 +32,7 @@ function oilPressureTargetWarnings() {
     const targetDescription = Number(loop.target_source)===4 && variable ? ' pressure variable can reach '+minimum+' bar, below' : ' running pressure target ('+minimum+' bar) is below';
     return [{index, msg:controllerChannelName(pump)+targetDescription+' its enabled low-pressure limit ('+limit+' bar).',
       links:[{url:'/controllers.html#oil-loop-controller-'+index,label:'Open '+controllerChannelName(pump)+' pressure target'},
-             {url:'/controllers.html#oil-loop-protection-'+index,label:'Open '+controllerChannelName(pump)+' low-pressure protection'}]}];
+             {url:'/safety.html#oil-loop-protection-'+index,label:'Open '+controllerChannelName(pump)+' low-pressure protection'}]}];
   });
 }
 function preStartTemperatureWarning(settings) {
@@ -60,14 +60,14 @@ function hasStartupWarningStep(name) { return (hwCfg.startup_seq || []).includes
 // Reads values directly from the form inputs so they stay in sync.
 const INLINE_WARNING_DESTINATIONS = {
   'warn-preignrpm':'/sequence.html#starter-target',
-  'warn-idlelimit':'#cf-di_tr', 'warn-n1-pullback-trip':'#cf-pb_n1e',
+  'warn-idlelimit':'#cf-di_tr', 'warn-n1-pullback-trip':'/safety.html#cf-pb_n1e',
   'warn-governor-zero':'#controller-overview', 'warn-standby-oil-rpm':'#cf-so_rl',
   'warn-standby-oil-output':'#cf-so_fp', 'warn-standby-oil-device':'#cf-so_oid',
   'warn-standby-oil-loop':'/controllers.html#controller-overview',
-  'warn-ab-main-fuel-floor':'#cf-ab_mo', 'warn-n2-pullback-trip':'#cf-pb_n2e',
+  'warn-ab-main-fuel-floor':'#cf-ab_mo', 'warn-n2-pullback-trip':'/safety.html#cf-pb_n2e',
   'warn-n2-governor-trip':'#controller-overview', 'warn-n2-cluster-trip':'/system.html#cf-cl_n2',
-  'warn-prestart-egt-limit':'#cf-sf_hs', 'warn-tot-zero':'#cf-tot_limit',
-  'warn-tit-zero':'#cf-sf_tit', 'warn-oil-zero':'/controllers.html#oil-pressure-protection'
+  'warn-prestart-egt-limit':'/safety.html#cf-sf_hs', 'warn-tot-zero':'/safety.html#cf-tot_limit',
+  'warn-tit-zero':'/safety.html#cf-sf_tit', 'warn-oil-zero':'/safety.html#oil-pressure-protection'
 };
 
 // OT_CONTROLLERS_ONLY_END
@@ -123,7 +123,7 @@ function runValidation() {
     warnings.push({
       section: 'Idle',
       key:     'warn-idlelimit',
-      msg:     '⚠ Idle target is at or above the selected shaft’s configured maximum. Review the target and the shaft limit in Shutdown & Protection.'
+      msg:     '⚠ Idle target is at or above the selected shaft’s configured maximum. Review the target and the shaft limit in Safety.'
     });
   }
 
@@ -318,7 +318,7 @@ function runValidation() {
 
 // Hook runValidation into all number inputs after form render
 function hookValidation() {
-  document.querySelectorAll('#cfg-form input[type="number"]').forEach(inp => {
+  document.querySelectorAll(':is(#cfg-form,#internal-variables) input[type="number"]').forEach(inp => {
     inp.addEventListener('input', runValidation);
   });
 }
@@ -674,7 +674,7 @@ async function saveConfig() {
   if (CONFIG_SURFACE === 'system') {
     // Legacy or future-hardware values elsewhere on System must not block an
     // unrelated Appearance save. Validate only controls changed in this edit.
-    const invalid = Array.from(document.querySelectorAll('#cfg-form input:invalid, #cfg-form select:invalid'))
+    const invalid = Array.from(document.querySelectorAll('#cfg-form input:invalid, #cfg-form select:invalid, #internal-variables input:invalid'))
       .find(element => {
         if(!element.classList.contains('field-changed'))return false;
         const validity=element.validity;
@@ -759,13 +759,21 @@ function _cancelSaveRecap() {
 async function _saveControllerChanges(payload, saveMsg, confirmButton) {
   if (typeof stopGlobalTelemetry === 'function') stopGlobalTelemetry();
   await new Promise(resolve => setTimeout(resolve, 150));
-  const hardwarePatch = {
-    controllers: JSON.parse(JSON.stringify(hwCfg.controllers || {})),
-    safety: JSON.parse(JSON.stringify(hwCfg.safety || {})),
-    oil_loops: JSON.parse(JSON.stringify(hwCfg.oil_loops || []))
-  };
-  if(JSON.stringify(hwCfg.variables || []) !== JSON.stringify(_controllerHardwareSnap.variables || []))
-    hardwarePatch.variables = JSON.parse(JSON.stringify(hwCfg.variables || []));
+  // The hardware API merges objects but replaces whole arrays. Never send
+  // a stale copy of the other editor's settings with an unrelated save.
+  const hardwarePatch = {};
+  const section = safetyPage ? 'safety' : 'controllers';
+  const before = _controllerHardwareSnap[section] || {};
+  const delta = Object.fromEntries(Object.entries(hwCfg[section] || {}).filter(([k,v])=>before[k]!==v));
+  if(Object.keys(delta).length) hardwarePatch[section]=delta;
+  if(!safetyPage && !OTConfigEqual(hwCfg.variables||[],_controllerHardwareSnap.variables||[]))
+    hardwarePatch.variables = hwCfg.variables || [];
+  if(!OTConfigEqual(hwCfg.oil_loops||[],_controllerHardwareSnap.oil_loops||[])){
+    const r=await fetch('/api/hardware',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(!r.ok || !OTConfigEqual((await r.json()).oil_loops||[],_controllerHardwareSnap.oil_loops||[]))
+      throw Error('Oil controller settings changed or could not be verified. Reload before saving.');
+    hardwarePatch.oil_loops=hwCfg.oil_loops||[];
+  }
   if(window._otControllerCleanupReview?.length){
     const response=await fetch('/api/hardware',{cache:'no-store',signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error('Could not read the current sequence; nothing has been written');
@@ -778,12 +786,12 @@ async function _saveControllerChanges(payload, saveMsg, confirmButton) {
   const expectedEcu = window.OTConfigEditor.requireEcu();
   const {response, data} = await window.OTSaveHardwarePatch(hardwarePatch, 'controllers', payload, expectedEcu);
   const rebooting = data.reboot === true;
-  window.OTSetup?.mark('config', response);
+  window.OTSetup?.mark(safetyPage ? 'safety' : 'config', response);
   _clearDirty();
   window.OTShowSaveNotice(saveMsg, rebooting ? 'Saved — ECU restarting…' : window.OTSavedMessage(data));
   saveMsg.style.color = 'var(--green)';
   if (confirmButton) confirmButton.disabled = rebooting;
-  if (rebooting) window.OTShowRebootOverlay?.({returnPath:'/controllers.html', expectedEcu});
+  if (rebooting) window.OTShowRebootOverlay?.({returnPath:location.pathname, expectedEcu});
   else if (typeof startTelemetryBoot === 'function') startTelemetryBoot();
 }
 
@@ -869,7 +877,7 @@ async function _performConfigSave() {
     if (value !== undefined) setPath(payload, field.path, value);
 
   }));
-  if (_controllerRulesDirty) {
+  if (!safetyPage && _controllerRulesDirty) {
     payload.rules = JSON.parse(JSON.stringify(cfg.rules || []));
     payload.controller_schema = Number(cfg.controller_schema || 1);
   }
@@ -901,7 +909,7 @@ async function _performConfigSave() {
         ? 'Applying live changes…' : 'Saved — applying…';
       const applied = await window.OTConfirmConfigApply(d, expectedEcu);
       if (CONFIG_SURFACE === 'controllers' && d.persist !== 'deferred_until_safe') {
-        window.OTSetup?.mark('config', response);
+        window.OTSetup?.mark(safetyPage ? 'safety' : 'config', response);
       }
       // Firmware returns success after validation and queueing. Ordinary saves
       // are already durable; Developer-Mode live tuning is deliberately kept
@@ -920,7 +928,7 @@ async function _performConfigSave() {
         saveMsg.textContent = '✓ Saved — ECU rebooting…';
         saveMsg.style.color = 'var(--green)';
         if (cb) cb.disabled = true;
-        window.OTShowRebootOverlay?.({returnPath:CONFIG_SURFACE === 'system' ? '/system.html' : '/controllers.html', expectedEcu});
+        window.OTShowRebootOverlay?.({returnPath:location.pathname, expectedEcu});
         return;
       }
       window.OTShowSaveNotice(saveMsg, d.warn ? 'Saved — ' + d.warn :

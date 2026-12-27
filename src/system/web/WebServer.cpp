@@ -3276,6 +3276,8 @@ void WebServer::_setupRoutes() {
         req->redirect("/controllers.html");
     });
     registerPage("/controllers.html", "/controllers.html.gz");
+    // Separate documents and saves, one compressed editor on flash.
+    registerPage("/safety.html", "/controllers.html.gz");
     registerPage("/system.html", "/system.html.gz");
     registerPage("/sequence.html", "/sequence.html.gz");
     registerPage("/log.html", "/log.html.gz");

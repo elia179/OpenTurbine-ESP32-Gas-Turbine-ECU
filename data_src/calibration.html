@@ -5,9 +5,63 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101012">
 <title>OpenTurbine — Calibration</title>
-<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}</style>
+<style data-ot-loading>
+html { background:#101012; color:#f5f5f7 }
+html[data-theme=ember] { background:#14100e }
+html[data-theme=slate] { background:#0e1519 }
+html[data-theme=midnight] { background:#0d1020 }
+html[data-theme=contrast] { background:#000 }
+html[data-theme=daylight] { background:#f4f3f0; color:#1b1917 }
+html:not(.ot-theme-ready) body { visibility:hidden }
+html:not(.ot-theme-ready)::before {
+  content:"Loading…";
+  position:fixed;
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  font:600 .94rem system-ui,sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.ot-theme-ready)::before { animation:otLoading 1s ease-in-out infinite alternate }
+  @keyframes otLoading { to { opacity:.55 } }
+}
+@media (scripting:none) { html:not(.ot-theme-ready)::before { content:"Enable JavaScript to use the ECU interface." } }
+</style>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
+/* OT_BOOT */
+// Inlined by build_web_sources.py. Keep the first request behind the HTML
+// transfer, including when a browser preloads ordinary script tags.
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.inert = true;
+  window.OTReadAsset = async url => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 450));
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(8000)});
+        if (response.ok) {
+          const text = await response.text();
+          if (text) return text;
+        }
+      } catch {}
+    }
+    throw Error(url);
+  };
+  try {
+    const s = document.createElement('script');
+    s.setAttribute('data-ot-version','20261127a');
+    s.setAttribute('data-ot-app','true');
+    s.text = await OTReadAsset('/theme.js?v=20261127a');
+    document.head.appendChild(s);
+    if (!window.OTBoot) throw Error('Theme unavailable');
+    await OTBoot;
+  } catch {
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.replaceChildren(document.querySelector('nav'));
+    document.body.insertAdjacentHTML('beforeend', '<p role="alert">Could not load the ECU interface. Check the connection.</p><button onclick="location.reload()">Reload interface</button>');
+  } finally {
+    document.body.inert = false;
+  }
+}, {once:true});
+/* OT_END */</script>
 </head>
 <body>
 <nav>
@@ -25,6 +79,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <div class="cfg-workspace-card calibration-workspace">
     <div class="calibration-workspace-head">
       <h1 class="cfg-workspace-title">Calibration</h1>
+      <span id="calibration-jump-count"></span>
       <div class="unit-controls" role="group" aria-label="Display units">
         <span>Units</span>
         <button id="unit-temp-btn" type="button" onclick="changeCalibrationUnits('temperature')">°C</button>
@@ -35,10 +90,10 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       <select id="calibration-jump" aria-label="Jump to calibration" title="Jump to a fitted sensor or actuator" onchange="jumpToCalibration(this.value)">
         <option value="">Jump to calibration…</option>
       </select>
-      <span id="calibration-jump-count"></span>
+      <button type="button" onclick="document.querySelectorAll('.cal-folded').forEach(row=>foldCalibration(row,false))">Expand all</button>
     </div>
     <p id="calibration-empty" hidden>No calibration is available for the saved setup. <a href="/hardware.html">Review fitted hardware</a>.</p>
-    <small id="calibration-save-note" hidden>Save each calibration in its card. Some calibrations require an ECU restart.</small>
+    <small id="calibration-save-note" hidden>Save per card. Some changes restart the ECU.</small>
   </div>
 
   <div class="sensor-row" id="thrust-cal-row" style="display:none">
@@ -52,7 +107,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 
   <!-- Minimum reliable main-fuel-metering output calibration -->
   <div class="sensor-row" id="fuelpump-min-cal-row" style="display:none">
-    <div class="sensor-name">Minimum Reliable Fuel-Metering Output</div>
+    <div class="sensor-name">Main fuel</div>
     <div class="wizard" id="fuelpump-min-tools">
       <div class="wizard-title">Find the lowest output that meters fuel reliably</div>
       <div class="wizard-steps">
@@ -87,7 +142,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div class="bar-range"><span data-pressure-label="0">0 bar</span><span data-pressure-label="6">6 bar</span></div>
 
     <div class="wizard">
-      <div class="wizard-title">Oil Pressure Calibration</div>
+      <div class="wizard-title">Set the pressure reference</div>
 
       <label id="oil-pump-assisted-option" hidden><input type="checkbox" id="oil-pump-assisted" onchange="oilCalibrationModeChanged()"> Also calibrate the oil pump’s minimum output</label>
       <p id="oil-cal-mode-note" hidden>Keep this page open while running the oil pump.</p>
@@ -559,7 +614,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div class="bar-track"><div class="bar-fill" id="bar-th" style="width:0%"></div></div>
     <div class="bar-range"><span id="th-lo">—</span><span id="th-hi">—</span></div>
     <div class="wizard">
-      <div class="wizard-title">Throttle Input Min / Max Calibration</div>
+      <div class="wizard-title">Capture throttle endpoints</div>
       <div class="wizard-steps" id="th-wiz-steps"></div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
         <button id="btn-th-cap-min" onclick="captureThMin()">Capture Min</button>
@@ -804,6 +859,35 @@ function scheduleCalibrationJumpRefresh() {
     refreshCalibrationJump();
   });
 }
+function foldCalibration(row,fold) {
+  const title=row?.querySelector(':scope > .sensor-name');
+  if(!title)return;
+  if(fold && (pressurePumpSession || oilCalStarting || oilCalActive || _fpMinTestRunning ||
+      _oilMinSweep || _oilDutyKeepAlive || document.querySelector('[data-esc="cancel"]:enabled')))return;
+  row.classList.toggle('cal-folded',fold);
+  title.setAttribute('aria-expanded',String(!fold));
+}
+function calibrationGroup(id) {
+  return /^(throttle|idle|adc-switch)-cal-row$/.test(id) ? 'Operator inputs'
+    : /^(fuelpump-min-cal-row|esc-calibration)$/.test(id) ? 'Output setup'
+    : id.includes('current-cal-') ? 'Current sensors' : 'Sensors';
+}
+function groupCalibrations(){
+  const grid=document.createElement('div');
+  grid.className='cal-groups';
+  document.querySelector('.calibration-workspace').after(grid);
+  const rows=[...document.querySelectorAll('.sensor-row[id]')];
+  for(const labels of [['Operator inputs','Sensors'],['Current sensors','Output setup']]){
+    const stack=document.createElement('div');
+    grid.append(stack);
+    for(const label of labels){
+      const section=document.createElement('section'),title=document.createElement('h2');
+      title.textContent=label;
+      section.append(title,...rows.filter(row=>calibrationGroup(row.id)===label));
+      stack.append(section);
+    }
+  }
+}
 function refreshCalibrationJump() {
   const select = document.getElementById('calibration-jump');
   const wrap = document.getElementById('calibration-jump-wrap');
@@ -813,11 +897,36 @@ function refreshCalibrationJump() {
     .filter(row => row.style.display !== 'none')
     .map(row => ({
       id: row.id,
-      label: (row.querySelector('.sensor-name')?.textContent || row.id)
+      label: (row.dataset.calLabel || row.querySelector('.sensor-name')?.textContent || row.id)
         .replace(/\s+/g, ' ').trim()
     }));
-  select.replaceChildren(new Option('Jump to calibration…', ''),
-    ...rows.map(row => new Option(row.label, row.id)));
+  const keyHint={'fuelpump-min-cal-row':'Minimum reliable output','esc-calibration':'Pulse range and ESC endpoints'};
+  const groups = new Map();
+  for (const {id,label} of rows) {
+    const row=document.getElementById(id),title=row.querySelector(':scope > .sensor-name');
+    if(title && !title.onclick){
+      row.querySelector('.sv-val[id]:not([id$="-raw"])')?.closest('.sv-item')?.classList.add('cal-reading');
+      if(keyHint[id]) {
+        const name=document.createElement('span'),hint=document.createElement('small');
+        name.textContent=row.dataset.calLabel=label;
+        hint.textContent=keyHint[id];
+        name.append(hint);
+        title.replaceChildren(name);
+      }
+      title.tabIndex=0;
+      title.setAttribute('role','button');
+      title.onclick=()=>foldCalibration(row,!row.classList.contains('cal-folded'));
+      title.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();title.click();}};
+      foldCalibration(row,rows.length>1 && !row.querySelector('.deep-link-target') && !row.classList.contains('deep-link-target'));
+    }
+    const key = calibrationGroup(id);
+    if (!groups.has(key)) groups.set(key,Object.assign(document.createElement('optgroup'),{label:key}));
+    groups.get(key).append(new Option(id==='fuelpump-min-cal-row'?label+' · '+keyHint[id]:label,id));
+  }
+  document.querySelectorAll('.cal-groups section').forEach(section=>{
+    section.hidden=!groups.has(section.firstElementChild.textContent);
+  });
+  select.replaceChildren(new Option('Jump to calibration…', ''), ...groups.values());
   if (rows.some(row => row.id === current)) select.value = current;
   const count = document.getElementById('calibration-jump-count');
   if (count) count.textContent = `${rows.length} fitted calibration${rows.length === 1 ? '' : 's'}`;
@@ -829,6 +938,7 @@ function jumpToCalibration(id) {
   const target = document.getElementById(id);
   if (!target || target.style.display === 'none') return;
   document.querySelectorAll('.deep-link-target').forEach(el => el.classList.remove('deep-link-target'));
+  foldCalibration(target.closest('.sensor-row'),false);
   target.classList.add('deep-link-target');
   target.scrollIntoView({behavior:'smooth', block:'start'});
 }
@@ -838,6 +948,7 @@ function revealCalibrationDeepLink() {
   const target = document.getElementById(id);
   if (!target || target.style.display === 'none') return;
   document.querySelectorAll('.deep-link-target').forEach(el => el.classList.remove('deep-link-target'));
+  foldCalibration(target.closest('.sensor-row'),false);
   target.classList.add('deep-link-target');
   requestAnimationFrame(() => target.scrollIntoView({behavior:'smooth', block:'center'}));
 }
@@ -866,7 +977,7 @@ function refreshOilTempCalMode(sensor) {
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('ot-ready', () => {
 (async () => {
   const settings = await window.OTReadJson('/api/config', {withEcu:true});
   const hardware = await window.OTReadJson('/api/hardware', {withEcu:true});
@@ -894,6 +1005,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderNamedSensorCalibration();
   renderEscCalibration(hw);
   renderOutputCurrentCalibrations(hw);
+  groupCalibrations();
   configureAdcVoltageControls();
   renderAdcSwitchCalibration();
   function labelCalibration(row, name) {
@@ -925,7 +1037,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(channels.length!==1 || !String(channels[0].name || '').trim()) continue;
     const name=channels[0].name.trim();
     const header=document.querySelector(`#${row}-cal-row .sensor-name`);
-    if(header) header.textContent=name + (row==='fuelpump-min' ? ' · Minimum Reliable Fuel-Metering Output' : ' current');
+    if(header) header.textContent=row==='fuelpump-min'?name:name+' current';
     labelCalibration(row,name);
   }
   for (const [purpose, key, fallback] of [
@@ -1162,7 +1274,7 @@ function abFlameFromTelemetryOrHardware(d) {
 }
 
 // Extend the global applyData after the deferred shared bootstrap has loaded
-// app.js. The listener registered in <head> runs first at DOMContentLoaded.
+// app.js. The shared loader installs it before ot-ready.
 const calibrationFrames = new EventTarget();
 const CALIBRATION_FRAME_TIMEOUT_MS = 800;
 let calibrationSnapshotId, calibrationFrameBoot;
@@ -1372,7 +1484,7 @@ window.applyData = function(d) {
 };
 window.applyData._calibrationExtended = true;
 }
-document.addEventListener('DOMContentLoaded', installCalibrationTelemetryExtension, { once:true });
+document.addEventListener('ot-ready', installCalibrationTelemetryExtension, { once:true });
 
 function bar(id, val, lo, hi, healthy) {
   const el = document.getElementById(id);
@@ -4061,7 +4173,7 @@ function savePendingPhaseTorqueCalibration() {
     document.getElementById('torque-phase-status').textContent = 'Captured running calibration saved in STANDBY.';
   });
 }
-document.addEventListener('DOMContentLoaded',showPendingPhaseTorqueCalibration,{once:true});
+document.addEventListener('ot-ready',showPendingPhaseTorqueCalibration,{once:true});
 function livePhaseTorqueDegrees() {
   if (!hasFreshCalibrationTelemetry() || live.torque_healthy !== true || !(Number(live.torque_phase_rpm) > 0) ||
       typeof live.torque_raw !== 'number' || !Number.isFinite(live.torque_raw)) return null;

@@ -320,12 +320,18 @@ All switch inputs use the same fixed 20 ms debounce; there is no debounce adjust
 
 ## First setup
 
+On phones and narrow screens, use the bottom bar for **Dashboard**, **Hardware**, **Sequence** and **Tools**. Open **More** for **Calibration**, **Controllers**, **Log** and **System**. On wider screens all eight pages are at the top.
+
+On **Dashboard**, the engine status and controls sit above the readings. Scroll to the bottom for **Edit cards**, **Reset peaks** and display settings.
+
+In **Hardware**, use the section links on narrow screens to jump to outputs, communications or buses. Select a device row to see its settings and usage. In **Sequence**, **Add block** opens the new step at the end of the sequence. Select a numbered step to open its settings and actions. Drag the grip to change its position. In **Tools**, select the test name to edit its settings. **Run** starts the test confirmation.
+
 Work by task rather than visiting every tab once. Follow this order with hazardous load power isolated:
 
 1. **Hardware** — add the actual devices, select interfaces and resolve connection conflicts.
 2. **Calibration / Dashboard** — verify and calibrate each measurement before using it for automatic control.
 3. **Tools / actuator calibration** — prove output polarity and safe states, then measure usable pump ranges on a suitable isolated rig.
-4. **Controllers** — define normal output ownership, targets and independent protections using the verified inputs and actuator ranges.
+4. **Controllers** — define output ownership and targets. Save, then open **Safety** to configure independent protections.
 5. **Sequence** — configure ordered transitions, finite waits and the handover to normal control.
 6. **Dashboard / Tools** — prove normal dry operation, STOP, timeouts and configured failure responses.
 7. **System** — save a complete engine-file backup at the verified milestone. Set identity/Wi-Fi security early; revisit runtime and communications when needed.
@@ -348,7 +354,7 @@ This is the literal path from an unopened board to a dry-tested ECU.
 8. **Check and calibrate inputs.** Power sensors only. Compare raw and engineering readings with independent references; capture throttle endpoints. Do not enable automatic control/protection from an unproven measurement.
 9. **Test output signals.** With load energy isolated, use short Tools tests and a meter/test indicator to confirm polarity, endpoints and return to the safe state.
 10. **Measure actuator ranges.** On suitable separate pump/flow rigs, use short individual tests and the Calibration wizards to establish reliable minimums. Keep fuel and ignition separated from the engine.
-11. **Configure normal control and safety.** In Controllers, select each output's owner, its calibrated feedback/command source, authority and independent protection. Review ECU-wide System settings as applicable.
+11. **Configure normal control and safety.** In Controllers, select each output's owner, its calibrated feedback/command source, and authority. Save Controllers, then configure independent protection on **Safety**. Review ECU-wide System settings as applicable.
 12. **Review sequences.** Confirm startup/shutdown order, finite sensor waits, abort results and output-ownership handover.
 13. **Save and reopen.** Verify that the Hardware, calibration, Controllers and both sequence paths retain the intended choices before dry testing.
 14. **Test every stop path.** Verify web STOP, physical STOP, loss-of-signal behavior, and fuel shutoff. Do not continue if any stop path is ambiguous.
@@ -381,7 +387,7 @@ On OpenTurbine PCB V2, a software restart can trip the external driver latch. If
 
 ### 2. Controllers and System
 
-Open **Controllers**, which starts in **Configured system**. Begin from the output: confirm what controls it, the relevant mapping or target, local response tuning, and its safety overrides. Use **Explore all features** to inspect future options and **Changed** to review pending edits. Then open **System** for ECU-wide runtime, communications, logging, display, and housekeeping settings. Example suggestions are editable examples only; they are not safe values for your turbine.
+Open **Controllers**, which starts in **Configured system**. Begin from the output: confirm what controls it, the relevant mapping or target, local response tuning, and its safety overrides. Use **Explore all features** to inspect future options and **Changed** to review pending edits. Save the controller settings before switching pages. **Safety** has its own search, change review, Save and Discard controls. On narrow screens, open **More → Safety**. Then open **System** for ECU-wide runtime, communications, logging, display, and housekeeping settings. Example suggestions are editable examples only; they are not safe values for your turbine.
 
 Review at least:
 
@@ -411,7 +417,7 @@ Treat N2 protection as a chain of separate functions, not one interchangeable RP
 
 A Main Fuel or propeller-pitch controller that holds shaft speed can select **Variable input** for its target. Choose **Use idle RPM** when Automatic Idle uses the same shaft. While the controller is active, the low endpoint follows the configured idle RPM up to **Target at input high**. The link below the checkbox opens the Automatic Idle RPM target. The controller uses the saved low target if the matching idle setup is unavailable. Clear the checkbox in the low target field to edit that saved value.
 5. **Check other N2 consumers.** An N2-based automatic-idle target and an external-cluster N2 warning should also remain below the hard trip.
-6. **Review N2 overspeed enabled in Controllers.** Hardware records the fitted N2 input; Controllers exposes the enable switch and RPM limit together. START is blocked if the safety is enabled with no fitted N2 source or a zero hard limit.
+6. **Review N2 overspeed in Safety.** Hardware records the fitted N2 input; Safety exposes the enable switch and RPM limit together. START is blocked if the safety is enabled with no fitted N2 source or a zero hard limit.
 7. **Prove the shutdown path without fuel.** Apply an N2 test signal first below and then above the configured trip. Verify the ECU enters shutdown/fault and physically removes fuel, ignition, and relevant actuator demand.
 
 The Dashboard N2 gauge uses the configured hard-limit value as its scale, even when N2 overspeed protection is disabled. In that case its colors are a **visual advisory only**: no red shutdown marker is drawn and the ECU does not trip at that value. The gradual governor and pullback settings remain separate. The Event Log records an N2 over-speed fault separately from N1 overspeed only when the N2 protection is enabled.
@@ -419,7 +425,7 @@ The Dashboard N2 gauge uses the configured hard-limit value as its scale, even w
 ### Controller and limiter behavior
 
 - **Throttle slew** limits how quickly effective fuel/throttle demand can rise or fall. Verify both directions with the turbine unfueled. Emergency shutdown bypasses normal gradual movement and commands the safe state immediately.
-- **N1, N2, EGT, P1, P2, and torque protection** is presented as one expandable card per measurement under **Controllers → Shutdown & Protection → Fuel Limiting & Hard Shutdowns**. Each card keeps gradual fuel reduction beside its independent hard shutdown. The soft point begins intervention. At the full point, strength 1.0 reaches the configured Minimum Fuel During Gradual Protection; lower strength is gentler and greater than 1 reaches the floor sooner. When several are active, the lowest permitted fuel ceiling wins. Gradual reduction lowers the fuel ceiling; it never replaces the hard shutdown.
+- **N1, N2, EGT, P1, P2, and torque protection** is presented as one expandable card per measurement under **Safety → Fuel Limiting & Hard Shutdowns**. Each card keeps gradual fuel reduction beside its independent hard shutdown. The soft point begins intervention. At the full point, strength 1.0 reaches the configured Minimum Fuel During Gradual Protection; lower strength is gentler and greater than 1 reaches the floor sooner. When several are active, the lowest permitted fuel ceiling wins. Gradual reduction lowers the fuel ceiling; it never replaces the hard shutdown.
 - **Predictive limit protection** projects N1/N2 speed, P1/P2 pressure, selected TOT/TIT, and torque from their measured rise rates, then begins a gentler approach before the current reading reaches the soft point. Start with reactive/simple behavior unless predictive tuning has been validated on the engine.
 - **Sensor timing** is tied to real samples rather than Dashboard/control-loop refreshes. Shaft pulse inputs average over a longer window at low pulse rates and automatically publish faster as speed rises. Pressure, torque, and temperature rates update only when their driver reports a new measurement, so increasing the web refresh rate does not change controller behavior.
 - **Automatic Idle Control** trims fuel near idle using one selected N1, N2, P1, or P2 source. N1/N2 speed control is the normal proven approach; P1/P2 control is explicitly experimental. RPM and pressure sources have separate target, deadband, and disengagement values. Switch it off in **Controllers → Fuel-metering support → Idle → Automatic Idle**, then save. An independent Idle Input, a retained startup **Set Main Fuel for Idle** demand, and the Main Fuel controller's **Fuel at minimum throttle** may still impose a fuel floor. Inspect those separately; the pump's minimum reliable command is not an idle-speed target. Verify the selected sensor is calibrated and that disconnecting it enters reduced-power mode without a fuel increase.
@@ -466,10 +472,10 @@ The dedicated AB command may be a native analog/RC input or an addressable regis
 
 ### Dashboard, health indications, and logs
 
-- **Numbers:** normal text (white in dark themes), or red at a configured critical boundary. Oil/fuel pressure and battery readings no longer use green or yellow numbers. A red advisory is not proof that automatic shutdown is enabled.
+- **Reading colors** apply to both trend and bar cards. A reading turns amber within 10% of an applicable limit and red when it reaches or crosses that limit. The color alone does not mean automatic shutdown is enabled. A recorded peak, control target or display range does not trigger a color change.
 - **Health dots:** show whether a fitted sensor is usable. Do not trust a retained reading with a failed health indication.
 - **Upper-limit bars:** the configured value defines the scale even with protection off. The bar reaches 90% width at that value, leaving room for overshoot; it becomes yellow by 80% of the value and red at the value. Only enabled protection adds a red shutdown marker. With no configured value, the bar is hidden.
-- **Minimum limits:** oil pressure, fuel pressure and battery show the reading and minimum. The number is red at or below the applicable minimum. Oil/fuel-pressure indications apply only in RUNNING.
+- **Minimum limits:** oil pressure, fuel pressure and battery show the reading and minimum. The number is red at or below the applicable minimum. Tap the oil pressure card to see available pressure targets, the run minimum and settings links. Tap again to close.
 - **Sensor bars and trends:** pressure, voltage, current, flow, thrust, torque and additional continuous inputs show a labelled display scale and up to 30 recent valid samples at 1 Hz. Select the scale below a bar to set Low/High in the displayed units, or restore auto scaling. A fixed scale is remembered only in this browser. It is not a calibration, warning or shutdown setting; an off-scale value is labelled **outside view** rather than silently changing the fixed scale. Sensor faults clear the trace. Switches remain On/Off indicators.
 - **Temperature:** only the selected primary TOT or TIT source uses the engine-temperature reference; STARTUP uses its configured startup reference.
 - **Outputs:** bars show commanded percentage, not verified flow, movement or safety status. Optional sensor cards appear only for fitted sources.
@@ -478,7 +484,9 @@ Dashboard indications do not replace independent instruments or physical shutdow
 
 **Fullscreen** on the Dashboard hides browser chrome on supported browsers, including Android Chrome. Tap **Exit fullscreen** or use the browser/system exit gesture to leave it. Fullscreen requires a tap and is not automatically restored after navigation or reopening the browser. Unsupported browsers do not show the button.
 
-Use **Edit cards** to hide unneeded cards or follow a card's limit-setting link. TOT and TIT cards also link to the separate STARTUP EGT limit; both running and startup EGT limits live under Controllers → Turbine temperature, beside the overtemperature safety switch that governs automatic shutdown. Saved positive P1, P2 and torque shutdown limits also supply Dashboard advisory scales, markers and approach colours; automatic protection remains independently enabled. Without a positive limit, automatic or manually selected display range applies. **Arrange cards** switches from the default named groups to one **Your dashboard** section: drag cards by their grip, or focus a grip and use the up/down arrow keys. Engine controls and state, sequence progress, run summaries, the commissioning guide, and auxiliary input/output cards can join this order. START/STOP controls cannot be hidden. The full-width **Warnings appear here** strip is visible in Edit cards and can be moved below instruments. Its empty placeholder disappears outside edit mode; active warnings appear together at that saved position. The warnings area cannot be hidden, resized or reduced, and keeps the existing warning links and fault actions. Existing personal layouts initially keep warnings at the top until you move them. Instrument-specific limit markers remain with their instrument cards. Each numeric card offers **Normal** (the current appearance), **Reduced** (no sparkline), or **Minimal** (reading and unit, with its name and health still visible). **Size** selects Small, Medium, or Wide in the custom grid; Original retains the existing width in a default group and uses half width in the custom grid. Selecting a size opens the custom arrangement automatically. Small cards can share a row on phones; wider cards fit the available screen. Hidden sparklines skip drawing and use only the existing browser history, without extra ECU polling. **Restore default layout** restores the named groups, their original card order, all hidden cards, sizes, and Normal detail. Card layout stays in this browser at the same ECU address across updates. Before changing browsers or clearing site data, use **System → Download backup**. Choose **Restore dashboard only** on the destination browser and select that file to recover card positions, sizes, detail, hidden cards, units, display ranges, theme and auto-scroll without restarting the ECU. Reload open dashboard tabs. Engine restore leaves browser preferences alone. Older backups and Setup Tool downloads lack browser settings. Keep the file private because it contains the Wi-Fi password.
+When you resize or move dashboard cards, each row shares the available width and matches the height of its tallest card. A Wide card occupies its own row. Your saved order stays the same.
+
+In **Edit cards**, use **Graph** on each supported sensor card to select **Sparkline**, **Bar** or **Both**. Normal detail lets you choose. Reduced detail uses a bar and Minimal hides graphs. Choices stay in this browser. Use **Edit cards** to hide unneeded cards or follow a card's limit-setting link. TOT and TIT cards also link to the separate STARTUP EGT limit; both running and startup EGT limits live under Safety → Turbine temperature, beside the overtemperature safety switch that governs automatic shutdown. Saved positive P1, P2 and torque shutdown limits also supply Dashboard advisory scales, markers and approach colours; automatic protection remains independently enabled. Without a positive limit, automatic or manually selected display range applies. **Arrange cards** switches from the default named groups to one **Your dashboard** section: drag cards by their grip, or focus a grip and use the up/down arrow keys. Engine controls and state, sequence progress, run summaries, the commissioning guide, and auxiliary input/output cards can join this order. START/STOP controls cannot be hidden. The full-width **Warnings appear here** strip is visible in Edit cards and can be moved below instruments. Its empty placeholder disappears outside edit mode; active warnings appear together at that saved position. The warnings area cannot be hidden, resized or reduced, and keeps the existing warning links and fault actions. Existing personal layouts initially keep warnings at the top until you move them. Instrument-specific limit markers remain with their instrument cards. Each numeric card offers **Normal** (the current appearance), **Reduced** (no sparkline), or **Minimal** (reading and unit, with its name and health still visible). **Size** selects Small, Medium, or Wide in the custom grid; Original retains the existing width in a default group and uses half width in the custom grid. Selecting a size opens the custom arrangement automatically. Small cards can share a row on phones; wider cards fit the available screen. Hidden sparklines skip drawing and use only the existing browser history, without extra ECU polling. **Restore default layout** restores the named groups, their original card order, all hidden cards, sizes, and Normal detail. Card layout stays in this browser at the same ECU address across updates. Before changing browsers or clearing site data, use **System → Download backup**. Choose **Restore dashboard only** on the destination browser and select that file to recover card positions, sizes, detail, hidden cards, units, display ranges, theme and auto-scroll without restarting the ECU. Reload open dashboard tabs. Engine restore leaves browser preferences alone. Older backups and Setup Tool downloads lack browser settings. Keep the file private because it contains the Wi-Fi password.
 
 In **Tools → Settings**, choose the duration for each timed test and the output percentage for variable pumps, starter, cooling fan, bleed valve and propeller pitch. For example, set **Main Fuel Output Test** to 15 seconds and 34%, then save. Check the displayed demand and duration before starting the test. **Main Fuel Prime** operates the shutoff valve separately. Relays switch fully on for the chosen duration. Additional variable outputs have a level field on their test card and share a timer. Ignition tests follow the settings in Hardware.
 
@@ -491,6 +499,8 @@ New custom steps retain their names in the event log even after a rename. Older 
 After a run, the summary reports available duration, peaks, and the minimum healthy oil pressure measured while RUNNING. Select the run summary to open the latest completed run in **Log**, even if it lasted less than a second. New **Set Output** entries show the device name and requested state or percentage at the time of the command. A completed command does not prove that the device responded. Older entries may show only **Set Output**.
 
 Use **Log** to review fault and configuration events and configure Session Data. CSV row interval, event-snapshot interval, standby snapshots, and all session channel selection—including P1/P2, torque and calculated shaft power, and starter demand—are owned by this page. The ECU buffers samples in RAM and writes the CSV to flash after reaching Standby or Fault. If the full buffer is unavailable, the ECU tries a smaller one. When the buffer fills, the newest samples replace the oldest. If capture cannot start, the dashboard reports the CSV problem separately from engine faults. Temperatures are stored to 0.1 °C, pressures/voltages/currents to 0.01 of their base unit, torque/thrust to 0.01 Nm/N, and normalized output demand to 0.1%. RPM, timestamps, timing diagnostics, flow, calculated shaft power and general calibrated channels retain their original representation. A compact field outside its encodable range, or an invalid reading, retains its original float instead of clipping or wrapping. Fewer selected channels and a longer interval extend the captured time. The **Recording memory** field shows the approximate maximum duration in minutes for the selected channels and interval, including unsaved edits. Float fallbacks consume more bytes and shorten that window. Event records also share a fixed byte budget rather than reserving worst-case space per event. Choose an interval that covers the part of the run you need, and export important evidence before factory reset or a clean installation.
+
+Opening a session preview selects all recorded chart channels. Clear individual checkboxes to focus on fewer traces. Opening another recording selects all its channels again.
 
 Select named switches and generic automation inputs under **Additional readings** in Session Data. Switches record `0` for OFF and `1` for ON. Generic numeric inputs record their normalized 0–1 value. An unavailable input leaves an empty CSV cell.
 
@@ -570,6 +580,8 @@ Confirm that:
 
 Use dry runs with fuel physically disconnected before a fueled test.
 
+Open **Setup notes** to read new advisories. The count clears when you open the notes. Errors that block startup remain visible outside the notes.
+
 The editor also supports entry conditions, per-step enter/exit side actions, afterburner sequences, and bounded custom blocks. A custom condition can require continuous stability or measure its threshold relative to the reading at block entry. The three compressor-pressure buttons create guided versions of those checks; place them deliberately around ignition and light-off. Red structural errors block START. Yellow warnings identify a setup that needs review. **Setup notes** collects informational messages below them. You can save Shutdown and Afterburner edits before building Startup. START stays blocked while Startup is empty. Never use Bench Mode to make an invalid real-engine sequence appear acceptable.
 
 Each **Wait for External Input** card in Startup has its own **On timeout** setting. **Continue anyway** runs the card’s end actions and advances without waiting any longer. Use it only for optional signals. The built-in flame and temperature confirmation cards allow **Abort sequence** and **Fault shutdown**. Existing cards default to abort.
@@ -591,10 +603,10 @@ Oil pressure has three separate jobs. Change the setting for the job you need:
 | What you want to change | Where to find it |
 | --- | --- |
 | Pressure the pump aims for while running | **Controllers → your oil pump → Oil Pressure Control → Pressure target**. A mapped target has low and high targets. |
-| Pressure below which a running oil circuit warns or shuts down | **Controllers → Shutdown & Protection → Oil circuit pressure protection → your pump → Low-pressure threshold**. The pump card links here; the protection card links back. With no named pressure controller, use **Oil Pressure Safety → Oil pressure protection → Low-Pressure Limit** instead. |
+| Pressure below which a running oil circuit warns or shuts down | **Safety → Oil circuit pressure protection → your pump → Low-pressure threshold**. The pump card links here; the protection card links back. With no named pressure controller, use **Oil Pressure Safety → Oil pressure protection → Low-Pressure Limit** instead. |
 | Pressure required before ignition | **Sequence → Startup → Build Oil Pressure** or **Set Starter → Minimum pressure before ignition**. These two fields share one value. |
 
-Click the Dashboard oil-pressure card to reveal links to these locations. A running target below its enabled low-pressure limit produces a warning with links to both settings. Disabled controllers and retained legacy target values do not produce that warning. The target is compared only with that circuit's enabled pressure protection. A removed startup step does not activate its retained pressure settings. Warning links open the affected pump or sequence card; following a link within the current editor preserves unsaved edits. **Final Startup Checks → Require oil pressure** uses **Controllers → Shutdown & Protection → Shared Oil Low-Pressure Limit** by default. Turn off **Use shared minimum** to give the final check a separate minimum or leave it open. A maximum is optional. Accelerate to Idle still uses the shared limit. Each named oil-pressure controller has its own protection threshold.
+Click the Dashboard oil-pressure card to reveal links to these locations. A running target below its enabled low-pressure limit produces a warning with links to both settings. Disabled controllers and retained legacy target values do not produce that warning. The target is compared only with that circuit's enabled pressure protection. A removed startup step does not activate its retained pressure settings. Warning links open the affected pump or sequence card; following a link within the current editor preserves unsaved edits. **Final Startup Checks → Require oil pressure** uses **Safety → Shared Oil Low-Pressure Limit** by default. Turn off **Use shared minimum** to give the final check a separate minimum or leave it open. A maximum is optional. Accelerate to Idle still uses the shared limit. Each named oil-pressure controller has its own protection threshold.
 
 ### Keeping page controls compact
 
@@ -683,7 +695,7 @@ Select its pulse, analog, or supported I²C signal there and enter its
 pulses-per-litre or analog calibration. Oil-flow monitoring warns when a
 commanded pump remains below its Hardware threshold. It does not shut the
 engine down by default. Enable
-**Controllers → Shutdown on Confirmed Low Oil Flow** only after both the meter and
+**Safety → Shutdown on Confirmed Low Oil Flow** only after both the meter and
 threshold have been tested; the shared confirmation delay is configured beside
 that option.
 
@@ -715,7 +727,7 @@ Developer Mode exposes diagnostics and allows Bench Mode. While RUNNING, it perm
 
 Set normal output behavior in the controller: its input, target, direction, output range and response. A controller’s **feedback-loss fallback** stays there too, because it defines what that output does when its input becomes unavailable.
 
-Set engine limits, confirmation times and fault actions under **Controllers → Shutdown & Protection**. Each oil-pressure loop has a named **Oil circuit pressure protection** card for its low-running-pressure response; its controller links to that card. The controller’s pressure target is separate from this trip threshold. These protections monitor during Running while the corresponding pressure controller is enabled. The general oil-pressure protection has its own **Monitor during** selection and remains independent.
+Set engine limits, confirmation times and fault actions under **Safety**. Each oil-pressure loop has a named **Oil circuit pressure protection** card for its low-running-pressure response; its controller links to that card. The controller’s pressure target is separate from this trip threshold. These protections monitor during Running while the corresponding pressure controller is enabled. The general oil-pressure protection has its own **Monitor during** selection and remains independent.
 
 Afterburner temperature guards and running flame-loss protection also live under **Shutdown & Protection → Afterburner Protection**. The afterburner controller retains its ignition commands, required light-up evidence and confirmation deadline. Those describe how an ignition attempt succeeds or fails. A custom controller explicitly assigned **Request Fault Shutdown** or **Request Normal Shutdown** remains a deliberate protection action.
 
@@ -732,7 +744,7 @@ Before every first fueled run or major configuration change:
 - Back up the full engine file from System.
 - Confirm Hardware has no pin or dependency errors.
 - Confirm every safety-critical sensor is healthy and calibrated.
-- Compare Controllers limits against authoritative engine and sensor information.
+- Compare Safety limits against authoritative engine and sensor information.
 - On two-shaft engines, confirm N2 pullback, governor band, N2-based idle, and display warning all leave margin below the hard N2 trip.
 - Run the startup sequence dry.
 - Confirm STOP cuts every fuel path from web, physical input, and any external controller.
@@ -795,7 +807,7 @@ Use Ctrl+F for the symptom or keyword.
 | Calibration command rejected | ECU must be STANDBY/FAULT, required hardware must be fitted, and no other actuator test may be active. |
 | Sensor reads zero/full-scale/fault | Verify supply, common ground, signal voltage, selected pin/type, ADC1 use, divider, polarity, and calibration. |
 | RPM is wrong | Verify pulse conditioning, 3.3 V level, pulses per revolution, target geometry, and independent tachometer reading. |
-| N2 gauge says OFF | No N2 limit value is configured for the Dashboard scale. Set the limit in Controllers; it remains a visual advisory until N2 overspeed safety is enabled. Governor and pullback settings are separate. |
+| N2 gauge says OFF | No N2 limit value is configured for the Dashboard scale. Set the limit in Safety; it remains a visual advisory until N2 overspeed safety is enabled. Governor and pullback settings are separate. |
 | N2 configuration warning | Put pullback points, governor target/band, N2 idle target, and display warning below the authoritative hard N2 trip with suitable operating margin. |
 | Temperature is wrong | Verify converter chip, thermocouple type/polarity/location, shared SPI wiring, unique CS, and cold-junction/module supply. |
 | Pump/servo moves backward | Remove fuel/load, correct active level or servo/PWM endpoints/direction, then repeat Tools testing. |
@@ -850,7 +862,8 @@ pio run -e esp32s3dev
 ```
 
 Editable split web sources live in `data_src/pages/` plus the remaining
-top-level files in `data_src/`. Run `python tools/build_web_sources.py` first,
+top-level files in `data_src/`. Edit the shared loading screen and startup logic in
+`data_src/pages/boot.css` and `data_src/pages/boot.js`. The build inserts them into each page. Run `python tools/build_web_sources.py` first,
 then `python tools/gzip_data.py` to produce deterministic LittleFS assets in
 `data/`. The complete local release gate is `python tools/run_release_checks.py`.
 
@@ -860,7 +873,7 @@ OpenTurbine is released under the [MIT License](../LICENSE).
 
 ### Startup temperature protection (2.6.0)
 
-Controllers → Safety → Turbine temperature separates **Startup protection**, **Running protection**, and **Fuel limiting**. The selected TOT/TIT input supplies all three; its Hardware display name is shown. Fuel limiting progressively reduces demand. Enabling fault shutdown does not enable fuel limiting, and turning fuel limiting off does not disable a trip.
+On **Safety**, open the temperature protection card for the selected TOT or TIT sensor. It separates **Startup protection**, **Running protection**, and **Fuel limiting**. The selected TOT/TIT input supplies all three; its Hardware display name is shown. Fuel limiting progressively reduces demand. Enabling fault shutdown does not enable fuel limiting, and turning fuel limiting off does not disable a trip.
 
 The optional startup guard supports an **Immediate Startup Trip**, a **Sustained Startup Temperature** plus allowed time, or both. Each trip has an enable toggle; disabling it retains its limit. An enabled trip needs a positive limit, and at least one trip is required when the separate guard is enabled. Temperature at or above the immediate limit trips without the sustained timer. The sustained timer counts only continuous time at or above its threshold and resets when temperature drops below it, startup ends, safety checking is suspended, or monitoring has a long gap. Losing the selected sensor during a normally guarded start requests fault shutdown. An explicitly confirmed eligible reduced-power start can override only that unavailable temperature feedback; a recovered healthy temperature still enforces its limits. Limits must come from the engine's approved starting procedure; OpenTurbine does not choose safe limits for an engine.
 

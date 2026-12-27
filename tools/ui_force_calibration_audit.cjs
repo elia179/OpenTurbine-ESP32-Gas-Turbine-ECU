@@ -208,6 +208,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
       registry_inputs:[{id:'tla_battery',raw:2048,raw_fresh:true},{id:'tla_torque',raw:819,raw_fresh:true}]}});
     await open('/calibration.html');
     await page.waitForFunction(()=>cfg?.hardware?.channel_registry?.inputs[0]?.id==='tla_gate' && calibrationConnected() && live.batt_voltage_raw===2048);
+    await page.locator('#calibration-jump-wrap button').click();
     const gate=page.locator('[data-channel-id="tla_gate"]');
     assert.equal(await gate.locator('[data-adc-threshold]').getAttribute('max'),'5000');
     await gate.locator('[data-adc-threshold]').fill('4000');
@@ -234,6 +235,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     await page.locator('#reboot-overlay.show').waitFor({state:'visible'});
     await page.locator('#reboot-overlay.show').waitFor({state:'hidden'});
     await page.waitForFunction(()=>liveAdcRaw('batt_voltage_raw')===2048);
+    await page.locator('#calibration-jump-wrap button').click();
     await page.locator('#bv-known-v').fill('10');
     await page.locator('[onclick="captureBattVolt()"]').click();
     await page.locator('#btn-bv-save').waitFor();
@@ -241,6 +243,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     await page.locator('#bv-known-v').fill('12.076');
     assert.equal(await page.locator('#btn-bv-save').isDisabled(),true);
     assert.match(await page.locator('#bv-status').textContent(),/Capture again/);
+    await page.locator('#calibration-jump-wrap button').click();
     await page.locator('#bv-known-v').fill('10');
     assert.equal(await page.locator('#btn-bv-save').isDisabled(),true);
     await page.locator('#btn-bv-capture').click();
@@ -259,6 +262,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     await page.locator('[onclick="captureBattVolt()"]').click();
     assert.equal(await page.locator('#btn-bv-save').isDisabled(),true);
     await page.locator('#ot-dialog-confirm').click();
+    await page.locator('#calibration-jump-wrap button').click();
     await page.locator('#bv-known-v').fill('10');
     await page.locator('[onclick="captureBattVolt()"]').click();
     const batteryPatch=page.waitForRequest(request=>request.method()==='PATCH' &&
@@ -377,6 +381,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     assert.equal(await torqueBridge.getByRole('spinbutton',{name:'Lever arm (m)'}).count(),1);
     assert.equal(await thrustBridge.getByRole('spinbutton',{name:'Lever arm (m)'}).count(),0);
     await capture('bridge-0');
+    await thrustBridge.locator('.sensor-name').click();
     await capture('bridge-1');
     await bridgeSample(5,-80000,60000);
     await page.waitForFunction(()=>calibrationFrameBoot===5 && loadCellRaw('bridge-0')===-80000);

@@ -12,7 +12,7 @@ const {gunzipSync}=require('node:zlib');
     const n=new URL(r.request().url()).pathname.slice(1);
     return r.fulfill({status:200,contentType:n.endsWith('html')?'text/html':n.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+n+'.gz'))});
    });
-   await p.goto(base+'/controllers.html');await p.locator('[data-group="safety"]').waitFor();
+   await p.goto(base+'/controllers.html');await p.locator('#controller-overview').waitFor();
    await p.getByRole('button',{name:'Explore all features',exact:true}).click();
    await p.evaluate(()=>{document.querySelectorAll('details').forEach(d=>d.open=true);document.querySelector('.save-bar').classList.add('is-dirty');document.activeElement.blur();});
    await p.waitForTimeout(850);await p.mouse.move(150,300);await p.mouse.wheel(0,250);

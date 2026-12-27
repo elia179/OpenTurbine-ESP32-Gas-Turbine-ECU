@@ -421,7 +421,7 @@ function _checkGpioConflicts() {
       const group = entries[0].group || '';
       return !(pinShareGroupForMode(group) && entries.every(entry => entry.group === group));
     })
-    .map(([pin, entries]) => ({ pin: +pin, names: entries.map(entry => entry.label), panels: entries.map(entry => entry.panel) }));
+    .map(([pin, entries]) => ({ pin: +pin, names: entries.map(entry => entry.label), panels: entries.map(entry => entry.panel), owners:entries.map(entry=>entry.owner) }));
 }
 
 function _releaseInactivePinConflicts() {
@@ -1037,7 +1037,7 @@ function applyContextTooltips(root) {
   });
 }
 
-window.addEventListener('load', async () => {
+document.addEventListener('ot-ready', async () => {
   updateHardwareUnitButtons();
   // Load the comparatively large editor document before starting live polls.
   // On Classic, constructing both responses at once can temporarily consume

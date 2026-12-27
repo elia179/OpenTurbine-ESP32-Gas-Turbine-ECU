@@ -29,7 +29,10 @@ const {chromium} = require('playwright');
         localStorage.setItem('ot_theme_onboarded_v1','1');
         localStorage.setItem('ot_gs_dismissed','1');
       });
-      await page.goto(`http://127.0.0.1:${port}/index.html`);
+      await page.addInitScript(()=>{
+      if(!localStorage.ot_dashboard_card_views_v1) localStorage.ot_dashboard_card_views_v1=JSON.stringify(Object.fromEntries(['n1','n2','tot','tit','p1','p2','oil','torque','battery','oil-temp'].map(k=>[k+'-card',{detail:'normal',size:'auto',chart:'both'}])));
+    });
+    await page.goto(`http://127.0.0.1:${port}/index.html`);
       await page.waitForSelector('#oil-card .sensor-view-scale');
       const cards = ['oil','p1','p2','fuel-press','batt','torque','thrust','glow-current','igniter-current','igniter2-current','oilpump-current','fuel-flow'];
       for (const key of cards) {

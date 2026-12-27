@@ -119,12 +119,12 @@ function hardwareHasAfterburner() {
 }
 function collectPinUsage() {
   const usage = new Map();
-  let panel = 'inputs';
+  let panel = 'inputs', owner;
   const add = (v, label, group = '') => {
     if (v === undefined || v === null || v < 0) return;
     const pin = +v;
     if (!usage.has(pin)) usage.set(pin, []);
-    usage.get(pin).push({label, group, panel});
+    usage.get(pin).push({label, group, panel, owner});
   };
   const c = cfg.controls || {};
   const profileActive = pcbProfileActive();
@@ -204,6 +204,7 @@ function collectPinUsage() {
   (r.inputs || []).forEach(ch => {
     if (!ch || ch.installed === false) return;
     if (String(ch.mirror_of || '')) return;
+    owner=ch.id;
     if (addProfilePortPin(ch, 'input') ||
         (profileActive && ch.purpose === 'battery_voltage' &&
          pcbProfile?.fixed_functions?.supply_voltage?.available)) return;
@@ -229,6 +230,7 @@ function collectPinUsage() {
   (r.outputs || []).forEach(ch => {
     if (!ch || ch.installed === false) return;
     const label = registryDisplayName('output', ch, ch.id || 'Registry output');
+    owner=ch.id;
     if (!addProfilePortPin(ch, 'output')) add(ch.pin, label);
     const actuatorKey = registryCoreActuatorKey(ch);
     const dedicated = isDedicatedCurrentActuator(actuatorKey) ? cfg.actuators?.[actuatorKey] || {} : null;

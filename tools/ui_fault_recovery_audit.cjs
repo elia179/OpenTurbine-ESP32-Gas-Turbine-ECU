@@ -6,7 +6,7 @@ await p.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onb
 if(compressed)await p.route(/\/(app\.js|index\.html|style\.css|theme\.js)(?:\?.*)?$/,async r=>{const file=new URL(r.request().url()).pathname.split('/').pop();await r.fulfill({status:200,contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});});
 await p.request.post(base+'/__sim/reset');
 const initial={mode:'FAULT',fault_description:'DI fault: channel 1 triggered',fault_latched:true,fault_clear_allowed:true,stop_switch_active:false,limited_start_allowed:false,limited_start_sensor:'TOT',di_channels:[{state:true,pin:35,label:'Low Oil <left>',role:'oil_zero_switch'}],seq_has_errors:false,seq_has_structural_errors:false,extra_cooldown_active:false};
-await p.request.post(base+'/__sim/data',{data:initial});await p.goto(base+'/index.html');await p.waitForFunction(()=>_lastData?.fault_latched===true);
+await p.request.post(base+'/__sim/data',{data:initial});await p.goto(base+'/index.html');await p.waitForFunction(()=>typeof _lastData!=="undefined"&&_lastData?.fault_latched===true);
 // The cases below deliberately replace ECU state between assertions. Drain
 // background samples so an older scenario cannot overwrite a manually applied
 // frame. The START workflow's own fresh-state GETs remain real and asserted.

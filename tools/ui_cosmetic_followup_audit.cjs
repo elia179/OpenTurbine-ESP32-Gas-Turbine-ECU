@@ -59,12 +59,12 @@ async function text(page, selector) {
     assert.equal(await page.locator('#system-wifi-open-action').count(), 1);
     await page.locator('#system-wifi-open-action').click();
     assert.match(await text(page, '#system-wifi-access-state'), /Open network.*Add Wi-Fi password/is);
-    assert.match(await text(page, '#system-device-setup'), /Identity & access.*Connections & runtime.*Maintenance/is);
+    assert.match(await text(page, '#system-device-setup'), /Identity and access.*Connections and runtime.*Maintenance/is);
     assert.equal(await page.locator('#manual-update-tools #ota-file').count(), 1);
     assert.equal(await page.locator('#manual-update-tools #assets-files').count(), 1);
 
     await page.evaluate(() => { _clearDirty(); renderSystemSetup(); });
-    const identity = page.locator('details.config-group').filter({hasText:'Name used by the dashboard'});
+    const identity = page.locator('details#system-engine-identity');
     if (!await identity.evaluate(element => element.open)) await identity.locator('summary').click();
     await page.locator('#system-engine-name').fill('sanity-renamed-engine');
     await page.locator('#system-engine-name').dispatchEvent('change');
@@ -106,6 +106,7 @@ async function text(page, selector) {
     assert.equal(await page.locator('#manual-update-tools').count(), 0);
     assert.doesNotMatch(await text(page, 'body'), /normal proven feedback/);
     await page.goto(`${base}/calibration.html`);
+    await page.locator('#calibration-jump-wrap button').click();
     await page.waitForSelector('#cal-idle-thr');
     assert.match(await text(page, 'body'), /Mapped fuel demand \(%\)/);
     await page.goto(`${base}/sequence.html`);

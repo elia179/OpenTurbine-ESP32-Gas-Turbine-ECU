@@ -3,7 +3,7 @@ const { chromium, firefox, webkit } = require('playwright');
 
 const port = 8781;
 const base = `http://127.0.0.1:${port}`;
-const pages = ['/', '/hardware.html', '/controllers.html', '/system.html', '/calibration.html', '/sequence.html', '/log.html', '/tools.html', '/config.html'];
+const pages = ['/', '/hardware.html', '/controllers.html', '/safety.html', '/system.html', '/calibration.html', '/sequence.html', '/log.html', '/tools.html', '/config.html'];
 const viewports = [
   { name: 'compact-phone', width: 320, height: 568 },
   { name: 'phone', width: 390, height: 844 },
@@ -70,6 +70,7 @@ async function openPage(page, route) {
         for (const route of pages) {
           const response = await openPage(page, route);
           assert.ok(response && response.ok(), `${name}/${viewport.name} failed ${route}`);
+          await page.locator('html.ot-theme-ready nav.ot-nav').waitFor({timeout:12000});
           assert.ok(await page.locator('body').isVisible(), `${name}/${viewport.name} blank ${route}`);
           // window.innerWidth includes a non-overlay vertical scrollbar while
           // documentElement.clientWidth does not. Comparing the two document
@@ -98,6 +99,7 @@ async function openPage(page, route) {
           await fallback.route('**/theme.js*',route=>route.fulfill({status:503,body:''}));
           for(const route of ['/controllers.html','/system.html']){
             await openPage(fallback, route);
+            await fallback.getByRole('button',{name:'Reload interface'}).waitFor({timeout:10000});
             assert.ok(await fallback.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth<=2),
               `${name}/tablet fallback navigation widens ${route} when theme assets are unavailable`);
             assert.ok(await fallback.evaluate(()=>{const nav=document.querySelector('nav');nav.scrollLeft=nav.scrollWidth;const link=nav.querySelector('.ot-nav-system');return !link||link.getBoundingClientRect().right<=window.innerWidth+2;}),

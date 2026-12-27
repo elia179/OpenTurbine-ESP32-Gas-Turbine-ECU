@@ -65,12 +65,12 @@ async function patchConfig(page, patch) {
   assert.equal(response.ok(), true);
 }
 
-async function gotoConfig(page) {
+async function gotoConfig(page,route='controllers') {
   const stateResponse = await page.request.post(`${base}/__sim/data`, {
     data: { mode:'STANDBY', config_locked:false }
   });
   assert.equal(stateResponse.ok(), true);
-  await page.goto(`${base}/config.html`);
+  await page.goto(`${base}/${route}.html`);
   await page.waitForSelector('#cf-eg_src', { state: 'attached' });
   await page.evaluate(() => document.querySelectorAll('.config-group,.protection-card').forEach(group => { group.open = true; }));
 }
@@ -377,7 +377,7 @@ async function sectionVisible(page, title) {
       sensors: { tot: { enabled: true }, tit: { enabled: true }, n1_rpm: { enabled: true } },
       actuators: { throttle: { enabled: true } }
     });
-    await gotoConfig(page);
+    await gotoConfig(page,'safety');
     await page.locator('#cf-eg_src').selectOption('1');
     assert.equal(await disabled(page, '#cf-tot_limit'), false);
     assert.equal(await disabled(page, '#cf-sf_tit'), true);
@@ -523,7 +523,7 @@ async function sectionVisible(page, title) {
         `${key} belongs to Shutdown & Protection`);
     await patchHardware(page,{ab_flame:{enabled:true}});
     await patchConfig(page,{afterburner:{use_torch:true,torch_guard_mode:0,torch_tot_limit:650,flame_mode:3}});
-    await gotoConfig(page);
+    await gotoConfig(page,'safety');
     assert.equal(await shown(page,'#cf-ab_fld'),true,'external flame controllers also use running flame-loss confirmation');
     assert.equal(await shown(page,'#cf-ab_ttl'),false,'automatic guard uses the engine limit rather than a custom cut');
     await page.locator('#cf-ab_tgm').selectOption('1');
@@ -532,7 +532,8 @@ async function sectionVisible(page, title) {
     assert.equal(await shown(page,'#cf-ab_ttl'),false);
     await page.evaluate(()=>collectConfigFields());
     assert.equal(await page.evaluate(()=>cfg.afterburner.torch_tot_limit),650,'changing guard method retains its custom temperature');
-    await page.locator('#cf-ab_fm').selectOption('1');
+    await patchConfig(page,{afterburner:{flame_mode:1}});
+    await gotoConfig(page,'safety');
     assert.equal(await shown(page,'#cf-ab_fld'),false);
     results.push('afterburner output behavior unlocks with fitted hardware while entry gates remain sequence-owned');
 

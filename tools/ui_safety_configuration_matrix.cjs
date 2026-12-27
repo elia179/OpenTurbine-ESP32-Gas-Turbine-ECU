@@ -9,7 +9,7 @@ const {chromium,firefox,webkit}=require('playwright');
    globalThis.OT_UI_PACKAGED_ASSETS=compressed;
    await page.request.post(base+'/__sim/reset');await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});
    const statusResponse = page.waitForResponse(base + '/api/status');
-   await page.goto(base+'/controllers.html');await page.waitForFunction(()=>document.querySelector('#cf-sf_p1en'));
+   await page.goto(base+'/safety.html');await page.waitForFunction(()=>document.querySelector('#cf-sf_p1en'));
    const matrix=await page.evaluate(()=>{
     const originalHw=JSON.parse(JSON.stringify(hwCfg)),originalCfg=JSON.parse(JSON.stringify(cfg));
     const purposes=[...new Set(originalHw.channel_registry.inputs.map(r=>r.purpose))];

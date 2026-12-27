@@ -3,10 +3,64 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101012">
-<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}</style>
+<style data-ot-loading>
+html { background:#101012; color:#f5f5f7 }
+html[data-theme=ember] { background:#14100e }
+html[data-theme=slate] { background:#0e1519 }
+html[data-theme=midnight] { background:#0d1020 }
+html[data-theme=contrast] { background:#000 }
+html[data-theme=daylight] { background:#f4f3f0; color:#1b1917 }
+html:not(.ot-theme-ready) body { visibility:hidden }
+html:not(.ot-theme-ready)::before {
+  content:"Loading…";
+  position:fixed;
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  font:600 .94rem system-ui,sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.ot-theme-ready)::before { animation:otLoading 1s ease-in-out infinite alternate }
+  @keyframes otLoading { to { opacity:.55 } }
+}
+@media (scripting:none) { html:not(.ot-theme-ready)::before { content:"Enable JavaScript to use the ECU interface." } }
+</style>
 <title>OpenTurbine — Tools</title>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
+/* OT_BOOT */
+// Inlined by build_web_sources.py. Keep the first request behind the HTML
+// transfer, including when a browser preloads ordinary script tags.
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.inert = true;
+  window.OTReadAsset = async url => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 450));
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(8000)});
+        if (response.ok) {
+          const text = await response.text();
+          if (text) return text;
+        }
+      } catch {}
+    }
+    throw Error(url);
+  };
+  try {
+    const s = document.createElement('script');
+    s.setAttribute('data-ot-version','20261127a');
+    s.setAttribute('data-ot-app','true');
+    s.text = await OTReadAsset('/theme.js?v=20261127a');
+    document.head.appendChild(s);
+    if (!window.OTBoot) throw Error('Theme unavailable');
+    await OTBoot;
+  } catch {
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.replaceChildren(document.querySelector('nav'));
+    document.body.insertAdjacentHTML('beforeend', '<p role="alert">Could not load the ECU interface. Check the connection.</p><button onclick="location.reload()">Reload interface</button>');
+  } finally {
+    document.body.inert = false;
+  }
+}, {once:true});
+/* OT_END */</script>
 <style>
 .tool-footer-demand{flex-wrap:wrap}
 .tool-footer-demand .tool-desc{flex:1 1 100%}
@@ -28,9 +82,9 @@ main #tool-area,#tool-area .tool-component-grid{align-items:stretch}
 .tool-edit::after{content:" ▾";color:var(--accent)}
 .tool-edit[aria-expanded=true]::after{content:" ▴"}
 #test-editor{border-top:1px solid var(--border);margin-top:.7rem;padding-top:.7rem}
-#test-settings-status{font-size:.76rem;color:var(--yellow)}
+#test-editor button{text-transform:none;letter-spacing:0;font:600 .86rem var(--font-ui)}.test-setting-help:empty{display:none}.test-setting-help:empty+.test-setting-fields{margin-top:0}#test-settings-status{font-size:.82rem;color:var(--yellow)}
 .test-setting-row+.test-setting-row{margin-top:.4rem}
-.test-confirm-row,.test-setting-row{padding:.8rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}.test-confirm-row{display:flex;align-items:center;justify-content:space-between;gap:1rem}.test-confirm-row label{display:block;cursor:pointer}.test-confirm-row b,.test-setting-name{display:block;font-size:.72rem;color:var(--text)}.test-confirm-row span,.test-setting-help{display:block;margin-top:.15rem;color:var(--dim);font-size:.67rem;line-height:1.4}.test-confirm-row input{width:22px;height:22px;accent-color:var(--accent)}.test-setting-list{display:grid;gap:.65rem}.test-setting-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-top:.6rem}.test-setting-field{display:flex;flex-direction:column;gap:.3rem;color:var(--dim);font-size:.65rem;text-transform:uppercase;letter-spacing:.05em}.test-setting-field input{width:100%;min-height:42px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.35rem .55rem;font-family:var(--font-mono)}
+.test-confirm-row,.test-setting-row{padding:.8rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}.test-confirm-row{display:flex;align-items:center;justify-content:space-between;gap:1rem}.test-confirm-row label{display:block;cursor:pointer}.test-confirm-row b,.test-setting-name{display:block;font-size:.72rem;color:var(--text)}.test-confirm-row span,.test-setting-help{display:block;margin-top:.15rem;color:var(--dim);font-size:.67rem;line-height:1.4}.test-confirm-row input{width:22px;height:22px;accent-color:var(--accent)}.test-setting-list{display:grid;gap:.65rem}.test-setting-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-top:.6rem}.test-setting-field{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;font-weight:600;color:var(--text)}.test-setting-field:only-child{grid-column:1/-1}.test-setting-field input{width:100%;font-size:1rem;min-height:42px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.35rem .55rem;font-family:var(--font-mono)}
 
 </style>
 </head>
@@ -50,11 +104,11 @@ main #tool-area,#tool-area .tool-component-grid{align-items:stretch}
   <div id="tools-page-head" class="page-heading">
     <div class="page-heading-main">
       <h1 class="page-title">Tools</h1>
-      <p class="page-subtitle">STANDBY/FAULT commissioning, actuator tests, and developer controls.</p>
+
     </div>
   </div>
   <div id="tools-status-row" style="display:flex;align-items:center;gap:.75rem;margin-bottom:1.1rem">
-    <span style="font-size:.78rem;color:var(--dim)">Engine:</span>
+    <strong id="tools-engine">Engine</strong>
     <span id="mode-badge" class="mode-badge" style="font-size:.78rem;padding:.2rem .8rem">—</span>
     <span id="lock-warn" style="font-size:.75rem;color:var(--red);display:none">Stop engine before using actuator tools</span>
   </div>
@@ -377,7 +431,14 @@ function renderTools() {
   const renderCard = t => {
     const isToggle = t.durationMs === 0;
     const safeName = escHtml(t.name);
-    const safeDesc = escHtml(t.desc);
+    const level = testLevel(t.id);
+    // Keep multi-stage timing explicit. Single commands can show the fitted name directly.
+    const binary = t.fittedName && ['FUEL_PRIME','FUEL_SOL_TEST','IGN_TEST','IGN2_TEST','STARTER_EN_TEST','AIRSTARTER_TEST','AB_SOL_TEST'].includes(t.id);
+    const simple = (level.name || binary) && !(t.id==='START_TEST' && starterEnableDelayMs());
+    const safeDesc = simple
+      ? escHtml(t.fittedName || level.name)+'<strong class="tool-value">'+
+        (level.key ? escHtml(String(level.value))+'%' : 'On')+' <span>for</span> '+Number(t.durationMs/1000)+' s</strong>'
+      : escHtml(t.desc);
     const safeTitle = escAttr(t.desc);
     return `
     <div class="tool-card" id="card-${t.id}" title="${safeTitle}">
@@ -391,7 +452,7 @@ function renderTools() {
         ${t.registryOutput && !t.relayOutput ? `<label class="tool-time tool-demand" style="display:flex;align-items:center;gap:.35rem;white-space:nowrap">Test output
           <input id="demand-${t.id}" type="number" min="0" max="100" step="1" value="${Number(t.testDemandPct??50)}"
                  style="width:4.5rem;min-height:34px;padding:.25rem .4rem" aria-label="${safeName} test output percentage">%</label>` : ''}
-        ${!isToggle ? `<div class="tool-time" ${t.desc.includes(toolRunDurationMs(t)/1000+' s')?'hidden':''} id="time-${t.id}">${Number((toolRunDurationMs(t)/1000).toFixed(2))} s</div>` : ''}
+        ${!isToggle ? `<div class="tool-time" ${simple ? 'data-compact' : ''} ${simple || t.desc.includes(toolRunDurationMs(t)/1000+' s')?'hidden':''} id="time-${t.id}">${Number((toolRunDurationMs(t)/1000).toFixed(2))} s</div>` : ''}
         ${!isToggle?`<button hidden class="danger test-stop" onclick="stopTimedTest(this)">STOP</button>`:''}
         <button id="btn-${t.id}"  onclick="runTool('${t.id}')" disabled>
           ${isToggle ? 'Toggle' : 'Run'}
@@ -402,7 +463,8 @@ function renderTools() {
   };
   TOOLS.forEach(t => {
     if (t.parentTool || (t.visibleIf && !t.visibleIf(hwCfg))) return;
-    if (t.durationMs === 0 && !dividerDone) { html += '<hr class="tool-divider">'; dividerDone = true; }
+    if (t.durationMs === 0 && !dividerDone) { html += '<h2 class="tool-section">Other tools</h2>'; dividerDone = true; }
+    if (!html) html = '<h2 class="tool-section">Output tests <small>One at a time</small></h2>';
     html += renderCard(t);
   });
 
@@ -733,7 +795,8 @@ function setAllButtons(forcedOff) {
     if(!isToggle){
       btn.hidden=activeId===t.id;
       btn.previousElementSibling.hidden=!btn.hidden;
-      document.getElementById('time-'+t.id).hidden=!btn.hidden&&t.desc.includes(toolRunDurationMs(t)/1000+' s');
+      const time=document.getElementById('time-'+t.id);
+      time.hidden=!btn.hidden&&(time.hasAttribute('data-compact')||t.desc.includes(toolRunDurationMs(t)/1000+' s'));
     }
     // FAULT counts as STANDBY for per-tool mode lists.
     const effMode = engineMode === 'FAULT' ? 'STANDBY' : engineMode;
@@ -912,7 +975,7 @@ window.applyData = function(d) {
 };
 window.applyData._toolsExtended = true;
 }
-document.addEventListener('DOMContentLoaded', installToolsTelemetryExtension, { once:true });
+document.addEventListener('ot-ready', installToolsTelemetryExtension, { once:true });
 
 // ── Dev mode toggle ───────────────────────────────────────────
 function modeToolBlockReason(field) {
@@ -1070,14 +1133,16 @@ function syncDynamicToolText() {
     const matches = (hwCfg.channel_registry?.outputs || []).filter(c =>
       c.installed !== false && c.purpose === outputPurposes[t.id]);
     if(t.fittedOutputSuffix&&t.desc.endsWith(t.fittedOutputSuffix))t.desc=t.desc.slice(0,-t.fittedOutputSuffix.length);
+    t.fittedName=matches.length===1 ? matches[0].name : null;
     t.fittedOutputSuffix=matches.length===1&&matches[0].name?` Fitted output: ${matches[0].name}.`:'';
     t.desc+=t.fittedOutputSuffix;
   });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('ot-ready', () => {
 window.OTConfigEditor.load(['/api/config', '/api/hardware']).then(([cfg, hw]) => {
   hwCfg = hw;
+  document.getElementById("tools-engine").textContent=hw.profile_id || "Engine";
   cfgData = cfg;
   TOOLS.forEach(t => {
     if (!t.configKey) return;

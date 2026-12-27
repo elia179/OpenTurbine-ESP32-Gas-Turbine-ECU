@@ -12,7 +12,7 @@ function applyContextTooltips(root) {
     if (d || blockHelp) el.title = l ? l + ': ' + (d || blockHelp) : (d || blockHelp);
   });
 }
-document.addEventListener('DOMContentLoaded', function () {
+document.addEventListener('ot-ready', function () {
   applyContextTooltips();
   new MutationObserver(function (recs) {
     recs.forEach(function (r) { r.addedNodes.forEach(function (n) { if (n.nodeType === 1) applyContextTooltips(n); }); });
@@ -177,10 +177,9 @@ const BLOCKS = {
     label:'Timed Delay', type:'wait', badgeClass:'badge-wait',
     condition: hw => `Wait ${seqRound((hw.timed_delay_ms ?? 1000) / 1000)} s`,
     timeout_action:null,
-    desc:'Pauses the sequence for the configured duration. No actuator changes - all outputs remain in whatever state the previous block left them.',
+    desc:'Outputs stay at their current settings during the delay.',
     params:[
-      {key:'timed_delay_ms', label:'Delay', unit:'s', unitType:'duration_ms_as_s', type:'float', min:100, max:60000, step:100, def:1000, configKey:'timed_delay_ms',
-        desc:'How long the sequence waits while leaving every output in the state set by the preceding block.'},
+      {key:'timed_delay_ms', label:'Delay', unit:'s', unitType:'duration_ms_as_s', type:'float', min:100, max:60000, step:100, def:1000, configKey:'timed_delay_ms'},
     ]
   },
   FuelPumpIdle: {
@@ -793,13 +792,13 @@ const BLOCK_INFO = {
   FlameConfirm: {
     desc: 'Waits for consecutive flame-present readings. A detector already active at entry can pass. Use a separate inactive check before fuel admission if the sequence must establish a new light-off. This step can release sequence-owned ignition on exit.',
     links: [
-      { label: 'Combustion-Loss Confirmation Time', url: '/controllers.html#safety-monitor' },
+      { label: 'Combustion-Loss Confirmation Time', url: '/safety.html#safety-monitor' },
     ]
   },
   TempConfirm: {
     desc: 'Checks an absolute EGT threshold. Use a relative condition in a custom block when you need evidence of a new temperature rise.',
     links: [
-      { label: 'Engine Temperature Source', url: '/controllers.html#engine-limits' },
+      { label: 'Engine Temperature Source', url: '/safety.html#engine-limits' },
     ]
   },
   Spool: {
@@ -807,14 +806,14 @@ const BLOCK_INFO = {
     links: [
       { label: 'Minimum Reliable Fuel-Metering Output', url: '/calibration.html#fuelpump-min-cal-row' },
       { label: 'Throttle Open Speed', url: '/controllers.html#throttle' },
-      { label: 'Shared Oil Low-Pressure Limit', url: '/controllers.html#cf-oil_rm' },
+      { label: 'Shared Oil Low-Pressure Limit', url: '/safety.html#cf-oil_rm' },
     ]
   },
   SafetyHold: {
     desc: 'All selected checks must pass together for the stable time. A failed check restarts that timer. The overall timeout faults startup. Oil pressure uses the shared limit. Copies share settings. Bench Mode waits for the stable time without checking sensors.',
     links: [
-      { label: 'Min RPM',         url: '/controllers.html#engine-limits' },
-      { label: 'Shared Oil Low-Pressure Limit', url: '/controllers.html#cf-oil_rm' },
+      { label: 'Min RPM',         url: '/safety.html#engine-limits' },
+      { label: 'Shared Oil Low-Pressure Limit', url: '/safety.html#cf-oil_rm' },
     ]
   },
   CooldownSpin: {
@@ -828,7 +827,7 @@ const BLOCK_INFO = {
   RPMDrop: {
     desc: 'Waits for N1 to fall below threshold RPM before proceeding to cooldown. Continues on timeout.',
     links: [
-      { label: 'Min RPM', url: '/controllers.html#engine-limits' },
+      { label: 'Min RPM', url: '/safety.html#engine-limits' },
     ]
   },
   ImmediateCut: {
@@ -872,7 +871,7 @@ const BLOCK_INFO = {
     desc: 'Hold period after AB lights. Monitors selected EGT - faults if too hot. Transitions to AB Running on exit.',
     links: [
       { label: 'Stabilize Hold', url: '/controllers.html#cf-ab_sms' },
-      { label: 'Stabilize Max EGT', url: '/controllers.html#cf-ab_smt' },
+      { label: 'Stabilize Max EGT', url: '/safety.html#cf-ab_smt' },
     ]
   },
   GovernorHold: {

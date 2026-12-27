@@ -41,7 +41,7 @@ async function wheelAndSettle(page, delta) {
     for(const route of ['hardware','controllers','system','sequence']){
      if(process.env.OT_SCROLL_CASE&&!process.env.OT_SCROLL_CASE.endsWith(':'+route))continue;
      await p.goto(base+'/'+route+'.html');
-     const ready={hardware:'#hardware-comms-summary .hw-item-card',controllers:'[data-group="safety"]',system:'#system-maintenance',sequence:'#list-startup .block-card'}[route];
+     const ready={hardware:'#hardware-comms-summary .hw-item-card',controllers:'#controller-overview',system:'#system-maintenance',sequence:'#list-startup .block-card'}[route];
      await p.locator(ready).first().waitFor();
      await waitForEditorBaseline(p,route);
      await p.mouse.move(150,200);
@@ -50,7 +50,9 @@ async function wheelAndSettle(page, delta) {
       if(route==='hardware'){window.__scrollOriginal=cfg.profile_desc;cfg.profile_desc=String(cfg.profile_desc||'')+' scroll test';dirty();}
       else if(route==='controllers'){const field=document.getElementById('cf-tot_limit');window.__scrollOriginal=field.value;field.value=Number(field.value)+1;field.dispatchEvent(new Event('input',{bubbles:true}));_markDirty();}
       else if(route==='system'){window.__scrollOriginal=hwCfg.profile_desc;setSystemHardware('profile_desc',String(hwCfg.profile_desc||'')+' scroll test');}
-      else {window.__scrollOriginal=hwCfg.startup_delay_ms;hwCfg.startup_delay_ms=[...(hwCfg.startup_delay_ms||[]),151];markSequenceDirty();}
+      else {
+        document.querySelectorAll('#list-startup .block-name').forEach(button=>button.click());
+        window.__scrollOriginal=hwCfg.startup_delay_ms;hwCfg.startup_delay_ms=[...(hwCfg.startup_delay_ms||[]),151];markSequenceDirty();}
       document.activeElement.blur();scrollTo(0,0);
      },route);
      // A normal filter click leaves the button focused. It must not pin both bars.

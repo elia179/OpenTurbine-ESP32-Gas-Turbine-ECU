@@ -5,7 +5,28 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101012">
-<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}.controller-pending-list{display:grid;gap:.6rem;margin-top:.8rem}
+<style data-ot-loading>
+html { background:#101012; color:#f5f5f7 }
+html[data-theme=ember] { background:#14100e }
+html[data-theme=slate] { background:#0e1519 }
+html[data-theme=midnight] { background:#0d1020 }
+html[data-theme=contrast] { background:#000 }
+html[data-theme=daylight] { background:#f4f3f0; color:#1b1917 }
+html:not(.ot-theme-ready) body { visibility:hidden }
+html:not(.ot-theme-ready)::before {
+  content:"Loading…";
+  position:fixed;
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  font:600 .94rem system-ui,sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.ot-theme-ready)::before { animation:otLoading 1s ease-in-out infinite alternate }
+  @keyframes otLoading { to { opacity:.55 } }
+}
+@media (scripting:none) { html:not(.ot-theme-ready)::before { content:"Enable JavaScript to use the ECU interface." } }
+</style>
+<style>.controller-pending-list{display:grid;gap:.6rem;margin-top:.8rem}
 .controller-pending-card{display:flex;align-items:center;gap:.8rem;width:100%;padding:.75rem;text-align:left;white-space:normal;text-transform:none;letter-spacing:normal;cursor:grab;touch-action:none}
 .controller-pending-card strong,.controller-pending-card small{display:block;overflow-wrap:anywhere}
 .controller-pending-card small{font-size:.72rem;font-weight:400;margin-top:.25rem;color:var(--dim)}
@@ -16,7 +37,41 @@
 </style>
 <title>OpenTurbine - Sequence</title>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.text=c;document.head.appendChild(s);},{once:true});</script>
+/* OT_BOOT */
+// Inlined by build_web_sources.py. Keep the first request behind the HTML
+// transfer, including when a browser preloads ordinary script tags.
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.inert = true;
+  window.OTReadAsset = async url => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 450));
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(8000)});
+        if (response.ok) {
+          const text = await response.text();
+          if (text) return text;
+        }
+      } catch {}
+    }
+    throw Error(url);
+  };
+  try {
+    const s = document.createElement('script');
+    s.setAttribute('data-ot-version','20261127a');
+
+    s.text = await OTReadAsset('/theme.js?v=20261127a');
+    document.head.appendChild(s);
+    if (!window.OTBoot) throw Error('Theme unavailable');
+    await OTBoot;
+  } catch {
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.replaceChildren(document.querySelector('nav'));
+    document.body.insertAdjacentHTML('beforeend', '<p role="alert">Could not load the ECU interface. Check the connection.</p><button onclick="location.reload()">Reload interface</button>');
+  } finally {
+    document.body.inert = false;
+  }
+}, {once:true});
+/* OT_END */</script>
 <style>
 #seq-validation-banner { margin-bottom: .6rem; }
 .seq-val-error, .seq-val-warn {
@@ -90,8 +145,8 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 <main inert>
 <div class="page-heading">
   <div class="page-heading-main">
-    <h1 class="page-title">Sequence Editor</h1>
-    <p class="page-subtitle">Edit startup, shutdown, and afterburner transitions. Manage <a href="/controllers.html#internal-variables" target="_blank" title="Share a number between sequence steps and controllers.">internal variables</a> in Controllers.</p>
+    <h1 class="page-title">Sequence</h1>
+
   </div>
 </div>
 
@@ -102,25 +157,27 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <button class="seq-tab" aria-pressed="false" aria-controls="tab-shutdown" onclick="switchTab('shutdown')">Shutdown</button>
   <button class="seq-tab" id="tab-btn-afterburner" aria-pressed="false" aria-controls="tab-afterburner" onclick="switchTab('afterburner')">Afterburner</button>
 </div>
-<p class="seq-card-hint">Steps run from top to bottom. Select a card to see what it does and edit its settings; use the grip to reorder it.</p>
+
 
 <div id="tab-startup">
   <div id="startup-oil-protection" hidden></div>
-  <div class="block-list" id="list-startup"></div>
   <div class="add-row" style="margin-top:.75rem">
+    <span class="step-count" id="count-startup"></span>
     <select id="add-startup-sel" hidden aria-label="Startup block to add" title="Available startup blocks."></select>
     <button class="add-btn" onclick="openBlockPicker('startup')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('startup')">+ Custom block</button>
   </div>
+  <div class="block-list" id="list-startup"></div>
   <div id="preview-startup" hidden></div>
 </div>
 <div id="tab-shutdown" style="display:none">
-  <div class="block-list" id="list-shutdown"></div>
   <div class="add-row" style="margin-top:.75rem">
+    <span class="step-count" id="count-shutdown"></span>
     <select id="add-shutdown-sel" hidden aria-label="Shutdown block to add" title="Available shutdown blocks."></select>
     <button class="add-btn" onclick="openBlockPicker('shutdown')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('shutdown')">+ Custom block</button>
   </div>
+  <div class="block-list" id="list-shutdown"></div>
   <div id="preview-shutdown" hidden></div>
 </div>
 <div id="tab-afterburner" style="display:none">
@@ -332,6 +389,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   </div>
 </div>
 
+<p class="page-subtitle">Manage <a href="/controllers.html#internal-variables" target="_blank" title="Share a number between sequence steps and controllers.">internal variables</a> in Controllers.</p>
 <div class="save-bar seq-save-bar" id="sequence-save-bar">
   <div class="save-status" id="save-status" role="status">Loading configuration…</div>
   <small id="seq-save-restart-note" hidden>Block-only edits can apply in STANDBY. Other saves may restart the ECU.</small>
@@ -503,7 +561,7 @@ function applyContextTooltips(root) {
     if (d || blockHelp) el.title = l ? l + ': ' + (d || blockHelp) : (d || blockHelp);
   });
 }
-document.addEventListener('DOMContentLoaded', function () {
+document.addEventListener('ot-ready', function () {
   applyContextTooltips();
   new MutationObserver(function (recs) {
     recs.forEach(function (r) { r.addedNodes.forEach(function (n) { if (n.nodeType === 1) applyContextTooltips(n); }); });
@@ -668,10 +726,9 @@ const BLOCKS = {
     label:'Timed Delay', type:'wait', badgeClass:'badge-wait',
     condition: hw => `Wait ${seqRound((hw.timed_delay_ms ?? 1000) / 1000)} s`,
     timeout_action:null,
-    desc:'Pauses the sequence for the configured duration. No actuator changes - all outputs remain in whatever state the previous block left them.',
+    desc:'Outputs stay at their current settings during the delay.',
     params:[
-      {key:'timed_delay_ms', label:'Delay', unit:'s', unitType:'duration_ms_as_s', type:'float', min:100, max:60000, step:100, def:1000, configKey:'timed_delay_ms',
-        desc:'How long the sequence waits while leaving every output in the state set by the preceding block.'},
+      {key:'timed_delay_ms', label:'Delay', unit:'s', unitType:'duration_ms_as_s', type:'float', min:100, max:60000, step:100, def:1000, configKey:'timed_delay_ms'},
     ]
   },
   FuelPumpIdle: {
@@ -1284,13 +1341,13 @@ const BLOCK_INFO = {
   FlameConfirm: {
     desc: 'Waits for consecutive flame-present readings. A detector already active at entry can pass. Use a separate inactive check before fuel admission if the sequence must establish a new light-off. This step can release sequence-owned ignition on exit.',
     links: [
-      { label: 'Combustion-Loss Confirmation Time', url: '/controllers.html#safety-monitor' },
+      { label: 'Combustion-Loss Confirmation Time', url: '/safety.html#safety-monitor' },
     ]
   },
   TempConfirm: {
     desc: 'Checks an absolute EGT threshold. Use a relative condition in a custom block when you need evidence of a new temperature rise.',
     links: [
-      { label: 'Engine Temperature Source', url: '/controllers.html#engine-limits' },
+      { label: 'Engine Temperature Source', url: '/safety.html#engine-limits' },
     ]
   },
   Spool: {
@@ -1298,14 +1355,14 @@ const BLOCK_INFO = {
     links: [
       { label: 'Minimum Reliable Fuel-Metering Output', url: '/calibration.html#fuelpump-min-cal-row' },
       { label: 'Throttle Open Speed', url: '/controllers.html#throttle' },
-      { label: 'Shared Oil Low-Pressure Limit', url: '/controllers.html#cf-oil_rm' },
+      { label: 'Shared Oil Low-Pressure Limit', url: '/safety.html#cf-oil_rm' },
     ]
   },
   SafetyHold: {
     desc: 'All selected checks must pass together for the stable time. A failed check restarts that timer. The overall timeout faults startup. Oil pressure uses the shared limit. Copies share settings. Bench Mode waits for the stable time without checking sensors.',
     links: [
-      { label: 'Min RPM',         url: '/controllers.html#engine-limits' },
-      { label: 'Shared Oil Low-Pressure Limit', url: '/controllers.html#cf-oil_rm' },
+      { label: 'Min RPM',         url: '/safety.html#engine-limits' },
+      { label: 'Shared Oil Low-Pressure Limit', url: '/safety.html#cf-oil_rm' },
     ]
   },
   CooldownSpin: {
@@ -1319,7 +1376,7 @@ const BLOCK_INFO = {
   RPMDrop: {
     desc: 'Waits for N1 to fall below threshold RPM before proceeding to cooldown. Continues on timeout.',
     links: [
-      { label: 'Min RPM', url: '/controllers.html#engine-limits' },
+      { label: 'Min RPM', url: '/safety.html#engine-limits' },
     ]
   },
   ImmediateCut: {
@@ -1363,7 +1420,7 @@ const BLOCK_INFO = {
     desc: 'Hold period after AB lights. Monitors selected EGT - faults if too hot. Transitions to AB Running on exit.',
     links: [
       { label: 'Stabilize Hold', url: '/controllers.html#cf-ab_sms' },
-      { label: 'Stabilize Max EGT', url: '/controllers.html#cf-ab_smt' },
+      { label: 'Stabilize Max EGT', url: '/safety.html#cf-ab_smt' },
     ]
   },
   GovernorHold: {
@@ -1864,7 +1921,7 @@ function revealSequenceDeepLink() {
   if(slot){
     switchTab(slot[1]==='ab-shut'?'afterburner':slot[1]);
     const card=document.querySelector('#list-'+slot[1]+' [data-idx="'+slot[2]+'"]');
-    card?.querySelector('.block-params')?.classList.add('open');
+    setBlockOpen(card?.querySelector('.block-params'));
     card?.scrollIntoView({block:'center'});
     return;
   }
@@ -1879,7 +1936,7 @@ function revealSequenceDeepLink() {
     });
     const card = lightUp || cards[0];
     if (card) {
-      card.querySelector('.block-params')?.classList.add('open');
+      setBlockOpen(card.querySelector('.block-params'));
       card.classList.add('deep-link-target');
       requestAnimationFrame(()=>card.scrollIntoView({behavior:'smooth',block:'center'}));
       return;
@@ -1891,7 +1948,7 @@ function revealSequenceDeepLink() {
     const link = Array.from(document.querySelectorAll('#tab-startup [data-shared-oil-limit]'))
       .find(anchor => !anchor.closest('[hidden]'));
     if (link) {
-      link.closest('.block-params')?.classList.add('open');
+      setBlockOpen(link.closest('.block-params'));
       link.classList.add('deep-link-target');
       requestAnimationFrame(()=>link.scrollIntoView({behavior:'smooth',block:'center'}));
     } else showMissingSequenceLink('startup');
@@ -1904,7 +1961,7 @@ function revealSequenceDeepLink() {
     switchTab('startup');
     const field = fieldKey.map(key => document.querySelector(`#tab-startup .param-field[data-pkey="${key}"]`)).find(Boolean);
     if (field) {
-      field.closest('.block-params')?.classList.add('open');
+      setBlockOpen(field.closest('.block-params'));
       field.classList.add('deep-link-target');
       requestAnimationFrame(() => field.scrollIntoView({behavior:'smooth', block:'center'}));
       return;
@@ -2269,7 +2326,7 @@ function renderStartupOilProtection() {
   if (notice.hidden) return;
   const link = document.createElement('a');
   link.className = 'seq-val-warn';
-  link.href = '/controllers.html#protection-low_oil';
+  link.href = '/safety.html#protection-low_oil';
   const conditions = [];
   if (analog) conditions.push(`Pressure below ${seqRound(limit)} bar`);
   if (switchFitted) conditions.push(analog ? 'oil-pressure switch active' : 'Oil-pressure switch active');
@@ -2283,6 +2340,8 @@ function renderStartupOilProtection() {
 function render(tab, idleRaw, openKeys = new Set()) {
   const key = seqKey(tab);
   const seq  = hwCfg[key] || [];
+  const count = document.getElementById('count-' + tab);
+  if (count) count.textContent = seq.length + (seq.length === 1 ? ' step' : ' steps');
   ensureDelaySlots(tab);
   ensureIgnitionTargetSlots(tab);
   ensureDeviceTargetSlots(tab);
@@ -2293,7 +2352,7 @@ function render(tab, idleRaw, openKeys = new Set()) {
   seq.forEach((bname, idx) => {
     const card = buildCard(bname, idx, tab);
     linkStepFields(card,tab,idx,bname);
-    if (openKeys.has(`${bname}:${idx}`)) card.querySelector('.block-params')?.classList.add('open');
+    if (openKeys.has(`${bname}:${idx}`)) setBlockOpen(card.querySelector('.block-params'));
     list.appendChild(card);
   });
   window.OTVariableLinks?.(list,hwCfg.variables,true);
@@ -2687,6 +2746,7 @@ function buildCard(bname, idx, tab) {
   card.dataset.block = bname;
   card.dataset.idx   = idx;
   card.dataset.tab   = tab;
+  markSequenceCard(card);
 
   // Build condition text for WHILE blocks
   const hw = flattenHw();
@@ -2710,27 +2770,33 @@ function buildCard(bname, idx, tab) {
     ? `<span class="timeout-pill abort" title="A hot or unhealthy temperature reading aborts startup after the maximum wait.">Timeout: abort</span>`
     : `<span class="timeout-pill cont" title="Shutdown continues after the maximum wait, even without a cool reading.">Timeout: continue</span>`;
 
-  const kindLabel = {while:'UNTIL', wait:'TIMED', action:'ACTION', check:'CHECK'}[def?.type] || def?.type;
-  const badgeClass = def?.badgeClass;
-  const badge = def ? `<span class="block-badge ${esc(badgeClass)}">${esc(String(kindLabel).toUpperCase())}</span>` : '';
+  const kindLabel = {while:'Wait', wait:'Delay', action:'Action', check:'Check'}[def?.type] || def?.type;
+  const badgeClass = def?.type === 'wait' ? 'badge-delay' : def?.badgeClass;
+  const badge = def ? `<span class="block-badge ${esc(badgeClass)}">${esc(kindLabel)}</span>` : '';
   const condHtml = condText ? `<span class="block-cond">${esc(condText)}</span>` : '';
   card.innerHTML = `
   <div class="block-header" title="${esc(def?.desc || 'Sequence block')}" onclick="toggleParams(this)">
+    <button type="button" class="blk-btn drag-handle" onclick="event.stopPropagation()" title="Drag to reorder; arrow keys also work" aria-label="Drag to reorder block; use up and down arrow keys"><span class="drag-grip" aria-hidden="true"></span></button>
+    <span class="step-index">${String(idx+1).padStart(2,'0')}</span>
     ${badge}
-    <span class="block-name">${esc(sequenceBlockLabel(bname, tab, idx))}</span>
+    <button type="button" class="block-name" aria-expanded="false">${esc(sequenceBlockLabel(bname, tab, idx))}</button>
     ${condHtml}
     ${toPill}
     ${bname === 'SetOutput' ? '<span class="timeout-pill abort" data-starter-ramp-warning hidden>Starter ramp overlap</span>' : ''}
     ${hardwareMissing ? `<span class="block-hardware-pill">${def ? 'Missing hardware' : 'Unknown block'}</span>` : ''}
-    <div class="block-actions" onclick="event.stopPropagation()">
-      <button type="button" class="blk-btn drag-handle" title="Drag to reorder; arrow keys also work" aria-label="Drag to reorder block; use up and down arrow keys"><span class="drag-grip" aria-hidden="true"></span></button>
-      ${customBlocks[bname] ? `<button class="blk-btn" onclick="editCustomBlock('${bname}','${tab}')">Edit</button>` : ''}
-      <button type="button" class="blk-btn bip-btn" aria-label="Explain ${esc(sequenceBlockLabel(bname, tab, idx))}" aria-expanded="false" title="Explain this block" onclick="showBlockInfo('${bname}',this)">?</button>
-      <button class="blk-btn del" title="Remove this sequence block" aria-label="Remove this sequence block" onclick="removeBlock('${tab}',${idx})">Remove</button>
-    </div>
   </div>
-  <div class="block-info-panel" hidden></div>
-  ${buildParamsHtml(bname, idx, tab)}`;
+  ${buildParamsHtml(bname, idx, tab)}
+  <div class="block-actions">
+      ${customBlocks[bname] ? `<button class="blk-btn" onclick="editCustomBlock('${bname}','${tab}')">Edit</button>` : ''}
+      <button type="button" class="blk-btn bip-btn" aria-label="Explain ${esc(sequenceBlockLabel(bname, tab, idx))}" aria-expanded="false" title="Explain this block" onclick="showBlockInfo('${bname}',this)">Help</button>
+      <button class="blk-btn del" title="Remove this sequence block" aria-label="Remove this sequence block" onclick="removeBlock('${tab}',${idx})">Remove</button>
+  </div>
+  <div class="block-info-panel" hidden></div>`;
+  const addActions = card.querySelector('.side-actions-compact');
+  if (addActions) {
+    card.querySelector('.block-actions').prepend(...addActions.children);
+    addActions.remove();
+  }
 
   const ref=window.OTControllerTiming?.parse(bname);
   const controller=ref?(cfg.rules||[]).find(r=>Number(r.controller_id)===ref.id):null;
@@ -2792,7 +2858,7 @@ function buildSideActionsHtml(tab, idx) {
   const compact = (hwCfg[actionKey(tab, 'enter')]?.[idx]?.length || 0) <= primaryActions &&
     !hwCfg[actionKey(tab, 'exit')]?.[idx]?.length;
   if (compact) {
-    return `<div class="side-actions" style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.55rem">
+    return `<div class="side-actions-compact">
       ${addButton('enter', '+ Start action')}
       ${addButton('exit', '+ End action')}
     </div>`;
@@ -3166,7 +3232,7 @@ function buildParamsHtml(bname, idx, tab) {
     </div>`;
   };
   const oilLimit = ['Spool','SafetyHold'].includes(bname) && sensorEnabled('oil_press')
-    ? `<div class="bip-links"><a class="bip-link" data-shared-oil-limit href="/controllers.html#cf-oil_rm">Shared Oil Low-Pressure Limit · ${seqRound(cfg?.oil?.running_min ?? 2.8)} bar</a></div>`
+    ? `<div class="bip-links"><a class="bip-link" data-shared-oil-limit href="/safety.html#cf-oil_rm">Shared Oil Low-Pressure Limit · ${seqRound(cfg?.oil?.running_min ?? 2.8)} bar</a></div>`
     : '';
   if (bname === 'SafetyHold') {
     const timerParams = def.params.filter(p => p.key.startsWith('safety_hold_'));
@@ -3298,7 +3364,18 @@ function updateSetOutput(tab, idx, newTarget, newValue, newTransitionSeconds = n
 
 function toggleParams(header) {
   const panel = header.closest('.block-card')?.querySelector('.block-params');
-  if (panel) panel.classList.toggle('open');
+  if (panel) setBlockOpen(panel,!panel.classList.contains('open'));
+}
+
+function setBlockOpen(panel,open=true) {
+  if (!panel) return;
+  panel.classList.toggle('open',open);
+  const card=panel.closest('.block-card');
+  card.querySelector('.block-name').setAttribute('aria-expanded',String(open));
+  if(!open){
+    card.querySelector('.block-info-panel').hidden=true;
+    card.querySelector('.bip-btn').setAttribute('aria-expanded','false');
+  }
 }
 
 function onParamChange(bname, pkey, configKey, rawVal, tab, idx) {
@@ -3490,7 +3567,16 @@ function openBlockPicker(tab) {
     const kind = option.textContent.match(/^\[([^\]]+)\]/)?.[1] || 'BLOCK';
     detail.textContent = `${kind} — ${def.desc || 'Add this block to the sequence.'}`;
     button.append(title, detail);
-    button.addEventListener('click', () => { closeBlockPicker(); addBlock(tab, value); });
+    button.addEventListener('click', () => {
+      closeBlockPicker();
+      const index = hwCfg[seqKey(tab)]?.length || 0;
+      addBlock(tab, value);
+      const card = document.querySelector(`#list-${tab} .block-card[data-idx="${index}"]`);
+      if (!card) return;
+      setBlockOpen(card.querySelector('.block-params'));
+      card.querySelector('.block-name').focus({preventScroll:true});
+      card.scrollIntoView({block:'start'});
+    });
     if (customBlocks[bname]) {
       const row = document.createElement('div');
       row.className = 'block-picker-custom';
@@ -4280,8 +4366,11 @@ function sequenceIssueDestination(issue) {
     if (/no .*sensor|no .*input/i.test(issue.msg || '')) return '/hardware.html#hardware-inputs-panel';
     if (/not configured in Hardware|no compatible fitted/i.test(issue.msg || '')) return '/hardware.html';
   }
-  if (issue.block==='Oil Safety') return '/controllers.html#oil-pressure-protection';
-  if (fields[issue.block]) return '/controllers.html#cf-' + fields[issue.block];
+  if (issue.block==='Oil Safety') return '/safety.html#oil-pressure-protection';
+  if (fields[issue.block]) {
+    const page = ['DynamicIdle','AutoRelight','Windmill Oil'].includes(issue.block) ? 'controllers' : 'safety';
+    return '/' + page + '.html#cf-' + fields[issue.block];
+  }
   if (['Governor','N2 Governor','N2 speed control'].includes(issue.block)) return '/controllers.html#controller-overview';
   if (issue.block === 'N2 Cluster Warning') return '/system.html#cf-cl_n2';
   if (['startup','shutdown'].includes(issue.block)) return '#tab-' + issue.block;
@@ -4298,6 +4387,17 @@ function sequenceIssueDestination(issue) {
   return '#step-' + tab + '-' + encodeURIComponent(issue.block);
 }
 
+const sequenceMarks=new Map();
+function markSequenceCard(card){
+  const issue=sequenceMarks.get(card.dataset.block);
+  if(issue){
+    card.dataset.issue=issue.error?'error':'warn';
+    card.setAttribute('aria-description',issue.msg);
+  }else if(card.dataset.issue){
+    delete card.dataset.issue;
+    card.removeAttribute('aria-description');
+  }
+}
 function _applySeqValidation(d) {
   const issues = [...new Map((d.seq_issues || []).map(issue =>
     [JSON.stringify([issue.block, issue.msg, !!issue.error]), issue])).values()];
@@ -4313,7 +4413,8 @@ function _applySeqValidation(d) {
       source: condition?.source || condition?.sensor
     };
   });
-  const state = JSON.stringify([blocked, issues, routes, customDetails]);
+  const ecu = window.OTConnectedEcuId?.();
+  const state = JSON.stringify([blocked, issues, routes, customDetails, ecu]);
   if (banner.dataset.state === state) return;
   banner.dataset.state = state;
   const notesOpen = banner.querySelector('details')?.open;
@@ -4322,6 +4423,8 @@ function _applySeqValidation(d) {
     ? `<a class="seq-val-start-blocked" data-ot-warning-link href="${firstError}">START blocked. Review error.</a>`
     : '<div class="seq-val-start-blocked">START blocked. Review setup.</div>';
   let notes = '';
+  const noteIds = [];
+  sequenceMarks.clear();
   for (const [index, iss] of issues.entries()) {
     const advisory = !iss.error && /^(Timed light-up|No starter action:.*manual spooling|Prop pitch uses relay|Relight uses the higher)/i.test(iss.msg || '');
     const cls = iss.error ? 'seq-val-error' : advisory ? 'seq-val-note' : 'seq-val-warn';
@@ -4345,14 +4448,36 @@ function _applySeqValidation(d) {
     const href = routes[index];
     const row = href === '#seq-validation-banner' ? `<div class="${cls}">${text}</div>`
       : `<a class="${cls}" data-ot-warning-link href="${href}">${text}</a>`;
-    if (advisory) notes += row;
+    if(!advisory && iss.block && !sequenceMarks.get(iss.block)?.error)
+      sequenceMarks.set(iss.block,{error:iss.error,msg:message});
+    if (advisory) { notes += row; noteIds.push(JSON.stringify([iss.block, message])); }
     else html += row;
   }
+  document.querySelectorAll('.block-card[data-block]').forEach(markSequenceCard);
   banner.innerHTML = html + (notes ? `<details${notesOpen ? ' open' : ''}><summary>Setup notes</summary>${notes}</details>` : '');
+  if (!notes) return;
+  const panel = banner.querySelector('details');
+  const key = 'ot_seq_notes_' + ecu;
+  let seen = [];
+  try { if (ecu) seen = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
+  const count = noteIds.filter(id => !Array.isArray(seen) || !seen.includes(id)).length;
+  const badge = document.createElement('span');
+  function markRead() {
+    if (!panel.open) return;
+    badge.remove();
+    try { if (ecu) localStorage.setItem(key, JSON.stringify(noteIds)); } catch {}
+  }
+  if (panel.open) markRead();
+  else if (count) {
+    badge.textContent = ' · ' + count + ' new';
+    badge.style.color = 'var(--accent)';
+    panel.querySelector('summary').append(badge);
+    panel.ontoggle = markRead;
+  }
 }
 
 // ------ Init ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('ot-ready', async () => {
   await loadAll();
   startSequenceTelemetryForPlatform();
 }, { once:true });

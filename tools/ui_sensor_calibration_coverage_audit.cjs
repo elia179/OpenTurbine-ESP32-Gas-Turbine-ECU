@@ -32,7 +32,7 @@ const { chromium, firefox, webkit } = require('playwright');
         for (const route of ['/index.html', '/calibration.html']) {
           await page.goto(base + route);
           const dashboard = route === '/index.html';
-          await page.waitForFunction(dash => dash ? _dashboardSnapshotReady :
+          await page.waitForFunction(dash => dash ? typeof _dashboardSnapshotReady !== "undefined" && _dashboardSnapshotReady :
             window.applyData?._calibrationExtended === true && _restFallbackTimer !== null, dashboard);
           await page.evaluate(async () => {
             _telemetryPauseDepth++;

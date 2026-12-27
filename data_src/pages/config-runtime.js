@@ -74,7 +74,7 @@ let configTelemetryInstallAttempts = 0;
 function installConfigTelemetryExtension() {
 const _base = window.applyData;
 if (typeof _base !== 'function') {
-  // The shared bootstrap loads app.js from the ECU at DOMContentLoaded. On a
+  // The shared bootstrap loads app.js from the ECU before ot-ready. On a
   // cold/mobile connection that synchronous asset request can finish after
   // this page listener. Retry briefly instead of permanently missing the live
   // mode/lock extension for the lifetime of the page.
@@ -151,9 +151,10 @@ window.applyData = function(d) {
       badge.textContent  = 'Locked';
       badge.style.color  = 'var(--red)';
     } else {
-      badge.textContent  = 'Open';
+      badge.textContent  = 'Editable';
       badge.style.color  = 'var(--green)';
     }
+    badge.hidden=badge.textContent==='Editable';
   }
 
   // Loop diagnostics and factory reset / restore button state
@@ -165,7 +166,7 @@ window.applyData = function(d) {
   // Dev Mode button label
 };
 window.applyData._configExtended = true;
-// app.js is injected by the shared DOMContentLoaded bootstrap. Its compact
+// app.js is injected by the shared page bootstrap. Its compact
 // can deliver the first complete frame before this page-specific listener runs.
 // Replay the already merged snapshot immediately so mode locks, fitted-feature
 // visibility, and live badges are correct on the first rendered frame rather
@@ -188,7 +189,7 @@ if (CONFIG_SURFACE === 'system') {
   document.addEventListener('ot:config-loaded', refresh, {once:true});
 }
 }
-document.addEventListener('DOMContentLoaded', installConfigTelemetryExtension, { once:true });
+document.addEventListener('ot-ready', installConfigTelemetryExtension, { once:true });
 
 function updateLoopDiagnostics(d) {
   if (!d) return;
@@ -877,16 +878,18 @@ function hasActualAfterburnerHardware(hw = hwCfg) {
 }
 
 function applyHwConditions() {
-  const a  = hwCfg.actuators  || {};
   const hasOilPress    = hasRegistryInput('oil_pressure');
   const hasN1          = hasRegistryInput('n1_speed');
   const hasN2          = hasRegistryInput('n2_speed');
+  const hasTot         = hasRegistryInput('tot');
+  const hasTit         = hasRegistryInput('tit');
+  const hasClusterSerial = !!hwCfg.mavlink?.enabled;
+// OT_CONTROLLERS_ONLY_BEGIN
+  const a  = hwCfg.actuators  || {};
   const hasOilTemp     = hasRegistryInput('oil_temperature');
   const hasFuelPress   = hasRegistryInput('fuel_pressure');
   const hasBattVolt    = hasRegistryInput('battery_voltage');
   const hasFlame       = hasRegistryInput('flame');
-  const hasTot         = hasRegistryInput('tot');
-  const hasTit         = hasRegistryInput('tit');
   const hasP1          = hasRegistryInput('p1_pressure');
   const hasP2          = hasRegistryInput('p2_pressure');
   const hasTorque      = hasRegistryInput('torque');
@@ -920,7 +923,6 @@ function applyHwConditions() {
   const hasAbSol       = !!(hasAB && hasRegistryOutput('ab_valve'));
   const hasAbPump      = !!(hasAB && hasRegistryOutput('ab_pump'));
   const hasAbFuelHardware = hasAbSol || hasAbPump;
-  const hasClusterSerial = !!hwCfg.mavlink?.enabled;
   const mainFuelChannel = registryOutputByPurpose('main_fuel');
   const driverIsOnOff = driver => [4,11].includes(Number(driver));
   const driverIsProportional = driver => [5,6].includes(Number(driver));
@@ -945,6 +947,7 @@ function applyHwConditions() {
   };
   const isOnOffType = key => Number(actuatorType(key)) === 2;
 
+// OT_CONTROLLERS_ONLY_END
   function showField(key, show) {
     setCfgFieldVisible(key, show);
   }
@@ -997,6 +1000,7 @@ function applyHwConditions() {
     }
   }
 
+// OT_CONTROLLERS_ONLY_BEGIN
   // ── Oil system: hide pressure-control fields when no sensor ──────────────
   // Without a sensor the closed-loop controller does not run; direct pump
   // output during startup and shutdown is configured on the Sequence page.
@@ -1057,6 +1061,7 @@ function applyHwConditions() {
       ? 'Windmilling oil protection needs a fitted output and at least one shaft RPM sensor.'
       : 'Enable Windmilling Oil Protection to edit this setting.'));
 
+// OT_CONTROLLERS_ONLY_END
   // ── Core sensor-dependent limits stay visible but ghosted so users can see
   // which common protections need hardware before they matter.
   const egtSel = Number((document.getElementById('cf-eg_src') || {}).value || 0);
@@ -1065,6 +1070,7 @@ function applyHwConditions() {
                  hasTot ? 1 :
                  hasTit ? 2 : 0;
   const hasEgt = egtSrc !== 0;
+// OT_CONTROLLERS_ONLY_BEGIN
   const usesTotEgt = egtSrc === 1;
   const usesTitEgt = egtSrc === 2;
   ghostField('eg_src', hasTot || hasTit, 'Primary engine temperature safety requires a configured TOT or TIT sensor.');
@@ -1211,6 +1217,7 @@ function applyHwConditions() {
       ? 'Automatic N2 speed control needs N2 RPM plus a usable control output.'
       : 'Prop-pitch governor fields require a proportional prop-pitch actuator in Hardware.'));
 
+// OT_CONTROLLERS_ONLY_END
   // ── N2 / two-shaft fields ────────────────────────────────────────────────
   // N2 may be planned before a second shaft sensor is installed. Keep its
   // cluster threshold available in Explore, but inactive until N2 exists.
@@ -1226,6 +1233,7 @@ function applyHwConditions() {
   }
   ['rpm_limit','min_rpm','sf_us_en','cl_n1'].forEach(k =>
     ghostField(k, hasN1, 'N1 RPM sensor is not configured in Hardware. Standard timer/TOT setup does not use this value.'));
+// OT_CONTROLLERS_ONLY_BEGIN
   ghostField('n2_rpm_limit', hasN2, 'N2 RPM sensor is not configured in Hardware. This hard power-turbine shutdown limit does not apply.');
   ghostField('sf_p1en', hasP1, 'Fit the matching sensor in Hardware before enabling this protection.');
   ghostField('sf_p1t', hasP1, 'P1 pressure sensor is not configured in Hardware. This hard shutdown limit does not apply.');
@@ -1238,8 +1246,10 @@ function applyHwConditions() {
   ghostField('sf_tqd', hasTorque, 'Torque hard-trip confirmation has no fitted torque input.');
   ghostField('sf_oil_modes', hasOilPress || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit an oil-pressure sensor or switch to select its monitoring phases.');
   ghostField('sf_lo_d', hasOilPress || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit an oil-pressure sensor or switch to use this confirmation time.');
+// OT_CONTROLLERS_ONLY_END
   ghostField('cl_tw', hasEgt, 'Cluster EGT warning needs a fitted TOT or TIT sensor.');
   ghostField('cl_ow', hasOilPress, 'Cluster oil warning needs a fitted oil pressure sensor.');
+// OT_CONTROLLERS_ONLY_BEGIN
 
   ghostSelectOption('sf_fs', 1, hasFlame, 'Flame sensor is not configured in Hardware.');
   ghostSelectOption('sf_fs', 2, hasN1, 'N1 RPM sensor is not configured in Hardware.');
@@ -1303,6 +1313,7 @@ function applyHwConditions() {
   ['Afterburner — Ignition Method','Afterburner — Flame Confirmation','Afterburner — Running'].forEach(title =>
     ghostSectionByTitle(title, hasAbFuelHardware,
       'Configure an afterburner fuel pump or fuel valve in Hardware before tuning afterburner operation.'));
+// OT_CONTROLLERS_ONLY_END
 
   _refreshDependencyEditability();
 }
@@ -1343,6 +1354,21 @@ function revealConfigDeepLink() {
   const target = aliases[id] || document.getElementById(id);
   if (!target) return;
   if (_searchQuery) { const search = document.getElementById('cfg-search'); if (search) search.value = ''; setConfigSearch(''); }
+  if(CONFIG_SURFACE==='controllers' && !!target.closest('[data-group="safety"]')!==safetyPage){
+    const path=safetyPage?'/controllers.html':'/safety.html';
+    const url=path+location.search+location.hash;
+    if(!_cfgDirty) location.replace(url);
+    else {
+      // Use the same discard dialog as normal navigation for legacy bookmarks.
+      history.replaceState(null,'',location.pathname+location.search);
+      const a=document.createElement('a');
+      a.href=url;
+      document.body.append(a);
+      a.click();
+      a.remove();
+    }
+    return;
+  }
   const field = target.closest('.cfg-field');
   const revealTarget = field || target;
   const section = revealTarget.closest('.cfg-section');
@@ -1632,7 +1658,7 @@ function startSystemWebAssetsUpdate(input) {
 }
 // OT_SYSTEM_ONLY_END
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('ot-ready', () => {
 (async () => {
   // These are the ECU's two largest configuration documents and share one
   // bounded transfer buffer. Read them in order so an ordinary page open never
@@ -1642,8 +1668,11 @@ document.addEventListener('DOMContentLoaded', () => {
   .then(([c, hw]) => {
     cfg   = c;
     hwCfg = hw;
+// OT_CONTROLLERS_ONLY_BEGIN
     migrateBuiltInOutputIds();
-    const controllerMigrated = CONFIG_SURFACE === 'controllers' && migrateLegacyControllerDefinitions();
+// OT_CONTROLLERS_ONLY_END
+
+    const controllerMigrated = CONFIG_SURFACE === 'controllers' && !safetyPage && migrateLegacyControllerDefinitions();
     renderForm();
     _applyAllVisibility();
     _clearDirty();       // baseline after dependency selectors finish normalizing

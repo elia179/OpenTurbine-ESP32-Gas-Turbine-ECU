@@ -158,7 +158,7 @@ window.applyContextTooltips = applyContextTooltips;
 
 function organizeDashboardCards() {
   const groups = {
-    'temperature-cards': ['tot-card', 'tit-card', 'n1-card', 'n2-card'],
+    'temperature-cards': ['n1-card', 'n2-card', 'tot-card', 'tit-card'],
     'speed-cards': ['oil-card', 'oil-temp-card', 'oilpump-current-card'],
     'combustion-cards': ['flame-card', 'fuel-press-card', 'fuel-flow-card'],
     'pressure-cards': ['p1-card', 'p2-card'],
@@ -175,7 +175,7 @@ function organizeDashboardCards() {
   });
   const modeRow = document.querySelector('.mode-row');
   const advActSection = document.getElementById('adv-act-section');
-  if (modeRow && advActSection) modeRow.insertAdjacentElement('afterend', advActSection);
+  if (modeRow && advActSection) (document.getElementById('engine-grid') || modeRow).insertAdjacentElement('afterend', advActSection);
   if (modeRow) {
     let outputCards = document.getElementById('actuator-output-cards');
     if (!outputCards) {
@@ -305,11 +305,15 @@ function refreshDashboardCardVisibility() {
     if (!dashboardCardCanHide(id)) _dashboardHiddenCards.delete(id);
     document.getElementById(id)?.classList.toggle('dashboard-user-hidden', dashboardCardIsHidden(id));
   });
+  const engineGrid = document.getElementById('engine-grid');
+  let hasReadings = false;
   document.querySelectorAll('.telemetry-group').forEach(group => {
     const cards = Array.from(group.querySelectorAll('.dashboard-customizable-card'));
     const hasShownFittedCard = cards.some(card => card.style.display !== 'none' && !dashboardCardIsHidden(card.id));
+    if (group.parentElement === engineGrid && group.style.display !== 'none' && hasShownFittedCard) hasReadings = true;
     group.classList.toggle('dashboard-group-user-empty', cards.length > 0 && !hasShownFittedCard);
   });
+  engineGrid?.classList.toggle('dashboard-group-user-empty', !hasReadings);
   const restore = document.getElementById('dashboard-hidden-cards');
   const editing = document.body.classList.contains('dashboard-card-editing');
   const visibleHiddenCount = hiddenIds.filter(id => {
@@ -324,9 +328,17 @@ function refreshDashboardCardVisibility() {
   const reset = document.getElementById('dashboard-reset-btn');
   if (reset) reset.hidden = !editing || (!_dashboardCustomOrder && !_dashboardHiddenCards.size && !Object.keys(_dashboardCardViews).length);
   if (!restore) return;
-  restore.replaceChildren();
   restore.hidden = !editing || hiddenIds.length === 0;
-  if (restore.hidden) return;
+  if (restore.hidden) {
+    restore.replaceChildren();
+    return;
+  }
+  // Keep the focused button attached through telemetry updates.
+  if (restore.childElementCount === hiddenIds.length + 1 && hiddenIds.every((id,i) => {
+    const button = restore.children[i+1];
+    return button.dataset.card === id && button.textContent === 'Show ' + dashboardCardLabel(document.getElementById(id));
+  })) return;
+  restore.replaceChildren();
   const label = document.createElement('span');
   label.textContent = 'Show cards:';
   restore.appendChild(label);
@@ -335,6 +347,7 @@ function refreshDashboardCardVisibility() {
     if (!card) return;
     const button = document.createElement('button');
     button.type = 'button';
+    button.dataset.card = id;
     button.textContent = 'Show ' + dashboardCardLabel(card);
     button.addEventListener('click', () => {
       if (dashboardVariableCard(id)) setDashboardVariableVisibility(id, true);
@@ -355,6 +368,29 @@ function refreshDashboardWarnings() {
   card.style.display = active || document.body.classList.contains('dashboard-card-editing') ? '' : 'none';
 }
 
+function addCardSelect(card, settings, key, title, options) {
+      const id=card.id;
+      const label = document.createElement('label');
+      label.append(title + ' ');
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', title + ' for ' + dashboardCardLabel(card));
+      select.dataset.dashboardSetting = key;
+      options.forEach(([value, text]) => select.add(new Option(text, value)));
+      select.addEventListener('change', () => {
+        _dashboardCardViews[id] = {...{detail:'normal',size:'auto'}, ..._dashboardCardViews[id], [key]:select.value};
+        try { localStorage.setItem(DASHBOARD_VIEW_PREF_KEY, JSON.stringify(_dashboardCardViews)); } catch (_) {}
+        if (key === 'size' && !_dashboardCustomOrder) activateDashboardCustomLayout();
+        applyDashboardCardView(card);
+        refreshDashboardCardVisibility();
+      });
+      label.appendChild(select); settings.appendChild(label);
+    }
+function addChartChoice(card){
+  const settings=card.querySelector('.dashboard-card-settings');
+  if(!settings || settings.querySelector('[data-dashboard-setting="chart"]'))return;
+  addCardSelect(card,settings,'chart','Graph',[['trend','Sparkline'],['bar','Bar'],['both','Both']]);
+  applyDashboardCardView(card);
+}
 function initializeDashboardCardEditing() {
   dashboardCardIds().forEach(id => {
     const card = document.getElementById(id);
@@ -390,8 +426,7 @@ function initializeDashboardCardEditing() {
         'oil-temp-card':'temp','oil-card':'press','p1-card':'press','p2-card':'press',
         'fuel-press-card':'press','batt-card':'V','torque-card':'Nm','thrust-card':'N',
         'glow-current-card':'A','igniter-current-card':'A','igniter2-current-card':'A',
-        'oilpump-current-card':'A','fuel-flow-card':'L/min','throttle-output-card':'%',
-        'oil-output-card':'%'};
+        'oilpump-current-card':'A','fuel-flow-card':'L/min'};
       const kind = units[id];
       if (kind === 'temp' || kind === 'press') unit.dataset.unit = kind;
       unit.textContent = kind === 'temp' ? dispTempUnit() : kind === 'press' ? dispPressUnit()
@@ -400,38 +435,23 @@ function initializeDashboardCardEditing() {
     }
     const settings = document.createElement('div');
     settings.className = 'dashboard-card-settings';
-    const addSelect = (key, title, options) => {
-      const label = document.createElement('label');
-      label.append(title + ' ');
-      const select = document.createElement('select');
-      select.setAttribute('aria-label', title + ' for ' + dashboardCardLabel(card));
-      select.dataset.dashboardSetting = key;
-      options.forEach(([value, text]) => select.add(new Option(text, value)));
-      select.addEventListener('change', () => {
-        _dashboardCardViews[id] = {...{detail:'normal',size:'auto'}, ..._dashboardCardViews[id], [key]:select.value};
-        try { localStorage.setItem(DASHBOARD_VIEW_PREF_KEY, JSON.stringify(_dashboardCardViews)); } catch (_) {}
-        if (key === 'size' && !_dashboardCustomOrder) activateDashboardCustomLayout();
-        applyDashboardCardView(card);
-        refreshDashboardCardVisibility();
-      });
-      label.appendChild(select); settings.appendChild(label);
-    };
-    if (primary) addSelect('detail', 'Detail', [['normal','Normal'],['reduced','Reduced'],['minimal','Minimal']]);
-    if (id !== 'dashboard-warnings-card') addSelect('size', 'Size', [['auto','Original'],['small','Small'],['medium','Medium'],['wide','Wide']]);
+    if (primary) addCardSelect(card,settings,'detail', 'Detail', [['normal','Normal'],['reduced','Reduced'],['minimal','Minimal']]);
+    if (id !== 'dashboard-warnings-card') addCardSelect(card,settings,'size', 'Size', [['auto','Original'],['small','Small'],['medium','Medium'],['wide','Wide']]);
     if (settings.childElementCount) card.appendChild(settings);
     applyDashboardCardView(card);
+    if(card.querySelector('.sparkline') && card.querySelector('.gauge-bar-wrap'))addChartChoice(card);
     const limitField = DASHBOARD_LIMIT_FIELDS[id];
     if (limitField) {
       const links = document.createElement('div');
       links.className = 'dashboard-limit-edit-links';
       const editLink = document.createElement('a');
-      editLink.href = '/controllers.html#cf-' + limitField;
+      editLink.href = '/safety.html#cf-' + limitField;
       editLink.textContent = 'Edit limit & safety →';
-      editLink.title = 'Open this sensor’s limit and its safety switch in Controllers';
+      editLink.title = 'Open this sensor’s limit and its safety switch on Safety';
       links.appendChild(editLink);
       if (id === 'tot-card' || id === 'tit-card') {
         const startupLink = document.createElement('a');
-        startupLink.href = '/controllers.html#cf-sf_st';
+        startupLink.href = '/safety.html#cf-sf_st';
         startupLink.textContent = 'Edit STARTUP EGT limit →';
         startupLink.title = 'During STARTUP this limit replaces the normal TOT/TIT Dashboard reference';
         links.appendChild(startupLink);
@@ -447,8 +467,13 @@ function applyDashboardCardView(card) {
     : _dashboardCardViews[card.id] || {detail:'normal',size:'auto'};
   card.dataset.dashboardDetail = view.detail;
   card.dataset.dashboardSize = view.size;
+  const graph=card.querySelector('[data-dashboard-setting="chart"]');
+  if(graph){
+    graph.disabled=view.detail!=='normal';
+    card.dataset.chart=view.detail==='reduced'?'bar':view.chart||'trend';
+  }
   card.querySelectorAll('[data-dashboard-setting]').forEach(select => {
-    select.value = view[select.dataset.dashboardSetting];
+    select.value = select===graph ? card.dataset.chart : view[select.dataset.dashboardSetting];
   });
 }
 
@@ -477,7 +502,7 @@ function activateDashboardCustomLayout(save = true) {
     cards.sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   }
   cards.forEach(card => grid.appendChild(card));
-  document.querySelector('.dashboard-view-controls')?.insertAdjacentElement('afterend', section);
+  document.getElementById('engine-grid')?.before(section);
   section.hidden = false;
   document.body.classList.add('dashboard-custom-layout');
   if (save) saveDashboardCardOrder();
@@ -666,15 +691,24 @@ function drawSparkline(canvasId, data, color, scale = null) {
   if (!c || !c.getClientRects().length ||
       c.closest('[data-dashboard-detail="reduced"], [data-dashboard-detail="minimal"]')) return;
   const ctx = c.getContext('2d');
-  const w = c.width = c.offsetWidth || 200;
-  const h = c.height = 36;
+  const ratio=Math.min(2,window.devicePixelRatio || 1);
+  const w=c.offsetWidth,h=c.offsetHeight;
+  if(!w||!h)return;
+  if(c.width!==Math.round(w*ratio))c.width=Math.round(w*ratio);
+  if(c.height!==Math.round(h*ratio))c.height=Math.round(h*ratio);
+  ctx.setTransform(ratio,0,0,ratio,0,0);
   ctx.clearRect(0, 0, w, h);
   if (!data.length) return;
-  const max = scale ? scale.max : Math.max(...data, 1);
-  const min = scale ? scale.min : Math.min(...data, 0);
+  // Trends show recent variation. Give tiny fluctuations a minimum span
+  // so noise around a steady reading does not fill the whole graph.
+  const hi=Math.max(...data),lo=Math.min(...data);
+  const center=(hi+lo)/2, half=Math.max((hi-lo)*.62,Math.abs(center)*.025,.01);
+  const max = scale?.manual ? scale.max : center+half;
+  const min = scale?.manual ? scale.min : center-half;
   const range = max - min || 1;
   ctx.strokeStyle = resolveCssColor(color);
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 1.55;
+  ctx.lineJoin = 'round';
   ctx.beginPath();
   data.forEach((v, i) => {
     const x = (i / Math.max(1, data.length - 1)) * w;
@@ -682,6 +716,12 @@ function drawSparkline(canvasId, data, color, scale = null) {
     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.stroke();
+  if (data.length > 1) {
+    ctx.lineTo(w,h); ctx.lineTo(0,h);
+    const fade=ctx.createLinearGradient(0,0,0,h);
+    fade.addColorStop(0,ctx.strokeStyle); fade.addColorStop(1,'transparent');
+    ctx.fillStyle=fade; ctx.globalAlpha=.16; ctx.fill(); ctx.globalAlpha=1;
+  }
 }
 
 // Display-only sensor scales. They never write ECU configuration or commands.
@@ -829,6 +869,7 @@ function renderSensorView(card, key, name, value, healthy, kind, sample, referen
       wrap.appendChild(created);
     }
   }
+  if(!card.dataset.chart)addChartChoice(card);
   const track = wrap.querySelector('.sensor-view-track');
   track.classList.toggle('sensor-view-unavailable',!valid);
   track.setAttribute('role','meter'); track.setAttribute('aria-label',`${name} display range`);
@@ -841,13 +882,13 @@ function renderSensorView(card, key, name, value, healthy, kind, sample, referen
   const fill=track.querySelector('.gauge-bar'),reading=card.querySelector('.value');
   const ratio=hasLimit&&valid?Number(value)/limit:0;
   fill.style.background=hasLimit&&valid?shutdownGaugeColor(ratio):'';
-  if(reading&&['p1','p2','torque'].includes(key))reading.style.color=hasLimit&&valid&&ratio>=1?'var(--red)':'';
+  if(reading&&['p1','p2','torque'].includes(key))reading.style.color=limitReadingColor(ratio);
   let marker=track.querySelector('.sensor-limit-marker');
   if(!marker){marker=document.createElement('span');marker.className='sensor-limit-marker';marker.setAttribute('aria-hidden','true');track.appendChild(marker);}
   const markerPosition=(limit-range.min)/(range.max-range.min)*100;
   marker.hidden=!hasLimit||markerPosition<0||markerPosition>100;
   marker.style.left=markerPosition+'%';
-  track.title=hasLimit?(shutdownEnabled?'Shutdown limit':'Advisory limit — automatic shutdown off')+': '+Number(sensorDisplayValue(limit,kind).toPrecision(4))+' '+sensorDisplayUnit(kind)+'. Setting: Controllers → Shutdown & Protection.':'Display range only — no shutdown limit set.';
+  track.title=hasLimit?(shutdownEnabled?'Shutdown limit':'Advisory limit — automatic shutdown off')+': '+Number(sensorDisplayValue(limit,kind).toPrecision(4))+' '+sensorDisplayUnit(kind)+'. Setting: Safety.':'Display range only — no shutdown limit set.';
   const outside = valid && (Number(value) < range.min || Number(value) > range.max);
   const format = val => Number(sensorDisplayValue(val,kind).toPrecision(4));
   const scaleButton = wrap.querySelector('button');
@@ -941,7 +982,7 @@ function isDashboardPage() {
 }
 function isConfigPage() {
   return location.pathname === '/config.html' ||
-    location.pathname === '/controllers.html' ||
+    location.pathname === '/controllers.html' || location.pathname === '/safety.html' ||
     location.pathname === '/system.html';
 }
 function isCalibrationPage() {
@@ -1245,7 +1286,10 @@ function decodeCompactTelemetry(frame, previous) {
 function applyData(d) {
   d = decodeCompactTelemetry(d, _lastData);
   setTelemetryStale(false, 0);
-  if (d?.profile_id) scopeSparklineHistory(d.profile_id);
+  if (d?.profile_id) {
+    scopeSparklineHistory(d.profile_id);
+    setText('engine-identity',d.profile_id);
+  }
   if (d?.startup_seq_count !== undefined) {
     const emptySequenceBanner = document.getElementById('empty-seq-banner');
     if (emptySequenceBanner) emptySequenceBanner.style.display = Number(d.startup_seq_count) > 0 ? 'none' : '';
@@ -1366,7 +1410,7 @@ function applyData(d) {
       card.querySelector('.dashboard-hide-card')?.setAttribute('aria-label','Hide ' + dashboardCardLabel(card));
       card.querySelector('.dashboard-drag-handle')?.setAttribute('aria-label','Drag to reorder ' + dashboardCardLabel(card) + '; use arrow keys');
       card.querySelectorAll('[data-dashboard-setting]').forEach(select =>
-        select.setAttribute('aria-label',(select.dataset.dashboardSetting === 'detail' ? 'Detail' : 'Size') + ' for ' + dashboardCardLabel(card)));
+        select.setAttribute('aria-label',(select.dataset.dashboardSetting === 'detail' ? 'Detail' : select.dataset.dashboardSetting==='chart'?'Graph':'Size') + ' for ' + dashboardCardLabel(card)));
     });
   }
   // Coerce to Number so formatting works even if JSON sent as int
@@ -1397,7 +1441,7 @@ function applyData(d) {
   if (oilCard && d.has_oil_press !== undefined) oilCard.style.display = d.has_oil_press ? '' : 'none';
   setText('oil-demand-val', d.oil_demand !== undefined ? toDispPress(Number(d.oil_demand)).toFixed(1) : '—');
   const oilTargetRow=document.getElementById('oil-target-row');
-  if(oilTargetRow)oilTargetRow.style.visibility=d.has_oil_pump&&Number(d.oil_demand)>0? 'visible' : 'hidden';
+  if(oilTargetRow)oilTargetRow.hidden=!(d.has_oil_pump && Number(d.oil_demand)>0);
   const baseThrottle = d.throttle_demand !== undefined ? Number(d.throttle_demand) : undefined;
   const throttleChannel = configuredRegistryOutput(d, 'main_fuel', ['main_fuel','main_fuel_output','throttle']);
   const legacyThrottle = d.throttle_effective !== undefined ? Number(d.throttle_effective) : baseThrottle;
@@ -1516,7 +1560,7 @@ function applyData(d) {
   if (oilMinRow) {
     const available = d.min_oil !== undefined && d.min_oil !== null &&
       Number.isFinite(Number(d.min_oil)) && Number(d.min_oil) >= 0;
-    oilMinRow.style.visibility = available ? 'visible' : 'hidden';
+    oilMinRow.hidden = !available;
     if (available) setText('oil-min-bar-val', toDispPress(Number(d.min_oil)).toFixed(1));
   }
 
@@ -1677,14 +1721,14 @@ function applyData(d) {
     if (links) {
       links.replaceChildren();
       const routes = [
-        [/\bn2_rpm_limit\b/, '/controllers.html#cf-n2_rpm_limit', 'N2 speed limit'],
-        [/\brpm_limit\b/, '/controllers.html#cf-rpm_limit', 'N1 speed limit'],
-        [/\btot_limit\b/, '/controllers.html#cf-tot_limit', 'TOT limit'],
-        [/\btit_limit_c\b/, '/controllers.html#cf-sf_tit', 'TIT limit'],
-        [/\boil_temp_limit_c\b/, '/controllers.html#cf-sf_ot', 'Oil-temperature limit'],
+        [/\bn2_rpm_limit\b/, '/safety.html#cf-n2_rpm_limit', 'N2 speed limit'],
+        [/\brpm_limit\b/, '/safety.html#cf-rpm_limit', 'N1 speed limit'],
+        [/\btot_limit\b/, '/safety.html#cf-tot_limit', 'TOT limit'],
+        [/\btit_limit_c\b/, '/safety.html#cf-sf_tit', 'TIT limit'],
+        [/\boil_temp_limit_c\b/, '/safety.html#cf-sf_ot', 'Oil-temperature limit'],
         [/\btot_cooldown_target\b/, '/sequence.html#step-shutdown-CooldownSpin', 'Cooldown step']
       ].filter(([pattern])=>pattern.test(String(warn || '')));
-      if (!routes.length) routes.push([null, '/controllers.html#engine-limits', 'Review limits']);
+      if (!routes.length) routes.push([null, '/safety.html#engine-limits', 'Review limits']);
       routes.forEach(([,url,label],index)=>{
         if(index)links.append(' · ');
         const a=document.createElement('a');a.href=url;a.textContent=label+' →';a.setAttribute('data-ot-warning-link','');a.style.marginLeft='.5rem';links.append(a);
@@ -1702,7 +1746,7 @@ function applyData(d) {
       const row = document.createElement('p');
       row.textContent = String(w.pump || 'Oil pump') + ': running pressure target ' + toDispPress(Number(w.target_bar)).toFixed(1) +
         ' is below the low-pressure ' + (w.shutdown ? 'shutdown' : 'warning') + ' limit ' + toDispPress(Number(w.limit_bar)).toFixed(1) + ' ' + dispPressUnit() + '. ';
-      [['Pressure target', '/controllers.html#oil-loop-controller-'], ['Low-pressure protection', '/controllers.html#oil-loop-protection-']].forEach(([label, path], i) => {
+      [['Pressure target', '/controllers.html#oil-loop-controller-'], ['Low-pressure protection', '/safety.html#oil-loop-protection-']].forEach(([label, path], i) => {
         if (i) row.append(' · ');
         const link = document.createElement('a'); link.textContent = label; link.href = path + w.loop; row.append(link);
       });
@@ -2765,6 +2809,13 @@ function gaugeColor(from, to, percent) {
   return `color-mix(in srgb, var(--${to}) ${Math.round(percent * 100)}%, var(--${from}))`;
 }
 
+// Numbers stay legible in either chart view, independent of the display scale.
+function limitReadingColor(ratio,low=false){
+  if(!Number.isFinite(ratio))return '';
+  if(low ? ratio<=1 : ratio>=1)return 'var(--red)';
+  return (low ? ratio<=1.1 : ratio>=.9) ? 'var(--yellow)' : '';
+}
+
 function shutdownGaugeColor(ratio){
   return ratio<.7?'var(--green)':ratio<.8?gaugeColor('green','yellow',(ratio-.7)/.1):
     ratio<.95?'var(--yellow)':ratio<1?gaugeColor('yellow','red',(ratio-.95)/.05):'var(--red)';
@@ -2779,7 +2830,7 @@ function setShutdownGaugeBar(id, value, limit, safetyActive = false) {
   const threshold = Number(limit);
   const reading = Number(value);
   const guide=(safetyActive?'Enabled maximum shutdown limit. ':'Visual advisory only — automatic shutdown is off. ')+
-    'Setting: Controllers → Shutdown & Protection.';
+    'Setting: Safety.';
   const label=document.getElementById(id.replace('-gauge-bar','-abs-label'));
   if(label)label.title=guide;
   const hasScale = Number.isFinite(threshold) && threshold > 0 && Number.isFinite(reading);
@@ -2793,9 +2844,7 @@ function setShutdownGaugeBar(id, value, limit, safetyActive = false) {
     return;
   }
   const ratio = Math.max(0, reading / threshold);
-  // The bar gives early yellow/red approach guidance; reserve a red number for
-  // the actual critical threshold, including when the limit is advisory only.
-  if (readingEl) readingEl.style.color = ratio >= 1 ? 'var(--red)' : '';
+  if (readingEl) readingEl.style.color = limitReadingColor(ratio);
   bar.style.width = Math.min(100, ratio * 90) + '%';
   bar.className = 'gauge-bar';
   bar.style.background = shutdownGaugeColor(ratio);
@@ -2803,15 +2852,13 @@ function setShutdownGaugeBar(id, value, limit, safetyActive = false) {
 }
 
 // A minimum alone cannot define a truthful full-width pressure/voltage bar.
-// Numbers use normal text or red only. Bars/dots retain their status colors.
 // The existing critical boundary is unchanged; distinguish safety OFF in text.
 function setLowLimitStatus(id, value, minimum, advisoryEnabled, safetyActive) {
   const el = document.getElementById(id);
   if (!el) return;
   el.classList.add('low-limit-status');
   const ratio = Number(value) / Number(minimum);
-  el.style.color = advisoryEnabled && Number.isFinite(ratio) && ratio <= 1
-    ? 'var(--red)' : '';
+  el.style.color = advisoryEnabled && value != null && minimum > 0 ? limitReadingColor(ratio,true) : '';
   el.title = !advisoryEnabled ? '' : safetyActive
     ? 'Enabled minimum shutdown limit' : 'Visual advisory only — automatic shutdown is off';
 }
@@ -3487,20 +3534,20 @@ function inputFaultContext(data) {
   return {name:channel?.label||('Digital input '+legacy[1]),oil:['oil_zero_switch','low_oil_switch'].includes(channel?.role),pin:channel?.pin};
 }
 function faultSettingsDestination(data,context) {
-  if(context?.oil)return {url:'/controllers.html#protection-low_oil',label:'Review oil-switch protection'};
+  if(context?.oil)return {url:'/safety.html#protection-low_oil',label:'Review oil-switch protection'};
   if(context)return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
   const raw=String(data?.fault_description || ''),code=raw.split(':',1)[0];
   const index=Number.isInteger(data?.oil_fault_loop)&&data.oil_fault_loop>=0&&data.oil_fault_loop<6?data.oil_fault_loop:null;
   if(code==='OIL_PRESSURE_LOW'||code==='OIL_FEEDBACK_LOST')return {
-    url:index!==null?'/controllers.html#oil-loop-'+(code==='OIL_FEEDBACK_LOST'?'controller-':'protection-')+index:'/controllers.html#oil-pressure-protection',
+    url:index!==null?(code==='OIL_FEEDBACK_LOST'?'/controllers.html#oil-loop-controller-':'/safety.html#oil-loop-protection-')+index:code==='OIL_FEEDBACK_LOST'?'/controllers.html#oil-pressure-control':'/safety.html#oil-pressure-protection',
     label:code==='OIL_FEEDBACK_LOST'?'Review oil feedback settings':'Review oil protection'};
   if(code==='STARTUP_ABORT'||code==='STARTUP_WAIT_FAULT')return {url:'/sequence.html#step-startup-'+encodeURIComponent(raw.slice(raw.indexOf(':')+1).split('\n',1)[0].trim()),label:'Review affected startup step'};
   const fields={OVERSPEED:'rpm_limit',N2_OVERSPEED:'n2_rpm_limit',P1_HIGH:'sf_p1t',P2_HIGH:'sf_p2t',TORQUE_HIGH:'sf_tqt',
     OVERTEMP:selectedEgtKey(data)==='tit'?'sf_tit':'tot_limit',TIT_OVERTEMP:'sf_tit',OIL_TEMP_HIGH:'sf_ot',FUEL_PRESS_LOW:'sf_fp',BATT_LOW:'sf_bv',
     UNDERSPEED:'min_rpm',FLAMEOUT:'sf_fo',RELIGHT_FAILED:'rl_en',HOT_START:'sf_hs',SURGE:'sf_sg',
     STARTUP_OVERTEMP:'sf_st',STARTUP_TEMP_DWELL:'sf_sd',OIL_FLOW_LOW:'oil_ufd'};
-  if(fields[code])return {url:'/controllers.html#cf-'+fields[code],label:'Review '+(code.startsWith('STARTUP_')?'startup protection':'fault setting')};
-  if(code==='LOW_OIL'||code==='OIL_ZERO')return {url:'/controllers.html#protection-low_oil',label:'Review general oil protection'};
+  if(fields[code])return {url:(code==='RELIGHT_FAILED'?'/controllers.html#cf-':'/safety.html#cf-')+fields[code],label:'Review '+(code.startsWith('STARTUP_')?'startup protection':'fault setting')};
+  if(code==='LOW_OIL'||code==='OIL_ZERO')return {url:'/safety.html#protection-low_oil',label:'Review general oil protection'};
   if(code==='PCB_OUTPUT_STAGE_FAULT'||code==='PCB output stage')return {url:'/hardware.html#hardware-buses-editor',label:'Check PCB devices'};
   if(code==='OUTPUT_OVERCURRENT'||code==='I2C_OUTPUT_LOST'||raw.startsWith('I2C output '))return {url:'/hardware.html#hardware-outputs-panel',label:'Check output hardware'};
   if(code==='STARTUP_TEMP_SENSOR'||code==='MULTIPLE_SENSOR_FAILURE'||code==='STOP_INPUT_LOST'||raw.startsWith('STOP input device ')||data?.limited_start_allowed)
@@ -3512,7 +3559,7 @@ function faultSettingsDestination(data,context) {
 function faultDescriptionText(data) {
   const input=inputFaultContext(data);
   if(input){const location=Number.isInteger(input.pin)&&input.pin>=0?' (GPIO '+input.pin+')':'';
-    return input.name+location+(input.unavailable?': safety input became unavailable. Check its connection and Hardware assignment.':input.oil?': oil-pressure switch stayed ON for the configured confirmation time and requested fault shutdown. Check the oil supply and switch. Monitoring phases and confirmation time are in Controllers → Shutdown & Protection → Oil pressure protection.':': switch requested fault shutdown. Check its wiring, polarity and assigned action in Hardware.');}
+    return input.name+location+(input.unavailable?': safety input became unavailable. Check its connection and Hardware assignment.':input.oil?': oil-pressure switch stayed ON for the configured confirmation time and requested fault shutdown. Check the oil supply and switch. Monitoring phases and confirmation time are in Safety → Oil pressure protection.':': switch requested fault shutdown. Check its wiring, polarity and assigned action in Hardware.');}
 
   const raw=String(data?.fault_description||'').replace(/^PCB output stage:/,'PCB_OUTPUT_STAGE_FAULT:');
   const match=/^([A-Z][A-Z0-9_]*)(?:: ([\s\S]*))?$/.exec(raw);

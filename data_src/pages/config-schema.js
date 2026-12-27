@@ -232,6 +232,7 @@ for(const section of ALL_CONFIG_SCHEMA)section.fields=section.fields.flatMap(fie
 // The old all-in-one Config page is intentionally split by ownership. Keep a
 // single field definition source so labels, validation, live-edit rules and
 // serialization cannot drift between the two pages.
+const safetyPage = location.pathname === '/safety.html';
 const CONFIG_SURFACE = window.OT_CONFIG_SURFACE || 'controllers';
 const SYSTEM_SECTIONS = new Set([
   'ECU Runtime',
@@ -346,6 +347,7 @@ function _controllerHardwareChanges() {
       surge:'Surge detection shutdown'}
   };
   for (const section of ['controllers', 'safety']) {
+    if ((section==='safety')!==safetyPage) continue;
     const before = _controllerHardwareSnap[section] || {};
     const after = current[section] || {};
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
@@ -363,7 +365,7 @@ function _controllerHardwareChanges() {
   const oldVariables = new Map((_controllerHardwareSnap.variables || []).map(row=>[row.id,row]));
   const newVariables = new Map((current.variables || []).map(row=>[row.id,row]));
   const describeVariable = row => row ? `${row.name} · initial ${row.initial} · range ${row.minimum}–${row.maximum} · ${variableResetSummary(row)}` : '(none)';
-  for (const id of new Set([...oldVariables.keys(),...newVariables.keys()])) {
+  if(!safetyPage)for (const id of new Set([...oldVariables.keys(),...newVariables.keys()])) {
     const before = oldVariables.get(id),after = newVariables.get(id);
     if(JSON.stringify(before)!==JSON.stringify(after))
       changes.push({key:'__variable_'+id,label:'Internal variable',was:describeVariable(before),now:describeVariable(after),inactive:false});
@@ -517,6 +519,7 @@ function _buildChanges() {
     .forEach(el => {
       if (['cf-fi_input','cf-fi_low','cf-fi_high'].includes(el.id)) return;
       if (!(el.id in _fieldSnap)) return;
+      if (CONFIG_SURFACE==='controllers' && !!el.closest('[data-group="safety"]')!==safetyPage) return;
       const cur  = (el.type === 'checkbox') ? el.checked : el.value;
       const snap = _fieldSnap[el.id];
       if (OTFieldValueEqual(el,cur,snap)) return;
@@ -532,7 +535,7 @@ function _buildChanges() {
       });
     });
 // OT_CONTROLLERS_ONLY_BEGIN
-  for (const [key,label] of [['input_id','Idle Input Channel'],['input_low','Idle Input Low'],['input_high','Idle Input High']]) {
+  if(!safetyPage)for (const [key,label] of [['input_id','Idle Input Channel'],['input_low','Idle Input Low'],['input_high','Idle Input High']]) {
     if (!Number(cfg?.dynamic_idle?.fuel_mode || 0)) continue;
     const fieldKey = {input_id:'fi_input',input_low:'fi_low',input_high:'fi_high'}[key];
     const el = document.getElementById('cf-'+fieldKey);
@@ -546,7 +549,7 @@ function _buildChanges() {
     };
     changes.push({key:'fi_'+key,label:'Idle / '+label,was:display(_idleInputSnap[key],_idleInputSnap.input_id),now:display(current,cfg?.dynamic_idle?.input_id),inactive:false});
   }
-  if (_controllerRulesDirty) changes.push(..._controllerRuleChanges());
+  if (!safetyPage && _controllerRulesDirty) changes.push(..._controllerRuleChanges());
   if (_controllerHardwareDirty) changes.push(..._controllerHardwareChanges());
 // OT_CONTROLLERS_ONLY_END
 // OT_SYSTEM_ONLY_BEGIN
@@ -581,6 +584,7 @@ function _refreshChangedBorders() {
   document.querySelectorAll('input[id^="cf-"], select[id^="cf-"]')
     .forEach(el => {
       if (!(el.id in _fieldSnap)) return;
+      if (CONFIG_SURFACE==='controllers' && !!el.closest('[data-group="safety"]')!==safetyPage) return;
       const cur = (el.type === 'checkbox') ? el.checked : el.value;
       const changed = !OTFieldValueEqual(el,cur,_fieldSnap[el.id]);
       el.classList.toggle('field-changed', changed);

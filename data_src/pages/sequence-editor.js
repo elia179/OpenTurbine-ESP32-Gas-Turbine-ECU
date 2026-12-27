@@ -123,6 +123,7 @@ function buildCard(bname, idx, tab) {
   card.dataset.block = bname;
   card.dataset.idx   = idx;
   card.dataset.tab   = tab;
+  markSequenceCard(card);
 
   // Build condition text for WHILE blocks
   const hw = flattenHw();
@@ -146,27 +147,33 @@ function buildCard(bname, idx, tab) {
     ? `<span class="timeout-pill abort" title="A hot or unhealthy temperature reading aborts startup after the maximum wait.">Timeout: abort</span>`
     : `<span class="timeout-pill cont" title="Shutdown continues after the maximum wait, even without a cool reading.">Timeout: continue</span>`;
 
-  const kindLabel = {while:'UNTIL', wait:'TIMED', action:'ACTION', check:'CHECK'}[def?.type] || def?.type;
-  const badgeClass = def?.badgeClass;
-  const badge = def ? `<span class="block-badge ${esc(badgeClass)}">${esc(String(kindLabel).toUpperCase())}</span>` : '';
+  const kindLabel = {while:'Wait', wait:'Delay', action:'Action', check:'Check'}[def?.type] || def?.type;
+  const badgeClass = def?.type === 'wait' ? 'badge-delay' : def?.badgeClass;
+  const badge = def ? `<span class="block-badge ${esc(badgeClass)}">${esc(kindLabel)}</span>` : '';
   const condHtml = condText ? `<span class="block-cond">${esc(condText)}</span>` : '';
   card.innerHTML = `
   <div class="block-header" title="${esc(def?.desc || 'Sequence block')}" onclick="toggleParams(this)">
+    <button type="button" class="blk-btn drag-handle" onclick="event.stopPropagation()" title="Drag to reorder; arrow keys also work" aria-label="Drag to reorder block; use up and down arrow keys"><span class="drag-grip" aria-hidden="true"></span></button>
+    <span class="step-index">${String(idx+1).padStart(2,'0')}</span>
     ${badge}
-    <span class="block-name">${esc(sequenceBlockLabel(bname, tab, idx))}</span>
+    <button type="button" class="block-name" aria-expanded="false">${esc(sequenceBlockLabel(bname, tab, idx))}</button>
     ${condHtml}
     ${toPill}
     ${bname === 'SetOutput' ? '<span class="timeout-pill abort" data-starter-ramp-warning hidden>Starter ramp overlap</span>' : ''}
     ${hardwareMissing ? `<span class="block-hardware-pill">${def ? 'Missing hardware' : 'Unknown block'}</span>` : ''}
-    <div class="block-actions" onclick="event.stopPropagation()">
-      <button type="button" class="blk-btn drag-handle" title="Drag to reorder; arrow keys also work" aria-label="Drag to reorder block; use up and down arrow keys"><span class="drag-grip" aria-hidden="true"></span></button>
-      ${customBlocks[bname] ? `<button class="blk-btn" onclick="editCustomBlock('${bname}','${tab}')">Edit</button>` : ''}
-      <button type="button" class="blk-btn bip-btn" aria-label="Explain ${esc(sequenceBlockLabel(bname, tab, idx))}" aria-expanded="false" title="Explain this block" onclick="showBlockInfo('${bname}',this)">?</button>
-      <button class="blk-btn del" title="Remove this sequence block" aria-label="Remove this sequence block" onclick="removeBlock('${tab}',${idx})">Remove</button>
-    </div>
   </div>
-  <div class="block-info-panel" hidden></div>
-  ${buildParamsHtml(bname, idx, tab)}`;
+  ${buildParamsHtml(bname, idx, tab)}
+  <div class="block-actions">
+      ${customBlocks[bname] ? `<button class="blk-btn" onclick="editCustomBlock('${bname}','${tab}')">Edit</button>` : ''}
+      <button type="button" class="blk-btn bip-btn" aria-label="Explain ${esc(sequenceBlockLabel(bname, tab, idx))}" aria-expanded="false" title="Explain this block" onclick="showBlockInfo('${bname}',this)">Help</button>
+      <button class="blk-btn del" title="Remove this sequence block" aria-label="Remove this sequence block" onclick="removeBlock('${tab}',${idx})">Remove</button>
+  </div>
+  <div class="block-info-panel" hidden></div>`;
+  const addActions = card.querySelector('.side-actions-compact');
+  if (addActions) {
+    card.querySelector('.block-actions').prepend(...addActions.children);
+    addActions.remove();
+  }
 
   const ref=window.OTControllerTiming?.parse(bname);
   const controller=ref?(cfg.rules||[]).find(r=>Number(r.controller_id)===ref.id):null;
@@ -228,7 +235,7 @@ function buildSideActionsHtml(tab, idx) {
   const compact = (hwCfg[actionKey(tab, 'enter')]?.[idx]?.length || 0) <= primaryActions &&
     !hwCfg[actionKey(tab, 'exit')]?.[idx]?.length;
   if (compact) {
-    return `<div class="side-actions" style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.55rem">
+    return `<div class="side-actions-compact">
       ${addButton('enter', '+ Start action')}
       ${addButton('exit', '+ End action')}
     </div>`;
@@ -602,7 +609,7 @@ function buildParamsHtml(bname, idx, tab) {
     </div>`;
   };
   const oilLimit = ['Spool','SafetyHold'].includes(bname) && sensorEnabled('oil_press')
-    ? `<div class="bip-links"><a class="bip-link" data-shared-oil-limit href="/controllers.html#cf-oil_rm">Shared Oil Low-Pressure Limit · ${seqRound(cfg?.oil?.running_min ?? 2.8)} bar</a></div>`
+    ? `<div class="bip-links"><a class="bip-link" data-shared-oil-limit href="/safety.html#cf-oil_rm">Shared Oil Low-Pressure Limit · ${seqRound(cfg?.oil?.running_min ?? 2.8)} bar</a></div>`
     : '';
   if (bname === 'SafetyHold') {
     const timerParams = def.params.filter(p => p.key.startsWith('safety_hold_'));
@@ -734,7 +741,18 @@ function updateSetOutput(tab, idx, newTarget, newValue, newTransitionSeconds = n
 
 function toggleParams(header) {
   const panel = header.closest('.block-card')?.querySelector('.block-params');
-  if (panel) panel.classList.toggle('open');
+  if (panel) setBlockOpen(panel,!panel.classList.contains('open'));
+}
+
+function setBlockOpen(panel,open=true) {
+  if (!panel) return;
+  panel.classList.toggle('open',open);
+  const card=panel.closest('.block-card');
+  card.querySelector('.block-name').setAttribute('aria-expanded',String(open));
+  if(!open){
+    card.querySelector('.block-info-panel').hidden=true;
+    card.querySelector('.bip-btn').setAttribute('aria-expanded','false');
+  }
 }
 
 function onParamChange(bname, pkey, configKey, rawVal, tab, idx) {
@@ -926,7 +944,16 @@ function openBlockPicker(tab) {
     const kind = option.textContent.match(/^\[([^\]]+)\]/)?.[1] || 'BLOCK';
     detail.textContent = `${kind} — ${def.desc || 'Add this block to the sequence.'}`;
     button.append(title, detail);
-    button.addEventListener('click', () => { closeBlockPicker(); addBlock(tab, value); });
+    button.addEventListener('click', () => {
+      closeBlockPicker();
+      const index = hwCfg[seqKey(tab)]?.length || 0;
+      addBlock(tab, value);
+      const card = document.querySelector(`#list-${tab} .block-card[data-idx="${index}"]`);
+      if (!card) return;
+      setBlockOpen(card.querySelector('.block-params'));
+      card.querySelector('.block-name').focus({preventScroll:true});
+      card.scrollIntoView({block:'start'});
+    });
     if (customBlocks[bname]) {
       const row = document.createElement('div');
       row.className = 'block-picker-custom';

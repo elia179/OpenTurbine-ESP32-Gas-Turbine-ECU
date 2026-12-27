@@ -36,12 +36,13 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    setSystemHardware('mavlink.allow_commands',true);setSystemHardware('mavlink.allow_commands',false);
    if(_cfgDirty||_buildChanges().length)throw Error('legacy omitted disabled default retained dirty');
   });
-  await p.goto('http://127.0.0.1:14941/controllers.html');await p.locator('[data-group="safety"]').waitFor();
+  await p.goto('http://127.0.0.1:14941/controllers.html');await p.locator('#controller-overview').waitFor();
   await p.waitForFunction(()=>Object.keys(_fieldSnap).length>20);
   await p.waitForFunction(()=>!isLocked);
   const fields=await p.evaluate(()=>{
    let count=0;
    for(const el of document.querySelectorAll('input[id^="cf-"],select[id^="cf-"]')){
+    if(el.closest('[data-group="safety"]'))continue;
     if(!(el.id in _fieldSnap)||['cf-fi_input','cf-fi_low','cf-fi_high'].includes(el.id))continue;
     const before=el.type==='checkbox'?el.checked:el.value;
     if(el.type==='checkbox')el.checked=!before;
@@ -52,8 +53,8 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
     if(el.type==='checkbox')el.checked=before;else el.value=before;
     _markDirty();if(_cfgDirty||_buildChanges().length)throw Error(el.id+' remained dirty after reverting');count++;
    }
-   const section=Object.keys(hwCfg.safety||{})[0];
-   if(section){const before=hwCfg.safety[section];_controllerHardwareDirty=true;hwCfg.safety[section]=!before;_markDirty();hwCfg.safety[section]=before;_markDirty();if(_cfgDirty)throw Error('safety retained dirty state');}
+   const section=Object.keys(hwCfg.controllers||{})[0];
+   if(section){const before=hwCfg.controllers[section];_controllerHardwareDirty=true;hwCfg.controllers[section]=!before;_markDirty();hwCfg.controllers[section]=before;_markDirty();if(_cfgDirty)throw Error('safety retained dirty state');}
    const rule=cfg.rules[0];if(!rule)throw Error('missing fixture controller');
    const name=rule.name;rule.name+=' edited';_controllerRulesDirty=true;_markDirty();if(!_cfgDirty)throw Error('controller edit missed');
    rule.name=name;_controllerRulesDirty=true;_markDirty();if(_cfgDirty)throw Error('controller revert retained dirty');

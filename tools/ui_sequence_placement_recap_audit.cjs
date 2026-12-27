@@ -27,6 +27,7 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.deepEqual(await p.evaluate(()=>hwCfg.startup_seq),['TimedDelay','ControllerOn_42','TimedDelay']);
    assert.deepEqual(await p.evaluate(()=>hwCfg.startup_delay_ms),[1111,0,2222]);assert.deepEqual(await p.evaluate(()=>hwCfg.startup_device_target),['keep-A','','keep-B']);
    await p.evaluate(()=>{hwCfg.startup_delay_ms[1]=4321;hwCfg.startup_enter_actions[1]=[{target:registryOutputPurpose('glow_plug').id,act:0,value:.25}];});
+   await p.locator('#list-startup [data-block="ControllerOn_42"]').locator('.block-name').click();
    await p.locator('#list-startup [data-block="ControllerOn_42"]').getByRole('button',{name:'Remove this sequence block',exact:true}).click();
    assert.equal(await on.count(),1);
    const blocked=await p.evaluate(async()=>{
@@ -46,6 +47,7 @@ const {chromium,firefox,webkit}=require('playwright');
    // Keyboard placement and cross-sequence relocation.
    await on.focus();await on.press('Enter');await p.locator('#list-shutdown [data-controller-drop="0"]').focus();await p.keyboard.press('Enter');
    assert.deepEqual(await p.evaluate(()=>hwCfg.shutdown_seq),['ControllerOn_42','ControllerOff_42']);assert.equal(await p.evaluate(()=>hwCfg.shutdown_delay_ms[0]),4321);assert.equal(await p.evaluate(()=>hwCfg.shutdown_enter_actions[0][0].target),await p.evaluate(()=>registryOutputPurpose('glow_plug').id));assert.equal(await p.locator('#controller-pending-blocks').isVisible(),false);
+   await p.locator('#list-shutdown [data-block="ControllerOn_42"]').locator('.block-name').click();
    await p.locator('#list-shutdown [data-block="ControllerOn_42"]').getByRole('button',{name:'Remove this sequence block',exact:true}).click();await p.getByRole('button',{name:'Startup',exact:true}).first().click();await on.click();await p.locator('#list-startup [data-controller-drop="0"]').click();
    assert.equal(await p.evaluate(()=>hwCfg.startup_seq[0]),'ControllerOn_42');
    assert.equal(await p.locator('#add-startup-sel option[value="ControllerOn_42"]').count(),0);

@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),{gunzipSync}=require('node:zlib'),{chromium,firefox,webkit}=require('playwright');
 (async()=>{globalThis.OT_UI_SIM_PORT=18917;await import('./ui_mock_server.mjs');const base='http://127.0.0.1:18917';
 for(const engine of [chromium,firefox,webkit])for(const compressed of [false,true]){const b=await engine.launch();try{const p=await b.newPage({viewport:{width:1280,height:960}}),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(k,'1');});if(compressed)await p.route(/\/(app\.js|log\.html|index\.html|style\.css|theme\.js)(?:\?.*)?$/,async r=>{const file=new URL(r.request().url()).pathname.split('/').pop();await r.fulfill({status:200,contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});});
-await p.request.post(base+'/__sim/reset');await p.goto(base+'/index.html');await p.waitForFunction(()=>_lastData&&document.querySelector('#throttle-demand')?.textContent!=='—');await p.evaluate(async()=>{_telemetryPauseDepth++;if(!await waitForGlobalTelemetryIdle(4000))throw new Error('Telemetry did not settle before isolated rendering checks');stopGlobalTelemetry();});
+await p.request.post(base+'/__sim/reset');await p.goto(base+'/index.html');await p.waitForFunction(()=>typeof _lastData!=="undefined"&&_lastData&&document.querySelector('#throttle-demand')?.textContent!=='—');await p.evaluate(async()=>{_telemetryPauseDepth++;if(!await waitForGlobalTelemetryIdle(4000))throw new Error('Telemetry did not settle before isolated rendering checks');stopGlobalTelemetry();});
 await p.evaluate(()=>applyData({..._lastData, mode:'STARTUP', seq_block_total:6, seq_block_idx:1, current_block:'TimedDelay',seq_wait_reason:'5 s delay',seq_elapsed_s:0}));
 assert.equal(await p.locator('#seq-step-text').textContent(),'2 / 6');
 assert.equal(await p.locator('#seq-block-name').textContent(),'5 s delay');
@@ -19,7 +19,15 @@ assert.match(await p.locator('#run-summary-stats').textContent(),/4m 3s/);
 let events=[];
 await p.route('**/api/log',r=>r.fulfill({json:events}));
 for (const type of ['empty','normal','fault']){
- if(type!=='empty') await p.goto(base+'/index.html');
+ if(type!=='empty') {
+   // Drain the log poll before forcing the next fixture. The real summary link
+   // below must still work with dashboard telemetry active.
+   await p.evaluate(async()=>{
+     stopGlobalTelemetry();
+     if(!await waitForGlobalTelemetryIdle(4000))throw Error('Log polling did not settle');
+   });
+   await p.goto(base+'/index.html');
+ }
  await p.waitForFunction(()=>!!window._lastData || typeof _lastData!=='undefined' && !!_lastData);
  const fault=type==='fault';
  events=type==='empty'?[]:[{ev:'START_ATTEMPT',t:fault?92:81},

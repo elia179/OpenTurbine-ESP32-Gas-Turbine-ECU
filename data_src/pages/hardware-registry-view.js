@@ -829,7 +829,10 @@ function abTriggerWorkflowCard() {
 function renderBuiltinInputSummary() {
   const box = document.getElementById('builtin-inputs');
   if (!box || !cfg) return;
+  const note = document.getElementById('required-controls-note');
   if (pcbProfileActive()) {
+    if (note) note.hidden = registryRoot().inputs.some(c => c.installed !== false &&
+      registryDerivedPurpose('input', c) === 'stop_switch' && registryStatus(c).kind === 'ok');
     box.innerHTML = '<div class="registry-empty"><strong>Configure switches under Inputs.</strong><div class="hw-desc">Choose a compatible PCB connector, or use Advanced to connect a switch to a free GPIO.</div></div>';
     return;
   }
@@ -841,6 +844,7 @@ function renderBuiltinInputSummary() {
     const info = GPIO_DB?.[Number(pin)];
     return !info || info.r ? 'GPIO unavailable' : 'Ready';
   };
+  if (note) note.hidden = rawPinStatus(controls.stop_pin) === 'Ready';
   const addSwitch = (key, title, pin, activeHigh, pullup, pulldown, detail) => rows.push({
     key,
     title,
@@ -881,7 +885,7 @@ function renderBuiltinInputSummary() {
       target: 'switches'
     });
   });
-  box.innerHTML = rows.map(row => `<div class="hw-item-card ${!row.target && controlCardChanged(row.key) ? 'field-changed' : ''}" data-workflow-key="${escapeHtmlText(row.key)}">
+  box.innerHTML = rows.map(row => `<div class="hw-item-card ${!row.target && _workflowEditOpen.has(row.key)?'registry-card-open':''} ${!row.target && controlCardChanged(row.key) ? 'field-changed' : ''}" data-workflow-key="${escapeHtmlText(row.key)}">
     <div class="registry-card-summary">
       <div><strong>${escapeHtmlText(row.title)}</strong><div class="hw-desc">${escapeHtmlText(row.detail)}</div></div>
       <div class="registry-card-actions">
@@ -1088,7 +1092,7 @@ function controllerInlineEditor() {
   return `<div class="registry-card-editor" style="display:block">
     ${cb('oil_loop', 'Oil pressure loop', 'Closed-loop oil pressure control. Requires oil pressure input and oil pump output.', !!c.oil_loop, "setController('oil_loop',this.checked)")}
     ${c.oil_loop ? oilLoopInlineEditor() : ''}
-    ${hasThrottle ? `<div class="hw-item-card" style="grid-column:1/-1"><div class="registry-card-summary"><div><strong>Fuel response &amp; limit protection</strong><div class="hw-desc">Automatic with Main Fuel. Configure normal opening/closing response and N1, N2, temperature, P1, P2 or torque protection in <a href="/controllers.html#engine-limits">Controllers → Engine Limits &amp; Protection</a>.</div></div><span class="registry-status registry-status-ok">Ready</span></div></div>` : ''}
+    ${hasThrottle ? `<div class="hw-item-card" style="grid-column:1/-1"><div class="registry-card-summary"><div><strong>Fuel response &amp; limit protection</strong><div class="hw-desc">Automatic with Main Fuel. Configure normal opening/closing response and N1, N2, temperature, P1, P2 or torque protection in <a href="/safety.html#engine-limits">Controllers → Engine Limits &amp; Protection</a>.</div></div><span class="registry-status registry-status-ok">Ready</span></div></div>` : ''}
     ${cb('dynamic_idle', 'Automatic idle control', 'Regulates the Running fuel floor using shaft speed or experimental pressure feedback. Configure it under Controllers > Fuel-metering support > Idle.', !!c.dynamic_idle, "setController('dynamic_idle',this.checked)")}
     ${cb('governor', 'Automatic N2 speed control', 'Generator/turboshaft: proportional main fuel controls N2. Prop Pitch uses proportional control or deliberate relay fine/coarse control. Set its target and response under Controllers -> Automatic N2 Speed Control.', !!c.governor, "setController('governor',this.checked)")}
   </div>`;
@@ -1157,7 +1161,7 @@ function safetyInlineEditor() {
       <div><strong>${escapeHtmlText(label)}</strong><div class="hw-desc">${escapeHtmlText(desc)}</div>${enabled ? '' : `<div class="workflow-prerequisite">Not available yet: ${escapeHtmlText(availability.reason)}</div>`}</div>
       <label class="hw-toggle"><input class="${changed ? 'field-changed' : ''}" type="checkbox" ${checked && enabled ? 'checked' : ''} ${enabled ? '' : 'disabled'} onchange="setSafety('${key}',this.checked,null)"><span></span> Enable</label>
     </div>
-    <div class="context-links"><a href="/controllers.html#${target}">Open its limit and timing &rarr;</a></div>
+    <div class="context-links"><a href="/safety.html#${target}">Open its limit and timing &rarr;</a></div>
   </div>`;
   };
   return `<div class="registry-card-editor" style="display:block">
@@ -1179,7 +1183,7 @@ function renderSafetySummary() {
   const s = cfg.safety || {};
   const rows = [
     ['overspeed', 'N1 overspeed', 'Requires primary N1 speed input', s.overspeed !== false],
-    ['n2_overspeed', 'N2 overspeed', 'Hard power-turbine shaft shutdown; limit is set in Controllers', !!s.n2_overspeed],
+    ['n2_overspeed', 'N2 overspeed', 'Hard power-turbine shaft shutdown; limit is set in Safety', !!s.n2_overspeed],
     ['overtemp', 'Turbine gas overtemperature', 'Watches configured TOT/TIT limits', s.overtemp !== false],
     ['low_oil', 'Low oil pressure', 'Requires oil-pressure input or low-oil switch', s.low_oil !== false],
     ['flameout', 'Flameout', 'Requires flame, N1, TOT or TIT confirmation', s.flameout !== false],
@@ -1337,21 +1341,21 @@ function registryContextLinks(direction, c) {
   };
   if (direction === 'input') {
     const configTargets = {
-      n1_speed:['/controllers.html#cf-rpm_limit','Set N1 protection'],
-      n2_speed:['/controllers.html#cf-n2_rpm_limit','Set N2 protection'],
-      tot:['/controllers.html#cf-tot_limit','Set TOT protection'],
-      tit:['/controllers.html#cf-sf_tit','Set TIT protection'],
-      oil_pressure:['/controllers.html#oil-pressure-protection','Set oil protection'],
-      low_oil_switch:['/controllers.html#protection-low_oil','Set oil-pressure protection'],
-      oil_zero_switch:['/controllers.html#protection-low_oil','Set oil-pressure protection'],
-      p1_pressure:['/controllers.html#cf-sf_p1t','Set P1 protection'],
-      p2_pressure:['/controllers.html#cf-sf_p2t','Set P2 protection'],
-      oil_temperature:['/controllers.html#cf-sf_ot','Set oil-temperature protection'],
-      fuel_pressure:['/controllers.html#cf-sf_fp','Set fuel-pressure protection'],
-      battery_voltage:['/controllers.html#cf-sf_bv','Set undervoltage protection'],
-      flame:['/controllers.html#cf-sf_fs','Set combustion-loss detection'],
+      n1_speed:['/safety.html#cf-rpm_limit','Set N1 protection'],
+      n2_speed:['/safety.html#cf-n2_rpm_limit','Set N2 protection'],
+      tot:['/safety.html#cf-tot_limit','Set TOT protection'],
+      tit:['/safety.html#cf-sf_tit','Set TIT protection'],
+      oil_pressure:['/safety.html#oil-pressure-protection','Set oil protection'],
+      low_oil_switch:['/safety.html#protection-low_oil','Set oil-pressure protection'],
+      oil_zero_switch:['/safety.html#protection-low_oil','Set oil-pressure protection'],
+      p1_pressure:['/safety.html#cf-sf_p1t','Set P1 protection'],
+      p2_pressure:['/safety.html#cf-sf_p2t','Set P2 protection'],
+      oil_temperature:['/safety.html#cf-sf_ot','Set oil-temperature protection'],
+      fuel_pressure:['/safety.html#cf-sf_fp','Set fuel-pressure protection'],
+      battery_voltage:['/safety.html#cf-sf_bv','Set undervoltage protection'],
+      flame:['/safety.html#cf-sf_fs','Set combustion-loss detection'],
       ab_flame:['/controllers.html#cf-ab_fm','Set AB flame confirmation'],
-      torque:['/controllers.html#cf-sf_tqt','Set torque protection'],
+      torque:['/safety.html#cf-sf_tqt','Set torque protection'],
       ab_command:['/controllers.html#cf-ab_pcm','Set AB command behavior'],
       limp_mode:['/controllers.html#cf-lm_mt','Set reduced-power limit']
     };
@@ -1389,11 +1393,10 @@ function registryContextLinks(direction, c) {
         add(`/calibration.html#flow-cal-${id}`, 'Open its calibration');
     }
     if ((purpose === 'throttle' || purpose === 'idle') && Number(c.driver) === 3) {
-      add('/controllers.html#cf-rc_fs', 'Set RC signal-loss timeout');
+      add('/safety.html#cf-rc_fs', 'Set RC signal-loss timeout');
     }
     if (purpose === 'sequence_gate') add('/sequence.html#tab-startup', 'Open startup sequence');
     if (purpose === 'ab_arm' || purpose === 'ab_fire') {
-      add('/controllers.html#cf-ab_mn', 'Set AB ignition conditions');
       add('/sequence.html#tab-afterburner', 'Open AB sequence');
     }
   } else {
@@ -1408,7 +1411,7 @@ function registryContextLinks(direction, c) {
       add('/controllers.html#cf-so_en', 'Set windmilling oil protection');
       add('/sequence.html#tab-startup', 'Open startup oil steps');
     } else if (purpose === 'scavenge_pump') {
-      add('/controllers.html#cf-oil_ufd', 'Set flow-fault behavior');
+      add('/safety.html#cf-oil_ufd', 'Set flow-fault behavior');
       add('/sequence.html#tab-shutdown', 'Open shutdown sequence');
     } else if (purpose === 'igniter') {
       add('/controllers.html#cf-rl_oid', 'Set relight behavior');
@@ -1491,11 +1494,11 @@ function renderRegistryInventory() {
         <div class="registry-card-summary">
           <div>
             <strong>${escapeHtmlText(displayName)}</strong>${mirrorSource ? ' <span class="registry-mirror-label">Mirrored output</span>' : ''}
-            <div class="hw-desc">${escapeHtmlText(registryPurposeLabel(direction, c))} &middot; ${escapeHtmlText(registrySignalSummary(c))} &middot; ${escapeHtmlText(registryPinSummary(c))}</div>
+            <div class="hw-desc"><span class="hw-purpose">${escapeHtmlText(registryPurposeLabel(direction, c))} &middot; </span>${escapeHtmlText(registrySignalSummary(c))} <span class="hw-pin">${escapeHtmlText(registryPinSummary(c))}</span></div>
             ${pilot ? `<div class="hw-desc" data-pilot-summary>${escapeHtmlText(pilot)}</div>` : ''}
             ${proportional ? `<div class="hw-desc" data-output-endpoints>${escapeHtmlText(registryOutputSummary(c))}</div>` : ''}
             ${registryDerivedPurpose(direction,c)==='generic' ? `<div class="hw-desc">Normalized 0.00–1.00 · Sequencer and rules only</div>` : ''}
-            <div class="hw-desc">${escapeHtmlText(registryReferenceSummary(direction, c.id))}</div>
+            <div class="hw-desc registry-usage">${escapeHtmlText(registryReferenceSummary(direction, c.id))}</div>
             ${mirrorSource ? `<div class="hw-desc"><strong>Mirrored output of ${escapeHtmlText(registryDisplayName('output', mirrorSource, mirrorSource.id))}.</strong> It follows the source command; signal type, polarity, endpoints and protection remain specific to this physical output.</div>` : ''}
             ${direction === 'output' && registryCoreActuatorKey(c) && !registryOutputOwnsCorePurpose(c) && !mirrorSource
               ? `<div class="hw-desc"><strong>Independent command:</strong> this output is not driven by the built-in ${escapeHtmlText(registryPurposeLabel(direction, c))} command. Assign it to a controller, sequence action, or rule, or remove it and use Add mirrored output on the primary card.</div>` : ''}

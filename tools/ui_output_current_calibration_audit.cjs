@@ -100,7 +100,7 @@ const {chromium} = require('playwright');
       },currentSource);
       assert.deepEqual(unavailable,{id:currentSource,text:'Missing input: '+currentSource});
       await page.goto(base+'/controllers.html');
-      await page.waitForFunction(id => simpleControlInputs().some(row => row.id === id),currentSource);
+      await page.waitForFunction(id => typeof hwCfg !== 'undefined' && hwCfg?.channel_registry && simpleControlInputs().some(row => row.id === id),currentSource);
       assert.deepEqual(await page.evaluate(id=>controllerInputDisplay(id),currentSource),{scale:1,unit:'A'});
       assert.equal(await page.evaluate(()=>simpleControlInputs().some(row=>row.id==='@test_unassigned')),false);
       assert.equal(await page.evaluate(()=>_resolveControllerChannelId('@missing',simpleControlInputs(),'input',80)),'@missing');
