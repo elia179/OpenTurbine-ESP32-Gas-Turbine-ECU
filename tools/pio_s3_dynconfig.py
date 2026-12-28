@@ -169,7 +169,9 @@ def patch_asynctcp_accept_reserve(env):
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
   constexpr uint32_t minimumHeap = 8192, minimumBlock = 2048;
 #else
-  constexpr uint32_t minimumHeap = 8192, minimumBlock = 2048;
+  // A save leaves 6 to 8 KB free. STOP and OFF must still get in then; page
+  // and data reads are refused earlier, by LowHeapRequestGuard.
+  constexpr uint32_t minimumHeap = 3072, minimumBlock = 768;
 #endif
   // Data memory only: ESP.getFreeHeap() also counts about 39 KB of Classic
   // instruction RAM, so a limit on it would never apply.
@@ -241,8 +243,8 @@ def patch_async_webserver_accept(env):
       // request object is constructed. Refuse disposable new transports while
       // the Classic heap is critically low instead of letting STL terminate
       // the whole ECU inside header parsing.
-      if (heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 8192 ||
-          heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 2048) {
+      if (heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 3072 ||
+          heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 768) {
         c->abort();
         delete c;
         return;
@@ -252,8 +254,8 @@ def patch_async_webserver_accept(env):
     # The previous limit counted Classic instruction RAM and never applied.
     text = text.replace(
         "      if (ESP.getFreeHeap() < 16384 || ESP.getMaxAllocHeap() < 4096) {",
-        "      if (heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 8192 ||\n"
-        "          heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 2048) {", 1)
+        "      if (heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 3072 ||\n"
+        "          heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 768) {", 1)
     if unguarded in text:
         text = text.replace(unguarded, guarded, 1)
     elif guarded not in text:

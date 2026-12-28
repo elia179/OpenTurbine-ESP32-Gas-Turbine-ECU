@@ -863,8 +863,9 @@ expect('counting used flash never holds the START gate',
 expect('HTTP accept rejects low-memory requests without throwing through firmware',
   pioHook.includes('new (std::nothrow) AsyncWebServerRequest') &&
   pioHook.includes('#include <new>') &&
-  pioHook.includes('if (heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 8192 ||') &&
-  pioHook.includes('heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 2048) {'));
+  pioHook.includes('if (heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 3072 ||') &&
+  pioHook.includes('heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 768) {') &&
+  pioHook.includes('minimumHeap = 3072, minimumBlock = 768;'));
 expect('top-level HTTP response allocation fails closed instead of terminating on fragmented heap',
   pioHook.includes('patch_async_webserver_responses') &&
   pioHook.includes('new (std::nothrow) AsyncBasicResponse'));

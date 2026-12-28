@@ -1710,7 +1710,7 @@ public:
         const uint32_t minimumBlock = 8192;
 #endif
         // Pages and reads stop first. What remains is for STOP, OFF and the
-        // network itself, which AsyncTCP accepts down to 8 KB.
+        // network itself, which AsyncTCP accepts down to 3 KB.
 #if defined(OT_PLATFORM_ESP32S3)
         constexpr size_t minimumData = 8192, minimumDataBlock = 2048;
 #else
@@ -1863,7 +1863,7 @@ static void _endStorageWriteWindow() {
 // a few files are open together. The others send their headers and wait for a
 // turn; AsyncTCP asks them again on every idle poll. Only the async_tcp task
 // creates, fills and destroys responses, so the count needs no lock.
-static uint8_t s_openAssetFiles = 0;
+static volatile uint8_t s_openAssetFiles = 0;   // the web task reads it
 
 static bool _assetTurnAvailable() {
 #if defined(OT_PLATFORM_ESP32S3)
@@ -1895,7 +1895,7 @@ public:
         _contentLength = source ? source.size() : 0;
         if (source && _assetTurnAvailable()) {
             _source = source;
-            ++s_openAssetFiles;
+            s_openAssetFiles = s_openAssetFiles + 1;
         } else if (source) {
             source.close();
         }
@@ -1908,7 +1908,7 @@ public:
             if (!_assetTurnAvailable()) return RESPONSE_TRY_AGAIN;
             _source = _openAsset(_path);
             if (!_source) return RESPONSE_TRY_AGAIN;
-            ++s_openAssetFiles;
+            s_openAssetFiles = s_openAssetFiles + 1;
         }
         const size_t count = _source.read(buffer, maxLen);
         // After the last byte is copied, remaining TCP work uses RAM only.
@@ -1921,7 +1921,7 @@ private:
         if (!_leaseHeld) return;
         if (_source) {
             _source.close();
-            --s_openAssetFiles;
+            s_openAssetFiles = s_openAssetFiles - 1;
         }
         _leaseHeld = false;
         _releaseAssetResponseLease();
@@ -6328,7 +6328,9 @@ static void _rescueNetworkMemory(uint32_t now) {
     // A restore or a save runs low on purpose and must keep its connection.
     const bool transfer = _maintenanceUploadInProgress() || ConfigApplyGate::busy();
 #if defined(OT_PLATFORM_ESP32)
-    if (freeHeap < 10240 && !transfer && _activeAssetResponses() > 0) _lendIdleWebRx();
+    // Page files that wait for their turn need it as well.
+    const uint16_t pageFiles = _activeAssetResponses();
+    if (!transfer && pageFiles > 0 && (freeHeap < 10240 || pageFiles > s_openAssetFiles)) _lendIdleWebRx();
 #endif
     if (transfer || freeHeap >= 10240 || (freeHeap >= 6144 && _largestDataBlock() >= 1600)) lastSufficient = now;
     if (now - lastClose < 1000) return;

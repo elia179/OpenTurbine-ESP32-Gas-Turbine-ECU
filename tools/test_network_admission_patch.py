@@ -53,7 +53,9 @@ class AcceptReservePatchTests(unittest.TestCase):
         self.patch(self.env)
         text = self.source.read_text()
         self.assertNotIn("32768", text)
-        self.assertEqual(text.count("minimumHeap = 8192, minimumBlock = 2048"), 2)
+        self.assertEqual(text.count("minimumHeap = 8192, minimumBlock = 2048"), 1)
+        # Classic: STOP and OFF must connect while a save holds the heap.
+        self.assertIn("minimumHeap = 3072, minimumBlock = 768", text)
         # Instruction RAM must not count: with it the limit never applied.
         self.assertNotIn("if (ESP.getFreeHeap()", text)
         self.patch(self.env)
