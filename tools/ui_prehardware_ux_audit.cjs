@@ -1,3 +1,4 @@
+const {clickConfigFilter} = require('./save_controls_helper.cjs');
 const webRevision = require('./web_revision.cjs');
 const { clickSaveControls, waitForEditorBaseline }=require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
@@ -1060,7 +1061,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await patchData(page, { mode:'STANDBY', config_locked:false });
 
     await goto(page, 'safety.html', '#cf-rpm_limit');
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     await page.locator('#cf-rpm_limit').evaluate(el => {
       let parent = el.parentElement;
       while (parent) { if (parent.tagName === 'DETAILS') parent.open = true; parent = parent.parentElement; }
@@ -1276,7 +1277,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await goto(page, 'sequence.html', '#save-btn');
     assert.equal((await page.evaluate(() => getEnabledSensors().filter(row => row.key === 'ab_input').length)), 1);
     await goto(page, 'safety.html', '#rc-pwm-section');
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     // Controller groups deliberately start collapsed for page navigation. Open
     // the owning group before asserting viewport visibility of this configured
     // section; its filter state is independent of the disclosure state.

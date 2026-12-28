@@ -113,14 +113,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   <div class="page-heading">
     <div class="page-heading-main">
       <h1 class="page-title">Hardware</h1>
-
+      <span id="hw-profile-badge">—</span>
     </div>
     <div class="page-heading-actions hw-profile">
-      <span id="hw-profile-badge">—</span>
       <div class="unit-controls" role="group" aria-label="Display units">
         <span>Units</span>
         <button id="unit-temp-btn" type="button" onclick="setHardwareTempUnit(tempUnit()==='C'?'F':'C')">°C</button>
         <button id="unit-press-btn" type="button" onclick="setHardwarePressUnit(pressUnit()==='bar'?'psi':'bar')">bar</button>
+      </div>
+      <div class="page-jump">
+        <select id="hw-jump" aria-label="Jump to a part of Hardware" title="Go to an input, output or bus" onchange="jumpToHardware(this)"></select>
       </div>
     </div>
   </div>
@@ -128,12 +130,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   <div id="pin-conflict-banner" class="error-banner" style="display:none;margin-bottom:.75rem"></div>
 
   <!-- ── Features ─────────────────────────────────────── -->
-  <div class="hw-jump" role="group" aria-label="Jump to hardware section">
-    <a href="#hardware-inputs-panel">Inputs</a>
-    <a href="#hardware-outputs-panel">Outputs</a>
-    <a href="#hardware-comms-panel">Comms</a>
-    <a href="#hardware-buses-panel">Buses</a>
-  </div>
   <div class="hardware-pair">
   <div class="hw-section" id="hardware-inputs-panel">
     <div class="hw-title">Inputs<button type="button" onclick="addRegistryChannel('input')">+ Add input</button></div>

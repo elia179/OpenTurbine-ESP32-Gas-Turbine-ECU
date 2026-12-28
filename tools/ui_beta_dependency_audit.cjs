@@ -1,3 +1,4 @@
+const {clickConfigFilter} = require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -398,7 +399,7 @@ async function optionDisabled(page, selector, value) {
       'Explore must not recreate oil-controller parameters without an owning oil output');
     await page.evaluate(() => setWorkspaceFilter('configured'));
     assert.equal(await disabled(page, '#cf-oil_rm'), true, 'Configured system must protect inactive future values');
-    await page.locator('#btn-filter-changed').click();
+    await clickConfigFilter(page, '#btn-filter-changed');
     assert.equal(await shown(page, '#cf-oil_rm'), true, 'Changed view must show the inactive edited value');
     assert.equal(await disabled(page, '#cf-oil_rm'), false, 'Changed view must allow the inactive edited value to be corrected');
     results.push('Controllers omits parameters with no owning output while clearly marked future safety values remain editable in Explore and Changed');

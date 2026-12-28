@@ -106,8 +106,8 @@ The example uses a **0–10 bar gauge transducer with 0.5–4.5 V output**. Its 
 
 **Calibrate:**
 
-1. Open **Calibration → Oil Pressure**. Leave **Use pump for calibration** and **Also calibrate the oil pump’s minimum output** unchecked for this external-source example. Select **Gauge (ambient = 0 bar)**.
-2. With the circuit safely depressurized, select **Capture ambient**. Apply a known pressure measured by a trusted gauge, enter it and select **Capture point**. Repeat at another point, choose **Straight-line sensor**, then select **Compute Fit →** and **Save calibration**. Release pressure and verify zero.
+1. Open **Calibration → Oil Pressure**. Leave **Use pump for calibration** and **Also find the oil pump’s minimum output** unchecked for this external-source example. Select **Gauge (ambient = 0 bar)**.
+2. With the circuit safely depressurized, select **Capture ambient**. Apply a known pressure measured by a trusted gauge, enter it and select **Capture reading**. Repeat at another point. Open **Datasheet or curved sensor** and choose **Straight-line sensor**, then select **Check readings** and **Save calibration**. Release pressure and verify zero.
 
 For this circuit, zero is **{{ e.pressure_zero_mv }} mV** and sensitivity **{{ e.pressure_mv_per_bar }} mV/bar at the ADC**. {{ e.oil_target_bar }} bar corresponds to 920 mV. Verify your actual transducer and gauge instead of assuming identical calibration. Optional pump-assisted calibration is separate and can operate the pump.
 
@@ -203,7 +203,7 @@ Under **Fuel-metering support → Idle**, select **Off — no idle floor**. Mapp
 
 For oil, edit the existing pressure controller if one is already assigned to Oil Pump. Otherwise use the creator's separate **Oil pump** and **Pressure feedback** selectors, then **Create oil-pressure controller**. Open **Oil Pump → Oil Pressure Control**. Select **Oil Pressure**, the matching pump, **Pressure target set by → Fixed pressure**, and **{{ e.oil_target_bar }} bar**. Set the controller’s feedback-loss response to **Normal fault shutdown** and verify its command bounds against the oil rig.
 
-Follow its **Low-pressure protection** link to **Shutdown & Protection → Oil circuit pressure protection → Oil Pump · low pressure**. Set **Low-pressure threshold** to {{ e.oil_min_bar }} bar, **Low-pressure confirmation** to {{ e.oil_confirm_ms }} ms and **Normal fault shutdown**. [Build 2]({{ '/guided-builds/control/#feedback' | relative_url }}) explains both cards.
+Follow its **Low-pressure protection** link to **Safety → Oil → Oil Pump · low pressure**. Set **Low-pressure threshold** to {{ e.oil_min_bar }} bar, **Low-pressure confirmation** to {{ e.oil_confirm_ms }} ms and **Normal fault shutdown**. [Build 2]({{ '/guided-builds/control/#feedback' | relative_url }}) explains both cards.
 
 **Check:** on an appropriate oil circuit, establish target pressure without excessive overshoot and compare the gauge. Response gain and pump duty depend on the pump. The sequence establishes lubrication before ignition and retains it during shutdown.
 
@@ -211,13 +211,13 @@ Follow its **Low-pressure protection** link to **Shutdown & Protection → Oil c
 
 <h2 id="limits">6 · Set essential protection</h2>
 
-Open **Controllers → Shutdown & Protection**. These are **assumed teaching thresholds**; replace them with verified engine settings before operation:
+Open **Safety**. These are **assumed teaching thresholds**; replace them with verified engine settings before operation:
 
 | Card | Value and enable state |
 | --- | --- |
 | N1 core speed | Maximum N1 Speed {{ e.n1_trip_rpm }} RPM; overspeed ON |
 | Temperature protection | Temperature Source for Safeties = Turbine outlet temperature (TOT), using TOT; outlet limit {{ e.tot_trip_c }} °C; running shutdown ON |
-| Oil circuit pressure protection → Oil Pump · low pressure | Threshold {{ e.oil_min_bar }} bar; confirmation {{ e.oil_confirm_ms }} ms; Normal fault shutdown. This is the setting from step 5.2. |
+| Oil → Oil Pump · low pressure | Threshold {{ e.oil_min_bar }} bar; confirmation {{ e.oil_confirm_ms }} ms; Normal fault shutdown. This is the setting from step 5.2. |
 
 Startup's oil check comes next. It permits pressure to build before ignition without treating zero Standby pressure as a running fault. With separate startup-temperature guard OFF, normal temperature shutdown applies during Startup too. Build 2 teaches a separate guard.
 

@@ -114,14 +114,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   <div class="page-heading">
     <div class="page-heading-main">
       <h1 class="page-title">Hardware</h1>
-
+      <span id="hw-profile-badge">—</span>
     </div>
     <div class="page-heading-actions hw-profile">
-      <span id="hw-profile-badge">—</span>
       <div class="unit-controls" role="group" aria-label="Display units">
         <span>Units</span>
         <button id="unit-temp-btn" type="button" onclick="setHardwareTempUnit(tempUnit()==='C'?'F':'C')">°C</button>
         <button id="unit-press-btn" type="button" onclick="setHardwarePressUnit(pressUnit()==='bar'?'psi':'bar')">bar</button>
+      </div>
+      <div class="page-jump">
+        <select id="hw-jump" aria-label="Jump to a part of Hardware" title="Go to an input, output or bus" onchange="jumpToHardware(this)"></select>
       </div>
     </div>
   </div>
@@ -129,12 +131,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   <div id="pin-conflict-banner" class="error-banner" style="display:none;margin-bottom:.75rem"></div>
 
   <!-- ── Features ─────────────────────────────────────── -->
-  <div class="hw-jump" role="group" aria-label="Jump to hardware section">
-    <a href="#hardware-inputs-panel">Inputs</a>
-    <a href="#hardware-outputs-panel">Outputs</a>
-    <a href="#hardware-comms-panel">Comms</a>
-    <a href="#hardware-buses-panel">Buses</a>
-  </div>
   <div class="hardware-pair">
   <div class="hw-section" id="hardware-inputs-panel">
     <div class="hw-title">Inputs<button type="button" onclick="addRegistryChannel('input')">+ Add input</button></div>
@@ -1418,7 +1414,6 @@ async function acceptPinChange(gpio) {
 }
 
 function set(key, val) { cfg[key] = val; dirty(); }
-function setProfileId(val) { cfg.profile_id = val; _checkProfileIdWarn(); dirty(); }
 function _checkProfileIdWarn() {
   // Warn only (never block): the profile ID doubles as the softAP SSID (max 32 bytes).
   const warn = document.getElementById('profile-id-warn');
@@ -1453,23 +1448,6 @@ function setLabel(key, val) {
   const channels = purpose ? (cfg.channel_registry?.inputs || []).filter(c=>c.installed!==false && c.purpose===purpose) : [];
   if (channels.length === 1) channels[0].name = val;
   dirty();
-}
-function isSpiSensor(sensor) {
-  const item = cfg.sensors?.[sensor];
-  if (!item?.enabled) return false;
-  return sensor !== 'oil_temp' || (item.chip !== 'ntc' && item.chip !== 'ds18b20');
-}
-function adoptExistingSpiBus(sensor) {
-  if (!isSpiSensor(sensor)) return;
-  const target = cfg.sensors[sensor];
-  for (const other of ['tot', 'tit', 'oil_temp']) {
-    if (other === sensor || !isSpiSensor(other)) continue;
-    const source = cfg.sensors[other];
-    if (source.clk >= 0) target.clk = source.clk;
-    if (source.miso >= 0) target.miso = source.miso;
-    if (source.mosi >= 0) target.mosi = source.mosi;
-    return;
-  }
 }
 async function setSensor(sensor, key, val) {
   if (!cfg.sensors) cfg.sensors = {};
@@ -1630,66 +1608,6 @@ document.addEventListener('change', ev => {
     setTimeout(applyEnableDependencyTooltips, 0);
   }
 });
-
-async function dependencyWarning(kind, key) {
-  const dep = kind === 'sensor' ? SENSOR_DEPENDENCIES[key] : ACT_DEPENDENCIES[key];
-  if (!dep) return true;
-  const impacted = new Set(dep.functions || []);
-  const s = settingsCfg || {};
-  (dep.safety || []).forEach(k => { if (cfg.safety?.[k]) impacted.add('Safety: ' + k.replaceAll('_',' ')); });
-  (dep.controllers || []).forEach(k => { if (cfg.controllers?.[k]) impacted.add('Controller: ' + k.replaceAll('_',' ')); });
-  (dep.logs || []).forEach(k => { if (s.session_log?.[k]) impacted.add('Session log: ' + k.replaceAll('_',' ')); });
-  if (dep.rules?.length && Array.isArray(s.rules) && s.rules.some(r => dep.rules.includes(Number(kind === 'sensor' ? r.sensor : r.actuator)))) {
-    impacted.add('Simple controls using this ' + kind);
-  }
-  if (kind === 'actuator') {
-    const actVal = ACT_RULE_ENUM[key];
-    if (SEQ_ACTION_KEYS.some(k => (cfg[k] || []).some(slot => (slot || []).some(a => Number(a.act) === actVal)))) {
-      impacted.add('Sequencer simultaneous actions using this actuator');
-    }
-    if ((dep.blocks || []).some(b => ['startup_seq','shutdown_seq','ab_seq','ab_shut_seq'].some(k => (cfg[k] || []).includes(b)))) {
-      impacted.add('Sequencer blocks for this actuator');
-    }
-  }
-  if (!impacted.size) return true;
-  return await OTDialog.confirm('Removing ' + dep.name + ' will also remove/disable:\n\n- ' +
-    [...impacted].join('\n- '), {title:'Remove hardware and dependencies', confirmLabel:'Remove and disable', danger:true});
-}
-
-function cleanupRemovedSensor(sensor) {
-  const dep = SENSOR_DEPENDENCIES[sensor];
-  if (!dep) return;
-  if (cfg.safety) (dep.safety || []).forEach(k => cfg.safety[k] = false);
-  if (cfg.controllers) (dep.controllers || []).forEach(k => cfg.controllers[k] = false);
-  updateSafetyPrerequisites(false);
-  updateHardwarePrerequisites(false);
-}
-
-function cleanupRemovedActuator(act) {
-  const dep = ACT_DEPENDENCIES[act];
-  if (!dep) return;
-  if (cfg.controllers) (dep.controllers || []).forEach(k => cfg.controllers[k] = false);
-  const actVal = ACT_RULE_ENUM[act];
-  if (actVal !== undefined) {
-    SEQ_ACTION_KEYS.forEach(k => {
-      if (!Array.isArray(cfg[k])) return;
-      cfg[k] = cfg[k].map(slot => Array.isArray(slot) ? slot.filter(a => Number(a.act) !== actVal) : []);
-    });
-  }
-  (dep.blocks || []).forEach(block => {
-    ['startup_seq','shutdown_seq','ab_seq','ab_shut_seq'].forEach((seqKey, idx) => {
-      if (!Array.isArray(cfg[seqKey])) return;
-      const delayKey = ['startup_delay_ms','shutdown_delay_ms','ab_delay_ms','ab_shut_delay_ms'][idx];
-      for (let i = cfg[seqKey].length - 1; i >= 0; i--) {
-        if (cfg[seqKey][i] !== block) continue;
-        cfg[seqKey].splice(i, 1);
-        if (Array.isArray(cfg[delayKey])) cfg[delayKey].splice(i, 1);
-        SEQ_ACTION_KEYS.slice(idx * 2, idx * 2 + 2).forEach(k => { if (Array.isArray(cfg[k])) cfg[k].splice(i, 1); });
-      }
-    });
-  });
-  updateHardwarePrerequisites(false);
-}
 
 async function setAct(act, key, val) {
   if (!cfg.actuators) cfg.actuators = {};
@@ -2197,11 +2115,6 @@ function registryHumanizeIdentifier(raw, direction) {
     const upper = {n1:'N1', n2:'N2', tot:'TOT', tit:'TIT', egt:'EGT', ab:'AB', rc:'RC', pwm:'PWM', adc:'ADC', esc:'ESC', gpio:'GPIO', rpm:'RPM'};
     return upper[part] || (part.charAt(0).toUpperCase() + part.slice(1));
   }).join(' ') || text;
-}
-function registryNameLooksInternal(name) {
-  const s = String(name || '').trim();
-  if (!s) return false;
-  return s.includes('_') || /^[a-z0-9_-]+$/.test(s);
 }
 function registryDisplayName(direction, c, fallback) {
   const raw = String(c?.name || '').trim();
@@ -4547,6 +4460,35 @@ function registryContextLinks(direction, c) {
   return `<div class="context-links"><strong>Continue setup:</strong>${links.map(link =>
     `<a href="${link.href}">${escapeHtmlText(link.label)} &rarr;</a>`).join('')}</div>`;
 }
+// The page list in the header: every card, under its section.
+function hardwareJumpCards() {
+  return [...document.querySelectorAll('main .hw-section')].filter(section => section.offsetHeight).flatMap(section => {
+    const cards = [...section.querySelectorAll(':scope > [id^="registry-"] > .hw-item-card,#builtin-inputs > .hw-item-card')];
+    return cards.length && section.closest('.hardware-pair') ? cards : [section];
+  });
+}
+function refreshHardwareJump() {
+  const select = document.getElementById('hw-jump'), groups = new Map();
+  hardwareJumpCards().forEach((card, index) => {
+    const pair = card.matches('.hw-item-card');
+    const name = pair ? card.closest('.hw-section').querySelector('.hw-title').firstChild.textContent : 'Wiring and board';
+    if (!groups.has(name)) groups.set(name, Object.assign(document.createElement('optgroup'), {label:name}));
+    groups.get(name).append(new Option(pair ? card.querySelector('strong').textContent : card.querySelector('.hw-title').firstChild.textContent, index));
+  });
+  const html = [...groups.values()].map(group => group.outerHTML).join('');
+  if (select.dataset.shown === html) return;
+  select.dataset.shown = html;
+  select.replaceChildren(new Option('Jump to device…', ''), ...groups.values());
+}
+function jumpToHardware(select) {
+  const card = select.value && hardwareJumpCards()[select.value];
+  select.value = '';
+  if (!card) return;
+  document.querySelectorAll('.deep-link-target').forEach(el => el.classList.remove('deep-link-target'));
+  card.classList.add('deep-link-target');
+  card.scrollIntoView({behavior:'smooth', block:'center'});
+}
+
 function renderRegistryInventory() {
   const r = registryRoot();
   const openAdvancedOutputs = new Set(Array.from(
@@ -4649,7 +4591,7 @@ function renderRegistryInventory() {
       </div>`;
       }).join('') : `<div class="registry-empty"><div>No installed ${direction} channels.</div></div>`);
   };
-  render('input', 'registry-inputs'); render('output', 'registry-outputs'); renderRegistryBindings(); renderHardwareWorkflowSummaries();
+  render('input', 'registry-inputs'); render('output', 'registry-outputs'); renderRegistryBindings(); renderHardwareWorkflowSummaries(); refreshHardwareJump();
   if (focusedOverride && openAdvancedOutputs.has(focusedOverride))
     document.querySelector(`#registry-outputs [data-registry-id="${CSS.escape(focusedOverride)}"] [data-registry-fault-override]`)
       ?.focus({preventScroll:true});
@@ -6119,77 +6061,6 @@ function updateHardwarePrerequisites(markDirty) {
   }
 }
 
-function updateThrTypeUI(t) {
-  document.getElementById('grp-thr-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-thr-ledc').style.display  = t === 1 ? '' : 'none';
-  document.getElementById('grp-thr-onoff').style.display = t === 2 ? '' : 'none';
-}
-function updateStrTypeUI(t) {
-  document.getElementById('grp-str-servo').style.display  = t === 0 ? '' : 'none';
-  document.getElementById('grp-str-ledc').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-str-onoff').style.display  = t === 2 ? '' : 'none';
-}
-function setTotChip(chip) { setSensor('tot','chip',chip); updateTotChipUI(chip); }
-function updateTotChipUI(chip) {
-  document.getElementById('grp-tot-mosi').style.display   = chip === 'max31856' ? '' : 'none';
-  document.getElementById('grp-tot-tctype').style.display = chip === 'max31856' ? '' : 'none';
-}
-function setTitChip(chip) { setSensor('tit','chip',chip); updateTitChipUI(chip); }
-function updateTitChipUI(chip) {
-  document.getElementById('grp-tit-mosi').style.display   = chip === 'max31856' ? '' : 'none';
-  document.getElementById('grp-tit-tctype').style.display = chip === 'max31856' ? '' : 'none';
-}
-function setOilTempChip(chip) {
-  setSensor('oil_temp','chip',chip);
-  adoptExistingSpiBus('oil_temp');
-  refreshAllPins();
-  updateOilTempChipUI(chip);
-}
-function updateOilTempChipUI(chip) {
-  const isNtc = chip === 'ntc';
-  const isOw  = chip === 'ds18b20';
-  const isSpi = !isNtc && !isOw;
-  document.getElementById('grp-oiltemp-ntc').style.display    = isNtc ? '' : 'none';
-  document.getElementById('grp-oiltemp-onewire').style.display= isOw  ? '' : 'none';
-  document.getElementById('grp-oiltemp-spi').style.display    = isSpi ? '' : 'none';
-  document.getElementById('grp-oiltemp-mosi').style.display   = chip === 'max31856' ? '' : 'none';
-  document.getElementById('grp-oiltemp-tctype').style.display = chip === 'max31856' ? '' : 'none';
-}
-function updatePropPitchTypeUI(t) {
-  document.getElementById('grp-pp-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-pp-pwm').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-pp-onoff').style.display = t === 2 ? '' : 'none';
-}
-function updateBleedTypeUI(t) {
-  document.getElementById('grp-bleed-servo').style.display  = t === 0 ? '' : 'none';
-  document.getElementById('grp-bleed-pwm').style.display    = t === 1 ? '' : 'none';
-  document.getElementById('grp-bleed-onoff').style.display  = t === 2 ? '' : 'none';
-}
-function updateFp2TypeUI(t) {
-  document.getElementById('grp-fp2-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-fp2-pwm').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-fp2-onoff').style.display = t === 2 ? '' : 'none';
-}
-function updateOpTypeUI(t) {
-  document.getElementById('grp-op-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-op-pwm').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-op-onoff').style.display = t === 2 ? '' : 'none';
-}
-function updateOscavTypeUI(t) {
-  document.getElementById('grp-oscav-servo').style.display  = t === 0 ? '' : 'none';
-  document.getElementById('grp-oscav-pwm').style.display    = t === 1 ? '' : 'none';
-  document.getElementById('grp-oscav-onoff').style.display  = t === 2 ? '' : 'none';
-}
-function updateAbpTypeUI(t) {
-  document.getElementById('grp-abp-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-abp-pwm').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-abp-onoff').style.display = t === 2 ? '' : 'none';
-}
-function updateFanTypeUI(t) {
-  document.getElementById('grp-fan-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-fan-pwm').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-fan-onoff').style.display = t === 2 ? '' : 'none';
-}
 // Write an oil-pump inline current sensor field into actuators.oil_pump
 // field: 'pin' | 'mv_a' | 'zero_v' | 'max_a'
 async function setActCurrentSensor(actKey, field, val) {
@@ -6205,43 +6076,6 @@ async function setActCurrentSensor(actKey, field, val) {
   if (row && ['current_pin','current_mv_a','current_zero_v','current_ready_a','current_max_a','current_trip_delay_ms'].includes(key)) row[key] = val;
   if (field === 'pin') { refreshAllPins(); renderRegistryInventory(); }
   dirty();
-}
-function setIgniterCurrentEnabled(en) {
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.igniter) cfg.actuators.igniter = {};
-  cfg.actuators.igniter.has_current = en;
-  const row = (registryRoot().outputs || []).find(c => registryCoreActuatorKey(c) === 'igniter');
-  if (row) row.has_current = !!en;
-  refreshAllPins(); dirty();
-}
-
-function updateIgniterModeUI(mode) {
-  document.getElementById('grp-ign-relay').style.display    = mode === 'relay' ? '' : 'none';
-  document.getElementById('grp-ign-pwm').style.display      = mode === 'pwm'   ? '' : 'none';
-  document.getElementById('grp-ign-coil').style.display     = mode === 'coil'  ? '' : 'none';
-  document.getElementById('grp-ign-coil-cur').style.display = mode === 'coil'  ? '' : 'none';
-}
-function updateIgniter2ModeUI(mode) {
-  document.getElementById('grp-ign2-relay').style.display    = mode === 'relay' ? '' : 'none';
-  document.getElementById('grp-ign2-pwm').style.display      = mode === 'pwm'   ? '' : 'none';
-  document.getElementById('grp-ign2-coil').style.display     = mode === 'coil'  ? '' : 'none';
-  document.getElementById('grp-ign2-coil-cur').style.display = mode === 'coil'  ? '' : 'none';
-}
-// Torque sensor type switch (ADC vs HX711)
-function setTorqueType(t) {
-  setSensor('torque', 'hx711', t === 1);
-  updateTorqueTypeUI(t);
-}
-function updateTorqueTypeUI(t) {
-  const isHX = t === 1;
-  ['torque-adc-pin','torque-adc-scale','torque-adc-offset'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.style.display = isHX ? 'none' : '';
-  });
-  ['torque-hx-dt','torque-hx-clk','torque-hx-scale','torque-hx-zero'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.style.display = isHX ? '' : 'none';
-  });
-  const lbl = document.getElementById('torque-type-label');
-  if (lbl) lbl.textContent = isHX ? '(HX711 load cell)' : '(ADC, 0–3.3 V output)';
 }
 
 // Source: data_src/pages/hardware-validation.js

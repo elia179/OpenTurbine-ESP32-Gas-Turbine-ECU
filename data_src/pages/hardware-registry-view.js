@@ -1447,6 +1447,35 @@ function registryContextLinks(direction, c) {
   return `<div class="context-links"><strong>Continue setup:</strong>${links.map(link =>
     `<a href="${link.href}">${escapeHtmlText(link.label)} &rarr;</a>`).join('')}</div>`;
 }
+// The page list in the header: every card, under its section.
+function hardwareJumpCards() {
+  return [...document.querySelectorAll('main .hw-section')].filter(section => section.offsetHeight).flatMap(section => {
+    const cards = [...section.querySelectorAll(':scope > [id^="registry-"] > .hw-item-card,#builtin-inputs > .hw-item-card')];
+    return cards.length && section.closest('.hardware-pair') ? cards : [section];
+  });
+}
+function refreshHardwareJump() {
+  const select = document.getElementById('hw-jump'), groups = new Map();
+  hardwareJumpCards().forEach((card, index) => {
+    const pair = card.matches('.hw-item-card');
+    const name = pair ? card.closest('.hw-section').querySelector('.hw-title').firstChild.textContent : 'Wiring and board';
+    if (!groups.has(name)) groups.set(name, Object.assign(document.createElement('optgroup'), {label:name}));
+    groups.get(name).append(new Option(pair ? card.querySelector('strong').textContent : card.querySelector('.hw-title').firstChild.textContent, index));
+  });
+  const html = [...groups.values()].map(group => group.outerHTML).join('');
+  if (select.dataset.shown === html) return;
+  select.dataset.shown = html;
+  select.replaceChildren(new Option('Jump to device…', ''), ...groups.values());
+}
+function jumpToHardware(select) {
+  const card = select.value && hardwareJumpCards()[select.value];
+  select.value = '';
+  if (!card) return;
+  document.querySelectorAll('.deep-link-target').forEach(el => el.classList.remove('deep-link-target'));
+  card.classList.add('deep-link-target');
+  card.scrollIntoView({behavior:'smooth', block:'center'});
+}
+
 function renderRegistryInventory() {
   const r = registryRoot();
   const openAdvancedOutputs = new Set(Array.from(
@@ -1549,7 +1578,7 @@ function renderRegistryInventory() {
       </div>`;
       }).join('') : `<div class="registry-empty"><div>No installed ${direction} channels.</div></div>`);
   };
-  render('input', 'registry-inputs'); render('output', 'registry-outputs'); renderRegistryBindings(); renderHardwareWorkflowSummaries();
+  render('input', 'registry-inputs'); render('output', 'registry-outputs'); renderRegistryBindings(); renderHardwareWorkflowSummaries(); refreshHardwareJump();
   if (focusedOverride && openAdvancedOutputs.has(focusedOverride))
     document.querySelector(`#registry-outputs [data-registry-id="${CSS.escape(focusedOverride)}"] [data-registry-fault-override]`)
       ?.focus({preventScroll:true});

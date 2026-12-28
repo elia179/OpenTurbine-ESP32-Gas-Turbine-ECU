@@ -38,7 +38,7 @@ Reuse the [conditioned N1 pulse-input pattern]({{ '/guided-builds/basic/#n1' | r
 
 <h2 id="limits">2 · Give N2 its own protection</h2>
 
-Open **Controllers → Shutdown & Protection → N2 Power Shaft protection**. Set **Maximum N2 Speed = {{ e.n2_trip_rpm }} RPM** for the example, then turn **N2 overspeed shutdown ON**. Keep the independent N1 and engine-temperature protections from Build 2.
+Open **Safety → N2 Power Shaft**. Set **Maximum N2 Speed = {{ e.n2_trip_rpm }} RPM** for the example, then turn **N2 overspeed shutdown ON**. Keep the independent N1 and engine-temperature protections from Build 2.
 
 {% include build-screen.html file="n2-protection" step="Set the separate N2 overspeed protection" alt="N2 safety card showing its retained maximum speed and enabled overspeed shutdown." caption="Use the power shaft's own verified limit. The teaching trip is 24000 RPM; it is independent of N1's limit." %}
 

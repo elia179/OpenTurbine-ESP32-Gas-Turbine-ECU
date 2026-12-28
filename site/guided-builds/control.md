@@ -35,7 +35,7 @@ This pressure is measured at the identified combustor tap, in **bar gauge** for 
 
 <h2 id="limits">2 · Set the new pressure protection</h2>
 
-Open **Controllers → Shutdown & Protection → Combustor Pressure protection**. The card separates three jobs:
+Open **Safety → Combustor Pressure**. The card separates three jobs:
 
 | Function | Result | Teaching pressure example |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ Open **Controllers → Shutdown & Protection → Combustor Pressure protection**
 
 1. Set the retained pressure limit. Turn **Fault shutdown** ON and set its confirmation time.
 2. Turn **Fuel limiting** ON. Choose **Simple — measured value** first; enter Begin/Full values and review Reduction Strength. Predictive additionally uses rate of change and needs separate validation.
-   The common fuel floor is in **Shutdown & Protection → Shared Fuel-Limiting Settings → Minimum Fuel During Gradual Protection**. Keep it at a measured stable-running value; each enabled gradual limiter uses that floor.
+   The common fuel floor is in **Safety → Shared settings → Shared fuel limits → Minimum Fuel During Gradual Protection**. Keep it at a measured stable-running value; each enabled gradual limiter uses that floor.
 3. Save and compare the Dashboard. With a positive saved limit, P1/P2/torque bars use its reference, colours and limit marker. With no positive limit they use automatic range. Switching shutdown OFF preserves the saved reference and advisory display; it only disables automatic shutdown.
 
 {% include build-screen.html file="pressure-protection" step="Two independent protection switches" alt="Combustor Pressure protection showing separate enabled fault shutdown and fuel limiting, with ordered thresholds." caption="The limiting band sits below the independent hard trip. A coloured instrument is not proof that shutdown is enabled or tested." %}
@@ -92,7 +92,7 @@ Open **Response tuning**, review Fuel Increase/Decrease Time and save. Their cor
 
 <h2 id="startup">4 · Give Startup its own temperature guard</h2>
 
-Some engines specify different temperature limits for starting and running. Open **Shutdown & Protection → Temperature protection → Startup protection** and enable **Separate startup temperature guard** only when your engine's data supports that distinction.
+Some engines specify different temperature limits for starting and running. Open **Safety → TOT → Startup protection** and enable **Separate startup temperature guard** only when your engine's data supports that distinction.
 
 | Teaching setting | Value |
 | --- | --- |
@@ -116,7 +116,7 @@ Your Build 1 oil controller can stay as it is. Open this reference when you want
 
 Open **Controllers → Oil Pump → Oil Pressure Control**, the controller already created in Build 1. Keep **Pressure feedback = Oil Pressure**, **Controlled pump = Oil Pump**, **Pressure target set by = Fixed pressure**, **Pressure target = {{ e.oil_target_bar }} bar**. Variable targets based on fuel demand or shaft speed are optional; the basic engine does not need them to explain a pressure loop.
 
-{% include build-screen.html file="oil-feedback-settings" step="Read the oil controller in groups" alt="Oil pressure controller with fixed 4.5 bar target, pump bounds, response settings and feedback-loss fallback." caption="Set pressure regulation here. The link opens this oil circuit’s low-pressure protection under Shutdown & Protection." %}
+{% include build-screen.html file="oil-feedback-settings" step="Read the oil controller in groups" alt="Oil pressure controller with fixed 4.5 bar target, pump bounds, response settings and feedback-loss fallback." caption="Set pressure regulation here. The link opens this oil circuit’s low-pressure protection under Safety." %}
 
 | Group | What to establish |
 | --- | --- |
@@ -124,7 +124,7 @@ Open **Controllers → Oil Pump → Oil Pressure Control**, the controller alrea
 | Minimum / maximum pump command | Repeatable pump operation and permitted pump output, measured on the rig |
 | Response gain | How strongly demand changes with pressure error, in the displayed pressure unit; tune without excessive overshoot or cycling |
 | Feedback-loss delay / command | How long loss must persist and what bounded pump command is used afterward |
-| Low-pressure threshold / confirmation | Under **Shutdown & Protection → Oil circuit pressure protection → Oil Pump · low pressure**; example {{ e.oil_min_bar }} bar for {{ e.oil_confirm_ms }} ms |
+| Low-pressure threshold / confirmation | Under **Safety → Oil → Oil Pump · low pressure**; example {{ e.oil_min_bar }} bar for {{ e.oil_confirm_ms }} ms |
 | Feedback-loss response | Stays with the controller because it handles an unavailable pressure input |
 
 {% include build-screen.html file="oil-circuit-protection" step="Set the separate low-pressure response" alt="Named Oil Pump low-pressure protection under Shutdown and Protection, with pressure threshold, confirmation time and response." caption="This monitor checks for low pressure during Running while this pump’s pressure controller is enabled. Its threshold is separate from the pressure target." %}

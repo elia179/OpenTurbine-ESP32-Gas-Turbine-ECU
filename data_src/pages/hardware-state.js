@@ -693,7 +693,6 @@ async function acceptPinChange(gpio) {
 }
 
 function set(key, val) { cfg[key] = val; dirty(); }
-function setProfileId(val) { cfg.profile_id = val; _checkProfileIdWarn(); dirty(); }
 function _checkProfileIdWarn() {
   // Warn only (never block): the profile ID doubles as the softAP SSID (max 32 bytes).
   const warn = document.getElementById('profile-id-warn');
@@ -728,23 +727,6 @@ function setLabel(key, val) {
   const channels = purpose ? (cfg.channel_registry?.inputs || []).filter(c=>c.installed!==false && c.purpose===purpose) : [];
   if (channels.length === 1) channels[0].name = val;
   dirty();
-}
-function isSpiSensor(sensor) {
-  const item = cfg.sensors?.[sensor];
-  if (!item?.enabled) return false;
-  return sensor !== 'oil_temp' || (item.chip !== 'ntc' && item.chip !== 'ds18b20');
-}
-function adoptExistingSpiBus(sensor) {
-  if (!isSpiSensor(sensor)) return;
-  const target = cfg.sensors[sensor];
-  for (const other of ['tot', 'tit', 'oil_temp']) {
-    if (other === sensor || !isSpiSensor(other)) continue;
-    const source = cfg.sensors[other];
-    if (source.clk >= 0) target.clk = source.clk;
-    if (source.miso >= 0) target.miso = source.miso;
-    if (source.mosi >= 0) target.mosi = source.mosi;
-    return;
-  }
 }
 async function setSensor(sensor, key, val) {
   if (!cfg.sensors) cfg.sensors = {};
@@ -905,66 +887,6 @@ document.addEventListener('change', ev => {
     setTimeout(applyEnableDependencyTooltips, 0);
   }
 });
-
-async function dependencyWarning(kind, key) {
-  const dep = kind === 'sensor' ? SENSOR_DEPENDENCIES[key] : ACT_DEPENDENCIES[key];
-  if (!dep) return true;
-  const impacted = new Set(dep.functions || []);
-  const s = settingsCfg || {};
-  (dep.safety || []).forEach(k => { if (cfg.safety?.[k]) impacted.add('Safety: ' + k.replaceAll('_',' ')); });
-  (dep.controllers || []).forEach(k => { if (cfg.controllers?.[k]) impacted.add('Controller: ' + k.replaceAll('_',' ')); });
-  (dep.logs || []).forEach(k => { if (s.session_log?.[k]) impacted.add('Session log: ' + k.replaceAll('_',' ')); });
-  if (dep.rules?.length && Array.isArray(s.rules) && s.rules.some(r => dep.rules.includes(Number(kind === 'sensor' ? r.sensor : r.actuator)))) {
-    impacted.add('Simple controls using this ' + kind);
-  }
-  if (kind === 'actuator') {
-    const actVal = ACT_RULE_ENUM[key];
-    if (SEQ_ACTION_KEYS.some(k => (cfg[k] || []).some(slot => (slot || []).some(a => Number(a.act) === actVal)))) {
-      impacted.add('Sequencer simultaneous actions using this actuator');
-    }
-    if ((dep.blocks || []).some(b => ['startup_seq','shutdown_seq','ab_seq','ab_shut_seq'].some(k => (cfg[k] || []).includes(b)))) {
-      impacted.add('Sequencer blocks for this actuator');
-    }
-  }
-  if (!impacted.size) return true;
-  return await OTDialog.confirm('Removing ' + dep.name + ' will also remove/disable:\n\n- ' +
-    [...impacted].join('\n- '), {title:'Remove hardware and dependencies', confirmLabel:'Remove and disable', danger:true});
-}
-
-function cleanupRemovedSensor(sensor) {
-  const dep = SENSOR_DEPENDENCIES[sensor];
-  if (!dep) return;
-  if (cfg.safety) (dep.safety || []).forEach(k => cfg.safety[k] = false);
-  if (cfg.controllers) (dep.controllers || []).forEach(k => cfg.controllers[k] = false);
-  updateSafetyPrerequisites(false);
-  updateHardwarePrerequisites(false);
-}
-
-function cleanupRemovedActuator(act) {
-  const dep = ACT_DEPENDENCIES[act];
-  if (!dep) return;
-  if (cfg.controllers) (dep.controllers || []).forEach(k => cfg.controllers[k] = false);
-  const actVal = ACT_RULE_ENUM[act];
-  if (actVal !== undefined) {
-    SEQ_ACTION_KEYS.forEach(k => {
-      if (!Array.isArray(cfg[k])) return;
-      cfg[k] = cfg[k].map(slot => Array.isArray(slot) ? slot.filter(a => Number(a.act) !== actVal) : []);
-    });
-  }
-  (dep.blocks || []).forEach(block => {
-    ['startup_seq','shutdown_seq','ab_seq','ab_shut_seq'].forEach((seqKey, idx) => {
-      if (!Array.isArray(cfg[seqKey])) return;
-      const delayKey = ['startup_delay_ms','shutdown_delay_ms','ab_delay_ms','ab_shut_delay_ms'][idx];
-      for (let i = cfg[seqKey].length - 1; i >= 0; i--) {
-        if (cfg[seqKey][i] !== block) continue;
-        cfg[seqKey].splice(i, 1);
-        if (Array.isArray(cfg[delayKey])) cfg[delayKey].splice(i, 1);
-        SEQ_ACTION_KEYS.slice(idx * 2, idx * 2 + 2).forEach(k => { if (Array.isArray(cfg[k])) cfg[k].splice(i, 1); });
-      }
-    });
-  });
-  updateHardwarePrerequisites(false);
-}
 
 async function setAct(act, key, val) {
   if (!cfg.actuators) cfg.actuators = {};

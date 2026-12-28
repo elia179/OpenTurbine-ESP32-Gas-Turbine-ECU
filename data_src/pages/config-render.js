@@ -398,18 +398,30 @@ function renderControllerOverview() {
     root.hidden=true;
     for(const node of form.children) if(node!==safety && node.id!=='cfg-empty') node.hidden=true;
     safety.open=true;
-    const extra=form.querySelector('#fuel-limiting-settings');
-    if(extra && !extra.parentElement.matches("details")){
-      const drawer=document.createElement('details');
-      drawer.className='protection-card';
-      drawer.innerHTML='<summary><span class="protection-card-title">Shared fuel limits</span><span class="group-chevron">›</span></summary>';
-      extra.before(drawer);
-      drawer.append(extra);
-    }
+    groupSafetyCards(safety);
   } else {
     safety.hidden=true;
     root.querySelector('#built-in-subsystems').insertAdjacentHTML('beforebegin',renderInternalVariables(esc));
   }
+}
+
+// Show each protection under what it protects, one card deep.
+function groupSafetyCards(safety){
+  const stack=title=>safety.querySelector(`.cfg-section[data-section="${title}"] .protection-stack`);
+  const oil=stack('Oil Pressure Safety'),pumps=safety.querySelector('#oil-circuit-protections');
+  if(pumps){oil.prepend(...pumps.querySelectorAll('.protection-card'));pumps.remove();}
+  const move=(id,target)=>{const card=safety.querySelector('#protection-'+id);if(card)target.append(card);};
+  move('oil_temp_high',oil);
+  move('surge',stack('Combustion & Startup Protection'));
+  const extra=safety.querySelector('#fuel-limiting-settings');
+  if(!extra)return;
+  const shared=document.createElement('section');
+  shared.className='cfg-section';shared.dataset.section='Shared settings';
+  shared.innerHTML='<div class="cfg-title">Shared settings</div><div class="protection-stack"><details class="protection-card" id="protection-shared-fuel"><summary><span class="protection-card-title">Shared fuel limits</span><span class="protection-card-chevron">›</span></summary></details></div>';
+  extra.before(shared);
+  shared.querySelector('details').append(...extra.querySelectorAll('.cfg-grid'));
+  extra.remove();
+  move('sf_ci',shared.lastElementChild);
 }
 
 function _mountControllerLocalSettings(outputs) {
@@ -1557,12 +1569,7 @@ function applyView() {
     if ((_searchQuery || _workspaceFilter === 'changed') && count) card.open = true;
   });
 
-  // Shortcuts and nested layouts follow the same filtered fields as their cards.
-  for(const button of document.querySelectorAll('[data-protection-target]')){
-    const card=document.querySelector(`[data-protection="${button.dataset.protectionTarget}"]`);
-    button.hidden=!card||card.classList.contains('filter-hidden')||!!card.closest('.cfg-section.filter-hidden');
-  }
-  for(const nav of document.querySelectorAll('.protection-nav'))nav.hidden=!nav.querySelector('button:not([hidden])');
+  // Nested layouts follow the same filtered fields as their cards.
   for(const part of document.querySelectorAll('[data-group="safety"] .protection-part,[data-group="safety"] .startup-trip-card')){
     part.classList.toggle('filter-hidden',!part.querySelector('.cfg-field:not(.filter-hidden)')&&!part.querySelector('[data-safety-available="true"]'));
   }
@@ -1613,7 +1620,45 @@ function applyView() {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
+  document.getElementById('cfg-finder').hidden = !(_finderOpen || search || _workspaceFilter !== 'configured');
+  document.getElementById('cfg-find-toggle').setAttribute('aria-expanded', String(!document.getElementById('cfg-finder').hidden));
+  refreshConfigJump();
   _updateWorkspaceState();
+}
+
+let _finderOpen = false;
+function toggleConfigFinder(open = document.getElementById('cfg-finder').hidden) {
+  _finderOpen = open;
+  const search = document.getElementById('cfg-search');
+  if (!open) { search.value = ''; _searchQuery = ''; _workspaceFilter = 'configured'; }
+  applyView();
+  if (open) search.focus();
+}
+
+// The page list: every card that is on screen now, under its section name.
+function configCards() {
+  return [...document.querySelectorAll(safetyPage ? '[data-group="safety"] .protection-stack > .protection-card'
+    : '#controller-overview .system-subcard-grid > .config-group, #internal-variables')].filter(card => !card.closest('.filter-hidden,[hidden]'));
+}
+function refreshConfigJump() {
+  const select = document.getElementById('cfg-jump'), cards = configCards();
+  document.getElementById('cfg-jump-wrap').hidden = CONFIG_SURFACE === 'system' || cards.length < 2;
+  const groups = new Map();
+  cards.forEach((card, index) => {
+    const section = card.closest(safetyPage ? '.cfg-section' : '.system-category');
+    const name = section?.querySelector(safetyPage ? '.cfg-title' : '.group-title').firstChild.textContent || 'More';
+    if (!groups.has(name)) groups.set(name, Object.assign(document.createElement('optgroup'), {label:name}));
+    groups.get(name).append(new Option(card.querySelector('.protection-card-title,.group-title').textContent, index));
+  });
+  const html = [...groups.values()].map(group => group.outerHTML).join('');
+  if (select.dataset.shown === html) return;
+  select.dataset.shown = html;
+  select.replaceChildren(new Option(safetyPage ? 'Jump to protection…' : 'Jump to controller…', ''), ...groups.values());
+}
+function jumpToConfigCard(select) {
+  const card = select.value && configCards()[select.value];
+  select.value = '';
+  if (card) revealControllerCard(card);
 }
 
 function initWorkspaceControls() {
@@ -1635,7 +1680,7 @@ function initWorkspaceControls() {
     document.addEventListener('keydown', event => {
       const tag = event.target?.tagName;
       if (event.key === '/' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
-        event.preventDefault(); document.getElementById('cfg-search')?.focus();
+        event.preventDefault(); toggleConfigFinder(true);
       }
     });
   }
@@ -1830,17 +1875,17 @@ function renderForm(preserveControllerOpenState = true) {
   const allOilPumpsBinary = configuredOilPumps.length > 0 && configuredOilPumps.every(oilPumpIsBinary);
   const mixedOilPumpDrivers = configuredOilPumps.some(oilPumpIsBinary) && configuredOilPumps.some(channel => !oilPumpIsBinary(channel));
   const protectionGroups = [
-    {id:'n1', title:`${controllerPurposeNames(['n1_speed']) || 'N1'} · core speed`, desc:'Dashboard reference, optional gradual fuel limiting, and separately enabled overspeed shutdown.',
+    {id:'n1', title:controllerPurposeNames(['n1_speed']) || 'N1',
       keys:['sf_us_en','pb_n1e','pb_n1s','pb_n1h','rpm_limit','min_rpm'], advanced:['pb_n1l','pb_n1str','rl_ramp','rl_zone','rl_acc']},
-    {id:'n2', title:`${controllerPurposeNames(['n2_speed']) || 'N2'} · output-shaft speed`, desc:'Dashboard reference, optional gradual fuel limiting, and separately enabled overspeed shutdown.',
+    {id:'n2', title:controllerPurposeNames(['n2_speed']) || 'N2',
       keys:['pb_n2e','pb_n2s','pb_n2h','n2_rpm_limit'], advanced:['pb_n2l','pb_n2str']},
-    {id:'egt', title:`${controllerPurposeNames(controllerTemperaturePurposes()) || 'Turbine temperature'} · temperature protection`, desc:'Separate startup limits, normal fault shutdown, and gradual fuel limiting. Uses the selected, user-named TOT/TIT sensor.',
+    {id:'egt', title:controllerPurposeNames(controllerTemperaturePurposes()) || 'Turbine temperature',
       keys:['eg_src','pb_egte','pb_egts','pb_egth','tot_limit','sf_tit','sf_sg_en','sf_st_en','sf_sd_en','sf_st','sf_sd','sf_sm','sf_hs','tot_safe_margin'], advanced:['pb_egtl','pb_egtstr']},
-    {id:'p1', title:`${controllerChannelName(controllerInputs('p1_pressure')[0]) || 'Pressure 1'} protection`, desc:'User-named pressure input: gradual fuel reduction followed by an optional high-pressure shutdown.',
+    {id:'p1', title:controllerChannelName(controllerInputs('p1_pressure')[0]) || 'Pressure 1',
       keys:['pb_p1e','pb_p1s','pb_p1h','sf_p1en','sf_p1t','sf_p1d'], advanced:['pb_p1l','pb_p1str']},
-    {id:'p2', title:`${controllerChannelName(controllerInputs('p2_pressure')[0]) || 'Pressure 2'} protection`, desc:'User-named pressure input: gradual fuel reduction followed by an optional high-pressure shutdown.',
+    {id:'p2', title:controllerChannelName(controllerInputs('p2_pressure')[0]) || 'Pressure 2',
       keys:['pb_p2e','pb_p2s','pb_p2h','sf_p2en','sf_p2t','sf_p2d'], advanced:['pb_p2l','pb_p2str']},
-    {id:'torque', title:`${controllerPurposeNames(['torque']) || 'Shaft torque'} · torque protection`, desc:'Gradual fuel reduction followed by an optional over-torque shutdown.',
+    {id:'torque', title:controllerPurposeNames(['torque']) || 'Shaft torque',
       keys:['pb_tqe','pb_tqs','pb_tqh','sf_tqen','sf_tqt','sf_tqd'], advanced:['pb_tql','pb_tqstr']},
   ];
   for(const card of protectionGroups){const mode=card.keys.find(key=>/^pb_.*e$/.test(key));if(mode)card.keys.push(mode+'_on');}
@@ -1940,8 +1985,7 @@ function renderForm(preserveControllerOpenState = true) {
       <div class="cfg-field-head"><div class="cfg-label">${_escHtml(fieldLabel)}${unitSuffix}</div>
         ${level === 'advanced' ? '<span class="field-level">Advanced</span>' : ''}</div>
       ${choice}
-      ${dashboardNote && (f.key !== 'oil_rm' || !oilPressureControlOwnsProtection())?`<p class="cfg-desc dashboard-field-note">${dashboardNote}</p>`:''}
-      <details class="cfg-help"><summary>About this setting</summary><div class="cfg-desc">${fieldDesc}</div></details>
+      <details class="cfg-help"><summary>About this setting</summary><div class="cfg-desc">${fieldDesc}</div>${dashboardNote && (f.key !== 'oil_rm' || !oilPressureControlOwnsProtection())?`<div class="cfg-desc">${dashboardNote}</div>`:''}</details>
     </div>`;
   };
 
@@ -1954,7 +1998,8 @@ function renderForm(preserveControllerOpenState = true) {
       : '';
 // OT_CONTROLLERS_ONLY_BEGIN
     const isProtection = sec.id === 'engine-limits';
-    const displayTitle = isProtection ? 'Fuel Limiting & Hard Shutdowns' : sec.title;
+    const displayTitle = safetyPage && {'engine-limits':'Engine limits'}[sec.id] || safetyPage && {'Oil Pressure Safety':'Oil','Combustion & Startup Protection':'Combustion',
+      'Auxiliary Protection':'Fuel supply and power','RPM Sensor Fault Detection':'Speed signal','RC / Servo Signal Loss Detection':'Radio signal'}[sec.title] || (isProtection ? 'Fuel Limiting & Hard Shutdowns' : sec.title);
     const allProtectionFields = isProtection ? [...sec.fields, ...(gradualSection?.fields || []), ...SCHEMA.find(s=>s.title==='Combustion & Startup Protection').fields.filter(f=>f.key==='sf_hs')] : sec.fields;
     const namedOilControl = oilPressureControlOwnsProtection();
     const usesSequenceOilLimit = (hwCfg.startup_seq || []).some(block => ['Spool','SafetyHold'].includes(block));
@@ -2037,7 +2082,7 @@ function renderForm(preserveControllerOpenState = true) {
               part('Fuel limiting','Reduces fuel demand progressively. Enable it separately, then choose Simple or Predictive. Switching off preserves the method and limits.',grid(renderKeys(limitingKeys))+`<div class="cfg-grid protection-predictive-fields" data-predictive-for="${card.id}">${advancedFields.map(field=>renderField(field,sec,group)).join('')}</div>`,'limiting',limiterToggle);
           }
           return `<details id="protection-${card.id}" class="protection-card" data-protection="${card.id}" data-state="${safetyAvailable?'ready':'unavailable'}">
-            <summary><span><span class="protection-card-title">${_escHtml(card.title)}</span><span class="protection-card-desc">${card.desc}</span>${modeStatus}</span><span class="protection-card-chevron">›</span></summary><p class="protection-dashboard-note">${({n1:'rpm_limit',n2:'n2_rpm_limit',egt:'tot_limit'})[card.id]?`Dashboard yellow/red approach colours use the retained <a href="#cf-${({n1:'rpm_limit',n2:'n2_rpm_limit',egt:'tot_limit'})[card.id]}">reference limit</a>${card.id==='egt'?' (or <a href="#cf-sf_tit">TIT limit</a> for TIT)':''}. With automatic shutdown on, the red marker shows that limit. With shutdown off, the colours remain advisory and the shutdown marker is hidden. You can also find this via <a href="/">Dashboard</a> → Edit cards → Edit limit &amp; safety.`:'A positive saved limit sets the Dashboard bar scale, yellow/red approach colours and limit marker, even when automatic shutdown is off. With no positive limit, the bar uses automatic range. The enable switch independently controls automatic shutdown.'}</p>${body}
+            <summary><span><span class="protection-card-title">${_escHtml(card.title)}</span>${modeStatus}</span><span class="protection-card-chevron">›</span></summary>${body}<details class="limit-help"><summary>How the Dashboard uses this limit</summary><p class="protection-dashboard-note">${({n1:'rpm_limit',n2:'n2_rpm_limit',egt:'tot_limit'})[card.id]?`Dashboard yellow/red approach colours use the retained <a href="#cf-${({n1:'rpm_limit',n2:'n2_rpm_limit',egt:'tot_limit'})[card.id]}">reference limit</a>${card.id==='egt'?' (or <a href="#cf-sf_tit">TIT limit</a> for TIT)':''}. With automatic shutdown on, the red marker shows that limit. With shutdown off, the colours remain advisory and the shutdown marker is hidden. You can also find this via <a href="/">Dashboard</a> → Edit cards → Edit limit &amp; safety.`:'A positive saved limit sets the Dashboard bar scale, yellow/red approach colours and limit marker, even when automatic shutdown is off. With no positive limit, the bar uses automatic range. The enable switch independently controls automatic shutdown.'}</p></details>
           </details>`;
         }).join('')}</div>`
       : localSafety.length ? localSafetyHtml : `<div class="cfg-grid">${sec.fields.map(field => renderField(field, sec, group)).join('')}</div>`;
@@ -2065,7 +2110,7 @@ function renderForm(preserveControllerOpenState = true) {
     return `
     <section class="cfg-section"${sec.id ? ` id="${sec.id}"` : ''} data-section="${_escHtml(sec.title)}">
       <div class="cfg-title">${displayTitle}<span class="cfg-title-count"></span></div>
-      ${safetyPage && noteHtml ? '<details class=limit-help><summary>About these settings</summary>'+noteHtml+'</details>' : noteHtml}${fieldHtml}
+      ${safetyPage ? '' : noteHtml}${fieldHtml}
     </section>`;
   };
 
@@ -2078,7 +2123,7 @@ function renderForm(preserveControllerOpenState = true) {
         <span class="group-heading"><span class="group-title">${group.title}</span><span class="group-desc">${group.desc}</span></span>
         ${group.id==='safety'?'<span class="protection-active-count" data-protection-active-count></span>':''}<span class="group-meta"></span><span class="group-chevron" aria-hidden="true">›</span>
       </summary>
-      <div class="group-content">${group.id==='safety'?`<div class="protection-nav" role="navigation" aria-label="Protection shortcuts">${protectionGroups.map(card=>`<button type="button" data-protection-target="${card.id}" onclick="openProtection('${card.id}')">${_escHtml(card.title.split(' · ')[0].replace(/ protection$/,''))}</button>`).join('')}<button type="button" data-protection-target="batt_low" onclick="openProtection('batt_low')">Low supply voltage</button></div>`:''}${sections.map(section => renderSection(section, group)).join('')}</div>
+      <div class="group-content">${sections.map(section => renderSection(section, group)).join('')}${group.id==='safety'?`<details class="limit-help"><summary>About these limits</summary>${sections.map(section => section.sectionNote ? `<p>${section.sectionNote}</p>` : '').join('')}</details>`:''}</div>
     </details>`;
   }).join('');
   const normalGroupsHtml = renderGroups(WORKSPACE_GROUPS.filter(group => group.id !== 'safety'));

@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),{gunzipSync}=require('node:zlib');
 const {chromium,firefox,webkit}=require('playwright');
+const {isBrowserNotice}=require('./save_controls_helper.cjs');
 const {guidedFixture}=require('./guided_build_fixture.cjs');
 (async()=>{
  globalThis.OT_UI_SIM_PORT=15600+Math.floor(Math.random()*100);await import('./ui_mock_server.mjs');
@@ -8,7 +9,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
   const browser=await engine.launch({headless:true});
   try{for(const gzip of [false,true]){
    const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[];
-   page.on('pageerror',e=>errors.push(e.message));
+   page.on('pageerror',e=>{if(!isBrowserNotice(engine.name(),e.message,base))errors.push(e.message);});
    await page.addInitScript(()=>{for(const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1','ot_gs_dismissed'])localStorage.setItem(key,'1');localStorage.setItem('ot_units',JSON.stringify({temp:'C',press:'bar'}));});
    if(gzip)await page.route(/\/(controllers\.html|app\.js|style\.css|theme\.js)(?:\?.*)?$/,async r=>{
     const file=new URL(r.request().url()).pathname.split('/').pop();await r.fulfill({status:200,contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});

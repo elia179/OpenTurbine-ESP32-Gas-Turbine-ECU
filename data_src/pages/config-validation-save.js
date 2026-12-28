@@ -479,7 +479,7 @@ async function validateBeforeSave(cfg) {
 
   if (hwCfg.controllers?.dynamic_idle && cfg.safety?.underspeed_enabled && idleSource === 0 && idleSourceAvailable &&
       hasAnyIdleRpm && idleTarget !== undefined && minRpm !== undefined && idleTarget < minRpm)
-    warns.push('N1 idle target (' + idleTarget + ' RPM) is below the enabled N1 underspeed trip (' + minRpm + ' RPM). Raise the target or review N1 underspeed in Shutdown & Protection.');
+    warns.push('N1 idle target (' + idleTarget + ' RPM) is below the enabled N1 underspeed trip (' + minRpm + ' RPM). Raise the target or review N1 underspeed in Safety.');
 
   if (hwCfg.controllers?.dynamic_idle) {
     const idleDeadband = Number(gv(cfg, 'dynamic_idle', idleSource >= 2 ? 'pressure_deadband_bar' : 'deadband_rpm') || 0);
@@ -590,9 +590,9 @@ async function validateBeforeSave(cfg) {
   });
 
   if (hwCfg.safety?.overtemp && primaryLimit !== undefined && primaryLimit === 0)
-    warns.push(primaryLabel + ' shutdown is enabled with a zero limit. Set its positive trip limit in Shutdown & Protection or switch that protection off.');
+    warns.push(primaryLabel + ' shutdown is enabled with a zero limit. Set its positive trip limit in Safety or switch that protection off.');
   if (!oilPressureControlOwnsProtection() && hwCfg.safety?.low_oil && hasOilPressure && oilRunning !== undefined && oilRunning === 0)
-    warns.push('General oil pressure protection is enabled with a zero Low-Pressure Limit. Set its positive trip limit in Shutdown & Protection or switch that protection off.');
+    warns.push('General oil pressure protection is enabled with a zero Low-Pressure Limit. Set its positive trip limit in Safety or switch that protection off.');
 
   if (hasActualAfterburnerHardware() &&
       Number(gv(cfg, 'afterburner', 'flame_mode')) === 2) {

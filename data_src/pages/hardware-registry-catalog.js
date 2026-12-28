@@ -422,11 +422,6 @@ function registryHumanizeIdentifier(raw, direction) {
     return upper[part] || (part.charAt(0).toUpperCase() + part.slice(1));
   }).join(' ') || text;
 }
-function registryNameLooksInternal(name) {
-  const s = String(name || '').trim();
-  if (!s) return false;
-  return s.includes('_') || /^[a-z0-9_-]+$/.test(s);
-}
 function registryDisplayName(direction, c, fallback) {
   const raw = String(c?.name || '').trim();
   if (raw) return raw;

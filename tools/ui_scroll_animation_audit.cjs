@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
-const {waitForEditorBaseline}=require('./save_controls_helper.cjs');
+const {clickConfigFilter,waitForEditorBaseline}=require('./save_controls_helper.cjs');
 const {chromium,firefox,webkit}=require('playwright');
 const {gunzipSync}=require('node:zlib');
 (async()=>{
@@ -14,7 +14,7 @@ const {gunzipSync}=require('node:zlib');
     return r.fulfill({status:200,contentType:n.endsWith('html')?'text/html':n.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+n+'.gz'))});
    });
    await p.goto(base+'/controllers.html');await p.locator('#controller-overview').waitFor();await waitForEditorBaseline(p,'controllers');
-   await p.getByRole('button',{name:'Explore all features',exact:true}).click();
+   await clickConfigFilter(p,'#btn-view-explore');
    await p.evaluate(()=>{document.querySelectorAll('details').forEach(d=>d.open=true);document.querySelector('.save-bar').classList.add('is-dirty');document.activeElement.blur();});
    await p.waitForTimeout(850);await p.mouse.move(150,300);await p.mouse.wheel(0,250);
    // Sample in the page at the moment it collapses; the animation is brief.

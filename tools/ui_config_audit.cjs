@@ -1,3 +1,4 @@
+const {openConfigFinder} = require('./save_controls_helper.cjs');
 const {clickSaveControls}=require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
 const { waitForEditorBaseline } = require('./save_controls_helper.cjs');
@@ -399,6 +400,7 @@ async function goto(page, route, waitSelector) {
     assert.ok(configuredCount > 0, 'Configured system should expose applicable settings');
     assert.match(await page.locator('#cf-lm_mt').evaluate(el => el.closest('.cfg-field')?.textContent || ''),
       /automatically because feedback used by an enabled protection\/controller becomes unhealthy/i);
+    await openConfigFinder(page);
     await page.locator('#cfg-search').fill('relight');
     assert.match(await page.locator('#cfg-result-count').textContent(), /^\d+ settings?$/);
     assert.equal(await shown(page, '[data-built-in="relight"]'), true);

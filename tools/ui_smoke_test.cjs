@@ -1,3 +1,4 @@
+const {clickConfigFilter} = require('./save_controls_helper.cjs');
 const {clickSaveControls}=require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -880,7 +881,7 @@ function installedBrowser() {
     assert.equal(await page.locator('#cf-tot_safe_margin').inputValue(), '72');
     results.push('switching config units converts configuration inputs without changing meaning');
 
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     await openConfigWorkspace(page);
     await page.locator('#cf-tot_limit').fill('1220');
     await page.locator('#cf-tot_safe_margin').fill('90');

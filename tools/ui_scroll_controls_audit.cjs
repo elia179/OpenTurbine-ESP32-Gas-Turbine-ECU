@@ -3,7 +3,7 @@ const {chromium,firefox,webkit}=require('playwright');
 const {gunzipSync}=require('node:zlib');
 const packed=process.env.OT_UI_PACKAGED==='1';
 const {guidedFixture}=require('./guided_build_fixture.cjs');
-const {waitForEditorBaseline,isBrowserNotice}=require('./save_controls_helper.cjs');
+const {clickConfigFilter,waitForEditorBaseline,isBrowserNotice}=require('./save_controls_helper.cjs');
 // WebKit delivers wheel scrolling asynchronously. A class can change on the
 // first frame while the rest of the same gesture is still in flight. Finish
 // that gesture before testing a reversal; otherwise the two wheel inputs can
@@ -57,7 +57,7 @@ async function wheelAndSettle(page, delta) {
       document.activeElement.blur();scrollTo(0,0);
      },route);
      // A normal filter click leaves the button focused. It must not pin both bars.
-     if(route==='controllers')await p.getByRole('button',{name:'Explore all features',exact:true}).click();
+     if(route==='controllers')await clickConfigFilter(p,'#btn-view-explore');
      // A validation-disabled Save button is not an in-progress save. Match
      // the Hardware message reported on the real PCB review board.
      await p.evaluate(()=>{

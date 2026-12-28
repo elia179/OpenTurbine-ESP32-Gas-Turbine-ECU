@@ -1,3 +1,4 @@
+const {clickConfigFilter} = require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -643,7 +644,7 @@ const setups = [
         assert.match(await page.locator('#cf-di_src option:checked').textContent(), /N2 output-shaft speed/i);
       }
       if (setup.id === 'windmilling_oil_free_turbine') {
-        await page.locator('#btn-view-expert').click();
+        await clickConfigFilter(page, '#btn-view-expert');
         assert.equal(await page.locator('#cf-so_src').inputValue(), '1');
         assert.equal(await page.locator('#cf-so_fp').inputValue(), '35');
         assert.equal(await page.locator('#cf-so_fb').inputValue(), '0');
@@ -652,7 +653,7 @@ const setups = [
       await page.locator('[data-group="safety"][open]').waitFor();
       await assertVisibleTextClean(page, `${setup.id} safety`);
       if (setup.id === 'pressure_torque_protected_test_turbine') {
-        await page.locator('#btn-view-explore').click();
+        await clickConfigFilter(page, '#btn-view-explore');
         for (const key of ['pb_p1e','pb_p2e','pb_tqe']) {
           assert.equal(await page.locator(`#cf-${key}`).isDisabled(), false, `${key} should be available`);
           assert.equal(await page.locator(`#cf-${key}_on`).isChecked(), true, `${key} should remain enabled`);
@@ -667,7 +668,7 @@ const setups = [
         assert.equal(await page.locator('#cf-tot_limit').isDisabled(), true);
       }
       if (setup.id === 'dry_sump_flow_monitored_turbine') {
-        await page.locator('#btn-view-expert').click();
+        await clickConfigFilter(page, '#btn-view-expert');
         assert.equal(await page.locator('#cf-oil_ufd').isDisabled(), false);
         assert.equal(await page.locator('#cf-oil_ufs').isDisabled(), false);
         assert.equal(await page.locator('#cf-oil_ufs').isChecked(), true);

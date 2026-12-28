@@ -33,7 +33,9 @@ const port=12100+Math.floor(Math.random()*300),base=`http://127.0.0.1:${port}`;
     const shot=async(name,selector)=>{
       const node=(typeof selector==='string'?page.locator(selector):selector).first();await node.waitFor({state:'visible'});
       const style=await page.addStyleTag({content:'.save-bar,.ot-save-handle,body>nav{visibility:hidden!important}.cfg-workspace{position:static!important}'});
-      await node.screenshot({path:path.join(output,name+'.png'),animations:'disabled'});await style.evaluate(el=>el.remove());console.log('Captured '+name);
+      // Safety rows have no box of their own; give a cropped one some room.
+      const row=await node.evaluate(el=>{const row=el.matches('.protection-card,.protection-part');if(row)el.style.padding='8px 16px';return row;});
+      await node.screenshot({path:path.join(output,name+'.png'),animations:'disabled'});if(row)await node.evaluate(el=>{el.style.padding='';});await style.evaluate(el=>el.remove());console.log('Captured '+name);
     };
     const card=async(id,name)=>{
       const node=page.locator(`[data-registry-id="${id}"]`);await node.locator('[data-card-edit]').click();
@@ -102,6 +104,11 @@ const port=12100+Math.floor(Math.random()*300),base=`http://127.0.0.1:${port}`;
     await open('#oil-loop-protection-0');
     assert.match(await page.locator('#oil-loop-protection-0').innerText(),/Fault shutdown: ON/);
     await shot('oil-circuit-protection','#oil-loop-protection-0');
+    await load(1,'controllers',{edit:state=>{
+      state.hardware.channel_registry.inputs.push({id:'low_oil_switch',name:'Low oil switch',purpose:'low_oil_switch',role:'low_oil_switch',driver:0,pin:4,active_high:false,pullup:true,installed:true,min:0,max:1});
+      state.hardware.safety.low_oil=true;
+    }});
+    await openSafety();await open('#protection-low_oil');assert.equal(await page.locator('#protection-low_oil [data-safety-key] input').isChecked(),true);await shot('oil-switch-protection','#protection-low_oil');
     await load(1,'tools');await page.locator('#card-START_TEST').waitFor();await shot('manual-tests','#tool-area');
     await page.locator('#edit-START_TEST').click();
     assert.equal(await page.locator('.test-setting[data-key="start_test_pct"]').inputValue(),'30');

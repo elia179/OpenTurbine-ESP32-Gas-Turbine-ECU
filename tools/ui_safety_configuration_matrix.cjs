@@ -11,6 +11,7 @@ const {chromium,firefox,webkit}=require('playwright');
    const statusResponse = page.waitForResponse(base + '/api/status');
    await page.goto(base+'/safety.html');await page.waitForFunction(()=>document.querySelector('#cf-sf_p1en'));
    const matrix=await page.evaluate(()=>{
+    const menuCards=()=>[...document.querySelectorAll('#cfg-jump option')].filter(o=>o.value&&!document.getElementById('cfg-jump-wrap').hidden).map(o=>configCards()[o.value]);
     const originalHw=JSON.parse(JSON.stringify(hwCfg)),originalCfg=JSON.parse(JSON.stringify(cfg));
     const purposes=[...new Set(originalHw.channel_registry.inputs.map(r=>r.purpose))];
     const cases=[{name:'all',inputs:purposes},{name:'none',inputs:[]},{name:'removed',inputs:[],remove:true},{name:'unassigned channels',inputs:[],invalid:true},...purposes.map(p=>({name:p,inputs:[p]})),
@@ -39,9 +40,9 @@ const {chromium,firefox,webkit}=require('playwright');
       const fitted=p=>item.inputs.includes(p);
       const expected={n1:fitted('n1_speed'),n2:fitted('n2_speed'),egt:fitted('tot')||fitted('tit'),p1:fitted('p1_pressure'),p2:fitted('p2_pressure'),torque:fitted('torque')};
       for(const [key,available] of Object.entries(expected)){
-       const button=group.querySelector(`[data-protection-target="${key}"]`),card=group.querySelector(`[data-protection="${key}"]`);
-       check(button.hidden===(mode==='configured'&&!available),item.name+'/'+mode+': shortcut '+key);
-       check(card.classList.contains('filter-hidden')===button.hidden,item.name+': shortcut/card mismatch '+key);checks++;
+       const card=group.querySelector(`[data-protection="${key}"]`),hidden=card.classList.contains('filter-hidden');
+       check(hidden===(mode==='configured'&&!available),item.name+'/'+mode+': card '+key);
+       check(menuCards().includes(card)===!hidden,item.name+': menu/card mismatch '+key);checks++;
       }
       for(const input of group.querySelectorAll('.cfg-field[data-hardware-unavailable="1"] input[type="checkbox"]')){check(input.checked||input.disabled,item.name+': unfitted activation editable '+input.id);checks++;}
       if(mode==='configured')for(const field of group.querySelectorAll('.cfg-field[data-hardware-unavailable="1"]')){check(field.classList.contains('filter-hidden'),item.name+': unavailable field visible '+field.dataset.key);checks++;}
@@ -59,17 +60,18 @@ const {chromium,firefox,webkit}=require('playwright');
     return {cases:cases.length,fields:expectedFields.length,checks};
    });
    const staged=await page.evaluate(()=>{
+    const menuCards=()=>[...document.querySelectorAll('#cfg-jump option')].filter(o=>o.value&&!document.getElementById('cfg-jump-wrap').hidden).map(o=>configCards()[o.value]);
     hwCfg.channel_registry.inputs.push({id:'review_tot',name:'Review TOT',purpose:'tot',role:'temperature',driver:1,pin:34,installed:true});
     cfg.sequence.startup.startup_egt_guard_enabled=true;cfg.sequence.startup.startup_egt_immediate_enabled=false;cfg.sequence.startup.startup_egt_dwell_enabled=false;
     renderForm(true);refreshFeatureCachesFromHardware();_applyAllVisibility();setWorkspaceFilter('configured');
     const missing=document.querySelector('[data-startup-guard-state]').textContent,before=document.querySelector('[data-protection-active-count]').textContent;
     document.getElementById('cf-sf_st_en').checked=true;document.getElementById('cf-sf_st').value='900';refreshStartupGuardUi();
     const ready=document.querySelector('[data-startup-guard-state]').textContent,after=document.querySelector('[data-protection-active-count]').textContent;
-    setConfigSearch('nothing-matches-this-search');const emptyShortcuts=Array.from(document.querySelectorAll('[data-protection-target]')).every(b=>b.hidden);
-    setConfigSearch('');setWorkspaceFilter('changed');const changedShortcuts=Array.from(document.querySelectorAll('[data-protection-target]')).filter(b=>!b.hidden).every(b=>!document.querySelector(`[data-protection="${b.dataset.protectionTarget}"]`).classList.contains('filter-hidden'));
-    setWorkspaceFilter('explore');return {missing,before,ready,after,emptyShortcuts,changedShortcuts};
+    setConfigSearch('nothing-matches-this-search');const emptyMenu=menuCards().length===0;
+    setConfigSearch('');setWorkspaceFilter('changed');const changedMenu=menuCards().every(card=>!card.classList.contains('filter-hidden'));
+    setWorkspaceFilter('explore');return {missing,before,ready,after,emptyMenu,changedMenu};
    });
-   assert.match(staged.missing,/needs setup/);assert.match(staged.ready,/ON/);assert.equal(parseInt(staged.after),parseInt(staged.before)+1);assert.ok(staged.emptyShortcuts&&staged.changedShortcuts);
+   assert.match(staged.missing,/needs setup/);assert.match(staged.ready,/ON/);assert.equal(parseInt(staged.after),parseInt(staged.before)+1);assert.ok(staged.emptyMenu&&staged.changedMenu);
    await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{setWorkspaceFilter('explore');document.querySelector('[data-group="safety"]').open=true;});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile overflow');
    // Finish the controller heartbeat before WebKit tears down this document.

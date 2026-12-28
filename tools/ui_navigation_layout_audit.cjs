@@ -75,14 +75,18 @@ const {chromium, firefox, webkit} = require('playwright');
       await page.setViewportSize({width:390,height:844});
       await more.tap();
       await panel.locator('a').filter({hasText:'Hardware'}).tap();
-      for(const section of ['outputs','comms','buses','inputs']){
-        const id='#hardware-'+section+'-panel';
-        await page.locator('.hw-jump a[href="'+id+'"]').tap();
-        await page.waitForFunction(id=>{
-          const rect=document.querySelector(id).getBoundingClientRect();
-          return rect.top>=document.querySelector('nav').getBoundingClientRect().bottom-1 &&
+      await page.waitForFunction(()=>document.querySelectorAll('#hw-jump optgroup').length>1);
+      const devices=await page.locator('#hw-jump option').allTextContents();
+      assert.deepEqual(devices.slice(1),await page.evaluate(()=>hardwareJumpCards().map(card=>
+        card.querySelector(card.matches('.hw-item-card')?'strong':'.hw-title').firstChild.textContent)),'Hardware menu and cards must match');
+      for(const index of [devices.length-2,0,Math.floor(devices.length/2)]){
+        await page.locator('#hw-jump').selectOption(String(index));
+        await page.waitForFunction(index=>{
+          const rect=hardwareJumpCards()[index].getBoundingClientRect();
+          return hardwareJumpCards()[index].matches('.deep-link-target') &&
+            rect.bottom>document.querySelector('nav').getBoundingClientRect().bottom &&
             rect.top+50<document.querySelector('.ot-links').getBoundingClientRect().top;
-        },id);
+        },index);
       }
       await page.locator('nav a').filter({hasText:'Sequence'}).tap();
       const steps=page.locator('#list-startup .block-card');
