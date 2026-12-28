@@ -836,7 +836,7 @@ expect('page streaming keeps two segments in flight, or one while the engine is 
   pioHook.includes('size_t const unacked = _in_flight + payloadlen;') &&
   pioHook.includes('unacked >= 2 * ASYNC_RESPONCE_BUFF_SIZE') &&
   pioHook.includes('(unacked >= ASYNC_RESPONCE_BUFF_SIZE && openTurbinePacePages())') &&
-  web.includes('return !_isStandbyLike(EngineData::instance().mode) || _freeDataHeap() < 24576;'));
+  web.includes('return !_isStandbyLike(EngineData::instance().mode) || _freeDataHeap() < 16384;'));
 expect('a large current hardware section never blocks replacing it',
   !web.includes('Current hardware section is too large to stage safely') &&
   web.includes('const bool restored = rollbackReady && HardwareConfig::fromJson('));
@@ -1727,7 +1727,8 @@ expect('a lost Classic transfer buffer never blocks ordinary saves until a resta
   web.includes('candidateCapacity = max(needed, size_t(1024));') &&
   web.includes('if (g_webRxLen + len < g_webRxCapacity)') &&
   web.includes('if (g_webRxCapacity < sizeof(WebRxBuffer))') &&
-  web.includes('_restoreIdleWebRx();') &&
+  /!_maintenanceUploadInProgress\(\) &&\s*!ConfigApplyGate::busy\(\)\) \{\s*lastRxRestore = now;\s*_restoreIdleWebRx\(\);/.test(web) &&
+  !web.includes('ECU needs more free memory to restore this engine file') &&
   !web.includes('web RX workspace recovery'));
 expect('data-memory limits do not count Classic instruction RAM',
   web.includes('_freeDataHeap() < 8192 || _largestDataBlock() < 2048') &&

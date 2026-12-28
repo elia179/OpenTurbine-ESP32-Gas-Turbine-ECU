@@ -564,7 +564,7 @@ static bool _isStandbyLike(SysMode mode) {
 
 // Read by the patched ESPAsyncWebServer response loop (pio_s3_dynconfig.py).
 bool openTurbinePacePages() {
-    return !_isStandbyLike(EngineData::instance().mode) || _freeDataHeap() < 24576;
+    return !_isStandbyLike(EngineData::instance().mode) || _freeDataHeap() < 16384;
 }
 
 // Establish maintenance ownership under the same gate used by START.
@@ -6114,22 +6114,11 @@ void WebServer::_setupRoutes() {
                 return;
             }
             // Reclaim the permanent response workspace before replacing the
-            // live registry. This is the same steady-state allocation order as
-            // boot and avoids trying to find 12 contiguous KiB after registry
-            // reconstruction has fragmented the remaining heap.
-            if (!restoreTxWorkspace()) {
-                hwDoc.reset();
-                if (!restoreTxWorkspace()) {
-                    _scheduleRestart("web workspace recovery", 1000);
-                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
-                    _finishConfigUpload();
-                    return;
-                }
-                restoreRuntime();
-                sendJsonReply(req, 503, "{\"error\":\"ECU needs more free memory to restore this engine file; reboot and retry\"}");
-                _finishConfigUpload();
-                return;
-            }
+            // live registry, the same allocation order as boot. A fragmented
+            // heap may have no 12 KiB block left. That is no reason to refuse
+            // a valid file: nothing below needs the workspace, reads stay
+            // blocked without it, and every path without it ends in a restart.
+            restoreTxWorkspace();
             HardwareConfig::applyValidatedJsonRuntimeOnly(*hwDoc);
             hwDoc.reset();
             if (!Config::resolveRuleHandlesForHardware() ||
@@ -6153,6 +6142,7 @@ void WebServer::_setupRoutes() {
             if (!Config::saveStagedJsonCandidate(uploadedSettingsLen, true)) {
                 restoreRuntime();
                 sendJsonReply(req, 500, "{\"error\":\"failed to atomically save ecu_config.json\"}");
+                if (!g_webTxStorage) _scheduleRestart("web workspace recovery", 1000);
                 _finishConfigUpload();
                 return;
             }
@@ -6255,7 +6245,10 @@ void WebServer::tick() {
     const uint32_t now = millis();
 #if defined(OT_PLATFORM_ESP32)
     static uint32_t lastRxRestore = 0;
-    if (now - lastRxRestore >= 1000) {
+    // Never during a restore or a configuration apply: both free this buffer
+    // because they need the memory themselves.
+    if (now - lastRxRestore >= 1000 && !_maintenanceUploadInProgress() &&
+        !ConfigApplyGate::busy()) {
         lastRxRestore = now;
         _restoreIdleWebRx();
     }
