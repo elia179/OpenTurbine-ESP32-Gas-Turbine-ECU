@@ -3698,9 +3698,6 @@ static void handleCommand(const OTPacket& pkt) {
 
     auto mayEnergizeOutput = [](OTCommand cmd) {
         switch (cmd) {
-            case OTCommand::SET_OIL_DEMAND:
-            case OTCommand::SET_OIL_PCT:
-            case OTCommand::SET_THROTTLE_PCT:
             case OTCommand::FUEL_PRIME:
             case OTCommand::OIL_PRIME:
             case OTCommand::IGN_TEST:
@@ -3726,10 +3723,11 @@ static void handleCommand(const OTPacket& pkt) {
                 return false;
         }
     };
+    // Turning an output off is never blocked.
     const bool energizing = pkt.cmd == OTCommand::EXTRA_COOLDOWN
-        ? pkt.iParam > 0 : pkt.cmd == OTCommand::SET_THROTTLE_PCT
+        ? pkt.iParam > 0 : (pkt.cmd == OTCommand::SET_THROTTLE_PCT || pkt.cmd == OTCommand::SET_OIL_PCT)
         ? (pkt.fParam != 0.0f ? pkt.fParam : float(pkt.iParam)) > 0.0f
-        : (pkt.cmd == OTCommand::SET_OIL_CAL_PCT || pkt.cmd == OTCommand::PRESSURE_CAL_PUMP || pkt.cmd == OTCommand::SERVO_CAL_PULSE)
+        : (pkt.cmd == OTCommand::SET_OIL_DEMAND || pkt.cmd == OTCommand::SET_OIL_CAL_PCT || pkt.cmd == OTCommand::PRESSURE_CAL_PUMP || pkt.cmd == OTCommand::SERVO_CAL_PULSE)
             ? pkt.fParam > 0.0f : mayEnergizeOutput(pkt.cmd);
     if (energizing &&
         (!Config::profileMatch || ed.configLocked || ed.configStorageFault)) {

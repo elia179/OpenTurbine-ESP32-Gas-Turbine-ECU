@@ -585,12 +585,12 @@ static bool _startsTimedActuatorTest(const OTPacket& pkt) {
 static bool _mayEnergizeOutput(const OTPacket& pkt) {
     switch (pkt.cmd) {
         case OTCommand::SERVO_CAL_PULSE:
+        case OTCommand::SET_OIL_DEMAND:
         case OTCommand::SET_OIL_CAL_PCT:
         case OTCommand::PRESSURE_CAL_PUMP: return pkt.fParam > 0.0f;
+        case OTCommand::SET_OIL_PCT:
         case OTCommand::SET_THROTTLE_PCT:
             return (pkt.fParam != 0.0f ? pkt.fParam : float(pkt.iParam)) > 0.0f;
-        case OTCommand::SET_OIL_DEMAND:
-        case OTCommand::SET_OIL_PCT:
         case OTCommand::FUEL_PRIME:
         case OTCommand::OIL_PRIME:
         case OTCommand::IGN_TEST:
