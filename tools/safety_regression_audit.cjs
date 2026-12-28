@@ -836,6 +836,9 @@ expect('page streaming keeps two segments in flight, or one when heap is short',
   pioHook.includes('size_t const unacked = _in_flight + payloadlen;') &&
   pioHook.includes('unacked >= 2 * ASYNC_RESPONCE_BUFF_SIZE') &&
   pioHook.includes('ESP.getFreeHeap() < 40960'));
+expect('a large current hardware section never blocks replacing it',
+  !web.includes('Current hardware section is too large to stage safely') &&
+  web.includes('const bool restored = rollbackReady && HardwareConfig::fromJson('));
 expect('counting used flash never holds the START gate',
   web.indexOf('LittleFS.usedBytes()') > web.indexOf('Config::flushPendingRuntimeStats();') &&
   !web.slice(web.indexOf('ConfigApplyGate::tryBeginBackgroundStorage()'), web.indexOf('LittleFS.usedBytes()')).includes('refreshFsStats') &&

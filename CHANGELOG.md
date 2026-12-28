@@ -32,6 +32,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - Switching the oil pump off through the API always works, also while the ECU is saving or STOP is active.
 - START is no longer refused for a moment every 10 seconds while the ECU counts its used storage.
 - Pages load faster from the ECU. It no longer waits for the browser after every small piece of a page.
+- Replacing the complete Hardware section through the API now works when the current setup is large.
 - Existing setups, names and engine files are kept. Engine control and protection work as in 2.8.0.
 
 ## [2.8.0] — 2026-12-24

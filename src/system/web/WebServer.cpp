@@ -4997,26 +4997,23 @@ void WebServer::_setupRoutes() {
             // ArduinoJson tree. Retire the disposable telemetry document first
             // so Classic has one contiguous allocation for validation/apply.
             _releaseLiveTelemetryWorkspace();
-            size_t previousLen = HardwareConfig::toJson(g_webTxBuf, sizeof(g_webTxBuf));
-            if (previousLen >= sizeof(g_webTxBuf)) {
-                ConfigApplyGate::release();
-                sendJsonReply(req, 500, "{\"ok\":false,\"error\":\"Current hardware section is too large to stage safely\"}");
-                return;
-            }
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+            // Keep the current section for an in-place rollback when it fits. A
+            // larger one uses the same guarded reboot as Classic: its size must
+            // never stop the user from replacing it.
+            const size_t previousLen = HardwareConfig::toJson(g_webTxBuf, sizeof(g_webTxBuf));
+            const bool rollbackReady = previousLen > 0 && previousLen < sizeof(g_webTxBuf);
+#endif
             // Hardware inventory is physical truth. Permit an unchanged saved
             // assignment to remain when its device is temporarily missing, but
             // do not accept a new/changed device or channel unless that exact
             // chip type is responding on the live bus now.
             {
                 JsonDocument proposed;
-                JsonDocument previous;
                 JsonDocument registryFilter;
                 registryFilter["channel_registry"]["inputs"] = true;
                 registryFilter["channel_registry"]["outputs"] = true;
                 if (deserializeJson(proposed, g_webRxBuf, g_webRxLen,
-                                    DeserializationOption::Filter(registryFilter)) ==
-                        DeserializationError::Ok &&
-                    deserializeJson(previous, g_webTxBuf, previousLen,
                                     DeserializationOption::Filter(registryFilter)) ==
                         DeserializationError::Ok) {
                     bool unavailableAssignment = false;
@@ -5024,8 +5021,9 @@ void WebServer::_setupRoutes() {
                     for (const char* listName : {"inputs", "outputs"}) {
                         JsonArrayConst proposedList =
                             proposed["channel_registry"][listName].as<JsonArrayConst>();
-                        JsonArrayConst previousList =
-                            previous["channel_registry"][listName].as<JsonArrayConst>();
+                        const bool outputs = !strcmp(listName, "outputs");
+                        const auto& live = HardwareConfig::channelRegistry;
+                        const uint8_t liveCount = outputs ? live.outputCount : live.inputCount;
                         for (JsonObjectConst row : proposedList) {
                             // Registry presence means installed; its parser does not honor an installed:false bypass.
                             uint8_t driver = row["driver"] | 255;
@@ -5053,16 +5051,16 @@ void WebServer::_setupRoutes() {
                                 driver > (uint8_t)ChannelRegistry::I2cRelay) continue;
                             const char* id = row["id"] | "";
                             bool unchanged = false;
-                            for (JsonObjectConst old : previousList) {
+                            for (uint8_t i = 0; i < liveCount; ++i) {
+                                const auto& old = outputs ? live.outputs[i] : live.inputs[i];
+                                if (strcmp(old.id, id) != 0) continue;
                                 const bool sameProfilePort = PcbProfileManager::active() &&
-                                    !strcmp(old["id"] | "", id) &&
-                                    !strcmp(old["physical_port"] | "", physicalPort) &&
-                                    !strcmp(old["physical_mode"] | "", physicalMode);
+                                    !strcmp(old.physicalPortId, physicalPort) &&
+                                    !strcmp(old.physicalModeId, physicalMode);
                                 const bool sameGenericDevice = !PcbProfileManager::active() &&
-                                    !strcmp(old["id"] | "", id) &&
-                                    (uint8_t)(old["driver"] | 255) == driver &&
-                                    (uint8_t)(old["i2c_address"] | 0) == address &&
-                                    (uint8_t)(old["device_channel"] | 255) == channel;
+                                    (uint8_t)old.driver == driver &&
+                                    old.i2cAddress == address &&
+                                    old.deviceChannel == channel;
                                 if (sameProfilePort || sameGenericDevice) {
                                     unchanged = true;
                                     break;
@@ -5121,7 +5119,7 @@ void WebServer::_setupRoutes() {
                 char rejection[160];
                 strlcpy(rejection, HardwareConfig::lastValidationError(), sizeof(rejection));
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-                const bool restored = HardwareConfig::fromJson(
+                const bool restored = rollbackReady && HardwareConfig::fromJson(
                     g_webTxBuf, previousLen, &HardwareConfig::channelRegistry);
 #else
                 const bool restored = false;
@@ -5150,9 +5148,13 @@ void WebServer::_setupRoutes() {
                                                prevSafBatt, prevSafSurge, prevSafHot);
             if (!HardwareConfig::saveUnified()) {
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-                HardwareConfig::fromJson(
-                    g_webTxBuf, previousLen, &HardwareConfig::channelRegistry);
-                Config::load();
+                if (rollbackReady) {
+                    HardwareConfig::fromJson(
+                        g_webTxBuf, previousLen, &HardwareConfig::channelRegistry);
+                    Config::load();
+                } else {
+                    _scheduleRestart("hardware save rollback");
+                }
 #else
                 _scheduleRestart("hardware save rollback");
 #endif
