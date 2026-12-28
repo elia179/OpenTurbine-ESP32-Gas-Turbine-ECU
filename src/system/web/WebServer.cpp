@@ -6176,11 +6176,10 @@ void WebServer::tick() {
     static bool fsStatsReady = false;
     static uint32_t lastFsStats = 0;
     const uint32_t now = millis();
-    const bool refreshFsStats = !fsStatsReady || now - lastFsStats >= 10000;
     if (_isStandbyLike(EngineData::instance().mode) && !_hwRebootPending &&
         !_maintenanceUploadInProgress() &&
         (FlightRecorder::hasPendingWrites() || SessionLogger::hasPendingWrites() ||
-         Config::deferredSaveDue() || Config::runtimeStatsSaveDue() || refreshFsStats) &&
+         Config::deferredSaveDue() || Config::runtimeStatsSaveDue()) &&
         ConfigApplyGate::tryBeginBackgroundStorage()) {
         if (_isStandbyLike(EngineData::instance().mode) && !_hwRebootPending &&
             !_maintenanceUploadInProgress() && !_outputsActiveForOta() &&
@@ -6198,15 +6197,22 @@ void WebServer::tick() {
 #endif
             }
             Config::flushPendingRuntimeStats();
-            if (refreshFsStats) {
-                s_fsTotal = LittleFS.totalBytes() / 1024;
-                s_fsUsed = LittleFS.usedBytes() / 1024;
-                lastFsStats = now;
-                fsStatsReady = true;
-            }
             _endStorageWriteWindow();
         }
         ConfigApplyGate::release();
+    }
+    // Counting used blocks walks the whole filesystem, which takes over 200 ms
+    // on a full one. It is a display figure and only reads, so it must never
+    // hold the START gate: a START or bench command would be refused as "saving".
+    if ((!fsStatsReady || now - lastFsStats >= 30000) &&
+        _isStandbyLike(EngineData::instance().mode) && !_hwRebootPending &&
+        !_maintenanceUploadInProgress() && !ConfigApplyGate::busy() &&
+        _beginStorageWriteWindow()) {
+        s_fsTotal = LittleFS.totalBytes() / 1024;
+        s_fsUsed = LittleFS.usedBytes() / 1024;
+        lastFsStats = now;
+        fsStatsReady = true;
+        _endStorageWriteWindow();
     }
 
     // Successful OTA uses the normal delayed restart scheduler below. Keeping

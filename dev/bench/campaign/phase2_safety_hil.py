@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -254,6 +255,15 @@ class SafetyQualification:
               f"match={matched} cut={cut_ok} elapsed={elapsed} detail={detail!r}")
         return ok
 
+    @staticmethod
+    def has_code(detail, code):
+        """True when the ECU reported exactly this fault code.
+
+        The ECU reports codes and the browser words them. Whole-code matching
+        keeps N2_OVERSPEED from passing as OVERSPEED.
+        """
+        return code in re.findall(r"[A-Z0-9_]+", detail)
+
     def trip_test(self, name, safe_drive, fault_drive, match, timeout=8, safe_secs=1.5):
         self.start_running()
         safe_drive()
@@ -274,7 +284,7 @@ class SafetyQualification:
             data = self.dut.data()
             if data.get("mode") not in ("STARTUP", "RUNNING"):
                 detail = str(data.get("fault_description") or data.get("last_event") or "")
-                matched = match.lower() in detail.lower()
+                matched = self.has_code(detail, match)
                 tripped = True
                 elapsed = round(time.time() - t0, 3)
                 break
@@ -320,6 +330,7 @@ class SafetyQualification:
             "sequence": {"startup": {
                 "pre_start_egt_limit_c": 1000,
                 "startup_egt_limit_c": 500,
+                "startup_egt_guard_enabled": True,
             }},
         })
         if not ok:
@@ -347,7 +358,7 @@ class SafetyQualification:
                     timeout=5, interval=0.08,
                 )
                 detail = str(data.get("fault_description") or data.get("last_event") or "")
-                matched = "over-temperature" in detail.lower()
+                matched = self.has_code(detail, "STARTUP_OVERTEMP")
         else:
             tripped = False
             matched = False
@@ -358,7 +369,8 @@ class SafetyQualification:
                     cut_ok, cut_detail)
         self.recover()
         ok, resp = self.runner.dc.patch_cfg({
-            "sequence": {"startup": {"startup_egt_limit_c": 700}},
+            "sequence": {"startup": {"startup_egt_limit_c": 700,
+                                     "startup_egt_guard_enabled": False}},
         })
         if not ok:
             raise RuntimeError(f"could not restore startup EGT limit: {resp}")
@@ -439,24 +451,23 @@ class SafetyQualification:
         self.startup_overtemp()
         self.shared_reduced_power_cap()
         self.trip_test("OVERSPEED", lambda: self.t.set("N1", hz(49000)),
-                       lambda: self.t.set("N1", hz(60000)), "over-speed", timeout=4)
+                       lambda: self.t.set("N1", hz(60000)), "OVERSPEED", timeout=4)
         self.trip_test("N2_OVERSPEED", lambda: self.t.set("N2", hz(29000)),
-                       lambda: self.t.set("N2", hz(36000)), "N2 over-speed", timeout=4)
+                       lambda: self.t.set("N2", hz(36000)), "N2_OVERSPEED", timeout=4)
         self.trip_test("OVERTEMP", lambda: self.t.set_tot(650),
-                       lambda: self.t.set_tot(800), "over-temperature", timeout=4)
+                       lambda: self.t.set_tot(800), "OVERTEMP", timeout=4)
 
-        # Isolate ordinary low-oil from the deliberately faster catastrophic
-        # near-zero-oil protection. With both armed, a stimulus below both
-        # thresholds must correctly report OIL_ZERO first.
+        # One oil-pressure protection covers both low and absent pressure, so
+        # both stimuli must report LOW_OIL.
         self.set_safeties("low_oil")
         self.trip_test("LOW_OIL", lambda: self.t.set("OILP", 2.5),
-                       lambda: self.t.set("OILP", 0.12), "low oil", timeout=4)
+                       lambda: self.t.set("OILP", 0.12), "LOW_OIL", timeout=4)
 
         self.set_safeties("oil_zero", "flameout")
         self.trip_test("OIL_ZERO", lambda: self.t.set("OILP", 2.5),
-                       lambda: self.t.set("OILP", 0.0), "near zero", timeout=4)
+                       lambda: self.t.set("OILP", 0.0), "LOW_OIL", timeout=4)
         self.trip_test("FLAMEOUT", lambda: self.t.set("FLAME", 1),
-                       lambda: self.t.set("FLAME", 0), "flameout", timeout=4)
+                       lambda: self.t.set("FLAME", 0), "FLAMEOUT", timeout=4)
         self.hard_stop()
 
     def close(self):

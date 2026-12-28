@@ -831,6 +831,15 @@ expect('fixed-length streams drain their final pending chunk before graceful clo
   pioHook.includes('patch_async_webserver_final_stream_flush') &&
   pioHook.includes('Do not enter RESPONSE_END here') &&
   pioHook.includes('next ACK drains'));
+expect('page streaming keeps two segments in flight, or one when heap is short',
+  pioHook.includes('patch_async_webserver_paced_streaming(env)') &&
+  pioHook.includes('size_t const unacked = _in_flight + payloadlen;') &&
+  pioHook.includes('unacked >= 2 * ASYNC_RESPONCE_BUFF_SIZE') &&
+  pioHook.includes('ESP.getFreeHeap() < 40960'));
+expect('counting used flash never holds the START gate',
+  web.indexOf('LittleFS.usedBytes()') > web.indexOf('Config::flushPendingRuntimeStats();') &&
+  !web.slice(web.indexOf('ConfigApplyGate::tryBeginBackgroundStorage()'), web.indexOf('LittleFS.usedBytes()')).includes('refreshFsStats') &&
+  /ConfigApplyGate::release\(\);\n    \}\n    \/\/ Counting used blocks/.test(web));
 expect('HTTP accept rejects low-memory requests without throwing through firmware',
   pioHook.includes('new (std::nothrow) AsyncWebServerRequest') &&
   pioHook.includes('#include <new>') &&

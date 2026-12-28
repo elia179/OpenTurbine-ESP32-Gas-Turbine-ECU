@@ -584,14 +584,18 @@ def patch_async_webserver_final_stream_flush(env):
 
 
 def patch_async_webserver_paced_streaming(env):
-    """Queue at most one response segment per ACK/callback.
+    """Keep at most two response segments unacknowledged per connection.
 
     AsyncClient's advertised window can cover several MSS-sized writes. The
     upstream response loop fills that entire window immediately, causing lwIP
     to allocate multiple pbuf chains before any ACK can release memory. That is
     needlessly bursty for flash-backed setup pages and can starve a Classic
-    ESP32 with a PCB catalog loaded. One segment per callback keeps peak memory
-    bounded; ACKs naturally pace the remaining transfer.
+    ESP32 with a PCB catalog loaded.
+
+    One segment alone is too few: the receiver delays the ACK of a lone segment
+    (about 40 ms on Windows), which limits every page to roughly 27 KB/s. A
+    second segment makes it acknowledge at once. When heap is short the limit
+    falls back to one segment, so peak memory stays bounded.
     """
     import os
 
@@ -602,32 +606,33 @@ def patch_async_webserver_paced_streaming(env):
         return
     with open(responses_cpp, "r", encoding="utf-8") as handle:
         text = handle.read()
-    loop_start = """    do {
-      if (_send_buffer_len && _send_buffer) {"""
-    paced_start = """    do {
-      bool drainedResponseSegment = false;
-      if (_send_buffer_len && _send_buffer) {"""
-    if loop_start in text:
-        text = text.replace(loop_start, paced_start, 1)
-    elif paced_start not in text:
-        raise RuntimeError("ESPAsyncWebServer response loop changed; review dependency")
-    drained = """        } else {
-          _send_buffer_len = _send_buffer_offset = 0;  // consider buffer empty
-        }
-        payloadlen += added_len;"""
-    paced_drained = """        } else {
-          _send_buffer_len = _send_buffer_offset = 0;  // consider buffer empty
-          drainedResponseSegment = true;
-        }
-        payloadlen += added_len;
-        // Bound flash-backed page streaming to one queued TCP segment. ACKs
+    # Undo the earlier one-segment form in an already patched build directory.
+    for previous in (
+        "      bool drainedResponseSegment = false;\n",
+        "          drainedResponseSegment = true;\n",
+        """        // Bound flash-backed page streaming to one queued TCP segment. ACKs
         // pace subsequent callbacks without growing lwIP's in-flight pbuf set.
-        if (drainedResponseSegment) break;"""
-    if drained in text:
-        text = text.replace(drained, paced_drained, 1)
-    elif not ("drainedResponseSegment = true;" in text and
-              "if (drainedResponseSegment) break;" in text):
-        raise RuntimeError("ESPAsyncWebServer send-buffer drain changed; review dependency")
+        if (drainedResponseSegment) break;
+""",
+    ):
+        text = text.replace(previous, "", 1)
+    if "drainedResponseSegment" in text:
+        raise RuntimeError("ESPAsyncWebServer paced-stream state changed; review dependency")
+    anchor = """      if (tcp_win == 0 || _state == RESPONSE_END) {
+        break;  // no room left or no more data
+      }
+"""
+    bounded = anchor + """      // Keep at most two segments unacknowledged, or one when heap is short.
+      // A lone segment would wait for the receiver's delayed ACK every time.
+      size_t const unacked = _in_flight + payloadlen;
+      if (unacked >= 2 * ASYNC_RESPONCE_BUFF_SIZE || (unacked >= ASYNC_RESPONCE_BUFF_SIZE && ESP.getFreeHeap() < 40960)) {
+        break;
+      }
+"""
+    if bounded not in text:
+        if text.count(anchor) != 1:
+            raise RuntimeError("ESPAsyncWebServer response loop changed; review dependency")
+        text = text.replace(anchor, bounded, 1)
     with open(responses_cpp, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
 
