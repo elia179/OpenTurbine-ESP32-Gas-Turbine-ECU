@@ -1,6 +1,7 @@
 #include "RulesEngine.h"
 #include "FlightRecorder.h"
 #include "ByteRecordRing.h"
+#include "EventLogSpace.h"
 #include "Config.h"
 #include "HardwareConfig.h"
 #include "SessionLogger.h"
@@ -514,6 +515,13 @@ static void _makeRoomLocked() {
     }
 }
 
+static size_t _eventLogBytes() {
+    File log = LittleFS.open(FlightRecorder::PATH, "r");
+    const size_t bytes = log ? log.size() : 0;
+    if (log) log.close();
+    return bytes;
+}
+
 // Mutex held. Write queued events (and any pending drop marker) to flash.
 static void _drainRingLocked() {
     // Lazy-init: count existing lines on first drain after boot
@@ -536,17 +544,27 @@ static void _drainRingLocked() {
     }
 
     while (FlightRecorder::pendingCount() || s_droppedEvents != s_droppedMarked) {
-        const size_t freeBytes = LittleFS.totalBytes() - LittleFS.usedBytes();
+        // Counting used blocks walks the filesystem, so measure once and again
+        // only after something was removed.
+        size_t freeBytes = SessionLogger::freeBytes();
         const size_t reserveBytes = SessionLogger::reserveBytes();
+        size_t logBytes = _eventLogBytes();
         if (s_lineCount >= FlightRecorder::MAX_RECORDS ||
-            (s_lineCount > 0 && freeBytes < reserveBytes + RING_SLOT_LEN))
+            (s_lineCount > 0 && EventLogSpace::shouldCompact(
+                freeBytes, reserveBytes, logBytes, RING_SLOT_LEN))) {
             _makeRoomLocked();
+            freeBytes = SessionLogger::freeBytes();
+            logBytes = _eventLogBytes();
+        }
+        if (EventLogSpace::belowReserve(freeBytes, reserveBytes, RING_SLOT_LEN)) {
+            SessionLogger::makeRoomForEvents();
+            freeBytes = SessionLogger::freeBytes();
+        }
 
-        // If non-log files alone consume the reserve, keep newest events in
-        // the RAM ring and report the write error instead of consuming the
-        // working space required for configuration recovery.
-        SessionLogger::makeRoomForEvents();
-        if (LittleFS.totalBytes() - LittleFS.usedBytes() < reserveBytes + RING_SLOT_LEN) {
+        // If other files leave no safe working space at all, keep the newest
+        // events in the RAM ring and report the write error instead of
+        // consuming the room required for saving and recovering configuration.
+        if (!EventLogSpace::canAppend(freeBytes, reserveBytes, logBytes, RING_SLOT_LEN)) {
             s_lastError = 3;
             return;
         }
@@ -571,8 +589,13 @@ static void _drainRingLocked() {
         }
 
         int writtenSinceYield = 0;
+        const size_t batchStart = fa.position();
         while (FlightRecorder::pendingCount() && s_lineCount < FlightRecorder::MAX_RECORDS) {
-            if (LittleFS.totalBytes()-LittleFS.usedBytes()<reserveBytes+RING_SLOT_LEN) break;
+            // One flash block per measurement keeps the limits above accurate.
+            const size_t written = fa.position() - batchStart;
+            if (written && (written + RING_SLOT_LEN > 4096 ||
+                !EventLogSpace::canAppend(freeBytes - min(freeBytes, written), reserveBytes,
+                                          logBytes + written, RING_SLOT_LEN))) break;
             char record[RING_SLOT_LEN];
             portENTER_CRITICAL(&s_ringMux);
             const bool haveRecord = s_ring.peek(record, sizeof(record));

@@ -382,6 +382,29 @@ static bool _appendWebRx(AsyncWebServerRequest* req, const uint8_t* data,
     return true;
 }
 
+// Commands never use the shared transfer buffer. Classic lends that buffer to a
+// running save, and an output OFF command must not be refused meanwhile. A
+// command normally arrives in one piece and is read in place. A split one is
+// collected in the request itself, which frees it with the request.
+static const char* _collectCommandBody(AsyncWebServerRequest* req, const uint8_t* data,
+                                       size_t len, size_t index, size_t total) {
+    static constexpr size_t MAX_COMMAND_BYTES = 1024;
+    if (total > MAX_COMMAND_BYTES || len > total || index > total - len) {
+        if (index == 0) sendJsonReply(req, 400, "{\"error\":\"request too large\"}");
+        return nullptr;
+    }
+    if (index == 0 && len == total) return reinterpret_cast<const char*>(data);
+    if (index == 0) {
+        req->_tempObject = malloc(total);
+        if (!req->_tempObject)
+            sendJsonReply(req, 503, "{\"error\":\"Not enough memory for this command. Try again.\"}");
+    }
+    if (!req->_tempObject) return nullptr;
+    char* body = static_cast<char*>(req->_tempObject);
+    memcpy(body + index, data, len);
+    return index + len == total ? body : nullptr;
+}
+
 static void _releaseWebRx(AsyncWebServerRequest* req) {
 #if defined(OT_PLATFORM_ESP32S3)
     WebRxBuffer* released = nullptr;
@@ -923,9 +946,11 @@ static const char* _startPreflightRejectReason(bool allowEligibleSensorOverride 
 }
 
 static void _sendCommandReject(AsyncWebServerRequest* req, int status, const char* reason) {
-    snprintf(g_webTxBuf, sizeof(g_webTxBuf),
+    // The shared transmit buffer is lent out during a hardware save on Classic.
+    char reply[384];
+    snprintf(reply, sizeof(reply),
              "{\"ok\":false,\"error\":\"%s\"}", reason ? reason : "Command rejected");
-    sendJsonReply(req, status, g_webTxBuf);
+    sendJsonReply(req, status, reply);
 }
 
 static int _assetIndex(String filename) {
@@ -4229,13 +4254,11 @@ void WebServer::_setupRoutes() {
         [](AsyncWebServerRequest* req) {},
         nullptr,
         [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
-            if (!_appendWebRx(req, data, len, index)) return;
-            if (index + len < total) return;
-            WebRxRelease release(req);
-            if (g_webRxOverflow) { sendJsonReply(req, 400, "{\"error\":\"request too large\"}"); return; }
+            const char* body = _collectCommandBody(req, data, len, index, total);
+            if (!body) return;
             static JsonDocument doc;   // static: one allocation reused across all /api/command calls
             doc.clear();
-            if (deserializeJson(doc, g_webRxBuf, g_webRxLen)) {
+            if (deserializeJson(doc, body, total)) {
                 req->send(400); return;
             }
             const char* cmdStr = doc["cmd"] | "";
@@ -5813,7 +5836,9 @@ void WebServer::_setupRoutes() {
                 }
                 // Claim both storage and configuration before accepting any bytes.
                 // Routine flash work can be holding the gate between page visits.
-                if (!_beginIdleMaintenanceWriteWindow()) {
+                // A run that is still being saved also holds the capture memory
+                // this restore needs on Classic.
+                if (SessionLogger::hasPendingWrites() || !_beginIdleMaintenanceWriteWindow()) {
                     sendJsonReply(req, 503, "{\"error\":\"ECU storage is busy; retry the restore shortly\",\"retryable\":true}");
                     return;
                 }

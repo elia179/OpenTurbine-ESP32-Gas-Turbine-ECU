@@ -368,7 +368,7 @@ class DUT:
     def start(self):
         return self._retry_while_saving("/api/start")
 
-    def _retry_while_saving(self, path, *body, attempts=5):
+    def _retry_while_saving(self, path, *body, attempts=8):
         """The ECU refuses commands while it writes flash and asks the caller to retry."""
         for attempt in range(attempts):
             code, resp = self._post(path, *body)

@@ -12,8 +12,36 @@ class Print;
 #include "../../src/system/ByteRecordRing.h"
 #include "../../src/system/SessionMemory.h"
 #include "../../src/system/SessionArchivePlan.h"
+#include "../../src/system/EventLogSpace.h"
+
+// A Classic holding the shipped web pages and a 30 KB engine setup has 64 KB
+// free, which is exactly the general reserve. Events must still be recorded,
+// the log must keep its history, and a complete save must always fit.
+static void eventLogOnNearlyFullFlash() {
+    using namespace EventLogSpace;
+    const size_t reserve = 64 * 1024, record = 500, block = 4096;
+    for (size_t freeWithoutLog : {size_t(64 * 1024), size_t(60 * 1024), size_t(84 * 1024)}) {
+        size_t log = 0, trims = 0;
+        for (int event = 0; event < 2000; ++event) {
+            auto freeNow = [&] { return freeWithoutLog - (log + block - 1) / block * block; };
+            if (shouldCompact(freeNow(), reserve, log, record)) { log -= log / 5; ++trims; }
+            assert(canAppend(freeNow(), reserve, log, record));
+            log += 150;
+            assert(freeNow() >= 48 * 1024);
+        }
+        assert(log >= 6 * 1024);  // at least about 40 recent events survive
+        assert(trims < 2000 / 5);
+    }
+    // Retrying a refused write must not erase a small log.
+    assert(!shouldCompact(40 * 1024, reserve, 6 * 1024, record));
+    assert(!canAppend(40 * 1024, reserve, 6 * 1024, record));
+    // With normal room nothing changes.
+    assert(canAppend(reserve + record, reserve, 300 * 1024, record));
+    assert(!shouldCompact(reserve + record, reserve, 300 * 1024, record));
+}
 
 int main() {
+    eventLogOnNearlyFullFlash();
     static_assert(SessionMemory::supportedExternalSize(2 * 1024 * 1024));
     static_assert(!SessionMemory::supportedExternalSize(0));
     static_assert(!SessionMemory::supportedExternalSize(1024 * 1024));

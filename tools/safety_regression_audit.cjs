@@ -610,7 +610,7 @@ expect('full restore can retry a busy gate before accepting any upload data',
     const start = web.indexOf('// POST /api/ecu_config');
     const admission = web.slice(start, web.indexOf('_openConfigUpload(req, total, true)', start));
     return !admission.includes('ConfigApplyGate::busy()') &&
-      admission.includes('if (!_beginIdleMaintenanceWriteWindow())') &&
+      admission.includes('if (SessionLogger::hasPendingWrites() || !_beginIdleMaintenanceWriteWindow())') &&
       admission.includes('retry the restore shortly') && admission.includes('retryable');
   })());
 expect('Classic full restore streams the exact validated settings and borrows fixed web workspaces safely',
@@ -1720,7 +1720,12 @@ expect('session logging keeps usable target-aware filesystem headroom',
   flightRecorder.includes('millis() - lastFailedDrainMs < 5000U') &&
   sessionLogger.includes('return min(SESSION_MAX_RESERVE_BYTES') &&
   flightRecorder.includes('const size_t reserveBytes = SessionLogger::reserveBytes();') &&
-  flightRecorder.includes('freeBytes < reserveBytes + RING_SLOT_LEN'));
+  flightRecorder.includes('EventLogSpace::canAppend(freeBytes, reserveBytes, logBytes, RING_SLOT_LEN)') &&
+  flightRecorder.includes('EventLogSpace::shouldCompact('));
+expect('commands never wait for the transfer buffer that a save borrows',
+  (() => { const h = web.slice(web.indexOf('_server.on("/api/command", HTTP_POST'), web.indexOf('_server.on("/api/session/all"'));
+    return h.includes('_collectCommandBody(req, data, len, index, total)') && !h.includes('_appendWebRx') && !h.includes('g_webRxBuf') &&
+      !h.includes('g_webTxBuf'); })());
 expect('idle event snapshots honor the disabled toggle in both STANDBY and FAULT and omit absent channels',
   flightRecorder.includes('ed.mode == SysMode::STANDBY || ed.mode == SysMode::FAULT') &&
   flightRecorder.includes('if (idleMode && !Config::logStandby) return;') &&
