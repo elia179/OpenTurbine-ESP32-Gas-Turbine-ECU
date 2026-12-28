@@ -869,6 +869,7 @@ document.getElementById('start-confirm-overlay').addEventListener('keydown', eve
 
 // Getting Started banner — show on first visit, hide once dismissed. Shared
 // app helpers are installed after the complete HTML document is received.
+let setupGuideSettled = false;
 function renderSetupProgress() {
   try {
     const progress = window.OTSetup ? OTSetup.state() : {};
@@ -884,6 +885,11 @@ function renderSetupProgress() {
         status.textContent = done ? row.dataset.setupDone : row.dataset.setupPending;
       }
     });
+    // A first-time user of this ECU sees the steps without having to find them.
+    if (!setupGuideSettled && window.OTConnectedEcuId?.()) {
+      setupGuideSettled = true;
+      document.querySelector('#getting-started-banner details').open = !complete;
+    }
     const label = document.getElementById('gs-progress');
     if (label) label.textContent = complete === rows.length
       ? 'All setup activities recorded in this browser. Physical verification is still required.'

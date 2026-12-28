@@ -1079,7 +1079,7 @@ function applyInputTypeLabels(d) {
     steps.innerHTML = operatorCaptureInstructions(type);
     steps.previousElementSibling.hidden = type === 'switch';
     steps.nextElementSibling.style.display = type === 'switch' ? 'none' : '';
-    document.getElementById(role+'-cal-row').style.display = type === 'none' ? 'none' : '';
+    setRowVisible(role+'-cal-row', type !== 'none');
   }
 }
 
@@ -2267,8 +2267,8 @@ function oilGoStep(n) {
 async function postCalCommand(payload) {
   const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),8000);
   try{
-    const r=await fetch('/api/command',{method:'POST',body:JSON.stringify(payload),
-      headers:{'Content-Type':'application/json'},signal:controller.signal});
+    const r=await fetchCommand('/api/command',{method:'POST',body:JSON.stringify(payload),
+      headers:{'Content-Type':'application/json'},signal:controller.signal}, payload.fParam===0);
     const body=await r.json();
     if(!r.ok||body?.ok!==true)throw new Error(body?.error||body?.reason||'No valid ECU acknowledgement');
     return body;

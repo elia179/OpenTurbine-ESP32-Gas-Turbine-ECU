@@ -1,5 +1,6 @@
 // Hardware device rows open on their own, and a phone keyboard stays closed
-// after a tap away from a field.
+// after a tap away from a field. Sequence explains why it cannot save, a refused
+// OFF is repeated, and phone fields are large enough that iOS does not zoom in.
 const assert = require('node:assert/strict');
 const {chromium, webkit, devices} = require('playwright');
 const {isBrowserNotice} = require('./save_controls_helper.cjs');
@@ -65,6 +66,41 @@ const {isBrowserNotice} = require('./save_controls_helper.cjs');
           return document.activeElement.tagName;
         });
         assert.notEqual(afterDialog, 'INPUT', 'Closing a question does not reopen the keyboard');
+      }
+      await page.goto(base + '/sequence.html');
+      await page.waitForFunction(() => !document.querySelector('main').inert);
+      const saveNote = page.locator('#standby-warn');
+      await page.evaluate(() => updateEngineMode('RUNNING'));
+      assert.equal(await saveNote.isVisible(), true, 'Sequence says why it cannot save');
+      await page.evaluate(() => updateEngineMode('STANDBY'));
+      assert.equal(await saveNote.isVisible(), false);
+      for (const [path, call] of [['tools', 'postToolCommand'], ['calibration', 'postCalCommand']]) {
+        await page.goto(`${base}/${path}.html`);
+        await page.waitForFunction(name => typeof fetchCommand === 'function' && typeof eval(name) === 'function' &&
+          !document.querySelector('main').inert, call);
+        const sent = await page.evaluate(async ([path, call]) => {
+          const real = window.fetch, count = {off: 0, on: 0};
+          const off = path === 'tools' ? {cmd: 'EXTRA_COOLDOWN', iParam: 0} : {cmd: 'SET_THROTTLE_PCT', fParam: 0, iParam: 0};
+          const on = path === 'tools' ? {cmd: 'IGN_TEST'} : {cmd: 'SET_THROTTLE_PCT', fParam: 5};
+          window.fetch = (url, options) => {
+            if (!options?.body) return real(url, options);
+            const key = options.body === JSON.stringify(off) ? 'off' : 'on';
+            return ++count[key] < 3 ? Promise.reject(new TypeError('refused')) : Promise.resolve(new Response('{"ok":true}'));
+          };
+          await eval(call)(off);
+          if (path === 'tools') { toolsTelemetryAvailable = true; toolRequestPending = false; }
+          await eval(call)(on).catch(() => {});
+          window.fetch = real;
+          return count;
+        }, [path, call]);
+        assert.deepEqual(sent, {off: 3, on: 1}, 'A refused OFF is repeated, ON is sent once');
+      }
+      if (options.hasTouch) for (const path of ['hardware', 'controllers', 'calibration', 'safety', 'system']) {
+        await page.goto(`${base}/${path}.html`);
+        await page.waitForFunction(() => !document.querySelector('main').inert);
+        const small = await page.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea')]
+          .filter(field => parseFloat(getComputedStyle(field).fontSize) < 16).map(field => field.id || field.outerHTML.slice(0, 80)));
+        assert.deepEqual(small, [], `${path}: smaller field text makes an iPhone zoom in`);
       }
       assert.deepEqual(errors, []);
       await page.close();

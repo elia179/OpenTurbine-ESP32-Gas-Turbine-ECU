@@ -461,6 +461,7 @@ section:has(> .dashboard-user-hidden:only-child){display:none!important}
 .gs-step-state { margin-left:0; color:var(--dim); font-size:.8rem; white-space:nowrap; }
 .gs-steps li.done .gs-step-state { color:var(--green); }
 .gs-progress { color:var(--text-2); font-size:.8rem; margin-bottom:.35rem; }
+.gs-banner:has(details:not([open])) .gs-progress::after { content:' Select this card to see the steps.'; }
 .gs-step-text { font-size: 0.82rem; color: var(--text); }
 
 /* Gauge absolute-value label (shows "45,000 / 120,000 RPM" under the bar) */
@@ -1329,9 +1330,6 @@ main .pressure-cal-controls :is(input,select){min-height:44px;margin:0}
   /* START / STOP full-width on mobile for maximum target size */
   #btn-start, #btn-stop { min-height: 56px; font-size: 1rem; width: 100%; }
 
-  /* Inputs: 16px prevents iOS Safari from auto-zooming on focus */
-  input[type=number], input[type=text], select, textarea { font-size: 16px; }
-
   /* Sequence block action buttons — larger tap targets */
 
   /* Log detail: allow horizontal scroll for wide tables */
@@ -1339,6 +1337,11 @@ main .pressure-cal-controls :is(input,select){min-height:44px;margin:0}
 
   /* Mode badge: slightly larger for glance-reading outdoors */
   .mode-badge { font-size: 0.95rem; padding: 0.45rem 1rem; }
+}
+
+/* iOS Safari zooms the page when a focused field has smaller text. */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px !important; }
 }
 
 /* ── Grid-3 ──────────────────────────────────────────────────── */

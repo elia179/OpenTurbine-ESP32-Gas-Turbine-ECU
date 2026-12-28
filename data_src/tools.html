@@ -578,11 +578,11 @@ async function postToolCommand(payload) {
   let acknowledged=false;
   try {
   const endpoint = payload.cmd === 'STOP' ? '/api/stop' : '/api/command';
-  const r = await fetch(endpoint, {
+  const r = await fetchCommand(endpoint, {
     method: 'POST',
     body: JSON.stringify(payload),
     headers: { 'Content-Type': 'application/json' },signal:controller.signal
-  });
+  }, stopping);
   const body = await r.json();
   if(!r.ok){acknowledged=true;throw new Error(body.error||body.reason||('HTTP '+r.status));}
   if(typeof body.ok!=='boolean')throw new Error('Invalid ECU acknowledgement');

@@ -4,6 +4,7 @@ function updateEngineMode(mode) {
   window.OTShowMode?.(mode);
   const active = (engineMode === 'STANDBY' || engineMode === 'FAULT');
   updateSequenceSaveControls();
+  document.getElementById('standby-warn').style.display = active ? 'none' : '';
   if (!active) {
     setSaveStatus(`${engineMode} — Save in STANDBY or FAULT`);
   } else {

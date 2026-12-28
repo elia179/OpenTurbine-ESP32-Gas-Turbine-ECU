@@ -122,6 +122,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await page.locator('#theme-firstrun button.primary').click();
     await page.waitForSelector('#getting-started-banner');
     const gs = await text(page, '#getting-started-banner');
+    assert.equal(await page.locator('#getting-started-banner details').evaluate(el => el.open), true, 'A first-time user sees the steps');
     assert.match(gs, /Commissioning checklist/i);
     assert.match(gs, /Hardware/i);
     assert.match(gs, /safety limits/i);
@@ -137,6 +138,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await page.reload();
     await page.waitForSelector('#getting-started-banner');
     assert.match(await text(page, '#gs-progress'), /2 of 5 setup activities recorded/i);
+    assert.equal(await page.locator('#getting-started-banner details').evaluate(el => el.open), false, 'The guide stays small once setup has begun');
     assert.match(await text(page, '[data-setup-step="hardware"] .gs-step-state'), /Hardware saved/i);
     assert.match(await text(page, '[data-setup-step="tools"] .gs-step-state'), /Actuator test command accepted/i);
     await page.evaluate(() => {

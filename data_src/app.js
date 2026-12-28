@@ -2911,6 +2911,13 @@ function formatUptime(s) {
 }
 
 // ── REST helpers ──────────────────────────────────────────────
+// A busy ECU can refuse a connection. STOP and OFF are safe to repeat, START is not.
+function fetchCommand(url, options, repeatable, retries = 4) {
+  return fetch(url, options).catch(e => {
+    if (!repeatable || !retries || options.signal.aborted) throw e;
+    return new Promise(done => setTimeout(done, 250)).then(() => fetchCommand(url, options, repeatable, retries - 1));
+  });
+}
 function sendCmd(url, expectedEcu = '', failures = 0) {
   const stopLabel = url === '/api/stop' ? 'STOP' : url === '/api/ab-stop' ? 'Afterburner STOP' : '';
   const stopUnconfirmed = `${stopLabel} unconfirmed. Check the ECU state or use physical STOP.`;
@@ -2919,12 +2926,7 @@ function sendCmd(url, expectedEcu = '', failures = 0) {
   let target = startCommand && expectedEcu ? url + '?ecu_id=' + encodeURIComponent(expectedEcu) : url;
   if (url === '/api/start-limited') target += (expectedEcu ? '&' : '?') + 'feedback=' + failures;
   const options = {method:'POST', ...((stopLabel || startCommand) ? {signal:AbortSignal.timeout(2500)} : {})};
-  // A busy ECU can refuse a connection. STOP is safe to repeat, START is not.
-  const send = retries => fetch(target, options).catch(e => {
-    if (!stopLabel || !retries || options.signal.aborted) throw e;
-    return new Promise(done => setTimeout(done, 250)).then(() => send(retries - 1));
-  });
-  return send(4)
+  return fetchCommand(target, options, stopLabel)
     .then(async r => {
       let d = {};
       try { d = await r.json(); } catch {}
