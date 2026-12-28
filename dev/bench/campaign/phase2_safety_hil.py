@@ -331,6 +331,7 @@ class SafetyQualification:
                 "pre_start_egt_limit_c": 1000,
                 "startup_egt_limit_c": 500,
                 "startup_egt_guard_enabled": True,
+                "startup_egt_immediate_enabled": True,
             }},
         })
         if not ok:

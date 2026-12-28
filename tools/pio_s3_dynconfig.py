@@ -595,7 +595,9 @@ def patch_async_webserver_paced_streaming(env):
     One segment alone is too few: the receiver delays the ACK of a lone segment
     (about 40 ms on Windows), which limits every page to roughly 27 KB/s. A
     second segment makes it acknowledge at once. When heap is short the limit
-    falls back to one segment, so peak memory stays bounded.
+    falls back to one segment, so peak memory stays bounded. It also stays at
+    one while the engine is active: faster flash reads take time from the
+    control loop, which matters more than page speed then.
     """
     import os
 
@@ -622,13 +624,29 @@ def patch_async_webserver_paced_streaming(env):
         break;  // no room left or no more data
       }
 """
-    bounded = anchor + """      // Keep at most two segments unacknowledged, or one when heap is short.
+    previous_bound = anchor + """      // Keep at most two segments unacknowledged, or one when heap is short.
       // A lone segment would wait for the receiver's delayed ACK every time.
       size_t const unacked = _in_flight + payloadlen;
       if (unacked >= 2 * ASYNC_RESPONCE_BUFF_SIZE || (unacked >= ASYNC_RESPONCE_BUFF_SIZE && ESP.getFreeHeap() < 40960)) {
         break;
       }
 """
+    bounded = anchor + """      // Keep at most two segments unacknowledged. A lone segment would wait for
+      // the receiver's delayed ACK every time. Use one while the engine is
+      // active or heap is short.
+      size_t const unacked = _in_flight + payloadlen;
+      if (unacked >= 2 * ASYNC_RESPONCE_BUFF_SIZE ||
+          (unacked >= ASYNC_RESPONCE_BUFF_SIZE && (openTurbinePacePages() || ESP.getFreeHeap() < 40960))) {
+        break;
+      }
+"""
+    text = text.replace(previous_bound, anchor, 1)
+    declaration = "bool openTurbinePacePages();  // WebServer.cpp: true while the engine is active\n"
+    if declaration not in text:
+        include_at = text.find("#include")
+        if include_at < 0:
+            raise RuntimeError("ESPAsyncWebServer WebResponses includes changed; review dependency")
+        text = text[:include_at] + declaration + text[include_at:]
     if bounded not in text:
         if text.count(anchor) != 1:
             raise RuntimeError("ESPAsyncWebServer response loop changed; review dependency")

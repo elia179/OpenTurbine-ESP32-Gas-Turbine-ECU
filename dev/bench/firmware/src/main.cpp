@@ -41,7 +41,7 @@
 #include "esp_timer.h"     // synchronized dual-pickup phase stimulus (tester only)
 #include "driver/gpio.h"
 
-static const char* OTBENCH_VER = "0.16";
+static const char* OTBENCH_VER = "0.17";
 
 // ── Signal kinds ─────────────────────────────────────────────
 enum Kind {
@@ -392,7 +392,6 @@ static ledc_timer_bit_t freqResolutionFor(float hz) {
 #if defined(OTBENCH_S3)
     if (hz < 20.0f) return LEDC_TIMER_14_BIT; // S3 LEDC has no 16-bit mode
 #else
-    if (hz < 2.0f) return LEDC_TIMER_18_BIT;
     if (hz < 20.0f) return LEDC_TIMER_16_BIT;
 #endif
     if (hz <= 4000.0f) return LEDC_TIMER_14_BIT;
@@ -806,7 +805,10 @@ static bool applyOutput(const Signal& s, const char* valStr, String& err) {
             // larger divider than a fixed 10-bit LEDC timer permits.
             int ch = sigLedcChan[sigIndex(s)];
             float hz = atof(valStr);
-            if (hz < 1.0f) {
+            // A period near the 300 ms interrupt watchdog hangs the tester while
+            // the LEDC driver waits for it to finish. Treat anything slower
+            // than 4 Hz (240 rpm at one pulse) as standstill.
+            if (hz < 4.0f) {
                 ledc_stop(LEDC_LOW_SPEED_MODE, (ledc_channel_t)ch, 0);  // stop -> line low
                 sigLedcAttached[sigIndex(s)] = false;
             } else {

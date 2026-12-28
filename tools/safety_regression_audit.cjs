@@ -831,11 +831,12 @@ expect('fixed-length streams drain their final pending chunk before graceful clo
   pioHook.includes('patch_async_webserver_final_stream_flush') &&
   pioHook.includes('Do not enter RESPONSE_END here') &&
   pioHook.includes('next ACK drains'));
-expect('page streaming keeps two segments in flight, or one when heap is short',
+expect('page streaming keeps two segments in flight, or one while the engine is active or heap is short',
   pioHook.includes('patch_async_webserver_paced_streaming(env)') &&
   pioHook.includes('size_t const unacked = _in_flight + payloadlen;') &&
   pioHook.includes('unacked >= 2 * ASYNC_RESPONCE_BUFF_SIZE') &&
-  pioHook.includes('ESP.getFreeHeap() < 40960'));
+  pioHook.includes('(openTurbinePacePages() || ESP.getFreeHeap() < 40960)') &&
+  /bool openTurbinePacePages\(\) \{\s*return !_isStandbyLike\(EngineData::instance\(\)\.mode\);/.test(web));
 expect('a large current hardware section never blocks replacing it',
   !web.includes('Current hardware section is too large to stage safely') &&
   web.includes('const bool restored = rollbackReady && HardwareConfig::fromJson('));

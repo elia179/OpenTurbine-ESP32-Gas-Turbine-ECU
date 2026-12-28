@@ -513,6 +513,11 @@ static bool _isStandbyLike(SysMode mode) {
     return mode == SysMode::STANDBY || mode == SysMode::FAULT;
 }
 
+// Read by the patched ESPAsyncWebServer response loop (pio_s3_dynconfig.py).
+bool openTurbinePacePages() {
+    return !_isStandbyLike(EngineData::instance().mode);
+}
+
 // Establish maintenance ownership under the same gate used by START.
 static bool _claimIdleMaintenance() {
     if (!ConfigApplyGate::tryBeginWebWrite()) return false;

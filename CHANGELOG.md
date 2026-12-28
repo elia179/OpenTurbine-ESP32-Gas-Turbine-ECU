@@ -32,7 +32,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - Switching an output off through the API always works, also while the ECU is saving or STOP is active. On the classic ESP32 a save could refuse it before.
 - The event log keeps recording on a classic ESP32 with a large engine setup. Before, a nearly full flash stopped new events and slowly erased old ones.
 - START is no longer refused for a moment every 10 seconds while the ECU counts its used storage.
-- Pages load faster from the ECU. It no longer waits for the browser after every small piece of a page.
+- Pages load faster from the ECU in standby. It no longer waits for the browser after every small piece of a page. While the engine runs, pages load at the earlier pace so that engine control keeps priority.
 - Replacing the complete Hardware section through the API now works when the current setup is large.
 - Existing setups, names and engine files are kept. Engine control and protection work as in 2.8.0.
 
