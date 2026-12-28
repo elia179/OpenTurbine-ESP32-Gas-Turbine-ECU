@@ -1747,6 +1747,14 @@ expect('a lost Classic transfer buffer never blocks ordinary saves until a resta
   /!_maintenanceUploadInProgress\(\) &&\s*!ConfigApplyGate::busy\(\)\) \{\s*lastRxRestore = now;\s*if \(_activeAssetResponses\(\) == 0\) _restoreIdleWebRx\(\);/.test(web) &&
   !web.includes('ECU needs more free memory to restore this engine file') &&
   !web.includes('web RX workspace recovery'));
+expect('a Classic settings save builds the merge in its own workspace and never saves a partial one',
+  (() => { const h = web.slice(web.indexOf('_server.on("/api/config", HTTP_PATCH'), web.indexOf('_server.on("/api/theme"'));
+    const merge = h.indexOf('_mergeJsonObject(');
+    return h.includes('JsonWorkspaceAllocator settingsWorkspace(g_webTxBuf, sizeof(g_webTxBuf)') &&
+      h.includes('_freeDataHeap() >= bytes + 6144') && !h.includes('serializeJson(patch, g_webTxBuf') &&
+      h.indexOf('if (current.overflowed()) {', merge) > merge &&
+      h.indexOf('if (current.overflowed()) {', merge) < h.indexOf('Config::validateJson(current)'); })() &&
+  web.includes('if (ConfigApplyGate::busy()) return false;'));
 expect('data-memory limits do not count Classic instruction RAM',
   web.includes('_freeDataHeap() < minimumData || _largestDataBlock() < minimumDataBlock') &&
   !/if \(ESP\.getFreeHeap\(\) < (8192|16384|24576)/.test(web) &&

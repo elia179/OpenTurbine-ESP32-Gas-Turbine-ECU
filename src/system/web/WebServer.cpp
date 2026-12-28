@@ -1870,6 +1870,7 @@ static bool _assetTurnAvailable() {
     return true;
 #else
     if (s_openAssetFiles == 0) return true;   // one file always makes progress
+    if (ConfigApplyGate::busy()) return false;   // a save needs the memory now
     if (s_openAssetFiles >= 4) return false;
     return _freeDataHeap() >= (s_openAssetFiles == 1 ? 12288 : 20480);
 #endif
@@ -3923,9 +3924,8 @@ void WebServer::_setupRoutes() {
             _releaseLiveTelemetryWorkspace();
             JsonDocument patch;
 #if defined(OT_PLATFORM_ESP32)
-            // Own the small patch strings so the RX workspace can become the
-            // merged serialization scratch after the persisted settings are
-            // parsed zero-copy from the independent TX workspace.
+            // Own the small patch strings, so that the RX workspace can be
+            // returned to the heap while the settings are merged.
             const DeserializationError patchError = deserializeJson(
                 patch, static_cast<const char*>(g_webRxBuf), g_webRxLen);
 #else
@@ -3958,8 +3958,16 @@ void WebServer::_setupRoutes() {
             const bool restart = !activePatch && !standbyPatch && _restartForFullSettingsSave();
 #if defined(OT_PLATFORM_ESP32)
             ClassicRxWorkspaceLoan rxWorkspaceLoan;
-#endif
+            // The merged settings need far more memory than their text. Build
+            // them in the idle TX workspace first, and take the rest from the
+            // heap only while the network keeps enough for STOP and OFF.
+            JsonWorkspaceAllocator settingsWorkspace(g_webTxBuf, sizeof(g_webTxBuf), [](size_t bytes) {
+                return _largestDataBlock() >= bytes && _freeDataHeap() >= bytes + 6144;
+            });
+            JsonDocument current(&settingsWorkspace);
+#else
             JsonDocument current;
+#endif
 #if defined(OT_PLATFORM_ESP32)
             size_t currentOffset = 0;
             size_t currentLen = 0;
@@ -3967,16 +3975,13 @@ void WebServer::_setupRoutes() {
                 Config::SECTION, currentOffset, currentLen);
             File currentFile = locatedCurrent ? LittleFS.open(Config::PATH, "r") : File();
             const bool readCurrent = currentFile && currentLen > 0 &&
-                currentLen < sizeof(g_webTxBuf) && currentFile.seek(currentOffset) &&
-                currentFile.read(reinterpret_cast<uint8_t*>(g_webTxBuf), currentLen) == currentLen;
-            if (currentFile) currentFile.close();
-            if (readCurrent) g_webTxBuf[currentLen] = '\0';
-            // Mutable input keeps this complete tree zero-copy. The small
-            // patch above owns its strings, and the independent RX workspace
-            // receives the final merged serialization.
+                currentFile.setBufferSize(512) && currentFile.seek(currentOffset);
+            // ArduinoJson copies every string, so read from the file directly.
+            // The parser stops at the end of the settings object.
             const DeserializationError currentError = readCurrent
-                ? deserializeJson(current, g_webTxBuf, currentLen)
+                ? deserializeJson(current, currentFile)
                 : DeserializationError::InvalidInput;
+            if (currentFile) currentFile.close();
             if (currentError != DeserializationError::Ok || current.overflowed()) {
                 Serial.printf("[Web] Settings PATCH current read failed: located=%d read=%d len=%u parse=%s overflow=%d heap=%u max=%u\n",
                               locatedCurrent, readCurrent, static_cast<unsigned>(currentLen),
@@ -3984,13 +3989,21 @@ void WebServer::_setupRoutes() {
                               static_cast<unsigned>(ESP.getFreeHeap()),
                               static_cast<unsigned>(ESP.getMaxAllocHeap()));
                 ConfigApplyGate::release();
-                sendJsonReply(req, 503, "{\"ok\":false,\"error\":\"stored settings could not be read completely; retry after the page reconnects\"}");
+                sendJsonReply(req, 503, currentError == DeserializationError::NoMemory || current.overflowed()
+                    ? "{\"ok\":false,\"error\":\"Not enough memory to save these settings. Close other ECU pages and retry. No changes were saved.\"}"
+                    : "{\"ok\":false,\"error\":\"stored settings could not be read completely; retry after the page reconnects\"}");
                 return;
             }
 #else
             Config::toJson(current);
 #endif
             _mergeJsonObject(current.as<JsonObject>(), patch.as<JsonObjectConst>());
+            if (current.overflowed()) {
+                // A merge that ran out of memory may miss a changed value.
+                ConfigApplyGate::release();
+                sendJsonReply(req, 503, "{\"ok\":false,\"error\":\"Not enough memory to save these settings. Close other ECU pages and retry. No changes were saved.\"}");
+                return;
+            }
             if (!Config::validateJson(current)) {
                 ConfigApplyGate::release();
                 sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"settings validation failed; reload Config and review invalid values\"}");
@@ -4011,19 +4024,13 @@ void WebServer::_setupRoutes() {
                 // already proven the patch valid; pass only the small approved
                 // patch to Core 1 and defer Config::save() until STANDBY.
                 candidateLen = measureJson(patch);
-                if (candidateLen > 0 && candidateLen < sizeof(g_webTxBuf) &&
-                    serializeJson(patch, g_webTxBuf, sizeof(g_webTxBuf)) == candidateLen) {
-                    current.clear();
-                    current.shrinkToFit();
-                    patch.clear();
-                    patch.shrinkToFit();
+                current.clear();
+                current.shrinkToFit();
+                if (candidateLen > 0 && candidateLen < sizeof(g_webTxBuf))
                     candidateJson = static_cast<char*>(malloc(candidateLen + 1));
-                    if (candidateJson) {
-                        memcpy(candidateJson, g_webTxBuf, candidateLen);
-                        candidateJson[candidateLen] = '\0';
-                        ok = true;
-                    }
-                }
+                ok = candidateJson && serializeJson(patch, candidateJson, candidateLen + 1) == candidateLen;
+                patch.clear();
+                patch.shrinkToFit();
             } else {
                 // Reserve the small runtime candidate before committing.
                 // A failed reservation leaves the saved file untouched.
