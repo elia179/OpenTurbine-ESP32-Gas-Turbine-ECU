@@ -97,7 +97,9 @@ const {isBrowserNotice} = require('./save_controls_helper.cjs');
       }
       if (options.hasTouch) for (const path of ['hardware', 'controllers', 'calibration', 'safety', 'system']) {
         await page.goto(`${base}/${path}.html`);
-        await page.waitForFunction(() => !document.querySelector('main').inert);
+        // The shared stylesheet arrives after the page itself.
+        await page.waitForFunction(() => !document.querySelector('main').inert &&
+          document.documentElement.classList.contains('ot-theme-ready') && document.querySelector('style[data-ot-shared-css]'));
         const small = await page.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea')]
           .filter(field => parseFloat(getComputedStyle(field).fontSize) < 16).map(field => field.id || field.outerHTML.slice(0, 80)));
         assert.deepEqual(small, [], `${path}: smaller field text makes an iPhone zoom in`);
