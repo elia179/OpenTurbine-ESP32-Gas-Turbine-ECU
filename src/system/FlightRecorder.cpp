@@ -196,10 +196,11 @@ void FlightRecorder::logBoot() {
     _append(buf);
 }
 
-void FlightRecorder::logStartAttempt() {
+void FlightRecorder::logStartAttempt(const char* by) {
     _lastRunSeconds.store(0, std::memory_order_relaxed);
     char buf[256];
-    int n = snprintf(buf, sizeof(buf), "{\"t\":%lu,\"ev\":\"START_ATTEMPT\"", _uptimeSec());
+    int n = snprintf(buf, sizeof(buf), "{\"t\":%lu,\"ev\":\"START_ATTEMPT\",\"by\":\"%s\"",
+                     _uptimeSec(), by);
     n = appendFittedSensorFields(buf, sizeof(buf), n);
     appendFormat(buf, sizeof(buf), n, "}");
     _append(buf);
@@ -304,10 +305,16 @@ void FlightRecorder::logRunSummary() {
     _runActive = false;
 }
 
-void FlightRecorder::logNormalShutdown() {
+void FlightRecorder::logNormalShutdown(const char* by, const char* name) {
     logRunSummary();
-    char buf[64];
-    snprintf(buf, sizeof(buf), "{\"t\":%lu,\"ev\":\"NORMAL_SHUTDOWN\"}", _uptimeSec());
+    char buf[128];
+    int n = snprintf(buf, sizeof(buf), "{\"t\":%lu,\"ev\":\"NORMAL_SHUTDOWN\",\"by\":\"%s\"", _uptimeSec(), by);
+    if (name && name[0]) {
+        char safeName[48];
+        jsonSafeCopy(safeName, sizeof(safeName), name);
+        n = appendFormat(buf, sizeof(buf), n, ",\"name\":\"%s\"", safeName);
+    }
+    appendFormat(buf, sizeof(buf), n, "}");
     _append(buf);
 }
 

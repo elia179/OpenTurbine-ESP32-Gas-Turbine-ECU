@@ -693,7 +693,7 @@ expect('core output-current telemetry mirrors the exact sample used by protectio
 expect('NTC divider orientation reaches the resistance calculation',
   ntc.includes('_cal.fixedPullup') && hardware.includes('hw.ntcFixedPullup'));
 expect('sequencer uses turbine startup terminology',
-  sequenceHtml.includes("label:'Set Starter'") && !sequenceHtml.includes("label:'Crank Engine'"));
+  sequenceHtml.includes("label:'Spin Up Starter'") && !sequenceHtml.includes("label:'Crank Engine'"));
 expect('ordinary Set Starter cards persist and execute a bounded per-command transition',
   sequenceRules.includes('Speed change time') &&
   sequenceRules.includes('row.transition_ms') &&
@@ -720,7 +720,7 @@ expect('sequence save drains its local status request before claiming Classic ma
   sequenceHtml.includes('OTWaitForPageTelemetryIdle') &&
   sequenceHtml.includes('Live sequence status did not become idle'));
 expect('hardware dependency warnings use the same turbine block names',
-  hardwareHtml.includes("StarterSpin:'Set Starter'") && !hardwareHtml.includes("StarterSpin:'Crank Engine'"));
+  hardwareHtml.includes("StarterSpin:'Spin Up Starter'") && !hardwareHtml.includes("StarterSpin:'Crank Engine'"));
 expect('underspeed has an independent switch and retains its reference',
   configCpp.includes('if (!isfinite(minRpm) || minRpm < 0.0f)') &&
   configHtml.includes("key:'sf_us_en'") && configCpp.includes('underspeed_enabled'));
@@ -1059,7 +1059,7 @@ expect('normal-shutdown rules are threshold-only, omit idle modes, and call the 
   configCpp.includes('return HardwareConfig::outputActuatorForId(id)') && hwConfig.includes('case 13: return "request_shutdown"') &&
   configCpp.includes('(rule["mode_mask"].as<uint8_t>() & ~0x06u) != 0') &&
   rulesEngine.includes('case REQUEST_SHUTDOWN:') &&
-  rulesEngine.includes('if (dem >= 0.5f && _shutdownCb) _shutdownCb();'));
+  rulesEngine.includes('if (dem >= 0.5f && _shutdownCb) _shutdownCb(ruleName);'));
 expect('built-in auxiliary requests remain authoritative beside optional user controllers',
   configHtml.includes('Engine functions') &&
   configHtml.includes('They do not prevent a separate normal output controller') &&
@@ -1130,8 +1130,9 @@ expect('boot settings load applies the filtered tree without a duplicate JSON ar
 expect('thermistor calibration explains the configured divider orientation',
   calibrationHtml.includes('ntc-divider-note') && calibrationHtml.includes('ntc_pullup: registryOil.ntc_pullup'));
 expect('reduced-power cap discloses automatic safety-feedback activation',
-  configHtml.includes('automatically because feedback used by an enabled protection/controller becomes unhealthy') &&
-  toolsHtml.includes('feedback required by an enabled safety protection or shaft controller is lost'));
+  configHtml.includes('by the ECU after it loses a sensor that an enabled protection or controller needs') &&
+  configHtml.includes('A high value also allows high fuel with that sensor lost') &&
+  toolsHtml.includes('turns this on by itself if it loses a sensor that an enabled protection or shaft controller needs'));
 expect('afterburner-only save warnings require fitted afterburner hardware',
   configHtml.includes("hasActualAfterburnerHardware() &&") &&
   configHtml.includes("Number(gv(cfg, 'afterburner', 'flame_mode')) === 2"));

@@ -74,26 +74,26 @@ function selectedEgtKey(d) {
     : (d?.egt_source === 1 ? 'tot' : (d?.has_tot ? 'tot' : (d?.has_tit ? 'tit' : null)));
 }
 const SEQUENCE_BLOCK_LABELS = {
-  OilPrime:'Build Oil Pressure', StarterSpin:'Starter Spin to Light-Off Speed',
-  FuelOpen:'Open Main Fuel Shutoff', FlameConfirm:'Wait for Flame Signal',
-  TempConfirm:'Wait for Temperature Threshold', TimedDelay:'Timed Delay',
+  OilPrime:'Build Oil Pressure', StarterSpin:'Spin Up Starter',
+  FuelOpen:'Open Main Fuel Shutoff', FlameConfirm:'Wait for Flame',
+  TempConfirm:'Wait for Temperature', TimedDelay:'Timed Delay',
   FuelPumpIdle:'Set Main Fuel for Idle', ModifiedIdle:'Set Main Fuel for Raised Idle', Spool:'Accelerate to Idle',
   SafetyHold:'Final Startup Checks', AirstarterOn:'Air Starter Valve Open', AirstarterOff:'Air Starter Valve Close',
   CoolFanOn:'Cooling Fan On', CoolFanOff:'Cooling Fan Off', IgniterOn:'Ignition Output On', IgniterOff:'Ignition Output Off',
   FuelSolClose:'Close Main Fuel Shutoff', StarterEnOn:'Starter Enable On', StarterEnOff:'Starter Enable Off',
   OilPumpOn:'Oil Pump On', OilPumpOff:'Oil Pump Off', OilScavengeOn:'Scavenge On', OilScavengeOff:'Scavenge Off',
-  StarterOff:'Starter Off', ImmediateCut:'Immediate Fuel and Ignition Cut', RPMDrop:'Wait for Rotor to Slow',
+  StarterOff:'Starter Off', ImmediateCut:'Cut Fuel and Ignition', RPMDrop:'Wait for Rotor to Slow',
   CooldownSpin:'Cooldown', FinalStop:'Wait for Complete Stop', FuelPulse:'Pulse Main Fuel Shutoff',
   WaitTOTCool:'Wait for Safe Restart Temperature', ThrottleSet:'Set Main Fuel Demand', SetOutput:'Set Output',
-  WaitForInput:'Wait for External Input', WaitForInputOff:'Wait for External Input to Release',
+  WaitForInput:'Wait for Input', WaitForInputOff:'Wait for Input to Release',
   ABPumpOn:'Afterburner Fuel Pump On', ABPumpOff:'Afterburner Fuel Pump Off', ABIgnOn:'Afterburner Igniter On',
   ABIgnOff:'Afterburner Igniter Off', ABSolOpen:'Afterburner Fuel Valve Open', ABSolClose:'Afterburner Fuel Valve Close',
   ABCheckReady:'Check Afterburner Entry Conditions', ABIgnite:'Ignite Afterburner',
-  ABFlameConfirm:'Confirm Afterburner Flame', ABStabilize:'Stabilize Afterburner',
+  ABFlameConfirm:'Wait for Afterburner Flame', ABStabilize:'Stabilize Afterburner',
   BleedOpen:'Bleed Valve Open', BleedClose:'Bleed Valve Close',
   FuelPumpRamp:'Secondary / Auxiliary Fuel Pump Ramp', FuelPump2Set:'Secondary / Auxiliary Fuel Pump Set',
   FuelPump2On:'Secondary / Auxiliary Fuel Pump On', FuelPump2Off:'Secondary / Auxiliary Fuel Pump Off',
-  GovernorHold:'Verify Power-Turbine Governor'
+  GovernorHold:'Wait for N2 Speed Control'
 };
 function sequenceBlockLabel(id) { return /^custom_/.test(id) ? 'Custom step' : SEQUENCE_BLOCK_LABELS[id] || id || '—'; }
 function friendlyEventText(text) {
@@ -659,6 +659,32 @@ function persistSparklineHistory(force = false) {
   try {
     localStorage.setItem(_sparkStorageKey, JSON.stringify({saved_at:now,series}));
   } catch {}
+}
+
+// Recent events are remembered here as they arrive, so the ECU never has to read its log.
+let _events = null;
+function showEvents(text) {
+  setText('last-event', text || '—');
+  if (!text || !_sparkStorageKey) return;
+  const key = _sparkStorageKey + ':events', first = !_events;
+  if (first) { try { _events = JSON.parse(localStorage.getItem(key)) || []; } catch { _events = []; } }
+  if (_events[0]?.text === text) { if (!first) return; }
+  else {
+    // An event already present when the page opened has no known time.
+    _events.unshift({text, at: first ? 0 : Date.now()});
+    _events.length = Math.min(_events.length, 5);
+    try { localStorage.setItem(key, JSON.stringify(_events)); } catch {}
+  }
+  const today = new Date().toDateString();
+  const when = at => !at ? '—' : new Date(at).toDateString() === today
+    ? new Date(at).toLocaleTimeString([], {hour12:false}) : new Date(at).toLocaleDateString([], {day:'numeric',month:'short'});
+  setText('last-event-at', when(_events[0].at));
+  document.getElementById('event-history').replaceChildren(..._events.slice(1).map(event => {
+    const row = document.createElement('li'), time = document.createElement('time');
+    time.textContent = when(event.at);
+    row.append(event.text, time);
+    return row;
+  }));
 }
 
 function scopeSparklineHistory(profileId) {
@@ -1503,7 +1529,7 @@ function applyData(d) {
   if (temperatureGroup) temperatureGroup.style.display =
     (d.has_tot || d.has_tit || d.has_n1 || d.has_n2) ? '' : 'none';
   setText('uptime',      d.uptime_s !== undefined ? formatUptime(d.uptime_s)  : '—');
-  setText('last-event',  friendlyEventText(d.last_event) || '—');
+  showEvents(friendlyEventText(d.last_event));
 
   // Fuel-output sub-labels: calibrated minimum pump output + automatic idle target.
   // Non-standby commands below min-spin are displayed as zero after firmware
@@ -2711,7 +2737,7 @@ function _showRunSummary(d, durationMs) {
   const durStr = mins > 0 ? mins + 'm ' + secs + 's' : secs + 's';
 
   const stats = [
-    { label: 'Duration', value: Number.isFinite(seconds) ? durStr : 'N/A' },
+    Number.isFinite(seconds) ? { label: 'Running time', value: durStr } : null,
     (d.has_n1 && d.max_n1 !== undefined) ? { label: 'Peak ' + lbl('n1'),  value: fmtInt(d.max_n1) + ' RPM' } : null,
     (d.has_n2 && d.max_n2 !== undefined) ? { label: 'Peak ' + lbl('n2'),  value: fmtInt(d.max_n2) + ' RPM' } : null,
     (d.has_tot && d.max_tot !== undefined) ? { label: 'Peak ' + lbl('tot'), value: toDispTemp(Number(d.max_tot)).toFixed(0) + ' ' + dispTempUnit() } : null,
@@ -2740,6 +2766,8 @@ function _showRunSummary(d, durationMs) {
   if (tlSection && tlStrip) {
     if (_seqTimeline.length > 0) {
       tlStrip.innerHTML = _seqTimeline.map(_timelinePill).join('');
+      tlSection.open = false;
+      tlSection.firstElementChild.textContent = `Startup steps (${_seqTimeline.length})`;
       tlSection.style.display = '';
     } else {
       tlSection.style.display = 'none';
@@ -2748,7 +2776,7 @@ function _showRunSummary(d, durationMs) {
 
   card.style.cursor = 'pointer';
   card.onclick = e => {
-    if (!e.target.closest('button,a')) titleEl.click();
+    if (!e.target.closest('button,a,details')) titleEl.click();
   };
   card.style.display = '';
 }

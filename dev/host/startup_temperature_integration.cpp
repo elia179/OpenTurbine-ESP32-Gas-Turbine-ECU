@@ -130,7 +130,7 @@ int main(){
  HardwareConfig::safetyOvertemp=true;Config::totLimit=700;Config::egtSource=1;
  Config::startupEgtLimitC=900;Config::startupEgtDwellC=800;Config::startupEgtDwellMs=500;
  ed.mode=SysMode::STARTUP;ed.totHealthy=true;ed.tot=750;
- auto reset=[&](){trips=0;monitor.begin(trip,trip);monitor.clearFault();fakeMillisClock()=100;};
+ auto reset=[&](){trips=0;monitor.begin(trip);monitor.clearFault();fakeMillisClock()=100;};
  reset();Config::startupEgtGuardEnabled=false;monitor.check();assert(trips==1&&!strcmp(monitor.lastFault(),"OVERTEMP"));
  reset();Config::startupEgtGuardEnabled=true;monitor.check();assert(trips==0);
  ed.tot=900;monitor.check();assert(trips==1&&!strcmp(monitor.lastFault(),"STARTUP_OVERTEMP"));

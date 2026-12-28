@@ -233,16 +233,16 @@ Startup's oil check comes next. It permits pressure to build before ignition wit
 
 <h3 id="startup">7.1 · Startup</h3>
 
-Open **Sequence → Startup**, reviewing any defaults before replacement. Choose **+ Add block**, add the stated type, open its card and set the fields. Use the grip to reorder. Device commands are marked **Action**. The **Set Starter** entry marked **Wait** also waits for N1.
+Open **Sequence → Startup**, reviewing any defaults before replacement. Choose **+ Add block**, add the stated type, open its card and set the fields. Use the grip to reorder. Device commands are marked **Action**. **Spin Up Starter** is marked **Wait** because it also waits for N1.
 
 | Order | Startup block | Teaching setting / purpose |
 | --- | --- | --- |
 | 1 | Build Oil Pressure | Target {{ e.oil_target_bar }} bar; minimum {{ e.oil_min_bar }}; timeout {{ e.prime_timeout_ms }} ms |
-| 2 | Set Starter (Wait) | {{ e.starter_pct }}%, ramp {{ e.starter_ramp_pct_s }}%/s; N1 {{ e.n1_crank_rpm }}; timeout {{ e.crank_timeout_ms }} ms |
+| 2 | Spin Up Starter (Wait) | {{ e.starter_pct }}%, ramp {{ e.starter_ramp_pct_s }}%/s; N1 {{ e.n1_crank_rpm }}; timeout {{ e.crank_timeout_ms }} ms |
 | 3 | Set Igniter (Action) | ON |
 | 4 | Set Main Fuel Metering (Action) | {{ e.fuel_idle_pct }}% assumed starting fuel |
-| 5 | Wait for Temperature Threshold | {{ e.tot_lightoff_c }} °C; timeout {{ e.lightoff_timeout_ms }} ms |
-| 6 | Final Startup Checks | Require N1 ≥ {{ e.n1_final_min_rpm }} RPM, oil ≥ {{ e.oil_min_bar }} bar, TOT ≥ {{ e.tot_lightoff_c }} °C; stable {{ e.stable_ms }} ms; timeout {{ e.stable_timeout_ms }} ms |
+| 5 | Wait for Temperature | {{ e.tot_lightoff_c }} °C; timeout {{ e.lightoff_timeout_ms }} ms |
+| 6 | Final Startup Checks | Tick N1 Speed, minimum {{ e.n1_final_min_rpm }} RPM, Oil Pressure ({{ e.oil_min_bar }} bar), TOT minimum {{ e.tot_lightoff_c }} °C; stable {{ e.stable_ms }} ms; timeout {{ e.stable_timeout_ms }} ms |
 | 7 | Set Starter (Action) | 0% |
 | 8 | Set Igniter (Action) | OFF |
 | 9 | Final Startup Checks | Repeat after starter release to verify sustained operation |
@@ -253,7 +253,7 @@ Both Final Startup Checks instances share settings. Leave their optional output-
 
 <h3 id="shutdown">7.2 · Shutdown</h3>
 
-On **Shutdown**, add **Immediate Fuel and Ignition Cut → Wait for Rotor to Slow → Cooldown → Wait for Complete Stop**. Fuel and ignition cut first. Set the N1-drop threshold below the actual starter's safe re-engagement speed. In **Cooldown**, choose oil pumping ON, {{ e.oil_target_bar }} bar target and {{ e.tot_cooldown_c }} °C temperature target; starter cooling stays OFF unless its mechanism supports it. Give every wait a finite, engine-appropriate timeout. Shutdown can continue after the cooling timeout. If oil must continue until **Wait for Complete Stop**, review the Cooldown oil handoff or set an explicit coast-down pump command before that card.
+On **Shutdown**, add **Cut Fuel and Ignition → Wait for Rotor to Slow → Cooldown → Wait for Complete Stop**. Fuel and ignition cut first. Set the N1-drop threshold below the actual starter's safe re-engagement speed. In **Cooldown**, choose oil pumping ON, {{ e.oil_target_bar }} bar target and {{ e.tot_cooldown_c }} °C temperature target; starter cooling stays OFF unless its mechanism supports it. Give every wait a finite, engine-appropriate timeout. Shutdown can continue after the cooling timeout. If oil must continue until **Wait for Complete Stop**, review the Cooldown oil handoff or set an explicit coast-down pump command before that card.
 
 {% include build-screen.html file="sequence-engine-shutdown" step="The matching Shutdown" alt="Shutdown cuts combustion, waits for speed drop, cools with oil delivery and waits for stop." caption="Check final fuel/ignition off states and required lubrication on the actual installation." %}
 
@@ -261,7 +261,7 @@ On **Shutdown**, add **Immediate Fuel and Ignition Cut → Wait for Rotor to Slo
 
 Save and reopen both paths. This recipe uses Final Startup Checks and explicit fuel/starter actions instead of Accelerate to Idle. Verify that the Starter 0% action is before the second Final Startup Checks and the final preview shows Starter 0%. Check the handover to Main Fuel on entering Running; the Shutdown preview must show combustion off and the intended oil behavior.
 
-After saving the sequences, follow **Shared Oil Low-Pressure Limit** from **Final Startup Checks**. Set it to {{ e.oil_min_bar }} bar in Controllers and save. This is the reference for the final startup check. The Oil Pump's separate running protection was set in step 5.2.
+After saving the sequences, follow **Shared minimum** from **Final Startup Checks**. Set it to {{ e.oil_min_bar }} bar in Controllers and save. This is the reference for the final startup check. The Oil Pump's separate running protection was set in step 5.2.
 
 <h2 id="verify">8 · Check your setup and save a backup</h2>
 

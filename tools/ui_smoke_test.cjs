@@ -280,6 +280,8 @@ function installedBrowser() {
       has_n2: true, max_n2: 24900
     }, 65000));
     assert.match(await text(page, '#run-summary-stats'), /Peak N2:\s+24,900 RPM/);
+    assert.equal(await page.locator('#run-summary-timeline').evaluate(el => el.tagName === 'DETAILS' && !el.open), true,
+      'the run summary keeps its startup steps folded');
     await page.locator('#run-summary-card button[title="Dismiss"]').click();
     assert.equal(await page.evaluate(() =>
       ['oil-card', 'oil-temp-card', 'oilpump-current-card'].every(id =>
@@ -362,6 +364,18 @@ function installedBrowser() {
       assert.equal(await page.locator(`#${id} .dashboard-hide-card`).count(), 1,
         `${id} should be optionally hideable`);
     }
+    const events = await page.evaluate(() => {
+      const shown = _lastData.last_event;
+      for (let i = 1; i <= 6; i++) { showEvents('Test event ' + i); showEvents('Test event ' + i); }
+      const result = {now:document.getElementById('last-event').textContent,
+        before:[...document.querySelectorAll('#event-history li')].map(li => li.firstChild.textContent),
+        timed:/\d/.test(document.getElementById('last-event-at').textContent)};
+      localStorage.removeItem(_sparkStorageKey + ':events'); _events = null;
+      showEvents(friendlyEventText(shown));
+      return result;
+    });
+    assert.deepEqual(events, {now:'Test event 6', before:['Test event 5','Test event 4','Test event 3','Test event 2'], timed:true},
+      'the event card lists the four events before the current one, without repeats');
     assert.equal(await page.locator('.mode-row .dashboard-hide-card').count(), 0,
       'engine state and start/stop controls must never be hideable');
     await page.locator('#uptime-card .dashboard-hide-card').click();
@@ -794,7 +808,7 @@ function installedBrowser() {
 
     await scenario(page, 'startup');
     await waitShown(page, '#seq-progress-section', true);
-    assert.equal(await text(page, '#seq-block-name'), 'Wait for Flame Signal');
+    assert.equal(await text(page, '#seq-block-name'), 'Wait for Flame');
     assert.equal(await text(page, '#seq-step-text'), '4 / 6');
     assert.equal(await page.locator('#throttle-startup-range-row').count(), 0);
     await waitShown(page, '#throttle-floor-row', true);
@@ -1246,7 +1260,7 @@ function installedBrowser() {
       label: BLOCKS.StarterSpin.label,
       keys: BLOCKS.StarterSpin.params.map(param => param.key)
     }));
-    assert.equal(starterDefinition.label, 'Set Starter');
+    assert.equal(starterDefinition.label, 'Spin Up Starter');
     for (const key of ['starter_demand','ramp_pct_per_s','pulsed_assist_enabled',
       'pulsed_assist_pwm_pct','pulsed_assist_until_rpm','pulsed_assist_on_ms','pulsed_assist_off_ms'])
       assert.ok(starterDefinition.keys.includes(key));

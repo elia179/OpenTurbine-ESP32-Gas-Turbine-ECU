@@ -130,7 +130,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    await page.evaluate(()=>{location.hash='oil-running-min';});
    const sharedLimit=page.locator('[data-shared-oil-limit].deep-link-target');
    await sharedLimit.waitFor({state:'visible'});
-   assert.match(await sharedLimit.textContent(),/Shared Oil Low-Pressure Limit · [\d.]+ bar/);
+   assert.match(await sharedLimit.textContent(),/Shared minimum · [\d.]+ bar/);
    assert.equal(await page.locator('[data-pkey="oil_running_min"]').count(),0);
    await sharedLimit.click();
    await page.waitForURL('**/safety.html*#cf-oil_rm');

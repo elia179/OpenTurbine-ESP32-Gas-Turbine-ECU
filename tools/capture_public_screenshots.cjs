@@ -80,7 +80,7 @@ async function installPublicExample(page) {
   Object.assign(settings.oil, { startup_pressure: 1.8, startup_min_bar: 1.2, running_min: 1.4, map_min: 2.0, map_max: 3.0, use_throttle_map: true, adjust_scale: 0.08, min_pct: 18, failsafe_delay_ms: 500, failsafe_pct: 55 });
   Object.assign(settings.throttle, { ramp_up_ms: 1800, ramp_down_ms: 700, fuel_pump_min_pct: 12, idle_max_pct: 28, expo: 0.7 });
   Object.assign(settings.dynamic_idle, { source: 0, target_rpm: 58000, deadband_rpm: 400, rpm_limit: 68000, i_gain: 0.08, i_max: 0.12 });
-  Object.assign(settings.sequence.startup, { pre_ign_rpm: 8000, starter_demand: 0.5, starter_timeout_ms: 12000, temp_confirm_target: 120, temp_confirm_timeout: 7000, rpm_target: 50000, rpm_timeout_ms: 18000, safety_hold_ms: 3000, final_check_rpm: 48000 });
+  Object.assign(settings.sequence.startup, { pre_ign_rpm: 8000, starter_demand: 50, starter_timeout_ms: 12000, temp_confirm_target: 120, temp_confirm_timeout: 7000, rpm_target: 50000, rpm_timeout_ms: 18000, safety_hold_ms: 3000, final_check_rpm: 48000 });
   Object.assign(settings.sequence.shutdown, { rpm_drop_threshold: 8000, rpm_drop_timeout_ms: 20000, cooldown_timeout_ms: 60000, cooldown_use_starter: true, cooldown_use_oil: true, cooldown_starter_pct: 10, cooldown_oil_pct: 30 });
   Object.assign(settings.safety, { check_interval_ms: 20, flameout_shutdown_ms: 1200, flameout_egt_below_c: 300, flameout_egt_fall_rate_c_s: 50, oil_temp_limit_c: 110, batt_volt_min_v: 10.8 });
   settings.relight.enabled = false;

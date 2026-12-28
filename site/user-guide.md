@@ -447,14 +447,14 @@ The [MAVLink setup and protocol guide](https://github.com/elia179/OpenTurbine-ES
 
 ## Part 12: Build startup and shutdown sequences
 
-A sequence is an ordered list. Each block either performs an action, waits for a condition, waits for time, or checks a condition. The editor hides blocks whose required hardware is absent and explains each block with its **?** button.
+A sequence is an ordered list. Each block either performs an action, waits for a condition, waits for time, or checks a condition. The editor hides blocks whose required hardware is absent and explains each block with its **Info** button.
 
 ### 12.1 Beginner startup order
 
 Do not copy this blindly; make it match the engine. A common logic pattern is:
 
 1. **Build Oil Pressure (OilPrime):** runs the oil pump and waits for pressure, or uses a timed fixed output if no pressure sensor exists.
-2. **Starter Spin to Light-Off Speed (StarterSpin):** enables/ramps the starter and waits for the configured light-off N1.
+2. **Spin Up Starter (StarterSpin):** enables/ramps the starter and waits for the configured light-off N1.
 3. **Set Output for ignition or glow:** energizes the selected ignition or glow output. A Set Output card always names the exact fitted device and can be changed between ON/OFF or a proportional demand where its Hardware driver allows that.
 4. **Set Output for fuel admission:** commands the selected fitted fuel device. If the engine deliberately requires a bounded priming pulse, construct it from explicit output and delay actions; Fuel Pulse is not a separate picker entry.
 5. **Confirm Combustion:** uses FlameConfirm or TempConfirm; never leave light-off unverified merely because a timer expired.
@@ -465,7 +465,7 @@ Enable the checks this engine needs. Numeric checks accept minimum and maximum l
 
 <figure><img class="screenshot" src="{{ '/assets/images/sequence-final-startup-checks.png' | relative_url }}" width="872" height="664" loading="lazy" alt="Final Startup Checks with an N1 minimum, temperature range, timing and output shutoff options"><figcaption>Simulated Final Startup Checks with an example temperature range.</figcaption></figure>
 
-See the [block picker and expanded action/wait screenshots]({{ '/guided-builds/basic/#sequence' | relative_url }}) before building your first path. The picker uses friendly names such as Set Starter or Set Igniter; each entry is marked **Action**, **Wait**, **Delay** or **Check**, so read the mark when names are similar.
+See the [block picker and expanded action/wait screenshots]({{ '/guided-builds/basic/#sequence' | relative_url }}) before building your first path. The picker uses friendly names such as Spin Up Starter or Wait for Flame; each entry is marked **Action**, **Wait**, **Delay** or **Check**, so read the mark when names are similar.
 
 Proportional **Set Starter** action cards can ramp from the current demand to a new demand over a selected time. A following starter action takes over from the demand already reached. On a fixed timeline the editor flags an overlap and estimates the new ramp rate in percentage points per second.
 
@@ -507,7 +507,7 @@ Oil pressure has three separate jobs. Change the setting for the job you need:
 | --- | --- |
 | Pressure the pump aims for while running | **Controllers → your oil pump → Oil Pressure Control → Pressure target**. A mapped target has low and high targets. |
 | Pressure below which a running oil circuit warns or shuts down | **Safety → Oil → your pump · low pressure → Low-pressure threshold**. The pump card links here; the protection card links back. With no named pressure controller, use **Safety → Oil → Oil pressure protection → Low-Pressure Limit** instead. |
-| Pressure required before ignition | **Sequence → Startup → Build Oil Pressure** or **Set Starter → Minimum pressure before ignition**. These two fields share one value. |
+| Pressure required before ignition | **Sequence → Startup → Build Oil Pressure** or **Spin Up Starter → Minimum pressure before ignition**. These two fields share one value. |
 
 Click the Dashboard oil-pressure card to reveal links to these locations. A running target below its enabled low-pressure limit produces a warning with links to both settings. The target is compared only with that circuit's enabled pressure protection. Warning links open the affected pump or sequence card and preserve unsaved edits within the current editor. When automatic oil-pressure shutdown monitors startup, Sequence shows the trip condition and confirmation time above the cards. **Final Startup Checks → Require oil pressure** enables a separate completion check. It uses the shared minimum by default, or you can set its own limits. Accelerate to Idle uses the shared minimum. Each named oil-pressure controller has its own protection threshold.
 

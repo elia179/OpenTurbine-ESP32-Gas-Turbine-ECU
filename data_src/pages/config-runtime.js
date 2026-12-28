@@ -1241,8 +1241,8 @@ function applyHwConditions() {
   ghostField('sf_p1d', hasP1, 'Pressure 1 hard-trip confirmation has no fitted Pressure 1 input.');
   ghostField('sf_p2d', hasP2, 'Pressure 2 hard-trip confirmation has no fitted Pressure 2 input.');
   ghostField('sf_tqd', hasTorque, 'Torque hard-trip confirmation has no fitted torque input.');
-  ghostField('sf_oil_modes', hasOilPress || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit an oil-pressure sensor or switch to select its monitoring phases.');
-  ghostField('sf_lo_d', hasOilPress || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit an oil-pressure sensor or switch to use this confirmation time.');
+  ghostField('sf_oil_modes', hasOilPress && !oilPressureControlOwnsProtection() || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit a low-oil switch to use this protection.');
+  ghostField('sf_lo_d', hasOilPress && !oilPressureControlOwnsProtection() || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit a low-oil switch to use this protection.');
 // OT_CONTROLLERS_ONLY_END
   ghostField('cl_tw', hasEgt, 'Cluster EGT warning needs a fitted TOT or TIT sensor.');
   ghostField('cl_ow', hasOilPress, 'Cluster oil warning needs a fitted oil pressure sensor.');
@@ -1689,7 +1689,7 @@ document.addEventListener('ot-ready', () => {
       _controllerHardwareDirty = true;
       _markDirty();
       const badge = document.getElementById('cfg-state-badge');
-      if (badge) badge.textContent = 'Review migrated controls';
+      if (badge) { badge.textContent = 'Review migrated controls'; badge.dataset.state = 'dirty'; }
     }
     applyView();
     hookValidation();

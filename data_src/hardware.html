@@ -3552,12 +3552,12 @@ function registryCurrentUsers(direction, id) {
 }
 function registryBlockLabel(block) {
   const labels = {
-    OilPrime:'Build Oil Pressure', StarterSpin:'Set Starter',
-    FuelOpen:'Open Main Fuel Shutoff', FlameConfirm:'Wait for Flame Signal', TempConfirm:'Wait for Temperature Threshold',
+    OilPrime:'Build Oil Pressure', StarterSpin:'Spin Up Starter',
+    FuelOpen:'Open Main Fuel Shutoff', FlameConfirm:'Wait for Flame', TempConfirm:'Wait for Temperature',
     FuelPumpIdle:'Set Main Fuel for Idle', ModifiedIdle:'Set Main Fuel for Raised Idle', Spool:'Accelerate to Idle',
     SafetyHold:'Final Startup Checks', OilPumpOn:'Oil Pump On', OilPumpOff:'Oil Pump Off',
     OilScavengeOn:'Scavenge On', OilScavengeOff:'Scavenge Off', StarterOff:'Starter Off',
-    ImmediateCut:'Immediate Fuel and Ignition Cut', RPMDrop:'Wait for Rotor to Slow',
+    ImmediateCut:'Cut Fuel and Ignition', RPMDrop:'Wait for Rotor to Slow',
     CooldownSpin:'Cooldown', FinalStop:'Wait for Complete Stop', ThrottleSet:'Set Main Fuel Demand',
     FuelPumpRamp:'Secondary / Auxiliary Fuel Pump Ramp', FuelPump2Set:'Secondary / Auxiliary Fuel Pump Set',
     FuelPump2On:'Secondary / Auxiliary Fuel Pump On', FuelPump2Off:'Secondary / Auxiliary Fuel Pump Off',
@@ -3569,7 +3569,7 @@ function registryBlockLabel(block) {
     IgniterOn:'Igniter On', IgniterOff:'Igniter Off',
     ABPumpOn:'Afterburner Fuel Pump On', ABPumpOff:'Afterburner Fuel Pump Off', ABIgnOn:'Afterburner Igniter On',
     ABIgnOff:'Afterburner Igniter Off', ABSolOpen:'Afterburner Fuel Valve Open', ABSolClose:'Afterburner Fuel Valve Close',
-    ABCheckReady:'Check Afterburner Entry Conditions', ABFlameConfirm:'Confirm Afterburner Flame', ABStabilize:'Stabilize Afterburner'
+    ABCheckReady:'Check Afterburner Entry Conditions', ABFlameConfirm:'Wait for Afterburner Flame', ABStabilize:'Stabilize Afterburner'
   };
   return labels[block] || String(block || '').replace(/([a-z])([A-Z])/g, '$1 $2');
 }

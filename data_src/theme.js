@@ -200,6 +200,9 @@
     return true;
   };
   window.OTShowSaveNotice = function (element, message) {
+    try { sessionStorage.setItem('ot_saved', Date.now()); } catch (e) {}
+    const badge = document.getElementById('cfg-state-badge');
+    if (badge && badge.dataset.state !== 'dirty') badge.dataset.state = 'saved';
     clearTimeout(element._saveNoticeTimer);
     element.textContent = message;
     element.setAttribute('data-save-notice', '');

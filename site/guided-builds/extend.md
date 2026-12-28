@@ -88,7 +88,7 @@ For variable speed demand, choose **Variable input**, select **Throttle Input**,
 Startup first establishes lubrication, gas-generator speed and combustion. Starting the free turbine under load may require different N1/fuel conditions from the original turbojet. Review that schedule for the actual starting load.
 
 1. In **Sequence → Startup**, review the existing fuel commands and N1 checks against the new load. Keep all evidence waits finite.
-2. Open **Final Startup Checks**. If startup must establish a minimum N2 before Running, select **Require N2**, enter that verified minimum and review the overall timeout. Use a startup minimum distinct from the normal governed target.
+2. Open **Final Startup Checks**. If startup must establish a minimum N2 before Running, tick the N2 speed, enter that verified minimum and review the overall timeout. Use a startup minimum distinct from the normal governed target.
 3. With the governor activated on Entering Running, Sequence controls startup fuel until that handover. Check its starting command and output limits for an unwanted fuel step.
 4. Review **Shutdown**: governor deactivation releases fuel to its safe demand, the cut block isolates combustion, and the required oil systems continue while shafts slow. Gas-generator N1 reaching zero does not prove the free turbine is stopped.
 

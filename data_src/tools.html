@@ -66,6 +66,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 .tool-footer-demand .tool-desc{flex:1 1 100%}
 .tool-demand{flex:0 0 auto}
 .tool-demand input{flex:0 0 4.5rem}
+.tip{border:0;background:none;color:var(--dim);font-size:1rem;line-height:1;min-width:2.4rem;min-height:2.4rem;margin:-.6rem 0;padding:0}
+.tip[aria-expanded=true]{color:var(--accent)}
+.tool-desc a{white-space:nowrap}
 .tool-component-tests .tool-footer{flex-wrap:wrap;gap:.5rem}
 .tool-component-tests .tool-desc{flex:1 1 100%}
 .tool-component-tests .tool-time{margin-right:auto}
@@ -145,10 +148,10 @@ const TOOLS = [
   { id:'AB_PUMP_TEST',     name:'AB Fuel Pump Test',    durationMs:2000, configKey:'tools.ab_pump_test_ms', desc:'Runs the afterburner fuel pump at the configured demand.', visibleIf: hw => !!hw?.actuators?.ab_pump?.enabled },
   { id:'PROP_PITCH_TEST',  name:'Prop Pitch Test',      durationMs:3000, configKey:'tools.prop_pitch_test_ms', desc:'Moves prop pitch output to configured position.', visibleIf: hw => !!hw?.actuators?.prop_pitch?.enabled },
   // ── Toggle tools ─────────────────────────────────────────────
-  { id:'TOGGLE_DYNAMIC_IDLE', name:'Automatic Idle Control', durationMs:0, modes:['STANDBY','RUNNING'], desc:'Temporarily enables or disables Automatic Idle for the next or current run; does not save a configuration change. Set its feedback source and target in Controllers → Fuel-metering support → Idle. Pressure feedback is experimental.', toggleKey:'dynamic_idle_enabled',
+  { id:'TOGGLE_DYNAMIC_IDLE', name:'Automatic Idle Control', durationMs:0, modes:['STANDBY','RUNNING'], brief:'Holds idle speed automatically. Applies to this run only.', settings:['Idle settings','/controllers.html#idle-control-cfg-section'], desc:'Turns Automatic Idle on or off for the current or next run without changing the saved setup. Its feedback source and target are set in Controllers. Pressure feedback is experimental.', toggleKey:'dynamic_idle_enabled',
     visibleIf: hw => !!(hw?.controllers?.dynamic_idle && hw?.actuators?.throttle?.enabled &&
       (hw?.sensors?.n1_rpm?.enabled || hw?.sensors?.n2_rpm?.enabled || hw?.sensors?.p1?.enabled || hw?.sensors?.p2?.enabled)) },
-  { id:'TOGGLE_LIMP_MODE',    name:'Reduced-Power Mode', durationMs:0, modes:['STANDBY','RUNNING'], desc:'Restricts maximum main-fuel output for the next or current run. The ECU also turns this same mode on if feedback required by an enabled safety protection or shaft controller is lost.', toggleKey:'limp_mode',
+  { id:'TOGGLE_LIMP_MODE',    name:'Reduced-Power Mode', durationMs:0, modes:['STANDBY','RUNNING'], brief:'Limits main fuel to <strong id="limp-cap-inline">the set maximum</strong>', settings:['Change limit','/controllers.html#cf-lm_mt'], desc:'Applies to the current or next run. The ECU also turns this on by itself if it loses a sensor that an enabled protection or shaft controller needs.', toggleKey:'limp_mode',
     visibleIf: hw => !!hw?.actuators?.throttle?.enabled },
 ];
 
@@ -291,7 +294,7 @@ function syncRegistryOutputTools(){
   });
 }
 function editTitle(id,name,key=""){
-  return `<button class="tool-edit" data-duration="${key}" id="edit-${id}" aria-expanded="false" onclick="openTestSettings('${id}')">${name}</button>`;
+  return `<button class="tool-edit" data-duration="${key}" id="edit-${id}" disabled aria-expanded="false" onclick="openTestSettings('${id}')">${name}</button>`;
 }
 function openTestSettings(id){
   const button=document.getElementById('edit-'+id);
@@ -436,17 +439,18 @@ function renderTools() {
     const safeDesc = simple
       ? escHtml(t.fittedName || level.name)+'<strong class="tool-value">'+
         (level.key ? escHtml(String(level.value))+'%' : 'On')+' <span>for</span> '+Number(t.durationMs/1000)+' s</strong>'
-      : escHtml(t.desc);
+      : t.brief || escHtml(t.desc);
     const safeTitle = escAttr(t.desc);
     return `
     <div class="tool-card" id="card-${t.id}" title="${safeTitle}">
       <div class="tool-header">
-        <div class="tool-name">${t.configKey?editTitle(t.id,safeName,t.configKey.split(".")[1]):safeName}</div>
+        <div class="tool-name">${t.configKey?editTitle(t.id,safeName,t.configKey.split(".")[1]):safeName}${t.brief?`<button type="button" class="tip" aria-expanded="false" aria-controls="tip-${t.id}" aria-label="About ${safeName}" onclick="toggleTip(this)">ⓘ</button>`:''}</div>
         <div class="tool-state" id="state-${t.id}">${isToggle ? 'OFF' : 'Ready'}</div>
       </div>
+      ${t.brief ? `<p class="tool-desc" id="tip-${t.id}" hidden>${escHtml(t.desc)}</p>` : ''}
       ${!isToggle ? `<div class="prog-track"><div class="prog-fill" id="prog-${t.id}"></div></div>` : ''}
       <div class="tool-footer${t.registryOutput && !t.relayOutput ? ' tool-footer-demand' : ''}">
-        <div class="tool-desc">${safeDesc}${t.id === 'TOGGLE_LIMP_MODE' ? ' <span id="limp-cap-inline" style="color:var(--yellow)"></span>' : ''}</div>
+        <div class="tool-desc">${safeDesc}${t.settings ? ` <a href="${t.settings[1]}">${t.settings[0]}</a>` : ''}</div>
         ${t.registryOutput && !t.relayOutput ? `<label class="tool-time tool-demand" style="display:flex;align-items:center;gap:.35rem;white-space:nowrap">Test output
           <input id="demand-${t.id}" type="number" min="0" max="100" step="1" value="${Number(t.testDemandPct??50)}"
                  style="width:4.5rem;min-height:34px;padding:.25rem .4rem" aria-label="${safeName} test output percentage">%</label>` : ''}
@@ -536,9 +540,7 @@ function renderTools() {
     </div>
     <div class="tool-footer">
       <div class="tool-desc" style="color:var(--dim)">
-        Unlocks Bench Mode for dry sequence runs, live configuration changes,
-        and development-only safety diagnostics. Normal timed actuator checks
-        remain available in STANDBY or FAULT.
+        For bench work without fuel. Unlocks Bench Mode, live configuration changes and safety diagnostics. The tests above work without it.
         <b style="color:var(--red)">Never enable during engine operation.</b>
       </div>
       <button id="btn-dev-mode" onclick="toggleDevMode()" class="danger" disabled>Enable Dev Mode</button>
@@ -727,6 +729,12 @@ function startProgress(tool) {
 }
 
 // ── Toggle state refresh ──────────────────────────────────────
+function toggleTip(button) {
+  const text = document.getElementById(button.getAttribute('aria-controls'));
+  text.hidden = !text.hidden;
+  button.setAttribute('aria-expanded', String(!text.hidden));
+}
+
 function refreshToggleState(tool) {
   if (!tool.toggleKey) return;
   const val = liveData[tool.toggleKey];
@@ -886,7 +894,7 @@ window.applyData = function(d) {
   TOOLS.forEach(t => { if (t.toggleKey) refreshToggleState(t); });
   const limpCap = document.getElementById('limp-cap-inline');
   if (limpCap && liveData.limp_throttle_cap !== undefined) {
-    limpCap.textContent = '(cap: ' + Number(liveData.limp_throttle_cap).toFixed(0) + '% throttle)';
+    limpCap.textContent = Number(liveData.limp_throttle_cap).toFixed(0) + '%';
   }
 
   // Dev mode section visibility

@@ -736,7 +736,7 @@ function buildFinalStateCard(tab, seq, idleRaw) {
     if(!source&&hwCfg.controllers?.dynamic_idle)source='Automatic Idle — Controllers';
     if(!source&&hwCfg.controllers?.governor&&!cfg.governor?.use_prop_pitch)source='N2 governor — Controllers';
     if(!source&&Number(cfg.controller_schema??0)===0&&(hwCfg.sensors?.throttle_input?.enabled||registryInputPurpose('throttle')))source='Operator throttle input — Controllers';
-    if(source)commands.set(fuel.target,{label:fuel.label,val:last&&!last.controller?`Sequence command: ${last.val}; ${source}`:source,href:'/controllers.html',meta:fuel});
+    if(source)commands.set(fuel.target,{label:fuel.label,val:last&&!last.controller?`${last.val}, then ${source[0].toLowerCase()+source.slice(1)}`:source,href:'/controllers.html',meta:fuel});
     else if(!last||last.controller)commands.set(fuel.target,{label:fuel.label,val:last?`${last.val}; no active controller — check Controllers`:'No active main-fuel controller — check Controllers',href:'/controllers.html',meta:fuel});
   }
   for(const row of commands.values()){
@@ -752,7 +752,7 @@ function buildFinalStateCard(tab, seq, idleRaw) {
   const title={startup:'Startup complete (RUNNING)',shutdown:'Shutdown complete (STANDBY)',afterburner:'Light Up complete (AB Running)','ab-shut':'Light Off complete (AB Off)'}[tab];
   const rows=[...commands.values()].map(row=>`<div class="fs-row"><span class="fs-label">${esc(row.label)}</span><span class="fs-val">${row.href?`<a href="${row.href}">${esc(row.val)}</a>`:esc(row.val)}</span></div>`).join('');
   const card=document.createElement('div');card.className='final-state-card';card.id='final-state-'+tab;
-  card.innerHTML=`<div class="fs-header">Final state after ${title}</div>${tab==='shutdown'?'<div class="hw-desc" style="padding:.55rem 1rem 0">Entering STANDBY applies the safe/off boundary; any configured Standby controllers then take over. Only sequence-commanded outputs and main fuel are listed.</div>':''}<div class="fs-grid">${rows}</div>`;
+  card.innerHTML=`<div class="fs-header">Final state after ${title}</div>${tab==='shutdown'?'<div class="hw-desc" style="padding:.55rem 1rem 0">Standby then turns every output off, unless a controller is set to run in Standby.</div>':''}<div class="fs-grid">${rows}</div>`;
   return card;
 }
 

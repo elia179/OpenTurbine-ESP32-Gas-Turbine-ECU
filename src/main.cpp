@@ -1866,7 +1866,7 @@ static void validateSequences(bool report) {
 // Forward declarations for helpers that call mode-transition functions
 // defined later in this file.
 static void enterStandby();
-static void enterShutdown();
+static void enterShutdown(const char* by, const char* name = nullptr);
 static void enterFaultShutdown();
 static void handleCommand(const OTPacket& pkt);
 
@@ -2493,7 +2493,7 @@ static void checkGeneralDI() {
             } else {
                 strncpy(ed.lastEvent, "Emergency stop - DI channel", sizeof(ed.lastEvent) - 1);
                 Serial.printf("[DI] ch%d estop role triggered\n", i);
-                enterShutdown();
+                enterShutdown("input", hw.diCh[i].label);
             }
             continue;
         }
@@ -2571,7 +2571,7 @@ static void checkGeneralDI() {
             const bool estop = !strcmp(role, "estop");
             if (estop && !unavailableTrip) {
                 strncpy(ed.lastEvent, "Emergency stop - registry input", sizeof(ed.lastEvent) - 1);
-                enterShutdown();
+                enterShutdown("input", channel.name[0] ? channel.name : channel.id);
             } else {
                 const char* code = unavailableTrip ? "I2C_INTERLOCK_LOST" :
                     !strcmp(role, "low_oil_switch") ? "LOW_OIL" :
@@ -3189,7 +3189,7 @@ static void enterRunning() {
     OT_DEBUG_PRINTLN("[OT] RUNNING");
 }
 
-static void enterShutdown() {
+static void enterShutdown(const char* by, const char* name) {
     auto& ed = EngineData::instance();
     if (ed.mode == SysMode::SHUTDOWN) return;  // already shutting down
     ed.mode = SysMode::SHUTDOWN;
@@ -3206,7 +3206,7 @@ static void enterShutdown() {
     ed.igniterOn           = false;
     if (HardwareConfig::hasAfterburner) enterABShutdown();
     strncpy(ed.lastEvent, "Normal shutdown commanded", sizeof(ed.lastEvent) - 1);
-    FlightRecorder::logNormalShutdown();
+    FlightRecorder::logNormalShutdown(by, name);
     if (_shutdownCount == 0) {
         // A zero-block sequence never completes and never calls back — the
         // ECU would sit in SHUTDOWN forever with outputs untouched (fuel
@@ -4087,7 +4087,7 @@ static void handleCommand(const OTPacket& pkt) {
                     Config::incStartAttemptCount(); // guarded RMW
                     Config::requestRuntimeStatsSave();
                 }
-                FlightRecorder::logStartAttempt();
+                FlightRecorder::logStartAttempt(commandSource(pkt));
                 SessionLogger::startSession();  // request a new session CSV on the web task
                 g_sequencer.startSequence(_startupBlocks, _startupCount,
                                           HardwareConfig::startupEnterActions,
@@ -4107,7 +4107,7 @@ static void handleCommand(const OTPacket& pkt) {
         case OTCommand::STOP:
             remoteExecuted=true;
             if (ed.mode == SysMode::RUNNING || ed.mode == SysMode::STARTUP) {
-                enterShutdown();
+                enterShutdown(commandSource(pkt));
             } else if (ed.mode == SysMode::SHUTDOWN) {
                 cutCombustionAndStarterNow();
                 if (HardwareConfig::hasAfterburner) enterABShutdown();
@@ -4625,7 +4625,9 @@ static void checkStopSwitch() {
                 sizeof(ed.lastEvent) - 1);
     }
     if (_debounced && !_wasDebounced) {
-        handleCommand({OTCommand::STOP});
+        OTPacket stop{OTCommand::STOP};
+        stop.switchInput = true;
+        handleCommand(stop);
         strncpy(ed.lastEvent, "Stop switch activated", sizeof(ed.lastEvent) - 1);
     }
     _wasDebounced = _debounced;
@@ -4699,7 +4701,9 @@ static void checkStartSwitch(bool stopHandled) {
         // Only send START command in STANDBY — in RUNNING the hold logic below handles it.
         // FAULT: push anyway so handleCommand reports the block reason on the dashboard.
         if (ed.mode == SysMode::STANDBY || ed.mode == SysMode::FAULT) {
-            CommandQueue::push({ OTCommand::START });
+            OTPacket start{OTCommand::START};
+            start.switchInput = true;
+            CommandQueue::push(start);
         }
     }
 
@@ -4943,8 +4947,8 @@ void setup() {
     g_sequencer.setCallbacks(sequenceComplete, enterAbortStandby, sequenceFaulted);
     g_abSequencer.setCallbacks(abSequenceDone, abSequenceAbort, abSequenceFault);
     g_abSequencer.setAfterburnerContext(true);
-    g_safety.begin(enterShutdown, enterFaultShutdown);
-    RulesEngine::begin(enterShutdown, [](const char* code) {
+    g_safety.begin(enterFaultShutdown);
+    RulesEngine::begin([](const char* controller) { enterShutdown("controller", controller); }, [](const char* code) {
         g_safety.setExternalFault(code);
         enterFaultShutdown();
     });

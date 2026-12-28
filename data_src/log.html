@@ -108,8 +108,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   </div>
   <div class="tab-strip log-tabs">
     <button class="tab-btn active" id="tab-summary" aria-pressed="true" aria-controls="pane-summary" onclick="showTab('summary')" title="Completed engine runs and their outcomes.">Runs</button>
-    <button class="tab-btn" id="tab-events" aria-pressed="false" aria-controls="pane-events" onclick="showTab('events')" title="Detailed event and fault records from the ECU.">Events</button>
     <button class="tab-btn" id="tab-session" aria-pressed="false" aria-controls="pane-session" onclick="showTab('session')" title="Per-run CSV recordings and logging settings.">Graphs</button>
+    <button class="tab-btn" id="tab-events" aria-pressed="false" aria-controls="pane-events" onclick="showTab('events')" title="Detailed event and fault records from the ECU.">Events</button>
   </div>
   <p id="log-count" class="log-event-count"></p>
 
@@ -402,6 +402,13 @@ function logBlockName(value) {
   return /^custom_/.test(value) ? 'Custom step' : sequenceBlockLabel(value);
 }
 
+// Who asked for a start or a normal stop. Records from older firmware do not say.
+function requestSource(e) {
+  const name = e?.name ? ' “' + e.name + '”' : '';
+  return {web:'from the web page', mavlink:'over MAVLink', switch:e?.ev === 'START_ATTEMPT' ? 'with the start switch' : 'with the stop switch',
+    controller:'by controller' + name, input:'by input' + name}[e?.by] || '';
+}
+
 function stepResult(e) {
   const wait = e.res === 'wait_abort' || e.res === 'wait_fault';
   if (wait && e.detail?.includes(' | Target ')) return 'Timed out';
@@ -439,7 +446,7 @@ function runTimeline(run) {
     }
     const title = e.ev === 'BLOCK_ENTER' || e.ev === 'BLOCK_EXIT'
       ? escapeHtmlText(e.label || logBlockName(e.block)) : evBadge(e.ev,e);
-    const detail = end?.detail || e.desc || (e.code && logFaultName(e.code));
+    const detail = end?.detail || e.desc || requestSource(e) || (e.code && logFaultName(e.code));
     return `<div class="run-line"><time>${time}</time><div><b>${title}</b>${detail?`<small>${escapeHtmlText(detail)}</small>`:''}</div><span class="${tone}">${escapeHtmlText(result)}</span></div>`;
   }).join('');
 }
@@ -457,12 +464,12 @@ function formatDetails(entry) {
            `${escapeHtmlText(entry.old)} (normal max ${escapeHtmlText(entry.new)}) — value kept as loaded</span>`;
   }
   return Object.entries(entry)
-    .filter(([k]) => !['t','ev','label','res'].includes(k))
+    .filter(([k]) => !['t','ev','label','res'].includes(k) && !(k === 'name' && entry.by))
     .map(([k, v]) => {
-      const labels = {block:'Step', oilP:'Oil pump (%)', abP:'Afterburner pump (%)', prop:'Propeller pitch (%)', bc:'Boot', maxTot:'Peak TOT (°C)', maxTit:'Peak TIT (°C)', minOil:'Lowest oil pressure (bar)', n1:'N1 (RPM)', n1Rpm:'N1 (RPM)', n2:'N2 (RPM)', n2Rpm:'N2 (RPM)',
+      const labels = {block:'Step', by:'Requested', oilP:'Oil pump (%)', abP:'Afterburner pump (%)', prop:'Propeller pitch (%)', bc:'Boot', maxTot:'Peak TOT (°C)', maxTit:'Peak TIT (°C)', minOil:'Lowest oil pressure (bar)', n1:'N1 (RPM)', n1Rpm:'N1 (RPM)', n2:'N2 (RPM)', n2Rpm:'N2 (RPM)',
         thr:'Fuel demand (%)', runS:'Running time (s)', maxN1:'Peak N1 (RPM)', maxN2:'Peak N2 (RPM)',
         tot:'TOT (°C)', totDegC:'TOT (°C)', tit:'TIT (°C)', titDegC:'TIT (°C)', oil:'Oil pressure (bar)', oilBar:'Oil pressure (bar)'};
-      const shown = k === 'block' ? entry.label || logBlockName(v) : k === 'reason' ? readableLogName(v) : v;
+      const shown = k === 'block' ? entry.label || logBlockName(v) : k === 'reason' ? readableLogName(v) : k === 'by' ? requestSource(entry) || v : v;
       return `<span style="color:var(--dim)" title="${escapeHtmlText(k)}">${escapeHtmlText(labels[k] || readableLogName(k))}:</span> <span title="${escapeHtmlText(v)}">${escapeHtmlText(shown)}</span>`;
     })
     .join('&ensp;');
@@ -581,7 +588,12 @@ function renderSummary(runs, eventCount = 0) {
 
     let outClass, outLabel;
     switch (r.outcome) {
-      case 'NORMAL_SHUTDOWN': outClass = 'ok';      outLabel = '✓ Normal shutdown'; break;
+      case 'NORMAL_SHUTDOWN': outClass = 'ok';      {
+        const stop = r.events.at(-1), source = requestSource(stop);
+        const started = r.runS !== null && r.runS > 0 || r.events.some(e => e.ev === 'RUNNING_ENTRY');
+        outLabel = (started ? '✓ Stopped' : '✓ Stopped during startup') + ' ' + (source || 'normally');
+        break;
+      }
       case 'FAULT': {
         outClass = 'fault';
         // Find the FAULT event (not FAULT_SHUTDOWN) to show sensor values at fault time
@@ -605,8 +617,9 @@ function renderSummary(runs, eventCount = 0) {
     }
 
     const stats = [
-      ['Started after boot',fmtDuration(r.tStart)], [r.runS !== null ? 'Running time' : 'Duration',dur],
-      ['Peak N1',n1Str], ['Peak N2',n2Str], ['Peak TOT',totStr], ['Peak TIT',titStr]
+      [r.runS !== null ? 'Running time' : 'Duration',dur],
+      ['Peak N1',n1Str], ['Peak N2',n2Str], ['Peak TOT',totStr], ['Peak TIT',titStr],
+      ['Started',fmtDuration(r.tStart)+' after power-on']
     ].filter(([,v])=>v !== '—').map(([label,v])=>
       `<div class="run-stat"><div class="run-stat-label">${label}</div><div class="run-stat-val">${escapeHtmlText(v)}</div></div>`).join('');
 

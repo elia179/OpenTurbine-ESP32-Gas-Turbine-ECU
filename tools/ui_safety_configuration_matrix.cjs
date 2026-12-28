@@ -41,12 +41,15 @@ const {chromium,firefox,webkit}=require('playwright');
       const expected={n1:fitted('n1_speed'),n2:fitted('n2_speed'),egt:fitted('tot')||fitted('tit'),p1:fitted('p1_pressure'),p2:fitted('p2_pressure'),torque:fitted('torque')};
       for(const [key,available] of Object.entries(expected)){
        const card=group.querySelector(`[data-protection="${key}"]`),hidden=card.classList.contains('filter-hidden');
-       check(hidden===(mode==='configured'&&!available),item.name+'/'+mode+': card '+key);
+       // A shutdown left on without its sensor stays visible, says why, and can be turned off.
+       const orphan=card.querySelector('[data-safety-available="false"]:has(input:checked)');
+       check(hidden===(mode==='configured'&&!available&&!orphan),item.name+'/'+mode+': card '+key);
+       if(orphan)check(!available&&orphan.textContent.includes('Not available: ')&&!orphan.querySelector('input').disabled,item.name+': enabled protection without hardware '+key);
        check(menuCards().includes(card)===!hidden,item.name+': menu/card mismatch '+key);checks++;
       }
       for(const input of group.querySelectorAll('.cfg-field[data-hardware-unavailable="1"] input[type="checkbox"]')){check(input.checked||input.disabled,item.name+': unfitted activation editable '+input.id);checks++;}
       if(mode==='configured')for(const field of group.querySelectorAll('.cfg-field[data-hardware-unavailable="1"]')){check(field.classList.contains('filter-hidden'),item.name+': unavailable field visible '+field.dataset.key);checks++;}
-      for(const part of group.querySelectorAll('.protection-part:not(.filter-hidden),.startup-trip-card:not(.filter-hidden)')){check(!!part.querySelector('.cfg-field:not(.filter-hidden)'),item.name+': empty subsection');checks++;}
+      for(const part of group.querySelectorAll('.protection-part:not(.filter-hidden),.startup-trip-card:not(.filter-hidden)')){check(!!part.querySelector('.cfg-field:not(.filter-hidden),[data-safety-available="false"] input:checked'),item.name+': empty subsection');checks++;}
       check(document.querySelector('#cf-rh_jt').closest('.cfg-field').dataset.hardwareUnavailable===String(!(fitted('n1_speed')||fitted('n2_speed'))?1:0),item.name+': RPM-health availability');
       if(item.name.includes('oil switch')&&mode==='configured'){
        const key='low_oil',card=group.querySelector(`[data-protection="${key}"]`);

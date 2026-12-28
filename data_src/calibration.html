@@ -769,7 +769,7 @@ function refreshCalibrationJump() {
       label: (row.dataset.calLabel || row.querySelector('.sensor-name')?.textContent || row.id)
         .replace(/\s+/g, ' ').trim()
     }));
-  const keyHint={'fuelpump-min-cal-row':'Minimum reliable output','esc-calibration':'Pulse range and ESC endpoints'};
+  const keyHint={'fuelpump-min-cal-row':'Minimum reliable output','esc-calibration':'Teach the ESC its stop and full-power pulses'};
   const groups = new Map();
   for (const {id,label} of rows) {
     const row=document.getElementById(id),title=row.querySelector(':scope > .sensor-name');
@@ -1919,30 +1919,35 @@ function renderEscCalibration(hw) {
   card.className = 'sensor-row';
   card.id = 'esc-calibration';
   card.innerHTML = `<div class="sensor-name">ESC calibration</div><div class="esc-body">
+    <p class="esc-note">Send each pulse in the order your ESC manual gives, and wait for its beeps or lights before the next one.</p>
     <div class="esc-grid">
       <label>Output<select data-esc="output" title="Servo PWM output to calibrate."></select></label>
-      <label>Stop / neutral (µs)<input data-esc="stop" type="number" min="500" max="2500" title="Pulse at 0% demand."></label>
-      <label>Full forward (µs)<input data-esc="forward" type="number" min="500" max="2500" title="Pulse at 100% demand."></label>
-      <button type="button" data-esc="save">Save range</button>
-    </div>
-    <details><summary>Teach ESC endpoints</summary>
       <label>Pulse order<select data-esc="preset" title="Use the order in your ESC manual."><option value="hl">High → Low</option>
       <option value="hlm">High → Low → Mid</option><option value="mhl">Mid → High → Low</option></select></label>
-      <div data-esc="rows"></div><button type="button" data-esc="add">+ Step</button>
-      <p class="esc-note">The motor may start during calibration. Make sure it can run safely before sending a pulse.</p>
-      <div class="wiz-buttons"><button type="button" class="primary" data-esc="next" style="">Start teaching</button>
-      <button type="button" data-esc="cancel" disabled>End test</button></div>
-    </details><p data-esc="status" role="status"></p></div>`;
+    </div>
+    <div data-esc="rows"></div><button type="button" data-esc="add">+ Step</button>
+    <p class="esc-note esc-warn">The motor may start during calibration. Make sure it can run safely before sending a pulse.</p>
+    <div class="wiz-buttons"><button type="button" class="primary" data-esc="next">Start teaching</button>
+    <button type="button" data-esc="cancel" disabled>End test</button></div>
+    <p data-esc="status" role="status"></p>
+    <details><summary>Pulse range <span data-esc="range"></span></summary>
+      <p class="esc-note">What the ECU sends at 0% and 100%. This is the same setting as on the output’s <a href="/hardware.html#hardware-outputs-panel">Hardware card</a>.</p>
+      <div class="esc-grid">
+      <label>Stop / neutral (µs)<input data-esc="stop" type="number" min="500" max="2500" title="Pulse at 0% demand."></label>
+      <label>Full forward (µs)<input data-esc="forward" type="number" min="500" max="2500" title="Pulse at 100% demand."></label>
+      <button type="button" data-esc="save">Save range</button></div>
+    </details></div>`;
   const field = name => card.querySelector(`[data-esc="${name}"]`);
   const output = field('output'), preset = field('preset'), rows = field('rows');
   const stop = field('stop'), forward = field('forward'), next = field('next'), cancel = field('cancel');
   const status = field('status'), save = field('save');
   const labels = {h:'High',l:'Low',m:'Mid',x:'Pulse'};
   const pulseValid = value => Number.isInteger(value) && value >= 500 && value <= 2500;
-  let selected, steps, session, index = -1, busy = false, timer;
+  let selected, steps, loaded, session, index = -1, busy = false, timer;
   outputs.forEach(c => output.add(new Option(c.name || c.id, c.id)));
   function sync() {
     const running = !!session;
+    [...rows.children].forEach((row,i)=>row.classList.toggle('active',running && i===index-1));
     for (const control of [output, preset, stop, forward, field('add'), save, ...rows.querySelectorAll('input,button')])
       control.disabled = running || busy;
     if (steps.length === 1) rows.querySelector('.step-grip').disabled = true;
@@ -1953,7 +1958,7 @@ function renderEscCalibration(hw) {
   }
   function render() {
     rows.replaceChildren(...steps.map((step,i)=>{
-      const row=document.createElement('div'); row.className='esc-step';
+      const row=document.createElement('div'); row.className='esc-step'; row.dataset.step=i+1;
       row.innerHTML=`<label>${labels[step.kind]} (µs)<input type="number" min="500" max="2500" title="Pulse for this step."></label>
         <button type="button" class="step-grip"></button><button type="button" aria-label="Remove step ${i+1}">×</button>`;
       const input=row.querySelector('input');
@@ -1970,16 +1975,20 @@ function renderEscCalibration(hw) {
     const centered = preset.value.length === 3, savedStop = stop.valueAsNumber;
     const values = {h:forward.valueAsNumber,l:centered?(selected.invert?2000:1000):savedStop,m:Math.abs(savedStop-1500)<=200?savedStop:1500};
     steps = [...preset.value].map(kind=>({kind,us:values[kind]}));
+    loaded=JSON.stringify(steps);
     render();
   }
   output.onchange=()=>{
     selected=outputs.find(row=>row.id===output.value);
     stop.value=selected.invert?selected.max:selected.min;
     forward.value=selected.invert?selected.min:selected.max;
+    field('range').textContent=`${stop.value} to ${forward.value} µs`;
     preset.value=Math.abs(stop.valueAsNumber-1500)<=200?'hlm':'hl';
     loadSteps();
   };
   preset.onchange=loadSteps;
+  // Steps follow the range until the user edits them.
+  stop.onchange=forward.onchange=()=>{if(JSON.stringify(steps)===loaded)loadSteps();};
   field('add').onclick=()=>{steps.push({kind:'x',us:1500});render();};
   const send = (identity,pulse)=>postCalCommand({...identity,cmd:'SERVO_CAL_PULSE',fParam:pulse});
   async function end() {
@@ -2021,7 +2030,7 @@ function renderEscCalibration(hw) {
     const {data}=await window.OTSaveHardwarePatch({channel_registry_calibration:{direction:'servo',id:selected.id,
       min:Math.min(zero,full),max:Math.max(zero,full),invert:zero>full,_capture:{ecu_id:ecu,boot_count:boot}}},'',null,ecu,boot);
     if(data.reboot) window.OTShowRebootOverlay?.({returnPath:'/calibration.html#esc-calibration',expectedEcu:ecu});
-    else status.textContent='Saved.';
+    else {status.textContent='Saved.';field('range').textContent=`${zero} to ${full} µs`;}
   });
   output.onchange();
   document.getElementById('fuelpump-min-cal-row').after(card);

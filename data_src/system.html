@@ -847,7 +847,12 @@ function _updateWorkspaceState() {
   const saveCount = document.getElementById('save-change-count');
   const discard = document.getElementById('btn-discard');
   const save = document.getElementById('btn-save');
-  if (state) state.textContent = count ? `${count} unsaved` : 'Saved';
+  if (state) {
+    // "Saved" is shown only after a save the ECU confirmed, until the next edit.
+    if (count) sessionStorage.removeItem('ot_saved');
+    state.textContent = count ? `${count} unsaved` : 'Saved';
+    state.dataset.state = count ? 'dirty' : Date.now() - Number(sessionStorage.getItem('ot_saved')) < 6e4 ? 'saved' : 'clean';
+  }
   if (saveCount) saveCount.textContent = count ? `${count} unsaved change${count === 1 ? '' : 's'}` : 'No unsaved changes';
   if (discard) discard.disabled = _cfgSavePending || !count;
   if (save) save.disabled = _cfgSavePending || isLocked || !count;
@@ -879,13 +884,15 @@ function applyView() {
     if (show) visibleFields++;
   });
 
+  // A protection that is on but cannot work stays in view.
+  const shownSafety='[data-safety-available="true"],[data-safety-available="false"] input:checked';
   document.querySelectorAll('.cfg-section').forEach(section => {
     const fields = Array.from(section.querySelectorAll('.cfg-field'));
     const count = fields.filter(field => !field.classList.contains('filter-hidden')).length;
     const featureHidden = section.dataset.forceHidden === '1' ||
       section.dataset.hardwareUnavailable === '1';
     const hiddenBench = ['tools-primary-section','tools-accessory-section','tools-ab-section'].includes(section.id) && _workspaceFilter !== 'configured' && _workspaceFilter !== 'explore' && !search;
-    const availableSafety=!!section.querySelector('[data-safety-available="true"]')&&!search&&_workspaceFilter!=='changed';
+    const availableSafety=!!section.querySelector(shownSafety)&&!search&&_workspaceFilter!=='changed';
     const hideUnavailableFeature = featureHidden && _workspaceFilter !== 'explore' && !search;
     const alwaysVisible = section.dataset.alwaysVisible === '1' &&
       (_workspaceFilter !== 'changed' || _controllerRulesDirty || _controllerHardwareDirty);
@@ -904,7 +911,7 @@ function applyView() {
 
   document.querySelectorAll('.protection-card').forEach(card => {
     const count = card.querySelectorAll('.cfg-field:not(.filter-hidden)').length;
-    const availableToggle=card.querySelector('[data-safety-available="true"]');
+    const availableToggle=card.querySelector(shownSafety);
     const switchOnly=!!availableToggle&&!_searchQuery&&_workspaceFilter!=='changed';
     card.classList.toggle('filter-hidden', count === 0&&!switchOnly);
     if ((_searchQuery || _workspaceFilter === 'changed') && count) card.open = true;
@@ -912,7 +919,7 @@ function applyView() {
 
   // Nested layouts follow the same filtered fields as their cards.
   for(const part of document.querySelectorAll('[data-group="safety"] .protection-part,[data-group="safety"] .startup-trip-card')){
-    part.classList.toggle('filter-hidden',!part.querySelector('.cfg-field:not(.filter-hidden)')&&!part.querySelector('[data-safety-available="true"]'));
+    part.classList.toggle('filter-hidden',!part.querySelector('.cfg-field:not(.filter-hidden)')&&!part.querySelector(shownSafety));
   }
   for(const grid of document.querySelectorAll('[data-group="safety"] .cfg-grid,[data-group="safety"] .startup-trip-grid'))
     grid.classList.toggle('filter-hidden',!grid.querySelector('.cfg-field:not(.filter-hidden)'));
@@ -1261,21 +1268,9 @@ function renderForm(preserveControllerOpenState = true) {
     const level = f.basic ? 'essential' : 'advanced';
     const searchText = `${f.key} ${fieldLabel} ${fieldDesc} ${sec.title} ${sec.sectionNote || ''} ${group.title}`.toLowerCase();
     if(f.protectionToggle)return `<div class="cfg-field protection-enable" title="${_escHtml(fieldDesc)}" data-key="${f.key}" data-level="essential" data-search="${_escHtml(searchText)}"><label><span class="cfg-label">${_escHtml(fieldLabel)}</span>${inp}<b data-toggle-state>${val?'ON':'OFF'}</b></label></div>`;
-    const dashboardNote={
-      rpm_limit:'Dashboard: sets the N1 bar scale and warning colours. Enabling overspeed shutdown also shows the red marker.',
-      n2_rpm_limit:'Dashboard: sets the N2 bar scale and warning colours. Enabling overspeed shutdown also shows the red marker.',
-      tot_limit:'Dashboard: sets the normal TOT bar scale, warning colours and shutdown marker. Startup protection can use a separate limit.',
-      sf_tit:'Dashboard: sets the normal TIT bar scale, warning colours and shutdown marker. Startup protection can use a separate limit.',
-      sf_ot:'Dashboard: sets the oil-temperature bar scale, warning colours and shutdown marker.',
-      sf_p1t:'Dashboard: sets the pressure bar scale, warning colours and limit marker. Zero uses auto range; shutdown off keeps the advisory.',
-      sf_p2t:'Dashboard: sets the pressure bar scale, warning colours and limit marker. Zero uses auto range; shutdown off keeps the advisory.',
-      sf_tqt:'Dashboard: sets the torque bar scale, warning colours and limit marker. Zero uses auto range; shutdown off keeps the advisory.',
-      sf_st:'Dashboard: sets the TOT/TIT startup reference while this trip and the separate startup guard are enabled.',
-      sf_sd:'Dashboard startup reference when this trip and the startup guard are enabled and the immediate trip is off.',
-      oil_rm:'Dashboard low-oil-pressure warning reference; the maximum display range is separate.',
-      sf_fp:'Dashboard low-fuel-pressure warning reference; the maximum display range is separate.',
-      sf_bv:'Dashboard low-voltage warning reference; the maximum display range is separate.'
-    }[f.key];
+    const dashboardNote=/^(rpm_limit|n2_rpm_limit|tot_limit|sf_(tit|ot|p1t|p2t|tqt))$/.test(f.key)?'Also sets the Dashboard bar and its warning colours, even with shutdown off.'
+      :/^sf_s[td]$/.test(f.key)?'Also sets the Dashboard temperature bar during Startup.'
+      :/^(oil_rm|sf_fp|sf_bv)$/.test(f.key)?'Also sets the Dashboard warning, even with shutdown off.':'';
     return `<div class="cfg-field"${wid} data-key="${f.key}" data-level="${level}" data-search="${_escHtml(searchText)}">
       <div class="cfg-field-head"><div class="cfg-label">${_escHtml(fieldLabel)}${unitSuffix}</div>
         ${level === 'advanced' ? '<span class="field-level">Advanced</span>' : ''}</div>
@@ -3157,7 +3152,7 @@ document.addEventListener('ot-ready', () => {
       _controllerHardwareDirty = true;
       _markDirty();
       const badge = document.getElementById('cfg-state-badge');
-      if (badge) badge.textContent = 'Review migrated controls';
+      if (badge) { badge.textContent = 'Review migrated controls'; badge.dataset.state = 'dirty'; }
     }
     applyView();
     hookValidation();

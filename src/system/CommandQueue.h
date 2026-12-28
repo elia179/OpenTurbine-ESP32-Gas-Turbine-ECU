@@ -61,8 +61,14 @@ struct OTPacket {
     int       iParam = 0;
     uint32_t  requestId = 0;
     bool remote = false; // request requires a core result for the MAVLink operation
+    bool switchInput = false; // physical START or STOP input; otherwise the web page
     uint32_t expiresAtMs = 0; // remote queued operations cannot survive a long loop stall
 };
+
+// Recorded with each start and normal stop so the Log can say who asked.
+inline const char* commandSource(const OTPacket& pkt) {
+    return pkt.remote ? "mavlink" : pkt.switchInput ? "switch" : "web";
+}
 
 using CommandHandler = void(*)(const OTPacket&);
 

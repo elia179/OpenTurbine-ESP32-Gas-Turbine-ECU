@@ -194,17 +194,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   </section>
 
   <!-- Post-run summary (auto-populated after each run, dismissed by user) -->
-  <section id="run-summary-card" style="display:none;margin-bottom:1rem">
-    <div class="card" style="padding:.75rem 1rem;border-color:var(--border)">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.5rem">
+  <section id="run-summary-card" style="display:none">
+    <div class="card">
+      <div class="run-summary-head">
         <a class="label" id="run-summary-title" href="/log.html#latest" title="View latest run in Log">Last Run Summary</a>
-        <button onclick="dismissRunSummary()" style="background:none;border:none;color:var(--dim);cursor:pointer;font-size:1.1rem;padding:0;line-height:1" title="Dismiss">×</button>
+        <button onclick="dismissRunSummary()" title="Dismiss" aria-label="Dismiss run summary">×</button>
       </div>
-      <div id="run-summary-stats" style="display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;font-size:.83rem;margin-bottom:.5rem"></div>
-      <div id="run-summary-timeline" style="display:none;margin-top:.4rem">
-        <div style="font-size:.8rem;color:var(--dim);margin-bottom:.3rem">Sequence</div>
-        <div id="run-summary-timeline-strip" style="display:flex;flex-wrap:wrap;gap:.3rem"></div>
-      </div>
+      <div id="run-summary-stats"></div>
+      <details id="run-summary-timeline"><summary></summary><div id="run-summary-timeline-strip"></div></details>
     </div>
   </section>
 
@@ -478,8 +475,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
   <!-- Custom arrangement appears only after the user chooses Arrange cards. -->
-  <section id="dashboard-custom-section" class="telemetry-group" hidden>
-    <div class="telemetry-group-title">Your dashboard</div>
+  <section id="dashboard-custom-section" class="telemetry-group" aria-label="Your dashboard" hidden>
     <div class="dashboard-arrange-hint">Drag a card by its grip to change order; arrow keys also work. Saved in this browser.</div>
     <div id="dashboard-custom-cards" class="grid-2 telemetry"></div>
   </section>
@@ -535,9 +531,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="oil-sub dashboard-card-warning dashboard-status-slot" id="standby-oil-feed-note" style="visibility:hidden;color:var(--accent)" title="Windmilling protection is running the oil pump because a shaft is still turning while the engine is in standby.">● windmilling oil protection active</div>
       <details class="command-details dashboard-card-details"><summary>Command details</summary><div class="oil-sub" id="oil-command-details">Owner unavailable</div></details>
     </div>
-    <div class="card small" id="last-event-card" style="grid-column:1/-1" title="Most recent state transition or ECU event. Full event history with timestamps is available on the Log page.">
-      <div class="label">Last Event</div>
-      <div class="last-event-val" id="last-event">—</div>
+    <div class="card small" id="last-event-card" style="grid-column:1/-1" title="Events seen by this browser, newest first. Every recorded event is on the Log page.">
+      <div class="label">Latest events</div>
+      <div class="last-event-val"><span id="last-event">—</span><time id="last-event-at"></time></div>
+      <ul id="event-history"></ul>
     </div>
     <div class="card small" id="uptime-card" title="Time since the ECU last started or restarted.">
       <div class="label">Uptime</div>

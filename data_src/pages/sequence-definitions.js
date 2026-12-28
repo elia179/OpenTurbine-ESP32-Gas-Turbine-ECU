@@ -24,7 +24,7 @@ document.addEventListener('ot-ready', function () {
 // timeout_action: 'fault'|'abort'|'continue'|null
 function finalCheckBounds(lowerKey, upperKey, label, sensor, unit, min, max, lowerDefault, lowerVisible = () => true) {
   return [[lowerKey, 'Minimum', lowerDefault], [upperKey, 'Maximum', null]].map(([key, limit, def]) => ({
-    key, label:`${limit} accepted ${label}`, type:'float', min, max, step:'any', def,
+    key, label:limit, type:'float', min, max, step:'any', def,
     ...(unit === 'temp' ? {unitType:'temp'} : {unit}),
     configKey:key, optional:true, visibleIf:sensor.visibleIf,
     showWhen:vals => !!vals['SafetyHold.' + sensor.key] && (key !== lowerKey || lowerVisible(vals))
@@ -86,7 +86,7 @@ const BLOCKS = {
     ]
   },
   StarterSpin: {
-    label:'Set Starter', type:'while', badgeClass:'badge-while',
+    label:'Spin Up Starter', type:'while', badgeClass:'badge-while',
     visibleIf: hw => actuatorEnabled('starter') && sensorEnabled('n1_rpm'),
     condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} ≥ ${sequenceRpm(hw.pre_ign_rpm ?? 5000)}`,
     timeout_action:'fault',
@@ -99,11 +99,20 @@ const BLOCKS = {
         msg: 'Warning: No N1 RPM sensor - block cannot verify target RPM. It will run for the full timeout, then FAULT SHUTDOWN. Enable bench mode for timer-only testing.' },
     ],
     params:[
+      {key:'pre_ign_rpm',        label:'N1 target', unit:'rpm', type:'float', min:0, max:50000, step:100, def:5000, configKey:'pre_ign_rpm',
+        visibleIf: hw => sensorEnabled('n1_rpm'),
+        desc:'This block completes when N1 exceeds this speed. A target of 0 accepts healthy N1 without requiring positive speed. Starter demand carries forward, including into Running. Add a cut action if the starter should disengage before Running. Without healthy N1 feedback it runs to timeout and causes a fault shutdown.'},
       {key:'starter_demand',      label:'Starter demand',unit:'%',   type:'float', min:0,   max:100,   step:1,   def:60,    configKey:'starter_demand',
         visibleIf: hw => actuatorHasProportionalOutput('starter')},
-      {key:'ramp_pct_per_s',     label:'Starter acceleration (ramp rate)', unit:'%/s', type:'float', min:0, max:200, step:5, def:30, configKey:'ramp_pct_per_s',
+      {key:'ramp_pct_per_s',     label:'Starter ramp', unit:'%/s', type:'float', min:0, max:200, step:5, def:30, configKey:'ramp_pct_per_s',
         visibleIf: hw => actuatorHasProportionalOutput('starter'),
         desc:'Limits how quickly Starter Spin reaches its requested demand. Example: 30%/s reaches 60% in 2 seconds. Set 0 for an immediate step. STOP and FAULT always cut the starter immediately.'},
+      {key:'oil_startup_min_bar',label:'Minimum oil pressure before ignition', unit:'bar', type:'float', min:0, max:20, step:0.1, def:1.5,
+        visibleIf: hw => sensorEnabled('oil_press'), configKey:'oil_startup_min_bar',
+        desc:'Same setting as in Build Oil Pressure.'},
+      {key:'starter_timeout_ms', label:'Timeout',       unit:'ms',  type:'int',   min:1000,max:60000, step:500, def:8000,
+        configKey:'starter_timeout_ms',
+        desc:'Maximum spin time before fault shutdown. Bench Mode is the only mode where this timeout completes without verified N1 feedback.'},
       {key:'pulsed_assist_enabled', label:'Use pulsed low-speed assist', type:'bool', def:false, configKey:'pulsed_assist_enabled',
         visibleIf: hw => actuatorHasProportionalOutput('starter'),
         desc:'Optional engagement aid for Bendix-drive, splined-coupling, and similar starters. Pulses stop at the selected N1 speed, then the normal ramp takes over.'},
@@ -119,15 +128,6 @@ const BLOCKS = {
       {key:'pulsed_assist_off_ms', label:'Assist pulse OFF time', unit:'ms', type:'int', min:1, max:60000, step:10, def:250, configKey:'pulsed_assist_off_ms',
         visibleIf: hw => actuatorHasProportionalOutput('starter'),
         showWhen: vals => !!vals['StarterSpin.pulsed_assist_enabled']},
-      {key:'pre_ign_rpm',        label:'Pre-ignition N1 target', unit:'rpm', type:'float', min:0, max:50000, step:100, def:5000, configKey:'pre_ign_rpm',
-        visibleIf: hw => sensorEnabled('n1_rpm'),
-        desc:'This block completes when N1 exceeds this speed. A target of 0 accepts healthy N1 without requiring positive speed. Starter demand carries forward, including into Running. Add a cut action if the starter should disengage before Running. Without healthy N1 feedback it runs to timeout and causes a fault shutdown.'},
-      {key:'starter_timeout_ms', label:'Timeout',       unit:'ms',  type:'int',   min:1000,max:60000, step:500, def:8000,
-        configKey:'starter_timeout_ms',
-        desc:'Maximum spin time before fault shutdown. Bench Mode is the only mode where this timeout completes without verified N1 feedback.'},
-      {key:'oil_startup_min_bar',label:'Minimum oil pressure before ignition', unit:'bar', type:'float', min:0, max:20, step:0.1, def:1.5,
-        visibleIf: hw => sensorEnabled('oil_press'), configKey:'oil_startup_min_bar',
-        desc:'Shared with OilPrime arm threshold - both use the same config value.'},
     ]
   },
   FuelOpen: {
@@ -138,7 +138,7 @@ const BLOCKS = {
     params:[]
   },
   FlameConfirm: {
-    label:'Wait for Flame Signal', type:'while', badgeClass:'badge-while',
+    label:'Wait for Flame', type:'while', badgeClass:'badge-while',
     visibleIf: hw => sensorEnabled('flame'),
     condition: hw => `Until ${hw.flame_required_count ?? 3} ${sequenceSensorLabel('flame','flame')} detections`,
     timeout_action:'abort',
@@ -159,7 +159,7 @@ const BLOCKS = {
     ]
   },
   TempConfirm: {
-    label:'Wait for Temperature Threshold', type:'while', badgeClass:'badge-while',
+    label:'Wait for Temperature', type:'while', badgeClass:'badge-while',
     visibleIf: hw => sensorEnabled('tot') || sensorEnabled('tit'),
     condition: hw => `Until ${sequenceTemperatureLabel()} ≥ ${fmtSeqTemp(hw.temp_confirm_target ?? 200)}`,
     timeout_action:'abort',
@@ -223,7 +223,7 @@ const BLOCKS = {
   SafetyHold: {
     label:'Final Startup Checks', type:'check', badgeClass:'badge-check',
     visibleIf: anyFinalCheckSensorFitted,
-    condition: hw => `Stable for ${hw.safety_hold_ms ?? 1000} ms`,
+    condition: hw => `Until stable for ${seqRound((hw.safety_hold_ms ?? 1000) / 1000)} s`,
     timeout_action:'fault',
     desc:'Use this near the end of startup to confirm the engine is ready for Running. Select the fitted sensors that must pass before the sequence moves on.',
     hwWarnings:[
@@ -378,7 +378,7 @@ const BLOCKS = {
   },
   // ------ Shutdown blocks ---------------------------------------------------------------------------------------------------------------------------------------------------------------
   ImmediateCut: {
-    label:'Immediate Fuel and Ignition Cut', type:'action', badgeClass:'badge-action',
+    label:'Cut Fuel and Ignition', type:'action', badgeClass:'badge-action',
     condition: null, timeout_action:null,
     desc:'Immediately removes main, start, and afterburner fuel demand; closes fuel valves; and turns off ignition and starter outputs. Use as the first emergency-shutdown action.',
     params:[]
@@ -418,42 +418,42 @@ const BLOCKS = {
         msg: 'Warning: Cooldown EGT target is at or above the selected engine-temperature shutdown limit. Cooldown may complete immediately while the turbine is still hot; use a verified bearing/storage-safe target.' },
     ],
     params:[
-      {key:'tot_cooldown_target',       label:'EGT target',              unitType:'temp', type:'float',min:0, max:100000, step:10, def:150, configKey:'tot_cooldown_target'},
+      {key:'tot_cooldown_target',       label:'Temperature target',              unitType:'temp', type:'float',min:0, max:100000, step:10, def:150, configKey:'tot_cooldown_target'},
       {key:'cooldown_timeout_ms',       label:'Timeout',                 unit:'ms', type:'int',  min:10000,max:600000, step:10000, def:60000, configKey:'cooldown_timeout_ms'},
-      {key:'cooldown_skip_hold_ms',     label:'Manual skip hold',        unit:'ms', type:'int',  min:500,  max:30000,  step:500,   def:1000,  configKey:'cooldown_skip_hold_ms',
-        desc:'Hold START and STOP together for this long while this card is active to continue to the next shutdown step.'},
+      {key:'cooldown_use_oil_pump',     label:'Run oil pump',                       type:'bool',                                  def:true,   configKey:'cooldown_use_oil',
+        visibleIf: hw => actuatorEnabled('oil_pump'),
+        desc:'On by default. Turn it off if oil is supplied independently or this step does not need the pump.'},
+      {key:'cooldown_oil_pressure_bar', label:'Oil pressure target',     unit:'bar',type:'float',min:0.5,  max:10,     step:0.1,   def:2.0,    configKey:'cooldown_oil_pressure_bar',
+        visibleIf: hw => actuatorEnabled('oil_pump') && sensorEnabled('oil_press'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump']},
+      {key:'cooldown_oil_pct',          label:'Oil pump start / manual duty', unit:'%',  type:'float',min:0,    max:100,    step:5,     def:30,     configKey:'cooldown_oil_pct',
+        visibleIf: hw => actuatorHasProportionalOutput('oil_pump'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump'],
+        desc:'Starting duty for pressure-regulated cooldown. Also used for fixed-duty cooldown and Tools → Extra Cooldown.'},
+      {key:'cooldown_keep_oil_on_exit', label:'Keep last oil pump command', type:'bool', def:false, configKey:'cooldown_keep_oil_on_exit',
+        visibleIf: hw => actuatorEnabled('oil_pump'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump'],
+        desc:'Carries the last command, including zero, into the next step. Pressure regulation ends here. Use a later output card for a fixed coast-down command, or Wait for Complete Stop to cut oil.'},
       {key:'cooldown_use_starter',      label:'Use starter motor',                  type:'bool',                                  def:true,   configKey:'cooldown_use_starter',
         visibleIf: hw => actuatorEnabled('starter')},
       {key:'cooldown_starter_pct',      label:'Starter speed',           unit:'%',  type:'float',min:0,    max:100,    step:5,     def:40,     configKey:'cooldown_starter_pct',
         visibleIf: hw => actuatorHasProportionalOutput('starter'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_starter']},
-      {key:'cooldown_use_oil_pump',     label:'Run oil pump',                       type:'bool',                                  def:true,   configKey:'cooldown_use_oil',
-        visibleIf: hw => actuatorEnabled('oil_pump'),
-        desc:'On by default. Turn it off if oil is supplied independently or this step does not need the pump.'},
-      {key:'cooldown_keep_oil_on_exit', label:'Keep last oil pump command', type:'bool', def:false, configKey:'cooldown_keep_oil_on_exit',
-        visibleIf: hw => actuatorEnabled('oil_pump'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump'],
-        desc:'Carries the last command, including zero, into the next step. Pressure regulation ends here. Use a later output card for a fixed coast-down command, or Wait for Complete Stop to cut oil.'},
-      {key:'cooldown_oil_pct',          label:'Oil pump start / manual duty', unit:'%',  type:'float',min:0,    max:100,    step:5,     def:30,     configKey:'cooldown_oil_pct',
-        visibleIf: hw => actuatorHasProportionalOutput('oil_pump'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump'],
-        desc:'Starting duty for pressure-regulated cooldown. Also used for fixed-duty cooldown and Tools → Extra Cooldown.'},
-      {key:'cooldown_oil_pressure_bar', label:'Oil pressure target',     unit:'bar',type:'float',min:0.5,  max:10,     step:0.1,   def:2.0,    configKey:'cooldown_oil_pressure_bar',
-        visibleIf: hw => actuatorEnabled('oil_pump') && sensorEnabled('oil_press'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump']},
       {key:'cooldown_use_scavenge',     label:'Run scavenge pump',                  type:'bool',                                  def:false,  configKey:'cooldown_use_scavenge',
         visibleIf: hw => actuatorEnabled('oil_scavenge_pump')},
+      {key:'cooldown_skip_hold_ms',     label:'Manual skip hold',        unit:'ms', type:'int',  min:500,  max:30000,  step:500,   def:1000,  configKey:'cooldown_skip_hold_ms',
+        desc:'Hold START and STOP together for this long while this card is active to continue to the next shutdown step.'},
     ]
   },
   FinalStop: {
     label:'Wait for Complete Stop', type:'while', badgeClass:'badge-while',
     condition: hw => {
       const source = hw.final_stop_speed_source ?? 0;
-      if (source === 3) return 'Timed spool-down';
+      if (source === 3) return 'Timed';
       const shafts = [
         {key:'n1_rpm', label:'N1', source:0},
         {key:'n2_rpm', label:'N2', source:1}
       ].filter(shaft => source === shaft.source || (source === 2 && sensorEnabled(shaft.key)));
       if (!shafts.length || shafts.some(shaft => !sensorEnabled(shaft.key)))
-        return 'Timed spool-down (speed feedback missing)';
+        return 'Timed, speed feedback missing';
       const labels = shafts.map(shaft => sequenceSensorLabel(shaft.key, shaft.label));
-      return `Until ${labels.join(' and ')} ≤ ${hw.rpm_zero_threshold ?? 100} rpm, or timeout`;
+      return `Until ${labels.join(' and ')} ≤ ${sequenceRpm(hw.rpm_zero_threshold ?? 100)}`;
     },
     timeout_action:'continue',
     desc:'The main oil pump cuts when the selected shaft speeds reach the stop threshold or the delay expires. If required feedback is missing or unhealthy, the card waits the full delay. A fitted scavenge pump can continue afterward.',
@@ -475,7 +475,7 @@ const BLOCKS = {
   FuelPulse: {
     label:'Pulse Main Fuel Shutoff', type:'wait', badgeClass:'badge-wait',
     visibleIf: hw => actuatorEnabled('fuel_sol'),
-    condition: hw => `fuel ${hw.fuel_pulse_ms ?? 200}ms`,
+    condition: hw => `Fuel for ${seqRound((hw.fuel_pulse_ms ?? 200) / 1000)} s`,
     timeout_action:null,
     desc:'Opens the main fuel shutoff for a brief pulse to wet the atomiser or clear the dead-leg before ignition. Does NOT mark combustion as attempted - use before Igniter 1 Timed On as a pre-prime step. The shutoff closes after the pulse, then the block waits before completing.',
     params:[
@@ -504,7 +504,7 @@ const BLOCKS = {
     ]
   },
   WaitForInput: {
-    label:'Wait for External Input', type:'while', badgeClass:'badge-while',
+    label:'Wait for Input', type:'while', badgeClass:'badge-while',
     visibleIf: hw => hw.di_channels?.some(ch => ch.pin >= 0),
     condition:null,
     timeout_action:'abort',
@@ -517,11 +517,11 @@ const BLOCKS = {
     params:[]
   },
   WaitForInputOff: {
-    label:'Wait for External Input to Release', type:'while', badgeClass:'badge-while',
+    label:'Wait for Input to Release', type:'while', badgeClass:'badge-while',
     visibleIf: hw => hw.di_channels?.some(ch => ch.pin >= 0),
     condition:null,
     timeout_action:'abort',
-    desc:'Older shutdown-only input-release step. Its selected channel and timeout now belong to this card; use Wait for External Input for new steps.',
+    desc:'Older shutdown-only input-release step. Its selected channel and timeout now belong to this card; use Wait for Input for new steps.',
     hwWarnings:[
       { check: hw => hw.di_channels?.some(ch => ch.pin >= 0),
         msg: 'No digital inputs configured in Hardware. This block will never receive a switch signal.',
@@ -586,8 +586,8 @@ const BLOCKS = {
     params:[]
   },
   ABFlameConfirm: {
-    label:'Verify Afterburner Light-up', type:'while', badgeClass:'badge-while',
-    condition: () => `Until light-up evidence · ${cfg?.afterburner?.flame_timeout_ms ?? 3000} ms overall deadline`,
+    label:'Wait for Afterburner Flame', type:'while', badgeClass:'badge-while',
+    condition: () => `Until lit, within ${seqRound((cfg?.afterburner?.flame_timeout_ms ?? 3000) / 1000)} s`,
     timeout_action:'fault',
     desc:'Uses the selected light-up evidence. The overall deadline starts at the first afterburner fuel command.',
     settingsInControllers:true,
@@ -595,7 +595,7 @@ const BLOCKS = {
   },
   ABStabilize: {
     label:'Stabilize Afterburner', type:'while', badgeClass:'badge-while',
-    condition: () => `Hold ${cfg?.afterburner?.stabilize_ms ?? 1000} ms${Number(cfg?.afterburner?.stabilize_max_tot) > 0 ? '; check EGT' : ''}`,
+    condition: () => `Hold ${seqRound((cfg?.afterburner?.stabilize_ms ?? 1000) / 1000)} s${Number(cfg?.afterburner?.stabilize_max_tot) > 0 ? '; check EGT' : ''}`,
     timeout_action:'complete',
     desc:'Holds after light-up and checks the optional stabilization temperature limit. Afterburner enters Running when the light-up sequence finishes.',
     settingsInControllers:true,

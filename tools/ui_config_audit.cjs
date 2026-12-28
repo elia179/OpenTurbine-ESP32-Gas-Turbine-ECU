@@ -399,7 +399,7 @@ async function goto(page, route, waitSelector) {
     const configuredCount = await page.locator('.cfg-field').count();
     assert.ok(configuredCount > 0, 'Configured system should expose applicable settings');
     assert.match(await page.locator('#cf-lm_mt').evaluate(el => el.closest('.cfg-field')?.textContent || ''),
-      /automatically because feedback used by an enabled protection\/controller becomes unhealthy/i);
+      /the ECU does after losing a needed sensor\. A high value also allows high fuel/);
     await openConfigFinder(page);
     await page.locator('#cfg-search').fill('relight');
     assert.match(await page.locator('#cfg-result-count').textContent(), /^\d+ settings?$/);

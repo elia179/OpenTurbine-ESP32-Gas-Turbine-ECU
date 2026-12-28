@@ -69,14 +69,14 @@ const {guidedFixture,example:e}=require('./guided_build_fixture.cjs');
     };
     const field=(node,label)=>node.locator('.param-field').filter({has:page.locator('.param-label').filter({hasText:new RegExp('^(?:.* — )?'+label+'(?: \\(|$)')})}).first().locator('input,select').first();
     const oil=await add('startup','Build Oil Pressure','Wait');await fill(field(oil,'Oil pressure target'),e.oil_target_bar);await fill(field(oil,'Minimum pressure before ignition'),e.oil_min_bar);await fill(field(oil,'Timeout'),e.prime_timeout_ms);
-    const crank=await add('startup','Set Starter','Wait');await fill(field(crank,'Starter demand'),e.starter_pct);await fill(field(crank,'Pre-ignition N1 target'),e.n1_crank_rpm);await fill(field(crank,'Timeout'),e.crank_timeout_ms);
+    const crank=await add('startup','Spin Up Starter','Wait');await fill(field(crank,'Starter demand'),e.starter_pct);await fill(field(crank,'N1 target'),e.n1_crank_rpm);await fill(field(crank,'Timeout'),e.crank_timeout_ms);
     for(const [title,value]of [['Set Igniter','1'],['Set Main Fuel Metering',e.fuel_idle_pct]]){
       const node=await add('startup',title,'Action'),control=field(node,title==='Set Main Fuel Metering'?'Demand':'Command');
       if(title==='Set Main Fuel Metering')await fill(control,value);else await control.selectOption(value);
     }
-    const temp=await add('startup','Wait for Temperature Threshold','Wait');await fill(field(temp,'Target temperature'),e.tot_lightoff_c);await fill(field(temp,'Timeout'),e.lightoff_timeout_ms);
+    const temp=await add('startup','Wait for Temperature','Wait');await fill(field(temp,'Target temperature'),e.tot_lightoff_c);await fill(field(temp,'Timeout'),e.lightoff_timeout_ms);
     const checks=await add('startup','Final Startup Checks','CHECK');
-    await field(checks,'Require N1').check();await fill(field(checks,'Minimum accepted N1'),e.n1_final_min_rpm);await field(checks,'Require oil pressure').check();await field(checks,'Require engine temperature').check();await fill(field(checks,'Minimum accepted EGT'),e.tot_lightoff_c);await fill(field(checks,'Stable time required'),e.stable_ms);await fill(field(checks,'Overall timeout'),e.stable_timeout_ms);
+    await field(checks,'N1 Speed').check();await fill(field(checks.locator('[data-check-row]').filter({has:page.locator('[data-pkey=final_check_n1_enabled]')}),'Minimum'),e.n1_final_min_rpm);await field(checks,'Oil Pressure').check();await field(checks,'TOT').check();await fill(field(checks.locator('[data-check-row]').filter({has:page.locator('[data-pkey=final_check_egt_enabled]')}),'Minimum'),e.tot_lightoff_c);await fill(field(checks,'Stable time required'),e.stable_ms);await fill(field(checks,'Overall timeout'),e.stable_timeout_ms);
     for(const title of ['Set Starter','Set Igniter']){const node=await add('startup',title,'Action');if(title==='Set Starter')await fill(field(node,'Demand'),0);else await field(node,'Command').selectOption('0');}
     await add('startup','Final Startup Checks','CHECK');
     assert.equal(await page.locator('#list-startup > .block-card').count(),9);
@@ -85,7 +85,7 @@ const {guidedFixture,example:e}=require('./guided_build_fixture.cjs');
     assert.deepEqual(result.errors,[]);assert.equal(result.settings.oil.startup_min_bar,e.oil_min_bar);assert.equal(result.actions[3][0].value,e.fuel_idle_pct/100);assert.equal(result.actions[6][0].value,0);
     console.log('Build 1 nine-block Startup reproduced through the block picker and visible fields.');
     await page.getByRole('button',{name:'Shutdown',exact:true}).click();
-    for(const title of ['Immediate Fuel and Ignition Cut','Wait for Rotor to Slow','Cooldown','Wait for Complete Stop'])await add('shutdown',title);
+    for(const title of ['Cut Fuel and Ignition','Wait for Rotor to Slow','Cooldown','Wait for Complete Stop'])await add('shutdown',title);
     assert.equal(await page.locator('#list-shutdown > .block-card').count(),4);
     const sequenceWritten=page.waitForResponse(response=>new URL(response.url()).searchParams.get('source')==='sequence'&&response.request().method()==='PATCH',{timeout:30000});sequenceWritten.catch(()=>{});
     await clickSaveControls(page,'#save-btn');await sequenceWritten;

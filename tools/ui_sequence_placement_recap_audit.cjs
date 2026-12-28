@@ -100,7 +100,7 @@ const {chromium,firefox,webkit}=require('playwright');
     select(0,'continue');select(2,'fault');
     return cards().map(c=>{const el=c.querySelector('[data-wait-action]');return [el.value,el.options.length,c.querySelector('.timeout-pill').textContent]});
    });
-   assert.deepEqual(choices,[['continue',3,'Timeout: continue'],['abort',3,'Timeout: abort'],['fault',2,'Timeout: fault'],['abort',2,'Timeout: abort']]);
+   assert.deepEqual(choices,[['continue',3,'Continue after 3 s'],['abort',3,'Abort after 3 s'],['fault',2,'Fault after 5 s'],['abort',2,'Abort after 4 s']]);
    console.log(engine.name(),gzip?'gzip':'source','mouse/touch/keyboard placement, cancellation, relocation, metadata preservation, missing-block save lock, duplicate guard and command-only recap passed');
   }finally{await browser.close();}
  }

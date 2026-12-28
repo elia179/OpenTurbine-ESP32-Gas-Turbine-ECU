@@ -99,11 +99,14 @@ function revealControllerCard(card){
   };
   requestAnimationFrame(()=>{go();setTimeout(settle,150);});
 }
+const startupGuardTexts=on=>on?['Uses its own temperature limits during Startup.','Cuts fuel above this temperature while Running.','Eases fuel back before the limit is reached. Paused during Startup.']
+  :['Off. The Running limits below also apply during Startup.','Cuts fuel above this temperature during Startup and Running.','Eases fuel back before the limit is reached.'];
 function refreshStartupGuardUi(){
   const checkbox=document.getElementById('cf-sf_sg_en');if(!checkbox)return;
   refreshProtectionSummaries();
   const enabled=checkbox.checked,part=checkbox.closest('.protection-part');
-  if(part)part.querySelector('p').textContent=enabled&&!startupGuardHasTrip()?'Startup guard setup is incomplete. Enable an immediate or sustained trip below and set its positive limit.':enabled?'Separate startup guard is on. Normal temperature shutdown and temperature fuel limiting resume in Running.':'Separate startup guard is off. Normal temperature shutdown and temperature fuel limiting also apply during Startup.';
+  if(part)part.querySelector('p').textContent=enabled&&!startupGuardHasTrip()?'Startup guard setup is incomplete. Enable an immediate or sustained trip below and set its positive limit.':startupGuardTexts(enabled)[0];
+  for(const [i,next] of [part?.nextElementSibling,part?.nextElementSibling?.nextElementSibling].entries())if(next)next.querySelector('p').textContent=startupGuardTexts(enabled)[i+1];
   for(const key of ['sf_st','sf_sd','sf_sm']){
     const field=document.getElementById('cf-'+key);if(!field)continue;
     field.closest('.cfg-field')?.classList.toggle('protection-dormant',!enabled);
@@ -491,7 +494,7 @@ function _mountControllerLocalSettings(outputs) {
       <label class="cfg-field"><span class="cfg-label">If pressure feedback is lost</span><select onchange="updateControllerOilLoop(${loopIndex},'feedback_loss_response',+this.value)">${responseOptions(feedbackResponse,true)}</select><span class="cfg-desc">${feedbackResponse===3?'Stops all other outputs and holds this pump at its feedback-loss command for the pump-only time.':feedbackResponse===2?'Uses the feedback-loss pump command and requests fault shutdown.':feedbackResponse===1?'Uses the feedback-loss pump command and reports a warning.':'Uses the feedback-loss pump command without requesting a warning or shutdown.'}</span></label>
       ${feedbackResponse===3?number('immediate_pump_run_s','Pump-only time after immediate stop (s)',loop.immediate_pump_run_s??10,.5,0,120):''}
       ${feedbackResponse===3?'<div class="cfg-field"><span class="cfg-label">Immediate dry-oil behavior</span><span class="cfg-desc">All other outputs stop. This pump holds its feedback-loss command for the time above. Clear the fault before restarting.</span></div>':''}
-      <div class="cfg-field"><span class="cfg-desc">This is the running pressure target. Startup pressure and the minimum before ignition are set in <a href="/sequence.html#oil-arm-min">Sequence → Build Oil Pressure / Set Starter</a>.</span><a href="/safety.html#oil-loop-protection-${loopIndex}">Low-pressure protection → Shutdown &amp; Protection</a></div>
+      <div class="cfg-field"><span class="cfg-desc">This is the running pressure target. Startup pressure and the minimum before ignition are set in <a href="/sequence.html#oil-arm-min">Sequence → Build Oil Pressure / Spin Up Starter</a>.</span><a href="/safety.html#oil-loop-protection-${loopIndex}">Low-pressure protection → Shutdown &amp; Protection</a></div>
       <div class="cfg-field"><button type="button" class="danger" onclick="removeControllerOilLoop(${loopIndex})">Remove pressure controller</button></div>
     </div></div>`;
     host.appendChild(card);
@@ -911,7 +914,7 @@ function setSafetyEnabled(key, enabled) {
 function controllerSafetyToggle(key, label, available, requirement, locked = false) {
   const checked = !!hwCfg?.safety?.[key];
   const reason = available ? (key==='hot_start' ? 'Blocks START while the engine is already hot. Does not monitor the ignition rise.' : 'Enables this fault-shutdown protection. Gradual fuel limiting has its own setting and remains independent.') : requirement;
-  return `<div class="safety-local-toggle protection-enable" data-safety-key="${key}" data-safety-available="${!!available}" title="${_escHtml(reason)}"><label><span class="cfg-label">Enable ${_escHtml(label)}</span><input aria-label="Enable ${_escHtml(label)}" type="checkbox" ${checked?'checked':''} ${(available||checked)&&!locked?'':'disabled'} onchange="setSafetyEnabled('${key}',this.checked)"><b data-toggle-state>${checked?(available?'ON':'CHECK'):'OFF'}</b></label>${available?'':`<small>${_escHtml(requirement)}</small>`}</div>`;
+  return `<div class="safety-local-toggle protection-enable" data-safety-key="${key}" data-safety-available="${!!available}" title="${_escHtml(reason)}"><label><span class="cfg-label">Enable ${_escHtml(label)}</span><input aria-label="Enable ${_escHtml(label)}" type="checkbox" ${checked?'checked':''} ${(available||checked)&&!locked?'':'disabled'} onchange="setSafetyEnabled('${key}',this.checked)"><b data-toggle-state>${checked?(available?'ON':'CHECK'):'OFF'}</b></label>${available?'':`<small>Not available: ${_escHtml(requirement[0].toLowerCase()+requirement.slice(1))} <a href="/hardware.html#hardware-inputs-panel">Open Hardware</a></small>`}</div>`;
 }
 function variableReferenced(id) {
   // IDs start with $, which hardware IDs cannot contain. Exact string matches
@@ -1506,7 +1509,12 @@ function _updateWorkspaceState() {
   const saveCount = document.getElementById('save-change-count');
   const discard = document.getElementById('btn-discard');
   const save = document.getElementById('btn-save');
-  if (state) state.textContent = count ? `${count} unsaved` : 'Saved';
+  if (state) {
+    // "Saved" is shown only after a save the ECU confirmed, until the next edit.
+    if (count) sessionStorage.removeItem('ot_saved');
+    state.textContent = count ? `${count} unsaved` : 'Saved';
+    state.dataset.state = count ? 'dirty' : Date.now() - Number(sessionStorage.getItem('ot_saved')) < 6e4 ? 'saved' : 'clean';
+  }
   if (saveCount) saveCount.textContent = count ? `${count} unsaved change${count === 1 ? '' : 's'}` : 'No unsaved changes';
   if (discard) discard.disabled = _cfgSavePending || !count;
   if (save) save.disabled = _cfgSavePending || isLocked || !count;
@@ -1538,13 +1546,15 @@ function applyView() {
     if (show) visibleFields++;
   });
 
+  // A protection that is on but cannot work stays in view.
+  const shownSafety='[data-safety-available="true"],[data-safety-available="false"] input:checked';
   document.querySelectorAll('.cfg-section').forEach(section => {
     const fields = Array.from(section.querySelectorAll('.cfg-field'));
     const count = fields.filter(field => !field.classList.contains('filter-hidden')).length;
     const featureHidden = section.dataset.forceHidden === '1' ||
       section.dataset.hardwareUnavailable === '1';
     const hiddenBench = ['tools-primary-section','tools-accessory-section','tools-ab-section'].includes(section.id) && _workspaceFilter !== 'configured' && _workspaceFilter !== 'explore' && !search;
-    const availableSafety=!!section.querySelector('[data-safety-available="true"]')&&!search&&_workspaceFilter!=='changed';
+    const availableSafety=!!section.querySelector(shownSafety)&&!search&&_workspaceFilter!=='changed';
     const hideUnavailableFeature = featureHidden && _workspaceFilter !== 'explore' && !search;
     const alwaysVisible = section.dataset.alwaysVisible === '1' &&
       (_workspaceFilter !== 'changed' || _controllerRulesDirty || _controllerHardwareDirty);
@@ -1563,7 +1573,7 @@ function applyView() {
 
   document.querySelectorAll('.protection-card').forEach(card => {
     const count = card.querySelectorAll('.cfg-field:not(.filter-hidden)').length;
-    const availableToggle=card.querySelector('[data-safety-available="true"]');
+    const availableToggle=card.querySelector(shownSafety);
     const switchOnly=!!availableToggle&&!_searchQuery&&_workspaceFilter!=='changed';
     card.classList.toggle('filter-hidden', count === 0&&!switchOnly);
     if ((_searchQuery || _workspaceFilter === 'changed') && count) card.open = true;
@@ -1571,7 +1581,7 @@ function applyView() {
 
   // Nested layouts follow the same filtered fields as their cards.
   for(const part of document.querySelectorAll('[data-group="safety"] .protection-part,[data-group="safety"] .startup-trip-card')){
-    part.classList.toggle('filter-hidden',!part.querySelector('.cfg-field:not(.filter-hidden)')&&!part.querySelector('[data-safety-available="true"]'));
+    part.classList.toggle('filter-hidden',!part.querySelector('.cfg-field:not(.filter-hidden)')&&!part.querySelector(shownSafety));
   }
   for(const grid of document.querySelectorAll('[data-group="safety"] .cfg-grid,[data-group="safety"] .startup-trip-grid'))
     grid.classList.toggle('filter-hidden',!grid.querySelector('.cfg-field:not(.filter-hidden)'));
@@ -1966,21 +1976,9 @@ function renderForm(preserveControllerOpenState = true) {
     const level = f.basic ? 'essential' : 'advanced';
     const searchText = `${f.key} ${fieldLabel} ${fieldDesc} ${sec.title} ${sec.sectionNote || ''} ${group.title}`.toLowerCase();
     if(f.protectionToggle)return `<div class="cfg-field protection-enable" title="${_escHtml(fieldDesc)}" data-key="${f.key}" data-level="essential" data-search="${_escHtml(searchText)}"><label><span class="cfg-label">${_escHtml(fieldLabel)}</span>${inp}<b data-toggle-state>${val?'ON':'OFF'}</b></label></div>`;
-    const dashboardNote={
-      rpm_limit:'Dashboard: sets the N1 bar scale and warning colours. Enabling overspeed shutdown also shows the red marker.',
-      n2_rpm_limit:'Dashboard: sets the N2 bar scale and warning colours. Enabling overspeed shutdown also shows the red marker.',
-      tot_limit:'Dashboard: sets the normal TOT bar scale, warning colours and shutdown marker. Startup protection can use a separate limit.',
-      sf_tit:'Dashboard: sets the normal TIT bar scale, warning colours and shutdown marker. Startup protection can use a separate limit.',
-      sf_ot:'Dashboard: sets the oil-temperature bar scale, warning colours and shutdown marker.',
-      sf_p1t:'Dashboard: sets the pressure bar scale, warning colours and limit marker. Zero uses auto range; shutdown off keeps the advisory.',
-      sf_p2t:'Dashboard: sets the pressure bar scale, warning colours and limit marker. Zero uses auto range; shutdown off keeps the advisory.',
-      sf_tqt:'Dashboard: sets the torque bar scale, warning colours and limit marker. Zero uses auto range; shutdown off keeps the advisory.',
-      sf_st:'Dashboard: sets the TOT/TIT startup reference while this trip and the separate startup guard are enabled.',
-      sf_sd:'Dashboard startup reference when this trip and the startup guard are enabled and the immediate trip is off.',
-      oil_rm:'Dashboard low-oil-pressure warning reference; the maximum display range is separate.',
-      sf_fp:'Dashboard low-fuel-pressure warning reference; the maximum display range is separate.',
-      sf_bv:'Dashboard low-voltage warning reference; the maximum display range is separate.'
-    }[f.key];
+    const dashboardNote=/^(rpm_limit|n2_rpm_limit|tot_limit|sf_(tit|ot|p1t|p2t|tqt))$/.test(f.key)?'Also sets the Dashboard bar and its warning colours, even with shutdown off.'
+      :/^sf_s[td]$/.test(f.key)?'Also sets the Dashboard temperature bar during Startup.'
+      :/^(oil_rm|sf_fp|sf_bv)$/.test(f.key)?'Also sets the Dashboard warning, even with shutdown off.':'';
     return `<div class="cfg-field"${wid} data-key="${f.key}" data-level="${level}" data-search="${_escHtml(searchText)}">
       <div class="cfg-field-head"><div class="cfg-label">${_escHtml(fieldLabel)}${unitSuffix}</div>
         ${level === 'advanced' ? '<span class="field-level">Advanced</span>' : ''}</div>
@@ -2006,25 +2004,25 @@ function renderForm(preserveControllerOpenState = true) {
     const oilSwitches = controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length;
     const localSafety = {
       'Oil Pressure Safety': [
-        {key:'low_oil',label:namedOilControl?'Oil-pressure switch protection':'Oil pressure protection',available:oilSwitches || (!namedOilControl && controllerInputs('oil_pressure').length),requirement:namedOilControl?'Analogue pressure protection is configured separately for each pump under Oil circuit pressure protection. This card is for an additional low-oil switch.':'Fit oil pressure or a low-oil switch',keys:namedOilControl?['sf_oil_modes','sf_lo_d']:['sf_oil_modes','oil_rm','sf_lo_d'],desc:'Fault shutdown after low pressure or the oil switch ON condition persists for its confirmation time; choose the monitoring phases below'},
-        ...(namedOilControl && usesSequenceOilLimit ? [{id:'startup-oil-limit',label:'Startup oil-pressure limit',available:controllerInputs('oil_pressure').length,requirement:'Fit an oil pressure input',keys:['oil_rm'],desc:'Shared by Accelerate to Idle and the optional final startup oil check. Each pump has its own protection limit.'}] : []),
-        {label:'Low oil flow',configToggle:'oil_ufs',available:hasMonitoredOilFlowInputs(),requirement:'Fit a matching flow input and enable monitoring on an oil or scavenge pump in Hardware',keys:['oil_ufd','oil_ufs'],desc:'Flow-fault confirmation and optional shutdown'}
+        {key:'low_oil',label:namedOilControl?'Oil-pressure switch protection':'Oil pressure protection',available:oilSwitches || (!namedOilControl && controllerInputs('oil_pressure').length),requirement:namedOilControl?'No low-oil switch is fitted. Your pressure sensor has its own protection above.':'Fit an oil-pressure sensor or a low-oil switch',keys:namedOilControl?['sf_oil_modes','sf_lo_d']:['sf_oil_modes','oil_rm','sf_lo_d'],desc:namedOilControl?'Shuts down when the low-oil switch reports low oil':'Shuts down on low oil pressure or a low-oil switch'},
+        ...(namedOilControl && usesSequenceOilLimit ? [{id:'startup-oil-limit',label:'Startup oil-pressure limit',available:controllerInputs('oil_pressure').length,requirement:'Fit an oil pressure input',keys:['oil_rm'],desc:'Lowest pressure accepted by the startup steps that check oil'}] : []),
+        {label:'Low oil flow',configToggle:'oil_ufs',available:hasMonitoredOilFlowInputs(),requirement:'Fit a matching flow input and enable monitoring on an oil or scavenge pump in Hardware',keys:['oil_ufd','oil_ufs'],desc:'Shuts down when a monitored pump’s flow is too low'}
       ],
       'Combustion & Startup Protection': [
-        {key:'flameout',label:'Combustion loss',available:controllerInputs('flame').length||controllerInputs('n1_speed').length||controllerInputs('tot').length||controllerInputs('tit').length,requirement:'Fit flame, N1, TOT, or TIT feedback',keys:['sf_fo','sf_fs','sf_fn','sf_eb','sf_ef'],desc:'Independent confirmed-loss timer; expiry cuts fuel and fault-shuts down'},
-        {label:'Safety evaluation timing',available:true,keys:['sf_ci'],desc:'General protection check interval'}
+        {key:'flameout',label:'Combustion loss',available:controllerInputs('flame').length||controllerInputs('n1_speed').length||controllerInputs('tot').length||controllerInputs('tit').length,requirement:'Fit flame, N1, TOT, or TIT feedback',keys:['sf_fo','sf_fs','sf_fn','sf_eb','sf_ef'],desc:'Shuts down when the flame is confirmed lost while Running'},
+        {label:'Safety evaluation timing',available:true,keys:['sf_ci'],desc:'How often the protections are checked'}
       ],
       'Auxiliary Protection': [
-        {key:'oil_temp_high',label:'High oil temperature',available:controllerInputs('oil_temperature').length,requirement:'Fit an oil-temperature input',keys:['sf_ot','sf_ot_d'],desc:'Temperature shutdown threshold and confirmation'},
-        {key:'fuel_press_low',label:'Low fuel pressure',available:controllerInputs('fuel_pressure').length,requirement:'Fit a fuel-pressure input',keys:['sf_fp_modes','sf_fp','sf_fp_d'],desc:'Low-pressure threshold, confirmation time and selectable monitoring phases'},
-        {key:'batt_low',label:'Low supply voltage shutdown',available:controllerInputs('battery_voltage').length,requirement:'Fit a voltage input',keys:['sf_bv','sf_bv_d'],desc:'Undervoltage fault shutdown during Startup and Running, with a confirmation delay'},
-        {key:'surge',label:'Surge detection',available:controllerInputs('n1_speed').length,requirement:'Fit an N1 speed input',keys:['sf_sg'],desc:'Experimental N1 instability threshold'}
+        {key:'oil_temp_high',label:'High oil temperature',available:controllerInputs('oil_temperature').length,requirement:'Fit an oil-temperature input',keys:['sf_ot','sf_ot_d'],desc:'Shuts down when the oil is too hot'},
+        {key:'fuel_press_low',label:'Low fuel pressure',available:controllerInputs('fuel_pressure').length,requirement:'Fit a fuel-pressure input',keys:['sf_fp_modes','sf_fp','sf_fp_d'],desc:'Shuts down when fuel pressure is too low'},
+        {key:'batt_low',label:'Low supply voltage shutdown',available:controllerInputs('battery_voltage').length,requirement:'Fit a voltage input',keys:['sf_bv','sf_bv_d'],desc:'Shuts down when supply voltage is too low during Startup or Running'},
+        {key:'surge',label:'Surge detection',available:controllerInputs('n1_speed').length,requirement:'Fit an N1 speed input',keys:['sf_sg'],desc:'Experimental. Shuts down on rapid N1 swings'}
       ],
       'RPM Sensor Fault Detection': [
-        {label:'Shaft-speed signal fault detection',available:controllerInputs('n1_speed').length||controllerInputs('n2_speed').length,requirement:'Fit an N1 or N2 shaft-speed input',keys:['rh_jt','rh_zs'],desc:'Reject implausible speed jumps and detect a running sensor stuck at zero'}
+        {label:'Shaft-speed signal fault detection',available:controllerInputs('n1_speed').length||controllerInputs('n2_speed').length,requirement:'Fit an N1 or N2 shaft-speed input',keys:['rh_jt','rh_zs'],desc:'Detects impossible speed jumps and a sensor stuck at zero'}
       ],
       'RC / Servo Signal Loss Detection': [
-        {label:'Pulse and servo-signal fault detection',available:true,keys:['rc_fs'],desc:'Timeout for RC pulse, servo pulse, and registry PWM-duty inputs'}
+        {label:'Pulse and servo-signal fault detection',available:true,keys:['rc_fs'],desc:'How long a pulse or PWM input may be missing'}
       ]
     }[sec.title] || [];
     const localSafetyHtml = localSafety.length ? `<div class="protection-stack">${localSafety.map(item => {
@@ -2041,9 +2039,13 @@ function renderForm(preserveControllerOpenState = true) {
       const phaseKey = {low_oil:'oil_pressure_modes',fuel_press_low:'fuel_pressure_modes'}[item.key];
       const phaseSummary = phaseKey ? ' · '+({2:'Startup',4:'Running',6:'Startup and Running'}[Number(cfg?.safety?.[phaseKey] ?? 4)] || 'Check monitoring phases') : '';
       const summaryState = item.key||item.configToggle?`<span class="protection-modes"><span data-enabled="${!!active}" data-state="${attention?'check':''}" ${item.configToggle?`data-config-safety="${item.configToggle}"`:''}>${item.key==='hot_start'?'Start interlock':'Fault shutdown'}: ${active?'ON':attention?'unavailable':'OFF'}${_escHtml(phaseSummary)}</span></span>`:'';
+      const notes = item.key==='low_oil' && item.available ? [
+        !controllerInputs('oil_pressure').length && 'The switch has a built-in 20 ms debounce. The confirmation time is added to it. Set which contact position means low oil in <a href="/hardware.html#hardware-inputs-panel">Hardware</a>.',
+        'The minimum pressure before ignition is set in <a href="/sequence.html#oil-arm-min">Sequence</a>. To guard another pump’s pressure, <a href="/controllers.html#controller-overview">create an oil-pressure controller</a>.'
+      ].filter(Boolean) : [];
       return `<details id="protection-${item.key || item.configToggle || item.id || item.keys[0]}" class="protection-card" data-protection="${item.key || item.id || item.label.toLowerCase().replace(/[^a-z0-9]+/g,'-')}">
-        <summary><span><span class="protection-card-title">${item.label}</span><span class="protection-card-desc">${_escHtml(item.available ? item.desc : item.requirement)}${fittedNames ? ' · Fitted inputs: ' + _escHtml(fittedNames) : ''}</span>${summaryState}</span><span class="protection-card-chevron">›</span></summary>
-        <div class="protection-local-body"><div class="protection-local-toolbar">${toggle}</div>${item.key==='low_oil'?'<p class="protection-dashboard-note">The startup minimum before ignition is set in <a href="/sequence.html#oil-arm-min">Sequence → Build Oil Pressure / Set Starter</a>. For another pressure-controlled pump, <a href="/controllers.html#controller-overview">create an oil-pressure controller</a> under Output controllers. A switch-only condition can use a custom controller with Request Fault Shutdown.</p>':''}${['low_oil','oil_zero'].includes(item.key)&&!controllerInputs('oil_pressure').length?'<p class="protection-dashboard-note">Switch contacts have a built-in 20 ms debounce. Set any additional fault confirmation time below; 0 adds no delay. Switch polarity is set in Hardware. Analogue pressure limits do not apply to this switch.</p>':''}${({low_oil:'oil_rm',oil_zero:'oil_rm',oil_temp_high:'sf_ot',fuel_press_low:'sf_fp',batt_low:'sf_bv'})[item.key]&&(!['low_oil','oil_zero'].includes(item.key)||(!namedOilControl&&controllerInputs('oil_pressure').length))?`<p class="protection-dashboard-note">Dashboard colours use the retained <a href="#cf-${({low_oil:'oil_rm',oil_zero:'oil_rm',oil_temp_high:'sf_ot',fuel_press_low:'sf_fp',batt_low:'sf_bv'})[item.key]}">advisory limit</a> even when automatic shutdown is off. Also available from Dashboard → Edit cards → Edit limit &amp; safety.</p>`:''}<div class="cfg-grid">${fields.filter(field=>field.key!==item.configToggle).map(field => renderField(field, sec, group)).join('')}</div></div>
+        <summary><span><span class="protection-card-title">${item.label}</span><span class="protection-card-desc">${_escHtml(item.desc)}${fittedNames ? ' · Fitted inputs: ' + _escHtml(fittedNames) : ''}</span>${summaryState}</span><span class="protection-card-chevron">›</span></summary>
+        <div class="protection-local-body"><div class="protection-local-toolbar">${toggle}</div><div class="cfg-grid">${fields.filter(field=>field.key!==item.configToggle).map(field => renderField(field, sec, group)).join('')}</div>${notes.length?`<details class="limit-help"><summary>More about this protection</summary>${notes.map(note=>`<p class="protection-dashboard-note">${note}</p>`).join('')}</details>`:''}</div>
       </details>`;
     }).join('')}</div>` : '';
     let fieldHtml = isProtection
@@ -2067,22 +2069,22 @@ function renderForm(preserveControllerOpenState = true) {
           const modeStatus=`<span class="protection-modes">${card.id==='egt'?`<span data-enabled="${!!hwCfg?.safety?.hot_start&&!!safetyAvailable}">Start interlock: ${hwCfg?.safety?.hot_start?(safetyAvailable?'ON':'unavailable'):'OFF'}</span><span data-startup-guard-state>Startup guard: ${cfg.sequence?.startup?.startup_egt_guard_enabled?'on':'off'}</span>`:''}<span ${safetyKey?`data-enabled="${!!hwCfg?.safety?.[safetyKey]&&!!safetyAvailable}" data-state="${hwCfg?.safety?.[safetyKey]&&!safetyAvailable?'check':''}"`:'data-trip-state aria-live="polite"'}>${safetyKey?`Shutdown: ${!hwCfg?.safety?.[safetyKey]?'OFF':safetyAvailable?'ON':'unavailable'}`:''}</span>${card.id==='n1'?'<span data-underspeed-state></span>':''}<span>Fuel limiting: ${hasLimiting?'on':'off'}</span></span>`;
           let body;
           if(card.id==='egt'){
-            const enabled=!!cfg.sequence?.startup?.startup_egt_guard_enabled;
+            const guardTexts=startupGuardTexts(!!cfg.sequence?.startup?.startup_egt_guard_enabled);
             body=grid(renderKeys(['eg_src']))+
-              part('Hot-engine start interlock','Before START only: blocks starting until the selected temperature is below this limit. Separate from temperature monitoring during Startup.',grid(renderKeys(['sf_hs'])),'startup',controllerSafetyToggle('hot_start','Hot-engine start interlock',safetyAvailable,'Fit a TOT or TIT input',isLocked))+
-              part('Startup protection',enabled?'Separate startup guard is on. Normal temperature shutdown and temperature fuel limiting resume in Running.':'Separate startup guard is off. Normal temperature shutdown and temperature fuel limiting also apply during Startup.',`<div class="startup-trip-grid"><section class="startup-trip-card">${renderKeys(['sf_st_en'])}${grid(renderKeys(['sf_st']))}</section><section class="startup-trip-card">${renderKeys(['sf_sd_en'])}${grid(renderKeys(['sf_sd','sf_sm']))}</section></div>`+'<p class="protection-note">Use the engine’s approved starting limits. Sustained heat protection does not measure acceleration; use an N1 confirmation block with a timeout in Sequence to detect a hung start.</p>','startup',renderKeys(['sf_sg_en']))+
-              part('Running protection','Fault shutdown cuts fuel when the selected temperature exceeds its limit. With the separate startup guard off, this also protects Startup.',grid(renderKeys(['tot_limit','sf_tit','tot_safe_margin'])),'trip',safety)+
-              part('Fuel limiting','Gradually reduces fuel demand before a trip. Independent of the shutdown switch above. During Startup it is paused only when the separate startup guard is on.',grid(renderKeys(limitingKeys))+`<div class="cfg-grid protection-predictive-fields" data-predictive-for="${card.id}">${advancedFields.map(field=>renderField(field,sec,group)).join('')}</div>`,'limiting',limiterToggle);
+              part('Hot-engine start interlock','Blocks START while the engine is still hotter than this.',grid(renderKeys(['sf_hs'])),'startup',controllerSafetyToggle('hot_start','Hot-engine start interlock',safetyAvailable,'Fit a TOT or TIT input',isLocked))+
+              part('Startup protection',guardTexts[0],`<div class="startup-trip-grid"><section class="startup-trip-card">${renderKeys(['sf_st_en'])}${grid(renderKeys(['sf_st']))}</section><section class="startup-trip-card">${renderKeys(['sf_sd_en'])}${grid(renderKeys(['sf_sd','sf_sm']))}</section></div>`+'<p class="protection-note">Use the engine maker’s starting limits. To catch a start that stops accelerating, add an N1 step with a timeout in <a href="/sequence.html">Sequence</a>.</p>','startup',renderKeys(['sf_sg_en']))+
+              part('Running protection',guardTexts[1],grid(renderKeys(['tot_limit','sf_tit','tot_safe_margin'])),'trip',safety)+
+              part('Fuel limiting',guardTexts[2],grid(renderKeys(limitingKeys))+`<div class="cfg-grid protection-predictive-fields" data-predictive-for="${card.id}">${advancedFields.map(field=>renderField(field,sec,group)).join('')}</div>`,'limiting',limiterToggle);
           }else if(card.id==='n1'){
-            body=part('Overspeed shutdown','Cuts fuel above Maximum N1 Speed. Independent of underspeed shutdown and gradual fuel limiting.',grid(renderKeys(['rpm_limit'])),'trip',safety)+
-              part('Underspeed shutdown','Cuts fuel if N1 falls below its minimum while Running, or after confirmed spool-up during Startup. Independent of the overspeed switch.',grid(renderKeys(['min_rpm'])),'trip',renderKeys(['sf_us_en']))+
-              part('Fuel limiting','Reduces fuel progressively before the limit. The enable switch preserves the selected method and all tuning.',grid(renderKeys(limitingKeys))+`<div class="cfg-grid protection-predictive-fields" data-predictive-for="${card.id}">${advancedFields.map(field=>renderField(field,sec,group)).join('')}</div>`,'limiting',limiterToggle);
+            body=part('Overspeed shutdown','Cuts fuel above this N1 speed.',grid(renderKeys(['rpm_limit'])),'trip',safety)+
+              part('Underspeed shutdown','Cuts fuel if N1 drops below this speed once it has spooled up.',grid(renderKeys(['min_rpm'])),'trip',renderKeys(['sf_us_en']))+
+              part('Fuel limiting','Eases fuel back before the limit is reached.',grid(renderKeys(limitingKeys))+`<div class="cfg-grid protection-predictive-fields" data-predictive-for="${card.id}">${advancedFields.map(field=>renderField(field,sec,group)).join('')}</div>`,'limiting',limiterToggle);
           }else{
-            body=part('Fault shutdown',safetyKey?'Cuts fuel after the trip condition is met. This switch does not enable gradual fuel limiting.':'The enable switch controls automatic shutdown. Switching off preserves the limit and confirmation time. Fuel limiting is independent.',grid(fields.filter(f=>!f.protectionToggle&&!limitingKeys.includes(f.key)).map(field=>renderField(field,sec,group)).join(''))+renderKeys(card.id==='n1'?['sf_us_en']:[]),'trip',safety||renderKeys([{p1:'sf_p1en',p2:'sf_p2en',torque:'sf_tqen'}[card.id]]))+
-              part('Fuel limiting','Reduces fuel demand progressively. Enable it separately, then choose Simple or Predictive. Switching off preserves the method and limits.',grid(renderKeys(limitingKeys))+`<div class="cfg-grid protection-predictive-fields" data-predictive-for="${card.id}">${advancedFields.map(field=>renderField(field,sec,group)).join('')}</div>`,'limiting',limiterToggle);
+            body=part('Fault shutdown','Cuts fuel when the limit is passed.',grid(fields.filter(f=>!f.protectionToggle&&!limitingKeys.includes(f.key)).map(field=>renderField(field,sec,group)).join(''))+renderKeys(card.id==='n1'?['sf_us_en']:[]),'trip',safety||renderKeys([{p1:'sf_p1en',p2:'sf_p2en',torque:'sf_tqen'}[card.id]]))+
+              part('Fuel limiting','Eases fuel back before the limit is reached.',grid(renderKeys(limitingKeys))+`<div class="cfg-grid protection-predictive-fields" data-predictive-for="${card.id}">${advancedFields.map(field=>renderField(field,sec,group)).join('')}</div>`,'limiting',limiterToggle);
           }
           return `<details id="protection-${card.id}" class="protection-card" data-protection="${card.id}" data-state="${safetyAvailable?'ready':'unavailable'}">
-            <summary><span><span class="protection-card-title">${_escHtml(card.title)}</span>${modeStatus}</span><span class="protection-card-chevron">›</span></summary>${body}<details class="limit-help"><summary>How the Dashboard uses this limit</summary><p class="protection-dashboard-note">${({n1:'rpm_limit',n2:'n2_rpm_limit',egt:'tot_limit'})[card.id]?`Dashboard yellow/red approach colours use the retained <a href="#cf-${({n1:'rpm_limit',n2:'n2_rpm_limit',egt:'tot_limit'})[card.id]}">reference limit</a>${card.id==='egt'?' (or <a href="#cf-sf_tit">TIT limit</a> for TIT)':''}. With automatic shutdown on, the red marker shows that limit. With shutdown off, the colours remain advisory and the shutdown marker is hidden. You can also find this via <a href="/">Dashboard</a> → Edit cards → Edit limit &amp; safety.`:'A positive saved limit sets the Dashboard bar scale, yellow/red approach colours and limit marker, even when automatic shutdown is off. With no positive limit, the bar uses automatic range. The enable switch independently controls automatic shutdown.'}</p></details>
+            <summary><span><span class="protection-card-title">${_escHtml(card.title)}</span>${modeStatus}</span><span class="protection-card-chevron">›</span></summary>${body}
           </details>`;
         }).join('')}</div>`
       : localSafety.length ? localSafetyHtml : `<div class="cfg-grid">${sec.fields.map(field => renderField(field, sec, group)).join('')}</div>`;

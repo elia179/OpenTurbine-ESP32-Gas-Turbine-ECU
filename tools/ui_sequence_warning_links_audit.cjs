@@ -79,8 +79,8 @@ const { chromium } = require('playwright');
       }));
       assert.equal(cards[0].editableFields,0);
       assert.equal(cards[1].editableFields,0);
-      assert.match(cards[0].summary,/ms overall deadline/);
-      assert.match(cards[1].summary,/Hold .* ms/);
+      assert.equal(cards[0].summary,'Until lit, within 4 s');
+      assert.match(cards[1].summary,/^Hold [\d.]+ s/);
       assert.deepEqual(cards[0].links,['/controllers.html#ab-flame-section']);
       assert.deepEqual(cards[1].links,['/controllers.html#cf-ab_sms','/safety.html#cf-ab_smt']);
     }

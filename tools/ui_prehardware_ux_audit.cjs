@@ -426,9 +426,9 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
       main: registryCurrentUsers('input', 'flame_main'),
       afterburner: registryCurrentUsers('input', 'ab_flame_main')
     }));
-    assert.equal(flameUsers.main.some(label => /Confirm Afterburner Flame/i.test(label)), false,
+    assert.equal(flameUsers.main.some(label => /Wait for Afterburner Flame/i.test(label)), false,
       'main combustor flame sensor must not claim to confirm afterburner flame');
-    assert.equal(flameUsers.afterburner.some(label => /Confirm Afterburner Flame/i.test(label)), true,
+    assert.equal(flameUsers.afterburner.some(label => /Wait for Afterburner Flame/i.test(label)), true,
       'dedicated AB flame sensor should identify its afterburner flame-confirmation dependency');
     results.push('main and afterburner flame cards identify the correct sequencer consumers');
 

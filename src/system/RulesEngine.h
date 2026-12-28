@@ -170,7 +170,7 @@ public:
                               REQUEST_SHUTDOWN=13, REQUEST_FAULT=14, AIRSTARTER=15,
                               GLOW_PLUG=16, PROP_PITCH=17 };
 
-    using ShutdownCallback = void (*)();
+    using ShutdownCallback = void (*)(const char* controllerName);
     using FaultCallback = void (*)(const char*);
     static void begin(ShutdownCallback shutdownCb, FaultCallback faultCb) {
         _shutdownCb = shutdownCb;
@@ -760,7 +760,7 @@ private:
             case AB_SOL:      ed.abSolOpen      = (dem >= 0.5f); break;
             case AB_PUMP:     ed.abPumpDemand   = constrain(dem, 0.0f, 1.0f); break;
             case REQUEST_SHUTDOWN:
-                if (dem >= 0.5f && _shutdownCb) _shutdownCb();
+                if (dem >= 0.5f && _shutdownCb) _shutdownCb(ruleName);
                 break;
             case REQUEST_FAULT:
                 if (dem >= 0.5f && _faultCb) {
