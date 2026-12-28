@@ -30,7 +30,13 @@ async function wheelAndSettle(page, delta) {
   if(process.env.OT_SCROLL_CASE&&!process.env.OT_SCROLL_CASE.startsWith(engine.name()+':'))continue;
   const browser=await engine.launch();
   try{
-   const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+   const p=await browser.newPage(),errors=[];
+   p.on('pageerror',e=>{
+    // WebKit words a same-origin read cancelled by page.goto as an access
+    // control failure. A real one is impossible for the page's own origin.
+    if(engine===webkit&&e.message.includes(new URL(base).host+'/api/')&&e.message.endsWith('due to access control checks.'))return;
+    errors.push(e.message);
+   });
    if(packed)await p.route(/\/(hardware\.html|controllers\.html|system\.html|sequence\.html|app\.js|theme\.js|style\.css)(?:\?.*)?$/,r=>{
     const n=new URL(r.request().url()).pathname.slice(1);
     return r.fulfill({status:200,contentType:n.endsWith('html')?'text/html':n.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+n+'.gz'))});
