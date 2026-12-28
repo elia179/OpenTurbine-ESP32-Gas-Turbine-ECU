@@ -3,6 +3,7 @@
 #include "SessionMemory.h"
 #include "SessionArchivePlan.h"
 #include "EventLogSpace.h"
+#include "FlightRecorder.h"
 #include "ByteRecordRing.h"
 #include "../hal/actuators/RelayDemand.h"
 #include "SessionFiles.h"
@@ -213,9 +214,22 @@ static size_t _sessionReserveBytes() {
 }
 
 size_t SessionLogger::reserveBytes() { return _sessionReserveBytes(); }
-// Room for one run log, with a block left for file metadata.
+size_t SessionLogger::eventLogLimit() {
+#if defined(OT_PLATFORM_ESP32)
+    if (Config::sessionLogMask || _configuredRegistrySources()) return EventLogSpace::SHARED_LOG_BYTES;
+#endif
+    return EventLogSpace::UNLIMITED;
+}
+// What a run log leaves free besides the reserve: the event log's growth, the
+// CSV header already in the file and the filesystem's own bytes per block.
+static size_t _sessionOverhead() {
+    File events = LittleFS.open(FlightRecorder::PATH, "r");
+    const size_t eventBytes = events ? events.size() : 0;
+    if (events) events.close();
+    return EventLogSpace::growth(SessionLogger::eventLogLimit(), eventBytes) + _file.position() + 256;
+}
 static size_t _sessionSpace() {
-    const size_t free = SessionLogger::freeBytes(), reserved = _sessionReserveBytes() + 4096;
+    const size_t free = SessionLogger::freeBytes(), reserved = _sessionReserveBytes() + _sessionOverhead();
     return free > reserved ? free - reserved : 0;
 }
 bool SessionLogger::healthy() { return _healthy; }
@@ -785,7 +799,7 @@ void SessionLogger::drainQueue() {
             if (millis() - started >= 10) break;
         }
         if (_archivePlan.ready()) {
-            _evictOldSessions(_archivePlan.bytes() + 4096);
+            _evictOldSessions(_archivePlan.bytes() + _sessionOverhead());
             _archivePlanning = false;
             _archivePrepared = true;
             _archiveSpace = _sessionSpace();

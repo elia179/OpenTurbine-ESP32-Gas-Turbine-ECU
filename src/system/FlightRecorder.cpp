@@ -482,12 +482,13 @@ static int _copyTailLocked(int dropFirst) {
 // eviction first; if flash is too full for that copy (~190 KB), falls back to
 // keeping only the newest 10%, and as a last resort starts a fresh log — the
 // black box must keep accepting FAULT events rather than dropping them forever.
-static void _makeRoomLocked() {
+static void _makeRoomLocked(size_t logBytes, size_t limitBytes) {
     int before = s_lineCount;
     // Drop the oldest fifth of the records actually present. This retains the
     // established 80% policy at MAX_RECORDS and also permits early compaction
     // when filesystem reserve, rather than record count, is the limiting factor.
-    int dropFirst = max(1, before / 5);
+    // A shared Classic log above its part is brought back in one copy.
+    int dropFirst = EventLogSpace::recordsToDrop(before, logBytes, limitBytes);
     int kept = _copyTailLocked(dropFirst);
     bool fallback = false;
     if (kept < 0) {
@@ -547,12 +548,13 @@ static void _drainRingLocked() {
         // Counting used blocks walks the filesystem, so measure once and again
         // only after something was removed.
         size_t freeBytes = SessionLogger::freeBytes();
-        const size_t reserveBytes = SessionLogger::reserveBytes();
+        const size_t limitBytes = SessionLogger::eventLogLimit();
+        const size_t reserveBytes = EventLogSpace::eventReserve(SessionLogger::reserveBytes(), limitBytes);
         size_t logBytes = _eventLogBytes();
         if (s_lineCount >= FlightRecorder::MAX_RECORDS ||
-            (s_lineCount > 0 && EventLogSpace::shouldCompact(
-                freeBytes, reserveBytes, logBytes, RING_SLOT_LEN))) {
-            _makeRoomLocked();
+            (s_lineCount > 0 && (logBytes + RING_SLOT_LEN > limitBytes || EventLogSpace::shouldCompact(
+                freeBytes, reserveBytes, logBytes, RING_SLOT_LEN)))) {
+            _makeRoomLocked(logBytes, limitBytes);
             freeBytes = SessionLogger::freeBytes();
             logBytes = _eventLogBytes();
         }
@@ -593,7 +595,7 @@ static void _drainRingLocked() {
         while (FlightRecorder::pendingCount() && s_lineCount < FlightRecorder::MAX_RECORDS) {
             // One flash block per measurement keeps the limits above accurate.
             const size_t written = fa.position() - batchStart;
-            if (written && (written + RING_SLOT_LEN > 4096 ||
+            if (written && (written + RING_SLOT_LEN > 4096 || logBytes + written + RING_SLOT_LEN > limitBytes ||
                 !EventLogSpace::canAppend(freeBytes - min(freeBytes, written), reserveBytes,
                                           logBytes + written, RING_SLOT_LEN))) break;
             char record[RING_SLOT_LEN];

@@ -1738,7 +1738,7 @@ expect('session logging keeps usable target-aware filesystem headroom',
   /if \(_freeCheckDue \|\| nowMs - _lastFreeCheckMs >= SESSION_FREE_CHECK_MS\)[\s\S]*?_evictOldSessions\(\);[\s\S]*?_lastFreeCheckMs = millis\(\);\s*}\s*if \(_lowSpaceDropActive\)/.test(sessionLogger) &&
   flightRecorder.includes('millis() - lastFailedDrainMs < 5000U') &&
   sessionLogger.includes('return min(SESSION_MAX_RESERVE_BYTES') &&
-  flightRecorder.includes('const size_t reserveBytes = SessionLogger::reserveBytes();') &&
+  flightRecorder.includes('const size_t reserveBytes = EventLogSpace::eventReserve(SessionLogger::reserveBytes(), limitBytes);') &&
   flightRecorder.includes('EventLogSpace::canAppend(freeBytes, reserveBytes, logBytes, RING_SLOT_LEN)') &&
   flightRecorder.includes('EventLogSpace::shouldCompact('));
 expect('a lost Classic transfer buffer never blocks ordinary saves until a restart',

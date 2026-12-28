@@ -40,8 +40,41 @@ static void eventLogOnNearlyFullFlash() {
     assert(!shouldCompact(reserve + record, reserve, 300 * 1024, record));
 }
 
+// The Classic board that lost its run logs: 88 KB free without any log, run
+// logging on. Whatever the order of events and runs, each run must keep space
+// and events must never force the newest run log out.
+static void runLogsBesideEvents() {
+    using namespace EventLogSpace;
+    const size_t reserve = SAVE_HEADROOM_BYTES + 4096, record = 500, block = 4096;
+    auto blocks = [](size_t bytes) { return (bytes + block - 1) / block * block; };
+    size_t log = 25 * 1024, run = 0;   // an old log that already grew too far
+    int records = 200;
+    for (int runs = 0; runs < 60; ++runs) {
+        for (int event = 0; event < 25; ++event) {
+            if (log + record > SHARED_LOG_BYTES) {
+                const int drop = recordsToDrop(records, log, SHARED_LOG_BYTES);
+                log -= log * drop / records;
+                records -= drop;
+                assert(log <= SHARED_LOG_BYTES / 4 * 3 && log >= 8 * 1024);
+            }
+            log += 125; ++records;
+            const size_t free = 88 * 1024 - blocks(log) - blocks(run);
+            assert(!belowReserve(free, eventReserve(reserve, SHARED_LOG_BYTES), record));
+            assert(canAppend(free, eventReserve(reserve, SHARED_LOG_BYTES), log, record));
+        }
+        const size_t free = 88 * 1024 - blocks(log), kept = reserve + growth(SHARED_LOG_BYTES, log) + 512;
+        run = free > kept ? free - kept : 0;
+        assert(run >= 12 * 1024);
+        assert(88 * 1024 - blocks(run) - SHARED_LOG_BYTES >= reserve);
+    }
+    assert(growth(UNLIMITED, 90 * 1024) == 4096);
+    assert(recordsToDrop(2200, 200 * 1024, UNLIMITED) == 440);
+    assert(recordsToDrop(1, 100, UNLIMITED) == 1);
+}
+
 int main() {
     eventLogOnNearlyFullFlash();
+    runLogsBesideEvents();
     static_assert(SessionMemory::supportedExternalSize(2 * 1024 * 1024));
     static_assert(!SessionMemory::supportedExternalSize(0));
     static_assert(!SessionMemory::supportedExternalSize(1024 * 1024));

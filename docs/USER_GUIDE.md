@@ -618,7 +618,7 @@ In **System → Appearance** or **Tools → Appearance**, turn off **Automatical
 
 For a low-oil switch or another condition requiring an immediate fault, choose **Request Fault Shutdown** as the controller target. This records the controller name and cuts fuel, ignition and starter immediately while preserving protective oil/cooling handling. **Request Normal Shutdown** remains a separate option. Choose activation when oil pressure is expected, such as entering Running or a sequencer block after oil prime, to avoid tripping on the expected unpressurised startup condition. Controller activation fields are directly visible inside the open controller card.
 
-Event history rotates automatically. Event JSON/CSV views select the latest valid records even if older records are damaged or the recorder's count is still being initialised. When completed CSV sessions prevent new events from fitting within the filesystem reserve, the oldest eligible sessions are reclaimed. Invalid event responses show an error instead of an empty run summary. Full raw history remains available through Event NDJSON.
+Event history rotates automatically. On a classic ESP32 with run logging on, it keeps about the latest 100 events, because events and run logs share little storage there. Event JSON/CSV views select the latest valid records even if older records are damaged or the recorder's count is still being initialised. When completed CSV sessions prevent new events from fitting within the filesystem reserve, the oldest eligible sessions are reclaimed. Invalid event responses show an error instead of an empty run summary. Full raw history remains available through Event NDJSON.
 
 ### Internal variables
 
