@@ -35,6 +35,8 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - START is no longer refused for a moment every 10 seconds while the ECU counts its used storage.
 - Pages load faster from the ECU in standby. It no longer waits for the browser after every small piece of a page. While the engine runs, pages load at the earlier pace so that engine control keeps priority.
 - Several pages opened at once no longer make a classic ESP32 drop off Wi-Fi until it is restarted. A few page files are now sent at a time while the others wait their turn, and the ECU closes stalled connections by itself when network memory runs short.
+- The Dashboard repeats a STOP that the ECU could not receive for up to 2.5 seconds before it reports STOP as unconfirmed.
+- Saving settings on a classic ESP32 uses much less free memory, and a save that would run short is refused with nothing changed.
 - Replacing the complete Hardware section through the API now works when the current setup is large.
 - Existing setups, names and engine files are kept. Engine control and protection work as in 2.8.0.
 

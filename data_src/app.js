@@ -2918,7 +2918,13 @@ function sendCmd(url, expectedEcu = '', failures = 0) {
   const startUnconfirmed = 'START unconfirmed. Check the live ECU state before trying again.';
   let target = startCommand && expectedEcu ? url + '?ecu_id=' + encodeURIComponent(expectedEcu) : url;
   if (url === '/api/start-limited') target += (expectedEcu ? '&' : '?') + 'feedback=' + failures;
-  return fetch(target, {method:'POST', ...((stopLabel || startCommand) ? {signal:AbortSignal.timeout(2500)} : {})})
+  const options = {method:'POST', ...((stopLabel || startCommand) ? {signal:AbortSignal.timeout(2500)} : {})};
+  // A busy ECU can refuse a connection. STOP is safe to repeat, START is not.
+  const send = retries => fetch(target, options).catch(e => {
+    if (!stopLabel || !retries || options.signal.aborted) throw e;
+    return new Promise(done => setTimeout(done, 250)).then(() => send(retries - 1));
+  });
+  return send(4)
     .then(async r => {
       let d = {};
       try { d = await r.json(); } catch {}

@@ -159,6 +159,24 @@ const {chromium} = require('playwright');
         try { return {reply:await sendCmd('/api/stop'), attempts, message}; }
         finally { window.fetch = realFetch; window.alert = realAlert; }
       });
+      // A refused connection: STOP is repeated, START is sent once only.
+      const refused = await page.evaluate(async () => {
+        const realFetch = window.fetch, realAlert = window.alert;
+        const seen = {stop:0, start:0}, messages = [];
+        window.alert = text => messages.push(text);
+        window.fetch = (url, options) => {
+          const path = new URL(url, location.href).pathname;
+          if (path === '/api/start') { seen.start++; return Promise.reject(new TypeError('refused')); }
+          if (path !== '/api/stop') return realFetch(url, options);
+          return ++seen.stop < 3 ? Promise.reject(new TypeError('refused')) : Promise.resolve(new Response('{"ok":true}'));
+        };
+        try {
+          const stop = await sendCmd('/api/stop'), afterStop = messages.length;
+          const start = await sendCmd('/api/start');
+          return {seen, stop:stop.ok, start:start.ok, afterStop};
+        } finally { window.fetch = realFetch; window.alert = realAlert; }
+      });
+      assert.deepEqual(refused, {seen:{stop:3, start:1}, stop:true, start:false, afterStop:0});
       const pendingStart = await page.evaluate(async () => {
         const originalFetch = window.fetch;
         const originalAlert = window.alert;

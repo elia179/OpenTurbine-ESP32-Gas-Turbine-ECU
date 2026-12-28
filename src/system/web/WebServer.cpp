@@ -235,6 +235,14 @@ static size_t _largestDataBlock() {
     return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
 }
 
+#if defined(OT_PLATFORM_ESP32)
+// A full receive buffer that nobody asked for yet. Take it only while the
+// network keeps enough memory; page loads and a STOP command matter more.
+static WebRxBuffer* _allocateSpareWebRxStorage() {
+    return _freeDataHeap() >= sizeof(WebRxBuffer) + 12288 ? _allocateWebRxStorage() : nullptr;
+}
+#endif
+
 // Flash-backed log responses are intentionally single-reader. Several clients
 // building heap-backed history responses at once can exhaust async_tcp buffers
 // and trip the web-task watchdog. Telemetry remains fully multi-client.
@@ -336,7 +344,12 @@ static bool _claimWebRx(AsyncWebServerRequest* req, size_t index,
         const bool needsStorage = !g_webRxStorage;
 #endif
         portEXIT_CRITICAL(&s_webRxMux);
+#if defined(OT_PLATFORM_ESP32)
+        if (needsStorage) candidate = needed < sizeof(WebRxBuffer)
+            ? _allocateSpareWebRxStorage() : _allocateWebRxStorage();
+#else
         if (needsStorage) candidate = _allocateWebRxStorage();
+#endif
 #if defined(OT_PLATFORM_ESP32)
         if (needsStorage && !candidate && needed < sizeof(WebRxBuffer)) {
             candidateCapacity = max(needed, size_t(1024));   // also holds error replies
@@ -476,7 +489,7 @@ static void _restoreIdleWebRx() {
     const bool missing = !g_webRxStorage && !g_webRxOwner && !s_backgroundRxLoan;
     portEXIT_CRITICAL(&s_webRxMux);
     if (!missing) return;
-    WebRxBuffer* storage = _allocateWebRxStorage();
+    WebRxBuffer* storage = _allocateSpareWebRxStorage();
     if (!storage) return;
     portENTER_CRITICAL(&s_webRxMux);
     if (!g_webRxStorage && !g_webRxOwner && !s_backgroundRxLoan) {
@@ -1499,7 +1512,7 @@ public:
     }
     ~ClassicRxWorkspaceLoan() {
         if (_background) {
-            auto* replacement = _allocateWebRxStorage();
+            auto* replacement = _allocateSpareWebRxStorage();
             portENTER_CRITICAL(&s_webRxMux);
             g_webRxStorage = replacement;
             s_backgroundRxLoan = false;
@@ -1508,7 +1521,7 @@ public:
         }
         // If no full block is free, the next request uses a smaller one and
         // the web task takes the full one back later. No restart is needed.
-        if (_loaned && !g_webRxStorage) g_webRxStorage = _allocateWebRxStorage();
+        if (_loaned && !g_webRxStorage) g_webRxStorage = _allocateSpareWebRxStorage();
     }
     bool loaned() const { return _loaned; }
     bool ownsBackgroundWorkspace() const { return _background; }
