@@ -97,7 +97,8 @@ def patch_async_webserver_request(env):
         text = text.replace(original_poll, retrying_poll, 1)
     elif active_closing_poll in text:
         text = text.replace(active_closing_poll, retrying_poll, 1)
-    elif retrying_poll not in text:
+    # patch_async_webserver_finished_timeout adds one more branch at the end.
+    elif retrying_poll.removesuffix("\n}") not in text:
         raise RuntimeError("ESPAsyncWebServer poll handler changed; review pinned dependency")
     patched_method = """void AsyncWebServerRequest::_onAck(size_t len, uint32_t time) {
   // os_printf("a:%u:%u\\n", len, time);
@@ -168,6 +169,23 @@ def patch_asynctcp_accept_reserve(env):
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
   constexpr uint32_t minimumHeap = 8192, minimumBlock = 2048;
 #else
+  constexpr uint32_t minimumHeap = 8192, minimumBlock = 2048;
+#endif
+  // Data memory only: ESP.getFreeHeap() also counts about 39 KB of Classic
+  // instruction RAM, so a limit on it would never apply.
+  constexpr uint32_t dataMemory = MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL;
+  if (heap_caps_get_free_size(dataMemory) < minimumHeap || heap_caps_get_largest_free_block(dataMemory) < minimumBlock) {
+    tcp_abort(pcb);
+    return ERR_ABRT;
+  }
+#endif
+"""
+    # The previous form counted instruction RAM. Upgrade patched build trees.
+    previous = """#if defined(ARDUINO) && defined(ESP32)
+  // OpenTurbine: reserve Wi-Fi/lwIP heap before queueing an accept.
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  constexpr uint32_t minimumHeap = 8192, minimumBlock = 2048;
+#else
   constexpr uint32_t minimumHeap = 16384, minimumBlock = 4096;
 #endif
   if (ESP.getFreeHeap() < minimumHeap || ESP.getMaxAllocHeap() < minimumBlock) {
@@ -178,7 +196,9 @@ def patch_asynctcp_accept_reserve(env):
 """
     if guard in text:
         return
-    if legacy in text:
+    if previous in text:
+        text = text.replace(previous, guard, 1)
+    elif legacy in text:
         text = text.replace(legacy, guard, 1)
     elif marker in text or text.count(anchor) != 1:
         raise RuntimeError("AsyncTCP accept callback changed; review pinned dependency")
@@ -221,13 +241,19 @@ def patch_async_webserver_accept(env):
       // request object is constructed. Refuse disposable new transports while
       // the Classic heap is critically low instead of letting STL terminate
       // the whole ECU inside header parsing.
-      if (ESP.getFreeHeap() < 16384 || ESP.getMaxAllocHeap() < 4096) {
+      if (heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 8192 ||
+          heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 2048) {
         c->abort();
         delete c;
         return;
       }
 #endif
       AsyncWebServerRequest *r = new (std::nothrow) AsyncWebServerRequest((AsyncWebServer *)s, c);"""
+    # The previous limit counted Classic instruction RAM and never applied.
+    text = text.replace(
+        "      if (ESP.getFreeHeap() < 16384 || ESP.getMaxAllocHeap() < 4096) {",
+        "      if (heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 8192 ||\n"
+        "          heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 2048) {", 1)
     if unguarded in text:
         text = text.replace(unguarded, guarded, 1)
     elif guarded not in text:
@@ -474,6 +500,169 @@ def patch_async_webserver_default_response_headers(env):
         handle.write(text)
 
 
+def patch_asynctcp_keep_final_events(env):
+    """Never lose the event that ends a connection when memory is short.
+
+    AsyncTCP allocates every event at the moment it happens. If that fails for
+    an error or a FIN, the web server never learns that the connection ended.
+    Its request, response buffer and open file then stay allocated for good,
+    memory stays short, and Wi-Fi and DHCP stop working until a restart.
+
+    Each accepted client therefore carries its error event from the start. A
+    FIN that cannot be queued aborts the connection, which uses that event. A
+    client that fails before the server saw it is deleted on the spot, because
+    no other code knows about it.
+    """
+    from pathlib import Path
+
+    source_dir = Path(env.subst("$PROJECT_LIBDEPS_DIR")) / env["PIOENV"] / "AsyncTCP" / "src"
+    header = source_dir / "AsyncTCP.h"
+    source = source_dir / "AsyncTCP.cpp"
+    if not header.is_file() or not source.is_file():
+        return
+    edits = (
+        (header, (
+            ("struct tcp_pcb;\nclass AsyncTCP_detail;\n",
+             "struct tcp_pcb;\nstruct lwip_tcp_event_packet_t;\nclass AsyncTCP_detail;\n"),
+            ("  tcp_pcb *_pcb;\n",
+             "  tcp_pcb *_pcb;\n  lwip_tcp_event_packet_t *_reserved_error = nullptr;  // OpenTurbine: allocated with the client\n"),
+        )),
+        (source, (
+            ("static size_t _remove_events_for_client(AsyncClient *client) {",
+             "static size_t _remove_events_for_client(AsyncClient *client, bool *removed_accept = nullptr) {"),
+            ("""    removed_event_chain = _async_queue.remove_if([=](lwip_tcp_event_packet_t &pkt) {
+      return pkt.client == client;
+    });
+""",
+             """    removed_event_chain = _async_queue.remove_if([=](lwip_tcp_event_packet_t &pkt) {
+      if (pkt.client != client) {
+        return false;
+      }
+      if (removed_accept && pkt.event == LWIP_TCP_ACCEPT) {
+        *removed_accept = true;
+      }
+      return true;
+    });
+"""),
+            ("""  if (!e) {
+    async_tcp_log_e("Failed to allocate event packet");
+    return ERR_MEM;
+  }
+  if (pb) {
+""",
+             """  if (!e) {
+    async_tcp_log_e("Failed to allocate event packet");
+    if (!pb) {
+      // OpenTurbine: lwIP reports a FIN only once. End the connection now; the
+      // error callback has its event already.
+      tcp_abort(pcb);
+      return ERR_ABRT;
+    }
+    return ERR_MEM;
+  }
+  if (pb) {
+"""),
+            ("""    // The pcb has already been freed by LwIP; do not attempt to clear the callbacks!
+    _remove_events_for_client(client);
+    client->_pcb = nullptr;
+  }
+""",
+             """    // The pcb has already been freed by LwIP; do not attempt to clear the callbacks!
+    bool never_accepted = false;
+    _remove_events_for_client(client, &never_accepted);
+    client->_pcb = nullptr;
+    if (never_accepted) {
+      // OpenTurbine: the server never saw this client, so nothing else frees it.
+      delete client;
+      return;
+    }
+  }
+"""),
+            ("  lwip_tcp_event_packet_t *e = new (std::nothrow) lwip_tcp_event_packet_t{LWIP_TCP_ERROR, client};\n",
+             """  lwip_tcp_event_packet_t *e = client ? client->_reserved_error : nullptr;
+  if (e) {
+    client->_reserved_error = nullptr;
+  } else {
+    e = new (std::nothrow) lwip_tcp_event_packet_t{LWIP_TCP_ERROR, client};
+  }
+"""),
+            ("""AsyncClient::~AsyncClient() {
+  if (_pcb) {
+    _close();
+  }
+""",
+             """AsyncClient::~AsyncClient() {
+  if (_pcb) {
+    _close();
+  }
+  delete _reserved_error;
+"""),
+            ("""      lwip_tcp_event_packet_t *e = new (std::nothrow) lwip_tcp_event_packet_t{LWIP_TCP_ACCEPT, c};
+      if (e) {
+""",
+             """      c->_reserved_error = new (std::nothrow) lwip_tcp_event_packet_t{LWIP_TCP_ERROR, c};
+      lwip_tcp_event_packet_t *e = c->_reserved_error ? new (std::nothrow) lwip_tcp_event_packet_t{LWIP_TCP_ACCEPT, c} : nullptr;
+      if (e) {
+"""),
+            ("""      c->_pcb = nullptr;
+      tcp_abort(pcb);
+      async_tcp_log_e("_accept failed: couldn't accept client");
+""",
+             """      _reset_tcp_callbacks(pcb, c);
+      c->_pcb = nullptr;
+      delete c;
+      tcp_abort(pcb);
+      async_tcp_log_e("_accept failed: couldn't accept client");
+"""),
+        )),
+    )
+    for path, replacements in edits:
+        original = text = path.read_text(encoding="utf-8")
+        for before, after in replacements:
+            if after in text:
+                continue
+            # AsyncServer has a _pcb member as well; the client's comes first.
+            expected = 2 if before == "  tcp_pcb *_pcb;\n" else 1
+            if text.count(before) != expected:
+                raise RuntimeError(f"AsyncTCP event handling changed in {path.name}; review dependency")
+            text = text.replace(before, after, 1)
+        if text != original:
+            path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def patch_async_webserver_finished_timeout(env):
+    """Close a finished response whose browser never closes the connection.
+
+    The receive timeout is off while a response is sent. A phone that leaves
+    Wi-Fi after the last byte sends no FIN, so its request stayed allocated for
+    good. Closing is graceful: lwIP still delivers bytes it holds.
+    """
+    from pathlib import Path
+
+    request = Path(env.subst("$PROJECT_LIBDEPS_DIR")) / env["PIOENV"] / "ESPAsyncWebServer" / "src" / "WebRequest.cpp"
+    if not request.is_file():
+        return
+    text = request.read_text(encoding="utf-8")
+    before = """      _response->_ack(this, 0, 0);
+    }
+  }
+}
+"""
+    after = """      _response->_ack(this, 0, 0);
+    }
+  }
+  if (_response && _client && _response->_finished()) {
+    _client->setRxTimeout(10);  // OpenTurbine: do not wait for ever for the browser's FIN
+  }
+}
+"""
+    if after in text:
+        return
+    if text.count(before) != 1:
+        raise RuntimeError("ESPAsyncWebServer poll handler changed; review dependency")
+    request.write_text(text.replace(before, after, 1), encoding="utf-8", newline="\n")
+
+
 def patch_asynctcp_graceful_close(env):
     """Retry graceful FIN when lwIP temporarily rejects tcp_close().
 
@@ -653,6 +842,27 @@ def patch_async_webserver_paced_streaming(env):
         if text.count(anchor) != 1:
             raise RuntimeError("ESPAsyncWebServer response loop changed; review dependency")
         text = text.replace(anchor, bounded, 1)
+    # Count what lwIP really holds. An ACK event is lost when its allocation
+    # fails; the event-based count then never returns to zero, and the response
+    # stops for good while it keeps its buffer and file.
+    counted = """  if (len) {
+    ++_in_flight_credit;
+    _in_flight -= std::min(len, _in_flight);
+  }
+"""
+    measured = """  if (len) {
+    ++_in_flight_credit;
+  }
+  size_t const lwip_space = request->client()->space();
+  _in_flight = lwip_space < CONFIG_LWIP_TCP_SND_BUF_DEFAULT ? CONFIG_LWIP_TCP_SND_BUF_DEFAULT - lwip_space : 0;
+  if (!_in_flight && !_in_flight_credit) {
+    _in_flight_credit = 1;  // everything is acknowledged, so an ACK event was lost
+  }
+"""
+    if measured not in text:
+        if text.count(counted) != 1:
+            raise RuntimeError("ESPAsyncWebServer in-flight count changed; review dependency")
+        text = text.replace(counted, measured, 1)
     with open(responses_cpp, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
 
@@ -692,11 +902,13 @@ def patch_async_webserver_deferred_drop(env):
 patch_async_webserver_request(env)
 patch_async_webserver_deferred_drop(env)
 patch_asynctcp_accept_reserve(env)
+patch_asynctcp_keep_final_events(env)
 patch_async_webserver_accept(env)
 patch_async_webserver_responses(env)
 patch_async_webserver_header_retention(env)
 patch_async_webserver_default_response_headers(env)
 patch_asynctcp_graceful_close(env)
+patch_async_webserver_finished_timeout(env)
 patch_async_webserver_stream_buffer(env)
 patch_async_webserver_final_stream_flush(env)
 patch_async_webserver_paced_streaming(env)

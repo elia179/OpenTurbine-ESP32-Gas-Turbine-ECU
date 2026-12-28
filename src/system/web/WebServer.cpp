@@ -562,9 +562,14 @@ static bool _isStandbyLike(SysMode mode) {
     return mode == SysMode::STANDBY || mode == SysMode::FAULT;
 }
 
+static uint16_t _activeAssetResponses();
+
 // Read by the patched ESPAsyncWebServer response loop (pio_s3_dynconfig.py).
+// Several pages at once each hold their segments, so they slow down earlier.
 bool openTurbinePacePages() {
-    return !_isStandbyLike(EngineData::instance().mode) || _freeDataHeap() < 16384;
+    if (!_isStandbyLike(EngineData::instance().mode)) return true;
+    const size_t freeHeap = _freeDataHeap();
+    return freeHeap < 16384 || (freeHeap < 24576 && _activeAssetResponses() > 2);
 }
 
 // Establish maintenance ownership under the same gate used by START.
@@ -1690,9 +1695,16 @@ public:
         const uint32_t minimumHeap = 24576;
         const uint32_t minimumBlock = 8192;
 #endif
+        // Pages and reads stop first. What remains is for STOP, OFF and the
+        // network itself, which AsyncTCP accepts down to 8 KB.
+#if defined(OT_PLATFORM_ESP32S3)
+        constexpr size_t minimumData = 8192, minimumDataBlock = 2048;
+#else
+        constexpr size_t minimumData = 10240, minimumDataBlock = 3072;
+#endif
         if (request && request->method() == HTTP_GET &&
             (_configReadBusy() || _maintenanceUploadInProgress() ||
-             !g_webTxStorage || _freeDataHeap() < 8192 || _largestDataBlock() < 2048 ||
+             !g_webTxStorage || _freeDataHeap() < minimumData || _largestDataBlock() < minimumDataBlock ||
              ESP.getFreeHeap() < minimumHeap || ESP.getMaxAllocHeap() < minimumBlock)) {
             // The parser and AsyncTCP still own this request on the receive stack.
             // Defer the disconnect so both can return before the request is freed.
@@ -1738,6 +1750,13 @@ static uint16_t s_activeAssetResponses = 0;
 static bool s_storageWriteActive = false;
 static volatile bool s_maintenanceWriteActive = false;
 static uint32_t s_lastAssetRequestMs = 0;
+
+static uint16_t _activeAssetResponses() {
+    portENTER_CRITICAL(&s_assetResponseMux);
+    const uint16_t active = s_activeAssetResponses;
+    portEXIT_CRITICAL(&s_assetResponseMux);
+    return active;
+}
 
 static bool _acquireAssetResponseLease() {
     // A background flash operation is normally only a few milliseconds. If an

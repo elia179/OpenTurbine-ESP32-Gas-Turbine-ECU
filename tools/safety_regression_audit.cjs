@@ -836,7 +836,14 @@ expect('page streaming keeps two segments in flight, or one while the engine is 
   pioHook.includes('size_t const unacked = _in_flight + payloadlen;') &&
   pioHook.includes('unacked >= 2 * ASYNC_RESPONCE_BUFF_SIZE') &&
   pioHook.includes('(unacked >= ASYNC_RESPONCE_BUFF_SIZE && openTurbinePacePages())') &&
-  web.includes('return !_isStandbyLike(EngineData::instance().mode) || _freeDataHeap() < 16384;'));
+  web.includes('if (!_isStandbyLike(EngineData::instance().mode)) return true;') &&
+  web.includes('return freeHeap < 16384 || (freeHeap < 24576 && _activeAssetResponses() > 2);'));
+expect('a connection that ends while memory is short always releases its request',
+  pioHook.includes('patch_asynctcp_keep_final_events(env)') &&
+  pioHook.includes('client->_reserved_error') &&
+  pioHook.includes('patch_async_webserver_finished_timeout(env)') &&
+  pioHook.includes('CONFIG_LWIP_TCP_SND_BUF_DEFAULT - lwip_space') &&
+  web.includes('minimumData = 10240, minimumDataBlock = 3072;'));
 expect('a large current hardware section never blocks replacing it',
   !web.includes('Current hardware section is too large to stage safely') &&
   web.includes('const bool restored = rollbackReady && HardwareConfig::fromJson('));
@@ -847,8 +854,8 @@ expect('counting used flash never holds the START gate',
 expect('HTTP accept rejects low-memory requests without throwing through firmware',
   pioHook.includes('new (std::nothrow) AsyncWebServerRequest') &&
   pioHook.includes('#include <new>') &&
-  pioHook.includes('ESP.getFreeHeap() < 16384') &&
-  pioHook.includes('ESP.getMaxAllocHeap() < 4096'));
+  pioHook.includes('if (heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 8192 ||') &&
+  pioHook.includes('heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 2048) {'));
 expect('top-level HTTP response allocation fails closed instead of terminating on fragmented heap',
   pioHook.includes('patch_async_webserver_responses') &&
   pioHook.includes('new (std::nothrow) AsyncBasicResponse'));
@@ -1731,7 +1738,8 @@ expect('a lost Classic transfer buffer never blocks ordinary saves until a resta
   !web.includes('ECU needs more free memory to restore this engine file') &&
   !web.includes('web RX workspace recovery'));
 expect('data-memory limits do not count Classic instruction RAM',
-  web.includes('_freeDataHeap() < 8192 || _largestDataBlock() < 2048') &&
+  web.includes('_freeDataHeap() < minimumData || _largestDataBlock() < minimumDataBlock') &&
+  !/if \(ESP\.getFreeHeap\(\) < (8192|16384|24576)/.test(web) &&
   configCpp.includes('heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 4096'));
 expect('commands never wait for the transfer buffer that a save borrows',
   (() => { const h = web.slice(web.indexOf('_server.on("/api/command", HTTP_POST'), web.indexOf('_server.on("/api/session/all"'));
