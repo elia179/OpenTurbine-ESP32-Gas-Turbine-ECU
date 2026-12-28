@@ -53,6 +53,7 @@ async function pageSweep(page, viewport) {
   for (const [route, selector] of pages) {
     await page.goto(`${base}/${route}`);
     await page.waitForSelector(selector, { state: 'attached' });
+    await page.locator('html.ot-theme-ready').waitFor({ state: 'attached' });
     await page.waitForTimeout(250);
     const metrics = await page.evaluate(() => ({
       title: document.title,
@@ -458,6 +459,8 @@ function enumNames(source, marker) {
 
     await page.goto(`${base}/generate_204`);
     await page.waitForSelector('#n1-card', { state: 'attached' });
+    // The card is static HTML; app.js arrives after it.
+    await page.waitForFunction(() => typeof startTelemetryBoot === 'function');
     await page.evaluate(() => startTelemetryBoot());
     await page.waitForFunction(() => _restFallbackTimer !== null, null, {
       timeout: 3000

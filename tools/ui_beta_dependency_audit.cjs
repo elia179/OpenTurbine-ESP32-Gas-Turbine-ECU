@@ -1019,6 +1019,8 @@ async function optionDisabled(page, selector, value) {
     });
     await page.reload();
     await page.waitForSelector('#add-startup-sel', { state: 'attached' });
+    await page.waitForFunction(() => typeof window.OTPhaseSpeedInput === 'function' &&
+      !document.querySelector('main').inert);
     const sequenceHidden = await page.evaluate(() => ({
       startup: Array.from(document.querySelectorAll('#add-startup-sel option')).map(o => ({ value: o.value, disabled: o.disabled })).filter(o => o.value),
       afterburnerValues: Array.from(document.querySelectorAll('#add-afterburner-sel option')).map(o => o.value).filter(Boolean),

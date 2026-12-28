@@ -26,7 +26,9 @@ async function reset(page) {
 async function goto(page, route, selector = 'body') {
   await page.goto(`${base}/${route}`);
   await page.waitForSelector(selector, { state: 'attached' });
+  await page.locator('html.ot-theme-ready').waitFor({ state: 'attached' });
   await page.waitForTimeout(150);
+  if(route==='calibration.html') await page.waitForFunction(() => typeof cfg !== 'undefined' && !!cfg?.hardware);
   if(route==='calibration.html' && await page.locator('#calibration-jump-wrap button').isVisible()) await page.locator('#calibration-jump-wrap button').click();
 }
 
@@ -202,7 +204,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
 
     await reset(page);
     await goto(page, 'hardware.html', '#hardware-profile-section');
-    assert.match(await text(page, '#save-msg'), /Loaded|Converted/i);
+    await page.waitForFunction(() => /Loaded|Converted/i.test(document.getElementById('save-msg').textContent));
     assert.equal(await page.locator('#btn-save').isDisabled(), true);
     assert.equal(await page.locator('#btn-discard').isDisabled(), true);
     const migratedInputs = await text(page, '#registry-inputs');
