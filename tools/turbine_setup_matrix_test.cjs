@@ -684,7 +684,9 @@ const setups = [
         assert.match(await page.locator('#torque-loadcell-wizard').textContent(), /NAU7802.*Capture zero.*known load/is);
       }
       await page.goto(`${base}/sequence.html#${setup.id}`);
-      await page.waitForSelector('#save-status', { state: 'attached' });
+      // The page draws before the ECU settings arrive; wait for the loaded editor.
+      await page.waitForFunction(() => document.querySelector('#add-startup-sel')?.options.length > 0 &&
+        !document.querySelector('main').inert);
       await assertVisibleTextClean(page, `${setup.id} sequence`);
       if (setup.id === 'minimal_timer_turbojet') {
         const patch = await page.evaluate(() => sequenceSettingsPatch(
