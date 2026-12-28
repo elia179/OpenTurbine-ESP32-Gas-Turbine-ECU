@@ -131,7 +131,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <div id="pin-conflict-banner" class="error-banner" style="display:none;margin-bottom:.75rem"></div>
 
   <!-- ── Features ─────────────────────────────────────── -->
-  <div class="hardware-pair">
+  <div class="hardware-pair hw-rows">
   <div class="hw-section" id="hardware-inputs-panel">
     <div class="hw-title">Inputs<button type="button" onclick="addRegistryChannel('input')">+ Add input</button></div>
     <div class="hw-desc" style="margin-bottom:.6rem">Sensors and switches wired to this ECU.</div>
@@ -153,13 +153,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   </div>
 
   </div>
-  <div class="hw-section" id="hardware-comms-panel">
+  <div class="hw-section hw-rows" id="hardware-comms-panel">
     <div class="hw-title">Communications and indicators<button id="btn-edit-comms" type="button" onclick="toggleWorkflowEditor('comms')">Edit devices</button></div>
     <div class="hw-desc" style="margin-bottom:.6rem">External links and status lights.</div>
     <div id="hardware-comms-summary"></div>
   </div>
 
-  <div class="hw-section" id="hardware-buses-panel">
+  <div class="hw-section hw-rows" id="hardware-buses-panel">
     <div class="hw-title">Shared sensor buses<button id="btn-edit-buses" type="button" onclick="toggleWorkflowEditor('buses')">Edit buses</button></div>
     <div class="hw-desc" style="margin-bottom:.6rem">I2C and SPI wiring shared by several sensors. Change it only when fitting a bus device.</div>
     <div id="hardware-buses-summary"></div>
@@ -3920,12 +3920,17 @@ function renderBuiltinInputSummary() {
     ${_workflowEditOpen.has(row.key) && !row.target ? digitalSwitchEditor(row) : ''}
   </div>`).join('') + abTriggerWorkflowCard();
 }
-function workflowCard(title, detail, state) {
+function workflowEditButton(key, title) {
+  const open = _workflowEditOpen.has(key);
+  return `<button type="button" data-card-edit aria-expanded="${open}" aria-label="${open ? 'Done editing' : 'Edit'} ${escapeHtmlText(title)}" onclick="toggleWorkflowEditor('${key}')">${open ? 'Done' : 'Edit'}</button>`;
+}
+function workflowCard(title, detail, state, key) {
   const ok = state === 'Enabled' || state === 'Ready';
-  return `<div class="hw-item-card workflow-card">
+  return `<div class="hw-item-card workflow-card ${_workflowEditOpen.has(key) ? 'registry-card-open' : ''}" data-workflow-key="${key}">
     <div class="registry-card-summary">
       <div><strong>${escapeHtmlText(title)}</strong><div class="hw-desc">${escapeHtmlText(detail)}</div></div>
       <span class="registry-status ${ok ? 'registry-status-ok' : ''}">${escapeHtmlText(state)}</span>
+      ${workflowEditButton(key, title)}
     </div>
   </div>`;
 }
@@ -3940,6 +3945,10 @@ function renderBusSummary() {
   if(diagnosticJump)requestAnimationFrame(()=>editor.scrollIntoView({behavior:'smooth',block:'center'}));
   editor.style.display = editing ? '' : 'none';
   box.style.display = editing ? 'none' : '';
+  // Each row opens its own card. The cards are static, so move them.
+  const active = document.activeElement;
+  const cards = ['i2c', 'spi'].map(bus => document.getElementById(`hardware-${bus}-card`));
+  editor.append(...cards);
   if (editing) return;
   const profileOwned = pcbProfileActive();
   const i2c = cfg.i2c || {};
@@ -3964,8 +3973,13 @@ function renderBusSummary() {
     ? (profileOwned ? 'Wiring is fixed by the flashed PCB profile' : spiParts.join(', ')) + ` · ${spiCount}`
     : 'No shared SPI sensor bus enabled';
   box.innerHTML =
-    workflowCard('I2C bus', i2cDetail, i2c.enabled ? 'Enabled' : 'Disabled') +
-    workflowCard('SPI bus', spiDetail, spi.enabled ? 'Enabled' : 'Disabled');
+    workflowCard('I2C bus', i2cDetail, i2c.enabled ? 'Enabled' : 'Disabled', 'buses:i2c') +
+    workflowCard('SPI bus', spiDetail, spi.enabled ? 'Enabled' : 'Disabled', 'buses:spi');
+  ['i2c', 'spi'].forEach((bus, i) => {
+    if (!_workflowEditOpen.has('buses:' + bus)) return;
+    box.children[i].append(cards[i]);
+    if (cards[i].contains(active)) active.focus({preventScroll:true});
+  });
 }
 function workflowFieldChanged(group, key) {
   return JSON.stringify((_workflowSnap?.[group] || {})[key]) !== JSON.stringify((cfg?.[group] || {})[key]);
@@ -4229,7 +4243,8 @@ function pcbConfigurableIndicators() {
   return pcbProfileActive() && ((pcbProfile.ports||[]).some(p=>p.modes?.some(m=>['status_led','fault_led'].includes(m.default?.purpose))) || registryRoot().outputs.some(c=>['status_led','fault_led'].includes(c.purpose)));
 }
 const _pcbIndicatorRemoved = new Map();
-function pcbIndicatorCard(purpose,editing) {
+function pcbIndicatorCard(purpose,all) {
+  const key='comms:'+purpose,editing=all||_workflowEditOpen.has(key);
   const rows=registryRoot().outputs, c=rows.find(c=>c.purpose===purpose), index=rows.indexOf(c);
   const title=purpose==='status_led'?'Status LED':'Fault LED';
   const choices=pcbConnectorChoices(pcbCompatibleChoices('output',purpose,'indicator',c?.physical_port||'',c),c,4);
@@ -4238,8 +4253,8 @@ function pcbIndicatorCard(purpose,editing) {
   const connectionChange=c?`updateRegistryProfilePort('output',${index},this.value)`:`if(this.value)setPcbIndicator('${purpose}',true,this.value)`;
   let options=(!c?'<option value="">Choose connection</option>':'')+choices.map(choice=>`<option value="${choice.port.id}|${choice.mode.id}"${choice.port.id===c?.physical_port?' selected':''}>${escapeHtmlText(choice.port.label+(choice.mode.available===false?' — device not responding':''))}</option>`).join('');
   options+=pcbGpioHeaderChoices('output',4,c).map(g=>`<option value="gpio|${g.pin}"${c&&!c.physical_port&&Number(c.pin)===g.pin?' selected':''}${g.available?'':' disabled'}>${escapeHtmlText(g.label)}${g.available?'':' — '+escapeHtmlText(g.status)}</option>`).join('');
-  return `<div class="hw-item-card" data-pcb-indicator="${purpose}">
-    <div class="registry-card-summary"><div><strong>${title}</strong><div class="hw-desc">${c?escapeHtmlText(connected||'Connection missing'):'Disabled'} · ${purpose==='status_led'?'Engine status blink pattern':'Dedicated fault blinking'}</div></div><span class="registry-status registry-status-${status.kind==='warn'?'error':status.kind}">${escapeHtmlText(c?status.text:'Disabled')}</span></div>
+  return `<div class="hw-item-card ${editing?'registry-card-open':''}" data-pcb-indicator="${purpose}" data-workflow-key="${key}">
+    <div class="registry-card-summary"><div><strong>${title}</strong><div class="hw-desc">${c?escapeHtmlText(connected||'Connection missing'):'Disabled'} · ${purpose==='status_led'?'Engine status blink pattern':'Dedicated fault blinking'}</div></div><span class="registry-status registry-status-${status.kind==='warn'?'error':status.kind}">${escapeHtmlText(c?status.text:'Disabled')}</span>${all?'':workflowEditButton(key,title)}</div>
     ${editing?`<div class="registry-card-editor" style="display:block"><div class="hw-grid">
       <div class="hw-field"><label class="hw-toggle"><input type="checkbox" ${c?'checked':''} onchange="setPcbIndicator('${purpose}',this.checked)"><span></span> Enable ${title}</label></div>
       <div class="hw-field"><span class="hw-label">Connected to</span><select data-pcb-source-direction="output" data-pcb-source-id="${escapeHtmlText(c?.id||'')}" data-pcb-purpose="${purpose}" data-pcb-role="indicator" onchange="${connectionChange}">${options}</select><span class="hw-desc">Disable this indicator to use its connection for another output function.${!c?' Choosing a connection enables the indicator.':''}</span></div>
@@ -4281,13 +4296,15 @@ function renderCommsIndicatorSummary() {
   const statusClass = status => status==='Disabled'?'registry-status-disabled':status==='Ready'?'registry-status-ok':'registry-status-error';
   const optionList = (values, selected) => values.map(v => `<option value="${v}"${Number(selected)===v?' selected':''}>${v}</option>`).join('');
   const card = (device, title, detail, status, installed, editor) => {
-    if (!installed && !editing) return '';
-    return `<div class="hw-item-card ${editing ? 'registry-card-open' : ''} ${workflowDeviceChanged(device) ? 'field-changed' : ''}">
+    const key = 'comms:' + device, open = editing || _workflowEditOpen.has(key);
+    if (!installed && !open) return '';
+    return `<div class="hw-item-card ${open ? 'registry-card-open' : ''} ${workflowDeviceChanged(device) ? 'field-changed' : ''}" data-workflow-key="${key}">
       <div class="registry-card-summary">
         <div><strong>${escapeHtmlText(title)}</strong><div class="hw-desc">${escapeHtmlText(detail)}</div></div>
         <span class="registry-status ${statusClass(status)}">${escapeHtmlText(status)}</span>
+        ${editing ? '' : workflowEditButton(key, title)}
       </div>
-      ${editing ? editor : ''}
+      ${open ? editor : ''}
     </div>`;
   };
   const mavStatus = mav.enabled ? ((mav.tx_pin ?? -1) >= 0 ? 'Ready' : 'TX pin missing') : 'Disabled';
@@ -5299,7 +5316,8 @@ function openRegistryAddDialog(direction) {
   const panel = document.querySelector('#registry-add-modal .registry-add-panel');
   if (panel) panel.scrollTop = 0;
   renderRegistryAddCatalog();
-  setTimeout(() => search?.focus(), 0);
+  // On a phone the keyboard would cover the list.
+  if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => search?.focus(), 0);
 }
 function closeRegistryAddDialog() {
   const modal = document.getElementById('registry-add-modal');

@@ -654,7 +654,8 @@ function openRegistryAddDialog(direction) {
   const panel = document.querySelector('#registry-add-modal .registry-add-panel');
   if (panel) panel.scrollTop = 0;
   renderRegistryAddCatalog();
-  setTimeout(() => search?.focus(), 0);
+  // On a phone the keyboard would cover the list.
+  if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => search?.focus(), 0);
 }
 function closeRegistryAddDialog() {
   const modal = document.getElementById('registry-add-modal');

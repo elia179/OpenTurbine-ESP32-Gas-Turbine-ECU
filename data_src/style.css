@@ -1694,7 +1694,7 @@ main :is(.calibration-workspace,.cfg-workspace,.hw-profile) .unit-controls butto
 /* Hardware registry cards mix one-line and multi-line help in each row. Keep
    their controls on one baseline without stretching unrelated page sections. */
 .registry-card-editor .hw-grid { align-items: stretch;gap:14px }
-.hardware-pair .registry-card-open:not(.field-error-card,.field-changed){background:var(--surface-2);border-radius:10px}
+.hw-rows .registry-card-open:not(.field-error-card,.field-changed){background:var(--surface-2);border-radius:10px}
 .registry-card-editor .hw-field>:is(input:not([type=checkbox],[type=radio]),select,.hw-toggle-row){min-height:42px}
 .registry-card-editor .hw-field>.hw-desc:not(:has(a,button)){order:2}
 .registry-card-editor .hw-field>.hw-label{min-height:1.5em}
@@ -2565,8 +2565,8 @@ main .seq-tab.active {color:var(--accent);background:none;border-color:var(--acc
   .block-card .block-params.open{padding:12px}
 }
 /* Keep channel names readable even when an output has several actions. */
-.hardware-pair .hw-item-card:not(.field-error-card,.field-changed,.registry-card-open) {background:transparent;border-radius:0;border-width:0 0 1px;padding:.65rem .15rem}
-.hardware-pair .registry-card-summary {align-items:center;flex-direction:row}
+.hw-rows .hw-item-card:not(.field-error-card,.field-changed,.registry-card-open) {background:transparent;border-radius:0;border-width:0 0 1px;padding:.65rem .15rem}
+.hw-rows .registry-card-summary {align-items:center;flex-direction:row}
 .hardware-pair .registry-card-actions {flex-wrap:wrap;justify-content:flex-end;align-self:center;max-width:40%}
 .hardware-pair .registry-card:not(.registry-card-open) .registry-card-actions button:not([data-card-edit]),
 .hardware-pair .registry-card:not(.registry-card-open):has([data-card-edit]) .registry-usage {display:none}
@@ -2664,11 +2664,11 @@ main #tools-status-row{margin-bottom:.4rem!important;color:var(--dim)}
 #tools-engine{min-width:0;overflow-wrap:anywhere;font-size:.96rem;font-weight:650;color:var(--text)}
 .tool-section {grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;font-size:1.05rem;margin:.5rem 0 0}
 .tool-section small {color:var(--dim);font-size:.82rem;font-weight:400}
-.hardware-pair .hw-item-card:not(.registry-card-open) .registry-card-summary {position:relative;min-height:48px}
-.hardware-pair .hw-item-card:not(.registry-card-open) .registry-card-summary:has([data-card-edit]) .registry-status-ok {display:none}
-.hardware-pair .hw-item-card:not(.registry-card-open) [data-card-edit] {font-size:0;display:grid;place-items:center;background:none;border:0;padding:0;width:36px;min-height:44px}
-.hardware-pair .hw-item-card:not(.registry-card-open) [data-card-edit]:after {content:"›";content:"›"/"";font-size:1.25rem;display:grid;place-items:center;line-height:1}
-.hardware-pair .hw-item-card:not(.registry-card-open) .registry-card-summary:has([data-card-edit])>div:first-child {flex:1;min-width:0}
+.hw-rows .hw-item-card:not(.registry-card-open) .registry-card-summary {position:relative;min-height:48px}
+.hw-rows .hw-item-card:not(.registry-card-open) .registry-card-summary:has([data-card-edit]) .registry-status-ok {display:none}
+.hw-rows .hw-item-card:not(.registry-card-open) [data-card-edit] {font-size:0;display:grid;place-items:center;background:none;border:0;padding:0;width:36px;min-height:44px}
+.hw-rows .hw-item-card:not(.registry-card-open) [data-card-edit]:after {content:"›";content:"›"/"";font-size:1.25rem;display:grid;place-items:center;line-height:1}
+.hw-rows .hw-item-card:not(.registry-card-open) .registry-card-summary:has([data-card-edit])>div:first-child {flex:1;min-width:0}
 .hardware-pair .hw-item-card:not(.registry-card-open) .hw-desc:has(.hw-pin) {display:flex;justify-content:space-between;align-items:center;gap:.45rem}
 .hw-pin {flex:none;max-width:45%;text-align:right;color:var(--text-2)}
 .hardware-pair .hw-item-card:not(.registry-card-open):has([data-card-edit]) .hw-purpose {display:none}

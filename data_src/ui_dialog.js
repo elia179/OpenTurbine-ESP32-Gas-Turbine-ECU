@@ -557,6 +557,33 @@
     setTimeout(() => location.assign(target.href), 200);
   });
 
+  // Phones: focus on a text field opens the keyboard. Tapping away must close
+  // it, and nothing but a tap on a field may open it again.
+  const touchOnly=()=>matchMedia('(pointer:coarse)').matches;
+  const typing=el=>!!el?.matches?.('textarea,input:not([type=checkbox],[type=radio],[type=button],[type=range],[type=color],[type=file])');
+  function returnFocus(el) {
+    if(touchOnly()&&typing(el))document.activeElement?.blur();
+    else el?.focus?.({preventScroll:true});
+  }
+  let tappedAway=null,tappedAt=0;
+  document.addEventListener('pointerdown',event=>{
+    const active=document.activeElement;
+    tappedAway=event.pointerType==='touch'&&typing(active)&&!typing(event.target)?active:null;
+    tappedAt=Date.now();
+  },true);
+  const justLeft=()=>tappedAway&&Date.now()-tappedAt<1000;
+  // pointerup follows a tap, not a scroll.
+  document.addEventListener('pointerup',event=>{
+    if(justLeft()&&!event.target.closest('button,a,select,summary,input'))tappedAway.blur();
+  },true);
+  document.addEventListener('click',event=>{
+    // Free space inside a label belongs to its field and would focus it again.
+    if(justLeft()&&!event.target.closest('button,a,select,summary,input')&&typing(event.target.closest('label')?.control))event.preventDefault();
+  },true);
+  document.addEventListener('focusin',event=>{
+    if(justLeft()&&typing(event.target)&&!event.target.closest('.ot-dialog-overlay'))event.target.blur();
+  });
+
   // One keyboard-focus rule for confirmations and the existing page modals.
   const modalSelector='.ot-dialog-overlay,.save-recap-backdrop,.registry-add-backdrop,#block-picker-dlg,#custom-dlg,[role="dialog"][aria-modal="true"]';
   const watchedModals=new WeakSet();
@@ -570,7 +597,9 @@
       .filter(el=>!el.disabled&&el.tabIndex>=0&&!el.closest('[inert]')&&visibleModal(el));
   }
   function focusModal(modal,last=false) {
-    const targets=modalTargets(modal),target=last?targets[targets.length-1]:targets[0];
+    const targets=modalTargets(modal);
+    let target=last?targets[targets.length-1]:targets[0];
+    if(touchOnly()&&typing(target)&&!modal.matches('.ot-dialog-overlay'))target=null;
     if(!target)modal.tabIndex=-1;
     (target||modal).focus({preventScroll:true});
   }
@@ -583,7 +612,7 @@
     new MutationObserver(()=>{
       const shown=!!visibleModal(modal);
       if(shown&&!open){previous=document.activeElement;if(topModal()===modal&&!modal.contains(previous))focusModal(modal);}
-      else if(!shown&&open&&(modal.contains(document.activeElement)||document.activeElement===document.body)&&previous?.isConnected&&!previous.closest('[inert]')&&visibleModal(previous))previous.focus({preventScroll:true});
+      else if(!shown&&open&&(modal.contains(document.activeElement)||document.activeElement===document.body)&&previous?.isConnected&&!previous.closest('[inert]')&&visibleModal(previous))returnFocus(previous);
       open=shown;
     }).observe(modal,{attributes:true,attributeFilter:['style','class']});
   }
@@ -664,7 +693,7 @@
       try { localStorage.setItem(activeOptions.rememberKey, '1'); } catch (_) {}
     }
     overlay.classList.remove('show');
-    if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus();
+    returnFocus(previousFocus);
     const resolve = activeResolve;
     activeResolve = null;
     activeOptions = null;

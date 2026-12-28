@@ -3368,7 +3368,13 @@ void WebServer::_setupRoutes() {
     // Serve a small, self-contained landing page to OS captive probes instead
     // of the full dashboard. This keeps captive mini-browsers from generating
     // live telemetry traffic and gives a clearer "open in your browser" prompt.
+    //
+    // iOS shows the page in its own sign-in window. Leaving that window with
+    // Cancel drops the Wi-Fi. Once a phone has seen the page, its next probe is
+    // answered with what Apple expects: Cancel becomes Done and Wi-Fi stays.
+    static uint32_t s_portalSeen = 0;   // last address byte of four clients
     auto sendPortalPage = [](AsyncWebServerRequest* req) {
+        s_portalSeen = (s_portalSeen << 8) | req->client()->remoteIP()[3];
         String ip = WiFi.softAPIP().toString();
         String html = F("<!DOCTYPE html><html><head><meta charset=utf-8>"
             "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
@@ -3376,7 +3382,6 @@ void WebServer::_setupRoutes() {
             "<body style=\"font-family:system-ui,-apple-system,sans-serif;background:#101012;"
             "color:#eee;text-align:center;padding:2.2rem 1rem;margin:0\">"
             "<h2 style=\"margin:.2rem 0 1rem\">OpenTurbine</h2>"
-            "<p style=\"color:#bbb\">Open the control panel in your browser.</p>"
             "<p><a href=\"http://");
         html += ip;
         html += F("/\" style=\"display:inline-block;padding:.85rem 1.5rem;background:#ee7620;"
@@ -3384,7 +3389,12 @@ void WebServer::_setupRoutes() {
             "Open Control Panel</a></p>"
             "<p style=\"color:#888;font-size:.85rem;margin-top:1.4rem\">or type <b>");
         html += ip;
-        html += F("</b> into Safari or Chrome</p></body></html>");
+        html += F("</b> into your browser</p><p id=i hidden style=\"color:#ccc;line-height:1.5\">"
+            "iPhone and iPad: you can use it in this window. To use Safari, tap <b>Done</b> at the top first. "
+            "If it says <b>Cancel</b>, stay here: Cancel disconnects the Wi-Fi. Backup files need Safari.</p>"
+            // Moving to another address makes iOS probe again.
+            "<script>if(/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Mac/.test(navigator.userAgent)){"
+            "i.hidden=false;if(!location.search)setTimeout(function(){location.replace('/portal?ready')},800)}</script></body></html>");
         auto* resp = req->beginResponse(200, "text/html", html);
         resp->addHeader("Cache-Control", "no-store");
         req->send(resp);
@@ -3398,11 +3408,20 @@ void WebServer::_setupRoutes() {
         resp->addHeader("Cache-Control", "no-store");
         req->send(resp);
     };
+    auto answerApple = [redirectToPortal](AsyncWebServerRequest* req) {
+        const uint8_t client = req->client()->remoteIP()[3];
+        for (uint8_t shift = 0; shift < 32; shift += 8) {
+            if (uint8_t(s_portalSeen >> shift) != client) continue;
+            req->send(200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>");
+            return;
+        }
+        redirectToPortal(req);
+    };
     _server.on("/portal", HTTP_GET, sendPortalPage);
     _server.on("/generate_204", HTTP_GET, redirectToPortal);
     _server.on("/gen_204", HTTP_GET, redirectToPortal);          // some Android builds
-    _server.on("/hotspot-detect.html", HTTP_GET, redirectToPortal);
-    _server.on("/library/test/success.html", HTTP_GET, redirectToPortal);
+    _server.on("/hotspot-detect.html", HTTP_GET, answerApple);
+    _server.on("/library/test/success.html", HTTP_GET, answerApple);
     _server.on("/connecttest.txt", HTTP_GET, redirectToPortal);
     _server.on("/ncsi.txt", HTTP_GET, redirectToPortal);
     _server.on("/fwlink", HTTP_GET, redirectToPortal);

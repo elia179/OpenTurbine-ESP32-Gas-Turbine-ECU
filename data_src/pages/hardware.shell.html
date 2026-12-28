@@ -130,7 +130,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <div id="pin-conflict-banner" class="error-banner" style="display:none;margin-bottom:.75rem"></div>
 
   <!-- ── Features ─────────────────────────────────────── -->
-  <div class="hardware-pair">
+  <div class="hardware-pair hw-rows">
   <div class="hw-section" id="hardware-inputs-panel">
     <div class="hw-title">Inputs<button type="button" onclick="addRegistryChannel('input')">+ Add input</button></div>
     <div class="hw-desc" style="margin-bottom:.6rem">Sensors and switches wired to this ECU.</div>
@@ -152,13 +152,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   </div>
 
   </div>
-  <div class="hw-section" id="hardware-comms-panel">
+  <div class="hw-section hw-rows" id="hardware-comms-panel">
     <div class="hw-title">Communications and indicators<button id="btn-edit-comms" type="button" onclick="toggleWorkflowEditor('comms')">Edit devices</button></div>
     <div class="hw-desc" style="margin-bottom:.6rem">External links and status lights.</div>
     <div id="hardware-comms-summary"></div>
   </div>
 
-  <div class="hw-section" id="hardware-buses-panel">
+  <div class="hw-section hw-rows" id="hardware-buses-panel">
     <div class="hw-title">Shared sensor buses<button id="btn-edit-buses" type="button" onclick="toggleWorkflowEditor('buses')">Edit buses</button></div>
     <div class="hw-desc" style="margin-bottom:.6rem">I2C and SPI wiring shared by several sensors. Change it only when fitting a bus device.</div>
     <div id="hardware-buses-summary"></div>

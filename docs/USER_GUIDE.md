@@ -800,6 +800,7 @@ Use Ctrl+F for the symptom or keyword.
 | No COM port / board not detected | Data cable, direct USB port, setup-tool-selected CP210x/WCH driver, reconnect only when prompted, close serial monitors. |
 | Upload cannot connect / bootloader timeout | Hold BOOT, tap EN/RESET, start upload, release BOOT when connection begins. |
 | OpenTurbine Wi-Fi missing | Confirm successful firmware boot and power; reinstall over USB; check serial output if developing. |
+| iPhone leaves the ECU Wi-Fi when you open Safari | Use the ECU in the window that opens by itself, or tap **Done** in that window before you open Safari and go to `http://192.168.4.1`. **Cancel** disconnects the Wi-Fi. |
 | Wi-Fi connects but page does not open | Browse directly to `http://192.168.4.1`; disable mobile-data/VPN captive routing temporarily; reinstall web assets if necessary. |
 | Page reports disconnected | Stay on the ECU Wi-Fi, reload once, check ECU power/noise, and verify another client is not overwhelming the AP. |
 | Page stays Loading / configuration load failed | Allow the automatic read retries to finish. If an error remains, close other ECU pages, check the Wi-Fi connection and refresh the affected page. |
