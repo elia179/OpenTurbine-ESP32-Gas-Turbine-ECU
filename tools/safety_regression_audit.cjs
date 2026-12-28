@@ -1037,6 +1037,8 @@ expect('configuration warnings describe actual startup and cooldown ordering',
   configHtml.includes('Number(loop.low_pressure_response ?? 2)>0') &&
   configHtml.includes("hasStartupWarningStep('StarterSpin') && hasStartupWarningStep('Spool')") &&
   sequenceHtml.includes('Cooldown may complete immediately while the turbine is still hot'));
+expect('output commands are refused, not silently dropped, while the ECU is saving',
+  /energizing && _isStandbyLike\(ed\.mode\) && ConfigApplyGate::busy\(\)\)\s*return "ECU is saving\./.test(read('src/system/web/WebServer.cpp')));
 expect('custom controllers disclose single ownership and safety authority',
   configHtml.includes('Only one active controller per output') &&
   configHtml.includes('It is always released in FAULT, and STOP/shutdown safety remains authoritative'));

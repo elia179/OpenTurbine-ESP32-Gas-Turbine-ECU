@@ -715,6 +715,10 @@ static const char* _commandPreflightRejectReason(const OTPacket& pkt) {
         return "Cannot energize tools while the STOP input is active. Release STOP first.";
     if (energizing && ed.stopSwitchConfigured && !ed.stopSwitchHealthy)
         return "Cannot energize tools because the configured STOP input is unavailable. Check its wiring or device.";
+    // The ECU core drops output commands while settings or records are being
+    // written. Say so here instead of accepting a command that will not run.
+    if (energizing && _isStandbyLike(ed.mode) && ConfigApplyGate::busy())
+        return "ECU is saving. Try again in a moment.";
     if (_isStandbyToolCommand(pkt.cmd) && !_isStandbyLike(ed.mode)) {
         return "Command is only available in STANDBY or FAULT";
     }

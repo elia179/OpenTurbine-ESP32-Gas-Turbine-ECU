@@ -28,6 +28,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - A green **Saved** appears at the top of the page after the ECU confirms a save.
 - Settings are locked as soon as a page opens while the engine is active, and System no longer offers a MAVLink option that needs a receive pin you have not set.
 - Setup Tool 0.9.0 has the same look, shorter safety texts, the step you are on, keyboard use, and one place for every action. Long folder paths are no longer cut off.
+- A tool test started while the ECU is saving now gets a clear message. Before, it could be accepted and then not run.
 - Existing setups, names and engine files are kept. Engine control and protection work as in 2.8.0.
 
 ## [2.8.0] — 2026-12-24
