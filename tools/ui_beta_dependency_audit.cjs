@@ -35,7 +35,7 @@ async function goto(page, route, waitSelector) {
   await page.goto(`${base}/${route}`);
   // The static shell is present before the ECU finishes loading the editor.
   await page.waitForSelector('html.ot-theme-ready nav.ot-nav');
-  if (route === 'calibration.html') await page.waitForFunction(()=>typeof cfg!=='undefined' && cfg?.hardware);
+  if (route === 'calibration.html') await page.waitForFunction(()=>typeof cfg!=='undefined' && cfg?.hardware && calibrationConnected());
   await page.waitForSelector(waitSelector, { state: 'attached' });
   if (route === 'hardware.html') {
     await page.waitForFunction(() => typeof _hwLoading !== 'undefined' &&
@@ -47,6 +47,7 @@ async function goto(page, route, waitSelector) {
     await page.waitForFunction(() => typeof _seqLoading !== 'undefined' &&
       !_seqLoading && !!hwCfg.profile_id && Array.isArray(hwCfg.startup_seq));
   }
+  if (route === 'tools.html') await page.waitForFunction(() => typeof toolConfigLoaded !== 'undefined' && toolConfigLoaded);
   if (['config.html', 'controllers.html', 'safety.html', 'system.html'].includes(route)) {
     // Controller pages intentionally start every card and subcard collapsed.
     // Reveal only the tested field's ancestry instead of depending on the old
@@ -658,6 +659,7 @@ async function optionDisabled(page, selector, value) {
     });
     await goto(page, 'safety.html', '#cf-rpm_limit');
     await page.waitForSelector('#live-rpm_limit', { state: 'attached' });
+    await page.waitForFunction(() => window.applyData?._configExtended);
     await page.evaluate(() => {
       window.applyData({
         n1: 45678,

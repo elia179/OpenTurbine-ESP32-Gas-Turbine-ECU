@@ -17,4 +17,14 @@ async function waitForEditorBaseline(page, route) {
   }, route);
 }
 
-module.exports = {clickSaveControls, waitForEditorBaseline};
+// Two browser notices that do not describe a page fault:
+// - a resize reported in the next frame instead of the current one;
+// - WebKit wording a same-origin read cancelled by navigation as an access
+//   control failure. A real one is impossible for the page's own origin.
+function isBrowserNotice(engineName, message, base) {
+  return message === 'ResizeObserver loop completed with undelivered notifications.' ||
+    (engineName === 'webkit' && message.includes(new URL(base).host + '/api/') &&
+      message.endsWith('due to access control checks.'));
+}
+
+module.exports = {clickSaveControls, waitForEditorBaseline, isBrowserNotice};

@@ -1,5 +1,6 @@
 // Exercise reverted edits without saving: save state and recap must agree.
 const assert=require('node:assert/strict');
+const {isBrowserNotice}=require('./save_controls_helper.cjs');
 const {chromium,firefox,webkit}=require('playwright');
 const fs=require('node:fs'),{gunzipSync}=require('node:zlib');
 const {guidedFixture}=require('./guided_build_fixture.cjs');
@@ -12,7 +13,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
  for(const engine of [chromium,firefox,webkit]){
  const browser=await engine.launch();
  try{
-  const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  const p=await browser.newPage(),errors=[];p.on('pageerror',e=>{if(!isBrowserNotice(engine.name(),e.message,'http://127.0.0.1:14941'))errors.push(e.message);});
   if(process.env.OT_UI_PACKAGED==='1')await p.route(/\/(system\.html|controllers\.html|hardware\.html|sequence\.html|calibration\.html|theme\.js|app\.js|style\.css)(?:\?.*)?$/,r=>{
    const n=new URL(r.request().url()).pathname.slice(1);
    return r.fulfill({status:200,contentType:n.endsWith('html')?'text/html':n.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+n+'.gz'))});
@@ -77,6 +78,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    if(_hwDirty)throw Error('legacy hardware enable default retained dirty');
   });
   await p.goto('http://127.0.0.1:14941/sequence.html');await p.locator('#list-startup .block-card').first().waitFor();
+  await p.waitForFunction(()=>!document.querySelector('main').inert);
   await p.evaluate(()=>{
    const before=hwCfg.startup_delay_ms[0];
    hwCfg.startup_delay_ms[0]=Number(before||0)+1000;markSequenceDirty();if(!_seqDirty)throw Error('sequence edit not detected');

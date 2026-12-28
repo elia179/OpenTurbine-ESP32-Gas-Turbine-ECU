@@ -89,7 +89,7 @@ const {chromium} = require('playwright');
 
     await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false}});
     await page.goto(base+'/sequence.html');
-    await page.waitForFunction(()=>typeof hwCfg!=='undefined' && !!hwCfg?.channel_registry);
+    await page.waitForFunction(()=>typeof hwCfg!=='undefined' && !!hwCfg?.channel_registry && !document.querySelector('main').inert);
     assert.equal(await page.evaluate(()=>registryLabel({id:'x',name:'generic_user_pressure'},'Input')),'generic_user_pressure');
     await page.evaluate(()=>openCustomBlockDialog('startup'));
     await page.locator('#cblk-type').selectOption('while');

@@ -1,5 +1,6 @@
 const {clickSaveControls}=require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
+const { waitForEditorBaseline } = require('./save_controls_helper.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -713,6 +714,8 @@ async function goto(page, route, waitSelector) {
         }));
         throw new Error(`${error.message}\nControllers runtime state=${JSON.stringify(state)}`);
       });
+    // Settings that load after live data must be drawn locked, never briefly editable.
+    await waitForEditorBaseline(page, 'controllers');
     assert.equal(await disabled(page, '#cf-th_ru'), true);
     assert.equal(await disabled(page, '#cf-rpm_limit'), true);
     await patchData(page, { mode:'SHUTDOWN', dev_mode:true, config_locked:true });
@@ -757,7 +760,7 @@ async function goto(page, route, waitSelector) {
 
     await reset(page);
     await goto(page, 'tools.html', '#tool-area');
-    assert.equal(await page.locator('#card-AB_SOL_TEST').isVisible(), true);
+    await page.locator('#card-AB_SOL_TEST').waitFor({ state: 'visible' });
     await patchHardware(page, {
       has_afterburner: false,
       controllers: { dynamic_idle: false },

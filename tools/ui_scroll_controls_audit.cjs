@@ -3,7 +3,7 @@ const {chromium,firefox,webkit}=require('playwright');
 const {gunzipSync}=require('node:zlib');
 const packed=process.env.OT_UI_PACKAGED==='1';
 const {guidedFixture}=require('./guided_build_fixture.cjs');
-const {waitForEditorBaseline}=require('./save_controls_helper.cjs');
+const {waitForEditorBaseline,isBrowserNotice}=require('./save_controls_helper.cjs');
 // WebKit delivers wheel scrolling asynchronously. A class can change on the
 // first frame while the rest of the same gesture is still in flight. Finish
 // that gesture before testing a reversal; otherwise the two wheel inputs can
@@ -31,12 +31,7 @@ async function wheelAndSettle(page, delta) {
   const browser=await engine.launch();
   try{
    const p=await browser.newPage(),errors=[];
-   p.on('pageerror',e=>{
-    // WebKit words a same-origin read cancelled by page.goto as an access
-    // control failure. A real one is impossible for the page's own origin.
-    if(engine===webkit&&e.message.includes(new URL(base).host+'/api/')&&e.message.endsWith('due to access control checks.'))return;
-    errors.push(e.message);
-   });
+   p.on('pageerror',e=>{if(!isBrowserNotice(engine.name(),e.message,base))errors.push(e.message);});
    if(packed)await p.route(/\/(hardware\.html|controllers\.html|system\.html|sequence\.html|app\.js|theme\.js|style\.css)(?:\?.*)?$/,r=>{
     const n=new URL(r.request().url()).pathname.slice(1);
     return r.fulfill({status:200,contentType:n.endsWith('html')?'text/html':n.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+n+'.gz'))});

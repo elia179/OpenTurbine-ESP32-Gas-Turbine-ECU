@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
+const {isBrowserNotice}=require('./save_controls_helper.cjs');
 const {chromium,firefox,webkit}=require('playwright'),{guidedFixture}=require('./guided_build_fixture.cjs');
 (async()=>{
  globalThis.OT_UI_SIM_PORT=14977;await import('./ui_mock_server.mjs');const base='http://127.0.0.1:'+OT_UI_SIM_PORT;
@@ -6,7 +7,7 @@ const {chromium,firefox,webkit}=require('playwright'),{guidedFixture}=require('.
  fixture.hardware.controllers.dynamic_idle=false;fixture.settings.dynamic_idle.fuel_mode=1;
  for(const engine of [chromium,firefox,webkit])for(const packed of [false,true]){
   const browser=await engine.launch();try{
-   const p=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];p.on('pageerror',e=>errors.push(p.url()+' '+e.message));
+   const p=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];p.on('pageerror',e=>{if(!isBrowserNotice(engine.name(),e.message,base))errors.push(p.url()+' '+e.message);});
    await p.addInitScript(()=>{for(const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1','ot_gs_dismissed'])localStorage.setItem(key,'1');});
    globalThis.OT_UI_PACKAGED_ASSETS=packed;
    await p.request.post(base+'/api/ecu_config',{data:fixture});await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false,dev_mode:false,fault_latched:false,fault_description:''}});

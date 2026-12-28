@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict');
+const {waitForEditorBaseline}=require('./save_controls_helper.cjs');
 const {chromium,firefox,webkit}=require('playwright');
 const fs=require('node:fs'),{gunzipSync}=require('node:zlib');
 (async()=>{
@@ -7,11 +8,14 @@ const fs=require('node:fs'),{gunzipSync}=require('node:zlib');
   const browser=await engine.launch();try{
    const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
    if(packed)await p.route(/\/(system\.html|controllers\.html|hardware\.html|theme\.js|app\.js|style\.css)(?:\?.*)?$/,r=>{const n=new URL(r.request().url()).pathname.slice(1);return r.fulfill({status:200,contentType:n.endsWith('html')?'text/html':n.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+n+'.gz'))});});
-   await p.goto('http://127.0.0.1:14951/system.html');await p.locator('#system-device-setup').waitFor();
+   await p.request.post('http://127.0.0.1:14951/__sim/data',{data:{mode:'STANDBY',config_locked:false}});
+   await p.goto('http://127.0.0.1:14951/system.html');await p.locator('#system-device-setup').waitFor();await waitForEditorBaseline(p,'system');
    await p.evaluate(()=>{hwCfg.mavlink={enabled:true,tx_pin:17,rx_pin:16,allow_commands:false};_clearDirty();renderSystemSetup();});
    const text=await p.locator('#system-device-setup').textContent();assert(!text.includes('OTC binary'));assert(text.includes('Remote engine commands'));assert(text.includes('Permitted controller system ID'));
    assert.notEqual(await p.locator('a[href*="hardware-comms-panel"]').evaluate(el=>getComputedStyle(el).color),'rgb(0, 0, 238)','setup links use the active theme colour');
    await p.evaluate(()=>{for(const [path,a,b] of [['allow_commands',true,false],['controller_system',33,255],['input_timeout_ms',750,500]]){setSystemHardware('mavlink.'+path,a);if(!_cfgDirty)throw Error('missing dirty '+path);setSystemHardware('mavlink.'+path,b);if(_cfgDirty)throw Error('revert remains dirty '+path);}hwCfg.mavlink.rx_pin=-1;renderSystemSetup();});
+   // Live updates re-evaluate every field; they must not unlock this one.
+   await p.waitForFunction(()=>!isLocked);await p.evaluate(()=>_refreshDependencyEditability());
    assert(await p.locator('input[onchange*="mavlink.allow_commands"]').isDisabled());
    assert.equal(await p.locator('input[onchange*="mavlink.controller_system"]').count(),0);
    assert.equal(await p.locator('input[onchange*="mavlink.input_timeout_ms"]').count(),0);

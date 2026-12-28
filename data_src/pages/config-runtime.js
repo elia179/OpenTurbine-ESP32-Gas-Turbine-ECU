@@ -91,10 +91,7 @@ window.applyData = function(d) {
   runtimeMode = d.mode || 'STANDBY';
   runtimeDevMode = !!d.dev_mode;
   const liveRun = runtimeMode === 'RUNNING' && runtimeDevMode;
-  const activeMode = ['STARTUP','RUNNING','SHUTDOWN'].includes(runtimeMode);
-  // The complete config remains locked in every active mode. On this page,
-  // RUNNING Developer Mode exposes only the marked live-tuning fields.
-  const locked = activeMode ? !liveRun : !!(d.config_locked ?? d.locked);
+  const locked = configLockedBy(d);
   if (locked !== isLocked && cfg.profile_id) {
     isLocked = locked;
     // The first telemetry frame can arrive after the user starts editing.
@@ -1658,6 +1655,14 @@ function startSystemWebAssetsUpdate(input) {
 }
 // OT_SYSTEM_ONLY_END
 
+// The complete config remains locked in every active mode. On this page,
+// RUNNING Developer Mode exposes only the marked live-tuning fields.
+function configLockedBy(d) {
+  return ['STARTUP','RUNNING','SHUTDOWN'].includes(d.mode)
+    ? !(d.mode === 'RUNNING' && d.dev_mode)
+    : !!(d.config_locked ?? d.locked);
+}
+
 document.addEventListener('ot-ready', () => {
 (async () => {
   // These are the ECU's two largest configuration documents and share one
@@ -1668,6 +1673,9 @@ document.addEventListener('ot-ready', () => {
   .then(([c, hw]) => {
     cfg   = c;
     hwCfg = hw;
+    // Live data usually arrives before the settings. Draw them locked at once
+    // instead of leaving fields editable until the next frame.
+    if (typeof _lastData !== 'undefined' && _lastData?.mode) isLocked = configLockedBy(_lastData);
 // OT_CONTROLLERS_ONLY_BEGIN
     migrateBuiltInOutputIds();
 // OT_CONTROLLERS_ONLY_END

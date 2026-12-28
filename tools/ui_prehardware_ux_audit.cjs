@@ -1,5 +1,5 @@
 const webRevision = require('./web_revision.cjs');
-const {clickSaveControls}=require('./save_controls_helper.cjs');
+const { clickSaveControls, waitForEditorBaseline }=require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,7 +28,10 @@ async function goto(page, route, selector = 'body') {
   await page.waitForSelector(selector, { state: 'attached' });
   await page.locator('html.ot-theme-ready').waitFor({ state: 'attached' });
   await page.waitForTimeout(150);
-  if(route==='calibration.html') await page.waitForFunction(() => typeof cfg !== 'undefined' && !!cfg?.hardware);
+  if(route.startsWith('calibration.html')) await page.waitForFunction(() => typeof cfg !== 'undefined' && !!cfg?.hardware && calibrationConnected());
+  if(/^(controllers|safety|system)\.html/.test(route)) await waitForEditorBaseline(page, 'controllers');
+  if(route.startsWith('sequence.html')) await page.waitForFunction(() => typeof _seqLoading !== 'undefined' && !_seqLoading);
+  if(route.startsWith('hardware.html')) await page.waitForFunction(() => typeof _hwLoading !== 'undefined' && !_hwLoading);
   if(route==='calibration.html' && await page.locator('#calibration-jump-wrap button').isVisible()) await page.locator('#calibration-jump-wrap button').click();
 }
 
@@ -1364,7 +1367,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await reset(page);
     await goto(page, 'tools.html', '#tool-area');
     assert.match(await text(page, '#lock-warn'), /Stop engine/i);
-    assert.match(await text(page, '#state-OIL_PRIME'), /^Locked$/);
+    await page.locator('#state-OIL_PRIME').filter({ hasText: /^Locked$/ }).waitFor();
     assert.equal(await page.locator('#btn-OIL_PRIME').isDisabled(), true);
     results.push('running-engine tool cards say they are locked instead of contradicting disabled controls with Ready');
 

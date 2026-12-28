@@ -597,7 +597,7 @@
     window.addEventListener('resize',function(){reveal();last=window.scrollY;update();},{passive:true});
     window.addEventListener('hashchange',reveal);
     document.querySelectorAll(modalSelector).forEach(function(el){new MutationObserver(update).observe(el,{attributes:true,attributeFilter:['style','class']});});
-    if(window.ResizeObserver)new ResizeObserver(update).observe(bar);
+    if(window.ResizeObserver)new ResizeObserver(function(){requestAnimationFrame(update);}).observe(bar);
     new MutationObserver(update).observe(bar,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','disabled','data-save-notice']});
     window.OTScrollControls={reveal:reveal,refresh:function(){manualOpen=false;update();}};
     window.addEventListener('storage',function(e){if(e.key==='ot_auto_scroll_controls'){manualOpen=false;update();}});

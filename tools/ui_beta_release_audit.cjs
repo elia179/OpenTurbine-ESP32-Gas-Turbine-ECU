@@ -250,7 +250,8 @@ function enumNames(source, marker) {
       await patchHardware(page, profilePatch);
       await page.goto(`${base}/hardware.html`);
       await page.waitForSelector('#hardware-profile-section', { state: 'attached' });
-      await page.waitForFunction(expected => typeof cfg !== 'undefined' && cfg?.platform === expected,
+      await page.waitForFunction(expected => typeof cfg !== 'undefined' && cfg?.platform === expected &&
+        !_hwLoading && !document.querySelector('main').inert,
         profilePatch.platform || current.platform, { timeout: 5000 });
       await profile.checks();
     }

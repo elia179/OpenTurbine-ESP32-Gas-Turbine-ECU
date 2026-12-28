@@ -23,6 +23,8 @@ const {chromium,firefox,webkit}=require('playwright');
    ]) {
     await p.goto(base+'/'+file+'.html');
     const opener=p.locator(trigger);
+    // START is enabled in the static page, then locked until live data arrives.
+    if(file==='index')await p.waitForFunction(()=>typeof _lastData!=='undefined'&&_lastData?.mode==='STANDBY'&&!_telemetryStale&&!_dashboardSnapshotRequest);
     await p.locator(trigger+':not([disabled])').waitFor();
     await opener.focus();
     await p.keyboard.press('Enter');

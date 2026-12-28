@@ -1,3 +1,4 @@
+const { isBrowserNotice } = require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
 const { chromium, firefox, webkit } = require('playwright');
 
@@ -58,7 +59,7 @@ async function openPage(page, route) {
       for (const viewport of viewports) {
         const page = await browser.newPage({ viewport });
         const errors = [];
-        page.on('pageerror', error => errors.push(error.message));
+        page.on('pageerror', error => { if (!isBrowserNotice(name, error.message, base)) errors.push(error.message); });
         page.on('console', message => {
           if (message.type() !== 'error') return;
           errors.push(message.text());
@@ -95,7 +96,7 @@ async function openPage(page, route) {
         }
         if(viewport.name==='tablet'){
           const fallback=await browser.newPage({viewport}),fallbackErrors=[];
-          fallback.on('pageerror',error=>fallbackErrors.push(error.message));
+          fallback.on('pageerror',error=>{if(!isBrowserNotice(name,error.message,base))fallbackErrors.push(error.message);});
           await fallback.route('**/theme.js*',route=>route.fulfill({status:503,body:''}));
           for(const route of ['/controllers.html','/system.html']){
             await openPage(fallback, route);
@@ -109,6 +110,8 @@ async function openPage(page, route) {
           await fallback.close();
         }
         await openPage(page, '/');
+        // Cards take their size from the first readings.
+        await page.waitForFunction(() => typeof _lastData !== 'undefined' && _lastData?.mode && !_telemetryStale);
         await page.locator('#dashboard-card-edit-btn').click();
         await page.locator('#dashboard-arrange-btn').click();
         assert.ok(await page.locator('#dashboard-custom-section').isVisible(),
