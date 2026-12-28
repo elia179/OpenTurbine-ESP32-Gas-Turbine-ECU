@@ -220,8 +220,22 @@ globalThis.OT_UI_SIM_I2C_DISCOVERY=discovery;
    assert.equal(await faultCard.getByRole('checkbox').isChecked(),true);
    await p.evaluate(()=>{pcbProfile.ports.find(p=>p.id==='fault_led').modes[0].available=true;renderRegistryInventory();});
    await p.locator('#btn-edit-comms').click();
+   await p.evaluate(()=>{
+     window.__trace=[];
+     const add=[...document.querySelectorAll('button')].find(b=>b.textContent==='+ Add output');
+     for(const type of ['mousedown','mouseup','click','scroll','focusin'])
+       addEventListener(type,e=>window.__trace.push([type,e.target.id||e.target.className||e.target.tagName||'document',Math.round(e.clientY||0),Math.round(add.getBoundingClientRect().top),Math.round(scrollY),Math.round(performance.now())].join(' ')),true);
+   });
    await p.getByRole('button',{name:'+ Add output' ,exact:true}).click();
-   await p.getByRole('button',{name:/^Oil pump /}).click();
+   try{await p.getByRole('button',{name:/^Oil pump /}).click();}
+   catch(error){
+     console.error('Add output did not offer Oil pump',JSON.stringify({engine:engine.name(),packed,errors,state:await p.evaluate(()=>({
+       trace:window.__trace,display:document.getElementById('registry-add-modal').style.display,
+       title:document.getElementById('registry-add-title').textContent,catalog:document.getElementById('registry-add-catalog').textContent.slice(0,400),
+       inert:document.querySelector('main').inert,saveMessage:document.getElementById('save-msg').textContent
+     }))}));
+     throw error;
+   }
    const connectorLabels=await p.locator('#registry-add-catalog .registry-add-option').allTextContents();
    assert.equal(connectorLabels.filter(t=>/^OUT 1(?:5 V|\s)/.test(t)).length,1,'one choice per connector');
    assert.doesNotMatch(connectorLabels.join(' '),/J34|J35|— Servo|— PWM output/);
