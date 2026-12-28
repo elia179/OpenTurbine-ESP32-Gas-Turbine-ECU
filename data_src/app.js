@@ -678,7 +678,7 @@ function showEvents(text) {
   const today = new Date().toDateString();
   const when = at => !at ? '—' : new Date(at).toDateString() === today
     ? new Date(at).toLocaleTimeString([], {hour12:false}) : new Date(at).toLocaleDateString([], {day:'numeric',month:'short'});
-  setText('last-event-at', when(_events[0].at));
+  setText('last-event-at', _events[1] ? when(_events[0].at) : '');
   document.getElementById('event-history').replaceChildren(..._events.slice(1).map(event => {
     const row = document.createElement('li'), time = document.createElement('time');
     time.textContent = when(event.at);

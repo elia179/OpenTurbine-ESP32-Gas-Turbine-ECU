@@ -57,6 +57,11 @@ const {chromium,firefox,webkit}=require('playwright');
        check(!card.querySelector('[data-safety-key] input').disabled,item.name+': switch toggle unavailable');
        check(card.textContent.includes('20 ms debounce'),item.name+': switch guidance missing');
       }
+      if(mode==='configured'&&pressureOwned&&!fitted('low_oil_switch')&&!fitted('oil_zero_switch')){
+       const was=hwCfg.safety.low_oil;hwCfg.safety.low_oil=true;renderForm(true);refreshFeatureCachesFromHardware();_applyAllVisibility();setWorkspaceFilter(mode);
+       check(document.querySelector('[data-protection="low_oil"]').classList.contains('filter-hidden'),item.name+': unused oil switch protection shown');checks++;
+       hwCfg.safety.low_oil=was;renderForm(true);refreshFeatureCachesFromHardware();_applyAllVisibility();setWorkspaceFilter(mode);
+      }
       if(item.secondFlow)check(document.querySelector('#cf-oil_ufs').closest('.cfg-field').dataset.hardwareUnavailable==='0','second pump monitor missed');
      }
     }

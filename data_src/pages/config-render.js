@@ -1547,7 +1547,8 @@ function applyView() {
   });
 
   // A protection that is on but cannot work stays in view.
-  const shownSafety='[data-safety-available="true"],[data-safety-available="false"] input:checked';
+  // Without a switch, the oil switch protection does nothing while a pressure controller guards the oil.
+  const shownSafety='[data-safety-available="true"],.protection-card:not([data-covered]) [data-safety-available="false"] input:checked';
   document.querySelectorAll('.cfg-section').forEach(section => {
     const fields = Array.from(section.querySelectorAll('.cfg-field'));
     const count = fields.filter(field => !field.classList.contains('filter-hidden')).length;
@@ -2043,7 +2044,7 @@ function renderForm(preserveControllerOpenState = true) {
         !controllerInputs('oil_pressure').length && 'The switch has a built-in 20 ms debounce. The confirmation time is added to it. Set which contact position means low oil in <a href="/hardware.html#hardware-inputs-panel">Hardware</a>.',
         'The minimum pressure before ignition is set in <a href="/sequence.html#oil-arm-min">Sequence</a>. To guard another pump’s pressure, <a href="/controllers.html#controller-overview">create an oil-pressure controller</a>.'
       ].filter(Boolean) : [];
-      return `<details id="protection-${item.key || item.configToggle || item.id || item.keys[0]}" class="protection-card" data-protection="${item.key || item.id || item.label.toLowerCase().replace(/[^a-z0-9]+/g,'-')}">
+      return `<details id="protection-${item.key || item.configToggle || item.id || item.keys[0]}" class="protection-card" ${item.key==='low_oil' && namedOilControl && !item.available ? 'data-covered' : ''} data-protection="${item.key || item.id || item.label.toLowerCase().replace(/[^a-z0-9]+/g,'-')}">
         <summary><span><span class="protection-card-title">${item.label}</span><span class="protection-card-desc">${_escHtml(item.desc)}${fittedNames ? ' · Fitted inputs: ' + _escHtml(fittedNames) : ''}</span>${summaryState}</span><span class="protection-card-chevron">›</span></summary>
         <div class="protection-local-body"><div class="protection-local-toolbar">${toggle}</div><div class="cfg-grid">${fields.filter(field=>field.key!==item.configToggle).map(field => renderField(field, sec, group)).join('')}</div>${notes.length?`<details class="limit-help"><summary>More about this protection</summary>${notes.map(note=>`<p class="protection-dashboard-note">${note}</p>`).join('')}</details>`:''}</div>
       </details>`;

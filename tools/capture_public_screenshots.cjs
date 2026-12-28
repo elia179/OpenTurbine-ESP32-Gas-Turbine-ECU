@@ -149,6 +149,7 @@ async function prepare(page) {
 async function capture(page, route, file, selector, scrollToSelector = false) {
   await page.goto(`${base}/${route}`);
   await page.waitForSelector(selector);
+  if (route === 'tools.html') await page.waitForSelector('.tool-edit:enabled');
   // Dashboard gauges animate from zero. Capture only after their displayed
   // width has caught up with the already-updated numeric value.
   await page.waitForTimeout(450);

@@ -885,7 +885,8 @@ function applyView() {
   });
 
   // A protection that is on but cannot work stays in view.
-  const shownSafety='[data-safety-available="true"],[data-safety-available="false"] input:checked';
+  // Without a switch, the oil switch protection does nothing while a pressure controller guards the oil.
+  const shownSafety='[data-safety-available="true"],.protection-card:not([data-covered]) [data-safety-available="false"] input:checked';
   document.querySelectorAll('.cfg-section').forEach(section => {
     const fields = Array.from(section.querySelectorAll('.cfg-field'));
     const count = fields.filter(field => !field.classList.contains('filter-hidden')).length;
