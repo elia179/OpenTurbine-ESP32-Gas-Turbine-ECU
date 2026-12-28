@@ -859,6 +859,28 @@ def patch_async_webserver_paced_streaming(env):
     _in_flight_credit = 1;  // everything is acknowledged, so an ACK event was lost
   }
 """
+    # A poll without new data must not count as a transmission: that restarted
+    # the ACK timeout twice a second, so a dead connection was never closed.
+    # A partly accepted buffer is data as well.
+    for before, after in (
+        ("""          _send_buffer_offset += added_len;
+          break;
+""", """          _send_buffer_offset += added_len;
+          payloadlen += added_len;
+          break;
+"""),
+        ("""    request->client()->send();
+    _writtenLength += payloadlen;
+""", """    if (payloadlen) {
+      request->client()->send();
+    }
+    _writtenLength += payloadlen;
+"""),
+    ):
+        if after not in text:
+            if text.count(before) != 1:
+                raise RuntimeError("ESPAsyncWebServer send step changed; review dependency")
+            text = text.replace(before, after, 1)
     if measured not in text:
         if text.count(counted) != 1:
             raise RuntimeError("ESPAsyncWebServer in-flight count changed; review dependency")

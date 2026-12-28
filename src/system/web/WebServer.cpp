@@ -456,6 +456,20 @@ static void _releaseWebRx(AsyncWebServerRequest* req) {
 }
 
 #if defined(OT_PLATFORM_ESP32)
+// Give the idle buffer to the network when page loads use up the heap. Saves
+// allocate it again when they need it.
+static void _lendIdleWebRx() {
+    WebRxBuffer* storage = nullptr;
+    portENTER_CRITICAL(&s_webRxMux);
+    if (g_webRxStorage && !g_webRxOwner && !s_backgroundRxLoan) {
+        storage = g_webRxStorage;
+        g_webRxStorage = nullptr;
+        g_webRxCapacity = sizeof(WebRxBuffer);
+    }
+    portEXIT_CRITICAL(&s_webRxMux);
+    if (storage) heap_caps_free(storage);
+}
+
 // Take the full buffer back as soon as the heap allows it again.
 static void _restoreIdleWebRx() {
     portENTER_CRITICAL(&s_webRxMux);
@@ -1843,19 +1857,59 @@ static void _endStorageWriteWindow() {
     portEXIT_CRITICAL(&s_assetResponseMux);
 }
 
+//
+// Each open file also needs a descriptor, a flash cache and network segments.
+// On Classic several pages at once would use all data memory that way, so only
+// a few files are open together. The others send their headers and wait for a
+// turn; AsyncTCP asks them again on every idle poll. Only the async_tcp task
+// creates, fills and destroys responses, so the count needs no lock.
+static uint8_t s_openAssetFiles = 0;
+
+static bool _assetTurnAvailable() {
+#if defined(OT_PLATFORM_ESP32S3)
+    return true;
+#else
+    if (s_openAssetFiles == 0) return true;   // one file always makes progress
+    if (s_openAssetFiles >= 4) return false;
+    return _freeDataHeap() >= (s_openAssetFiles == 1 ? 12288 : 20480);
+#endif
+}
+
+static File _openAsset(const char* path) {
+    File file = LittleFS.open(path, "r");
+    // Arduino gives a file a 4 KB stream buffer. Responses read 1 KB or more
+    // at a time, so a small one is as fast.
+    if (file) file.setBufferSize(512);
+    return file;
+}
+
 class LeasedAssetResponse final : public AsyncAbstractResponse {
 public:
-    LeasedAssetResponse(fs::File source, const char* path, const char* contentType)
-        : AsyncAbstractResponse(nullptr), _source(source) {
-        (void)path;
+    // path must stay valid for the whole response; every caller passes a literal.
+    LeasedAssetResponse(const char* path, const char* contentType)
+        : AsyncAbstractResponse(nullptr), _path(path) {
         _code = 200;
-        _contentLength = _source.size();
         _contentType = contentType;
+        File source = _openAsset(path);
+        _valid = (bool)source;
+        _contentLength = source ? source.size() : 0;
+        if (source && _assetTurnAvailable()) {
+            _source = source;
+            ++s_openAssetFiles;
+        } else if (source) {
+            source.close();
+        }
     }
     ~LeasedAssetResponse() override { _releaseSource(); }
-    bool _sourceValid() const override { return !_leaseHeld || (bool)_source; }
+    bool _sourceValid() const override { return _valid; }
     size_t _fillBuffer(uint8_t* buffer, size_t maxLen) override {
         if (!_leaseHeld) return 0;
+        if (!_source) {
+            if (!_assetTurnAvailable()) return RESPONSE_TRY_AGAIN;
+            _source = _openAsset(_path);
+            if (!_source) return RESPONSE_TRY_AGAIN;
+            ++s_openAssetFiles;
+        }
         const size_t count = _source.read(buffer, maxLen);
         // After the last byte is copied, remaining TCP work uses RAM only.
         // A peer that never closes its connection must not keep flash locked.
@@ -1865,11 +1919,16 @@ public:
 private:
     void _releaseSource() {
         if (!_leaseHeld) return;
-        _source.close();
+        if (_source) {
+            _source.close();
+            --s_openAssetFiles;
+        }
         _leaseHeld = false;
         _releaseAssetResponseLease();
     }
+    const char* _path;
     fs::File _source;
+    bool _valid = false;
     bool _leaseHeld = true;
 };
 
@@ -1904,13 +1963,10 @@ static void _sendGzipAsset(AsyncWebServerRequest* req, const char* path,
         req->send(busy);
         return;
     }
-    File source = LittleFS.open(path, "r");
     // Keep one descriptor until all file bytes have been read. Reopening LittleFS on
     // every TCP fill is both slower and can exhaust descriptors on a Classic
     // while a large PCB catalog is resident.
-    LeasedAssetResponse* resp = source
-        ? new (std::nothrow) LeasedAssetResponse(source, path, contentType)
-        : nullptr;
+    LeasedAssetResponse* resp = new (std::nothrow) LeasedAssetResponse(path, contentType);
     if (!resp || !resp->_sourceValid()) {
         if (!resp) _releaseAssetResponseLease();
         delete resp;
@@ -6244,8 +6300,52 @@ void WebServer::startNetworking() {
     Serial.println("[WebServer] Started on port 80");
 }
 
+// Network memory rescue. Without free data memory lwIP cannot even receive the
+// packet that would end a page load, so nothing frees memory again. This runs on
+// the web task and allocates nothing.
+static void _closeQuietestHttpConnection(uint32_t minimumQuietMs) {
+    LOCK_TCPIP_CORE();
+    tcp_pcb* quietest = nullptr;
+    uint32_t quietTicks = 0;
+    for (tcp_pcb* pcb = tcp_active_pcbs; pcb; pcb = pcb->next) {
+        if (pcb->local_port != 80) continue;
+        const uint32_t ticks = tcp_ticks - pcb->tmr;
+        if (!quietest || ticks > quietTicks) {
+            quietest = pcb;
+            quietTicks = ticks;
+        }
+    }
+    // The error callback uses the event that AsyncTCP reserved at accept.
+    if (quietest && quietTicks * TCP_SLOW_INTERVAL >= minimumQuietMs) tcp_abort(quietest);
+    UNLOCK_TCPIP_CORE();
+}
+
+static void _rescueNetworkMemory(uint32_t now) {
+    static uint32_t lastCheck = 0, lastSufficient = 0, lastClose = 0;
+    if (now - lastCheck < 100) return;
+    lastCheck = now;
+    const size_t freeHeap = _freeDataHeap();
+    // A restore or a save runs low on purpose and must keep its connection.
+    const bool transfer = _maintenanceUploadInProgress() || ConfigApplyGate::busy();
+#if defined(OT_PLATFORM_ESP32)
+    if (freeHeap < 10240 && !transfer && _activeAssetResponses() > 0) _lendIdleWebRx();
+#endif
+    if (transfer || freeHeap >= 10240 || (freeHeap >= 6144 && _largestDataBlock() >= 1600)) lastSufficient = now;
+    if (now - lastClose < 1000) return;
+    // Short of memory for 3 s: end one connection each second. Otherwise only
+    // one that has been silent for a minute, which no page or transfer is.
+    if (now - lastSufficient >= 3000) {
+        lastClose = now;
+        _closeQuietestHttpConnection(0);
+    } else if (!transfer) {
+        lastClose = now;
+        _closeQuietestHttpConnection(60000);
+    }
+}
+
 void WebServer::tick() {
     _dns.processNextRequest();
+    _rescueNetworkMemory(millis());
     {
         static unsigned long lastTcpMaintenanceMs = 0;
         const unsigned long now = millis();
@@ -6269,7 +6369,7 @@ void WebServer::tick() {
     if (now - lastRxRestore >= 1000 && !_maintenanceUploadInProgress() &&
         !ConfigApplyGate::busy()) {
         lastRxRestore = now;
-        _restoreIdleWebRx();
+        if (_activeAssetResponses() == 0) _restoreIdleWebRx();
     }
 #endif
     if (_isStandbyLike(EngineData::instance().mode) && !_hwRebootPending &&

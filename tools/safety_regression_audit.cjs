@@ -763,11 +763,12 @@ expect('flash-backed asset responses lease LittleFS against concurrent writes',
   web.includes('class LeasedAssetResponse final : public AsyncAbstractResponse') &&
   web.includes('++s_activeAssetResponses') &&
   web.includes('if (s_activeAssetResponses) --s_activeAssetResponses') &&
-  web.includes('new (std::nothrow) LeasedAssetResponse(source, path, contentType)') &&
-  web.includes("File source = LittleFS.open(path, \"r\")") &&
+  web.includes('new (std::nothrow) LeasedAssetResponse(path, contentType)') &&
+  web.includes('File file = LittleFS.open(path, "r");') &&
+  web.includes('_source = _openAsset(_path);') &&
   web.includes('~LeasedAssetResponse() override { _releaseSource(); }') &&
   web.includes('if (_source.position() == _contentLength) _releaseSource();') &&
-  web.includes('return !_leaseHeld || (bool)_source;') &&
+  web.includes('bool _sourceValid() const override { return _valid; }') &&
   web.includes('_releaseAssetResponseLease();') &&
   web.includes('s_storageWriteActive = true') &&
   backgroundStorage.includes('_endStorageWriteWindow();'));
@@ -838,6 +839,14 @@ expect('page streaming keeps two segments in flight, or one while the engine is 
   pioHook.includes('(unacked >= ASYNC_RESPONCE_BUFF_SIZE && openTurbinePacePages())') &&
   web.includes('if (!_isStandbyLike(EngineData::instance().mode)) return true;') &&
   web.includes('return freeHeap < 16384 || (freeHeap < 24576 && _activeAssetResponses() > 2);'));
+expect('a Classic short of network memory frees it without allocating',
+  (() => { const r = web.slice(web.indexOf('static void _closeQuietestHttpConnection('), web.indexOf('void WebServer::tick() {'));
+    return r.includes('LOCK_TCPIP_CORE();') && r.includes('UNLOCK_TCPIP_CORE();') && r.includes('tcp_abort(quietest);') &&
+      r.includes('_maintenanceUploadInProgress() || ConfigApplyGate::busy()') && r.includes('_lendIdleWebRx();') &&
+      !/malloc|new |String/.test(r); })() &&
+  web.includes('_rescueNetworkMemory(millis());') &&
+  web.includes('if (s_openAssetFiles == 0) return true;') && web.includes('if (!_assetTurnAvailable()) return RESPONSE_TRY_AGAIN;') &&
+  pioHook.includes('A poll without new data must not count as a transmission'));
 expect('a connection that ends while memory is short always releases its request',
   pioHook.includes('patch_asynctcp_keep_final_events(env)') &&
   pioHook.includes('client->_reserved_error') &&
@@ -1734,7 +1743,7 @@ expect('a lost Classic transfer buffer never blocks ordinary saves until a resta
   web.includes('candidateCapacity = max(needed, size_t(1024));') &&
   web.includes('if (g_webRxLen + len < g_webRxCapacity)') &&
   web.includes('if (g_webRxCapacity < sizeof(WebRxBuffer))') &&
-  /!_maintenanceUploadInProgress\(\) &&\s*!ConfigApplyGate::busy\(\)\) \{\s*lastRxRestore = now;\s*_restoreIdleWebRx\(\);/.test(web) &&
+  /!_maintenanceUploadInProgress\(\) &&\s*!ConfigApplyGate::busy\(\)\) \{\s*lastRxRestore = now;\s*if \(_activeAssetResponses\(\) == 0\) _restoreIdleWebRx\(\);/.test(web) &&
   !web.includes('ECU needs more free memory to restore this engine file') &&
   !web.includes('web RX workspace recovery'));
 expect('data-memory limits do not count Classic instruction RAM',
