@@ -46,7 +46,7 @@ const {chromium,firefox,webkit}=require('playwright'),{guidedFixture}=require('.
     }finally{OTDialog.alert=alert;OTDialog.confirm=confirm;cfg=savedCfg;hwCfg=savedHw;setTempUnit('C');renderForm(false);}
     return cases.length*2;
    });
-   await p.goto(base+'/index.html');await p.waitForFunction(()=>typeof faultSettingsDestination==='function');
+   await p.goto(base+'/index.html');await p.waitForFunction(()=>typeof faultSettingsDestination==='function'&&typeof selectedEgtKey==='function');
    const routes=await p.evaluate(()=>[
     ['OVERSPEED','#cf-rpm_limit'],['N2_OVERSPEED','#cf-n2_rpm_limit'],['P1_HIGH','#cf-sf_p1t'],['P2_HIGH','#cf-sf_p2t'],['TORQUE_HIGH','#cf-sf_tqt'],
     ['OVERTEMP','#cf-tot_limit'],['TIT_OVERTEMP','#cf-sf_tit'],['OIL_TEMP_HIGH','#cf-sf_ot'],['FUEL_PRESS_LOW','#cf-sf_fp'],['BATT_LOW','#cf-sf_bv'],
