@@ -18,6 +18,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - Sequence cards stay short. Select **Info** on a card to read what it does.
 - Log has three views: **Runs**, **Events** and **Graphs**.
 - The Sequence page appears without waiting for live readings.
+- Settings are locked as soon as a page opens while the engine is active, and System no longer offers a MAVLink option that needs a receive pin you have not set.
 - Setup Tool 0.9.0 has the same look, shorter safety texts, the step you are on, keyboard use, and one place for every action. Long folder paths are no longer cut off.
 - Existing setups, names and engine files are kept. Engine control and protection work as in 2.8.0.
 
