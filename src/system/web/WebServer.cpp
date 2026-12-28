@@ -206,6 +206,9 @@ static WebTxBuffer* g_webTxStorage = nullptr;
 #define g_webRxBuf (*g_webRxStorage)
 #define g_webTxBuf (*g_webTxStorage)
 static size_t g_webRxLen     = 0;
+// Usually the whole buffer. Smaller only while a Classic request had to accept
+// a reduced block because no full one was free.
+static size_t g_webRxCapacity = sizeof(WebRxBuffer);
 static bool   g_webRxOverflow = false;
 static AsyncWebServerRequest* g_webRxOwner = nullptr;
 static unsigned long g_webRxClaimMs = 0;
@@ -217,9 +220,19 @@ static portMUX_TYPE s_webRxMux = portMUX_INITIALIZER_UNLOCKED;
 static bool s_backgroundRxLoan = false;
 #endif
 
-static WebRxBuffer* _allocateWebRxStorage() {
+static WebRxBuffer* _allocateWebRxStorage(size_t bytes = sizeof(WebRxBuffer)) {
     return static_cast<WebRxBuffer*>(
-        heap_caps_malloc(sizeof(WebRxBuffer), MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL));
+        heap_caps_malloc(bytes, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL));
+}
+
+// ESP.getFreeHeap() and ESP.getMaxAllocHeap() also count Classic instruction
+// RAM, about 39 KB that cannot hold a buffer. Limits that protect data memory
+// must use these figures.
+static size_t _freeDataHeap() {
+    return heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
+}
+static size_t _largestDataBlock() {
+    return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
 }
 
 // Flash-backed log responses are intentionally single-reader. Several clients
@@ -306,9 +319,15 @@ static void _mergeJsonObject(JsonObject dst, JsonObjectConst patch, const char* 
     }
 }
 
+// `needed` is the most the caller will store. On Classic a save lends the
+// buffer to the heap, and a small allocation can then settle in the gap and
+// keep a full 16 KiB block from forming again. An ordinary save must still
+// work, so fall back to a block of the size this request needs.
 static bool _claimWebRx(AsyncWebServerRequest* req, size_t index,
-                        bool reportConflict = true) {
+                        bool reportConflict = true,
+                        size_t needed = sizeof(WebRxBuffer)) {
     WebRxBuffer* candidate = nullptr;
+    size_t candidateCapacity = sizeof(WebRxBuffer);
     if (index == 0) {
         portENTER_CRITICAL(&s_webRxMux);
 #if defined(OT_PLATFORM_ESP32)
@@ -318,6 +337,12 @@ static bool _claimWebRx(AsyncWebServerRequest* req, size_t index,
 #endif
         portEXIT_CRITICAL(&s_webRxMux);
         if (needsStorage) candidate = _allocateWebRxStorage();
+#if defined(OT_PLATFORM_ESP32)
+        if (needsStorage && !candidate && needed < sizeof(WebRxBuffer)) {
+            candidateCapacity = max(needed, size_t(1024));   // also holds error replies
+            candidate = _allocateWebRxStorage(candidateCapacity);
+        }
+#endif
     }
     bool claimed = false;
     portENTER_CRITICAL(&s_webRxMux);
@@ -345,13 +370,14 @@ static bool _claimWebRx(AsyncWebServerRequest* req, size_t index,
         }
         if (!g_webRxStorage && candidate) {
             g_webRxStorage = candidate;
+            g_webRxCapacity = candidateCapacity;
             candidate = nullptr;
         }
         if (!g_webRxStorage) {
             portEXIT_CRITICAL(&s_webRxMux);
             if (candidate) heap_caps_free(candidate);
             if (reportConflict) {
-                sendJsonReply(req, 503, "{\"error\":\"Not enough maintenance memory; retry after closing other ECU pages\"}");
+                sendJsonReply(req, 503, "{\"error\":\"Not enough free memory for this transfer. Close other ECU pages and retry. If it fails again, restart the ECU.\"}");
             }
             return false;
         }
@@ -368,10 +394,11 @@ static bool _claimWebRx(AsyncWebServerRequest* req, size_t index,
 }
 
 static bool _appendWebRx(AsyncWebServerRequest* req, const uint8_t* data,
-                         size_t len, size_t index) {
-    if (!_claimWebRx(req, index)) return false;
+                         size_t len, size_t index, size_t total) {
+    if (!_claimWebRx(req, index, true, total < sizeof(WebRxBuffer) ? total + 1 : sizeof(WebRxBuffer)))
+        return false;
     portENTER_CRITICAL(&s_webRxMux);
-    if (g_webRxLen + len < sizeof(g_webRxBuf)) {
+    if (g_webRxLen + len < g_webRxCapacity) {
         memcpy(g_webRxBuf + g_webRxLen, data, len);
         g_webRxLen += len;
     } else {
@@ -406,25 +433,47 @@ static const char* _collectCommandBody(AsyncWebServerRequest* req, const uint8_t
 }
 
 static void _releaseWebRx(AsyncWebServerRequest* req) {
-#if defined(OT_PLATFORM_ESP32S3)
     WebRxBuffer* released = nullptr;
-#endif
     portENTER_CRITICAL(&s_webRxMux);
     if (g_webRxOwner == req) {
         g_webRxOwner = nullptr;
         g_webRxResponseLease = false;
         g_webRxLen = 0;
         g_webRxOverflow = false;
-#if defined(OT_PLATFORM_ESP32S3)
-        released = g_webRxStorage;
-        g_webRxStorage = nullptr;
+        // S3 never keeps the buffer between requests. Classic keeps a full one
+        // and returns a reduced one so that a full block can form again.
+#if !defined(OT_PLATFORM_ESP32S3)
+        if (g_webRxCapacity < sizeof(WebRxBuffer))
 #endif
+        {
+            released = g_webRxStorage;
+            g_webRxStorage = nullptr;
+            g_webRxCapacity = sizeof(WebRxBuffer);
+        }
     }
     portEXIT_CRITICAL(&s_webRxMux);
-#if defined(OT_PLATFORM_ESP32S3)
     if (released) heap_caps_free(released);
-#endif
 }
+
+#if defined(OT_PLATFORM_ESP32)
+// Take the full buffer back as soon as the heap allows it again.
+static void _restoreIdleWebRx() {
+    portENTER_CRITICAL(&s_webRxMux);
+    const bool missing = !g_webRxStorage && !g_webRxOwner && !s_backgroundRxLoan;
+    portEXIT_CRITICAL(&s_webRxMux);
+    if (!missing) return;
+    WebRxBuffer* storage = _allocateWebRxStorage();
+    if (!storage) return;
+    portENTER_CRITICAL(&s_webRxMux);
+    if (!g_webRxStorage && !g_webRxOwner && !s_backgroundRxLoan) {
+        g_webRxStorage = storage;
+        g_webRxCapacity = sizeof(WebRxBuffer);
+        storage = nullptr;
+    }
+    portEXIT_CRITICAL(&s_webRxMux);
+    if (storage) heap_caps_free(storage);
+}
+#endif
 
 static bool _outputsActiveForOta() {
     return OutputActivity::anyPhysicalDemand(false);
@@ -515,7 +564,7 @@ static bool _isStandbyLike(SysMode mode) {
 
 // Read by the patched ESPAsyncWebServer response loop (pio_s3_dynconfig.py).
 bool openTurbinePacePages() {
-    return !_isStandbyLike(EngineData::instance().mode);
+    return !_isStandbyLike(EngineData::instance().mode) || _freeDataHeap() < 24576;
 }
 
 // Establish maintenance ownership under the same gate used by START.
@@ -1262,7 +1311,7 @@ static bool _loadUnifiedConfigSection(const char* section, JsonDocument& out) {
 
     File selected = LittleFS.open(SECTION_PATH, "r");
     const size_t selectedLen = selected ? selected.size() : 0;
-    const bool readOk = selected && selectedLen > 0 && selectedLen < sizeof(g_webRxBuf) &&
+    const bool readOk = selected && selectedLen > 0 && g_webRxStorage && selectedLen < g_webRxCapacity &&
         selected.read(reinterpret_cast<uint8_t*>(g_webRxBuf), selectedLen) == selectedLen;
     if (selected) selected.close();
     LittleFS.remove(SECTION_PATH);
@@ -1425,6 +1474,7 @@ public:
         if (g_webRxStorage) {
             heap_caps_free(g_webRxStorage);
             g_webRxStorage = nullptr;
+            g_webRxCapacity = sizeof(WebRxBuffer);
             _loaned = true;
         }
     }
@@ -1437,22 +1487,15 @@ public:
             portEXIT_CRITICAL(&s_webRxMux);
             return;
         }
-        if (_loaned && !g_webRxStorage) {
-            g_webRxStorage = static_cast<WebRxBuffer*>(
-                heap_caps_malloc(sizeof(WebRxBuffer), MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL));
-            if (!g_webRxStorage && !_deferRecovery)
-                _scheduleRestart("web RX workspace recovery", 1000);
-        }
+        // If no full block is free, the next request uses a smaller one and
+        // the web task takes the full one back later. No restart is needed.
+        if (_loaned && !g_webRxStorage) g_webRxStorage = _allocateWebRxStorage();
     }
-    // The next upload can recreate the workspace after this response frees
-    // its memory. A committed, small runtime update can finish meanwhile.
-    void recoverOnNextRequest() { _deferRecovery = true; }
     bool loaned() const { return _loaned; }
     bool ownsBackgroundWorkspace() const { return _background; }
 private:
     bool _loaned = false;
     bool _background = false;
-    bool _deferRecovery = false;
 };
 #endif
 
@@ -1649,7 +1692,7 @@ public:
 #endif
         if (request && request->method() == HTTP_GET &&
             (_configReadBusy() || _maintenanceUploadInProgress() ||
-             !g_webTxStorage ||
+             !g_webTxStorage || _freeDataHeap() < 8192 || _largestDataBlock() < 2048 ||
              ESP.getFreeHeap() < minimumHeap || ESP.getMaxAllocHeap() < minimumBlock)) {
             // The parser and AsyncTCP still own this request on the receive stack.
             // Defer the disconnect so both can return before the request is freed.
@@ -3346,7 +3389,7 @@ void WebServer::_setupRoutes() {
         JsonWorkspaceAllocator workspace(g_webTxBuf, sizeof(g_webTxBuf), _allowSnapshotAllocation);
         JsonDocument doc(&workspace);
 #else
-        static JsonDocument doc;   // static: avoids re-allocating ArduinoJson heap every call
+        JsonDocument doc;   // freed after every reply so it cannot split the heap
 #endif
         _sendTelemetrySnapshot(req, doc);
     });
@@ -3372,10 +3415,10 @@ void WebServer::_setupRoutes() {
             if (ConfigApplyGate::completion(strtoul(generation->value().c_str(), nullptr, 10), applied))
                 applyResult = applied ? "applied" : "failed";
         }
-        char buf[416];
+        char buf[480];
         snprintf(buf, sizeof(buf),
             "{\"mode\":\"%s\",\"locked\":%s,\"dev_mode\":%s,\"profile_match\":%s,\"config_apply_busy\":%s,"
-            "\"free_heap\":%u,\"max_alloc_heap\":%u,"
+            "\"free_heap\":%u,\"max_alloc_heap\":%u,\"free_data_heap\":%u,\"max_data_block\":%u,"
             "\"http_time_wait\":%u,\"boot_count\":%lu,\"config_storage_fault\":%s,\"restart_pending\":%s,"
             "\"fw_version\":\"" OT_VERSION "\",\"uptime_s\":%lu,\"apply_result\":\"%s\",\"pcb_reset_required\":%s}",
             sysModeStr(ed.mode),
@@ -3385,6 +3428,7 @@ void WebServer::_setupRoutes() {
             _configReadBusy() ? "true" : "false",
             static_cast<unsigned>(ESP.getFreeHeap()),
             static_cast<unsigned>(ESP.getMaxAllocHeap()),
+            static_cast<unsigned>(_freeDataHeap()), static_cast<unsigned>(_largestDataBlock()),
             static_cast<unsigned>(s_httpTimeWaitPcbs), (unsigned long)ed.bootCount,
             ed.configStorageFault ? "true" : "false", _hwRebootPending ? "true" : "false",
             (unsigned long)(ed.uptimeMs / 1000), applyResult,
@@ -3678,7 +3722,7 @@ void WebServer::_setupRoutes() {
         nullptr,
         [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
             if (index == 0 && _rejectMaintenanceConflict(req)) return;
-            if (!_appendWebRx(req, data, len, index)) return;
+            if (!_appendWebRx(req, data, len, index, total)) return;
             if (index + len < total) return;   // wait for more chunks
             WebRxRelease release(req);
             if (g_webRxOverflow) {
@@ -3768,7 +3812,7 @@ void WebServer::_setupRoutes() {
         [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
             if (_rejectWrongConfigEcu(req, index)) return;
             if (index == 0 && _rejectMaintenanceConflict(req)) return;
-            if (!_appendWebRx(req, data, len, index)) return;
+            if (!_appendWebRx(req, data, len, index, total)) return;
             if (index + len < total) return;   // wait for more chunks
             WebRxRelease release(req);
             if (g_webRxOverflow) {
@@ -3839,7 +3883,6 @@ void WebServer::_setupRoutes() {
             const bool restart = !activePatch && !standbyPatch && _restartForFullSettingsSave();
 #if defined(OT_PLATFORM_ESP32)
             ClassicRxWorkspaceLoan rxWorkspaceLoan;
-            if (standbyPatch) rxWorkspaceLoan.recoverOnNextRequest();
 #endif
             JsonDocument current;
 #if defined(OT_PLATFORM_ESP32)
@@ -4261,8 +4304,9 @@ void WebServer::_setupRoutes() {
         [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
             const char* body = _collectCommandBody(req, data, len, index, total);
             if (!body) return;
-            static JsonDocument doc;   // static: one allocation reused across all /api/command calls
-            doc.clear();
+            // Not static: a command can arrive while a save lends out memory,
+            // and must not leave an allocation behind in that gap.
+            JsonDocument doc;
             if (deserializeJson(doc, body, total)) {
                 req->send(400); return;
             }
@@ -4990,7 +5034,7 @@ void WebServer::_setupRoutes() {
         nullptr,
         [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
             if (index == 0 && _rejectMaintenanceConflict(req)) return;
-            if (!_appendWebRx(req, data, len, index)) return;
+            if (!_appendWebRx(req, data, len, index, total)) return;
             if (index + len < total) return;   // wait for more chunks
             WebRxRelease release(req);
             if (g_webRxOverflow) {
@@ -5248,7 +5292,7 @@ void WebServer::_setupRoutes() {
                 }
                 if (!_appendConfigUpload(req, data, len, index, total)) return;
             } else {
-                if (!_appendWebRx(req, data, len, index)) return;
+                if (!_appendWebRx(req, data, len, index, total)) return;
                 if (index + len < total) return;
             }
             struct StagedUploadRelease {
@@ -5926,6 +5970,7 @@ void WebServer::_setupRoutes() {
             if (g_webRxStorage) {
                 heap_caps_free(g_webRxStorage);
                 g_webRxStorage = nullptr;
+                g_webRxCapacity = sizeof(WebRxBuffer);
             }
             DeserializationError settingsError = settingsRead && uploadedSettings
                 ? deserializeJson(*uploadedSettings, stagedSettings)
@@ -6208,6 +6253,13 @@ void WebServer::tick() {
     static bool fsStatsReady = false;
     static uint32_t lastFsStats = 0;
     const uint32_t now = millis();
+#if defined(OT_PLATFORM_ESP32)
+    static uint32_t lastRxRestore = 0;
+    if (now - lastRxRestore >= 1000) {
+        lastRxRestore = now;
+        _restoreIdleWebRx();
+    }
+#endif
     if (_isStandbyLike(EngineData::instance().mode) && !_hwRebootPending &&
         !_maintenanceUploadInProgress() &&
         (FlightRecorder::hasPendingWrites() || SessionLogger::hasPendingWrites() ||

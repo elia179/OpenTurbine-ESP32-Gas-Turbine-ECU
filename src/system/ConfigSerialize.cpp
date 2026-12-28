@@ -537,7 +537,7 @@ bool Config::persistJsonCandidateReleasing(JsonDocument& doc, char*& outJson,
     doc.clear();
     doc.shrinkToFit();
     delay(0);
-    if (ESP.getMaxAllocHeap() < 4096) {
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 4096) {
         Serial.println("[Config] Candidate staging deferred - low contiguous heap after release");
         return false;
     }

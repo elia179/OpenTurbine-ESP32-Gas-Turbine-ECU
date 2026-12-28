@@ -636,12 +636,14 @@ def patch_async_webserver_paced_streaming(env):
       // active or heap is short.
       size_t const unacked = _in_flight + payloadlen;
       if (unacked >= 2 * ASYNC_RESPONCE_BUFF_SIZE ||
-          (unacked >= ASYNC_RESPONCE_BUFF_SIZE && (openTurbinePacePages() || ESP.getFreeHeap() < 40960))) {
+          (unacked >= ASYNC_RESPONCE_BUFF_SIZE && openTurbinePacePages())) {
         break;
       }
 """
-    text = text.replace(previous_bound, anchor, 1)
-    declaration = "bool openTurbinePacePages();  // WebServer.cpp: true while the engine is active\n"
+    previous_heap = "(openTurbinePacePages() || ESP.getFreeHeap() < 40960)"
+    text = text.replace(previous_bound, anchor, 1).replace(previous_heap, "openTurbinePacePages()", 1)
+    declaration = "bool openTurbinePacePages();  // WebServer.cpp: engine active or heap short\n"
+    text = text.replace("bool openTurbinePacePages();  // WebServer.cpp: true while the engine is active\n", "", 1)
     if declaration not in text:
         include_at = text.find("#include")
         if include_at < 0:

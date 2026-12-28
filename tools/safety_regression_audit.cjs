@@ -835,8 +835,8 @@ expect('page streaming keeps two segments in flight, or one while the engine is 
   pioHook.includes('patch_async_webserver_paced_streaming(env)') &&
   pioHook.includes('size_t const unacked = _in_flight + payloadlen;') &&
   pioHook.includes('unacked >= 2 * ASYNC_RESPONCE_BUFF_SIZE') &&
-  pioHook.includes('(openTurbinePacePages() || ESP.getFreeHeap() < 40960)') &&
-  /bool openTurbinePacePages\(\) \{\s*return !_isStandbyLike\(EngineData::instance\(\)\.mode\);/.test(web));
+  pioHook.includes('(unacked >= ASYNC_RESPONCE_BUFF_SIZE && openTurbinePacePages())') &&
+  web.includes('return !_isStandbyLike(EngineData::instance().mode) || _freeDataHeap() < 24576;'));
 expect('a large current hardware section never blocks replacing it',
   !web.includes('Current hardware section is too large to stage safely') &&
   web.includes('const bool restored = rollbackReady && HardwareConfig::fromJson('));
@@ -1174,9 +1174,9 @@ expect('TX and Classic RX are reserved before Wi-Fi; S3 RX is allocated only for
   web.includes('using WebRxBuffer = char[16384]') &&
   web.includes('using WebTxBuffer = char[16384]') &&
   web.includes('using WebTxBuffer = char[12288]') &&
-  (web.match(/heap_caps_malloc\(sizeof\(WebRxBuffer\)/g) || []).length === 2 &&
+  web.includes('static WebRxBuffer* _allocateWebRxStorage(size_t bytes = sizeof(WebRxBuffer))') &&
+  !web.includes('heap_caps_malloc(sizeof(WebRxBuffer)') &&
   web.includes('class ClassicRxWorkspaceLoan') &&
-  web.includes('static WebRxBuffer* _allocateWebRxStorage()') &&
   web.includes('g_webRxStorage = _allocateWebRxStorage()') &&
   web.includes('#if !defined(OT_PLATFORM_ESP32S3)\n    g_webRxStorage = _allocateWebRxStorage();\n#endif') &&
   web.includes('if (!g_webTxStorage\n#if !defined(OT_PLATFORM_ESP32S3)\n        || !g_webRxStorage') &&
@@ -1723,6 +1723,15 @@ expect('session logging keeps usable target-aware filesystem headroom',
   flightRecorder.includes('const size_t reserveBytes = SessionLogger::reserveBytes();') &&
   flightRecorder.includes('EventLogSpace::canAppend(freeBytes, reserveBytes, logBytes, RING_SLOT_LEN)') &&
   flightRecorder.includes('EventLogSpace::shouldCompact('));
+expect('a lost Classic transfer buffer never blocks ordinary saves until a restart',
+  web.includes('candidateCapacity = max(needed, size_t(1024));') &&
+  web.includes('if (g_webRxLen + len < g_webRxCapacity)') &&
+  web.includes('if (g_webRxCapacity < sizeof(WebRxBuffer))') &&
+  web.includes('_restoreIdleWebRx();') &&
+  !web.includes('web RX workspace recovery'));
+expect('data-memory limits do not count Classic instruction RAM',
+  web.includes('_freeDataHeap() < 8192 || _largestDataBlock() < 2048') &&
+  configCpp.includes('heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 4096'));
 expect('commands never wait for the transfer buffer that a save borrows',
   (() => { const h = web.slice(web.indexOf('_server.on("/api/command", HTTP_POST'), web.indexOf('_server.on("/api/session/all"'));
     return h.includes('_collectCommandBody(req, data, len, index, total)') && !h.includes('_appendWebRx') && !h.includes('g_webRxBuf') &&

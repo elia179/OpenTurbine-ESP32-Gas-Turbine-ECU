@@ -2049,7 +2049,7 @@ DeserializationError Config::loadStagedJsonCandidate(JsonDocument& doc) {
     // LittleFS.open() allocates VFS/shared-file state. Avoid an uncaught
     // bad_alloc/abort while a fragmented Classic heap is recovering; the
     // caller already treats NoMemory as a bounded retry condition.
-    if (ESP.getMaxAllocHeap() < 4096) return DeserializationError::NoMemory;
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 4096) return DeserializationError::NoMemory;
     if (!acquireStorageWrite()) return DeserializationError::NoMemory;
     ConfigStorageWriteRelease release;
     File staged = LittleFS.open(APPLY_PATH, "r");
