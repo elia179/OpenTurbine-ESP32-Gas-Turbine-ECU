@@ -3579,38 +3579,6 @@ function inputFaultContext(data) {
   const channel=data?.di_channels?.[Number(legacy[1])-1];
   return {name:channel?.label||('Digital input '+legacy[1]),oil:['oil_zero_switch','low_oil_switch'].includes(channel?.role),pin:channel?.pin};
 }
-function faultSettingsDestination(data,context) {
-  if(context?.oil)return {url:'/safety.html#protection-low_oil',label:'Open oil switch settings'};
-  if(context)return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
-  const raw=String(data?.fault_description || ''),code=raw.split(':',1)[0];
-  const index=Number.isInteger(data?.oil_fault_loop)&&data.oil_fault_loop>=0&&data.oil_fault_loop<6?data.oil_fault_loop:null;
-  if(code==='OIL_PRESSURE_LOW'||code==='OIL_FEEDBACK_LOST')return {
-    url:index!==null?(code==='OIL_FEEDBACK_LOST'?'/controllers.html#oil-loop-controller-':'/safety.html#oil-loop-protection-')+index:code==='OIL_FEEDBACK_LOST'?'/controllers.html#oil-pressure-control':'/safety.html#oil-pressure-protection',
-    label:code==='OIL_FEEDBACK_LOST'?'Open oil feedback settings':'Open oil pressure limit'};
-  if(code==='STARTUP_ABORT'||code==='STARTUP_WAIT_FAULT')return {url:'/sequence.html#step-startup-'+encodeURIComponent(raw.slice(raw.indexOf(':')+1).split('\n',1)[0].trim()),label:'Open this startup step'};
-  const tit=selectedEgtKey(data)==='tit';
-  const fields={OVERSPEED:['rpm_limit','N1 speed limit'],N2_OVERSPEED:['n2_rpm_limit','N2 speed limit'],P1_HIGH:['sf_p1t','P1 limit'],P2_HIGH:['sf_p2t','P2 limit'],TORQUE_HIGH:['sf_tqt','torque limit'],
-    OVERTEMP:tit?['sf_tit','TIT limit']:['tot_limit','TOT limit'],TIT_OVERTEMP:['sf_tit','TIT limit'],OIL_TEMP_HIGH:['sf_ot','oil temperature limit'],FUEL_PRESS_LOW:['sf_fp','fuel pressure limit'],BATT_LOW:['sf_bv','voltage limit'],
-    UNDERSPEED:['min_rpm','minimum N1 speed'],FLAMEOUT:['sf_fo','flameout settings'],RELIGHT_FAILED:['rl_en','relight settings'],HOT_START:['sf_hs','start temperature limit'],SURGE:['sf_sg','surge settings'],
-    STARTUP_OVERTEMP:['sf_st','startup temperature limit'],STARTUP_TEMP_DWELL:['sf_sd','startup temperature limit'],OIL_FLOW_LOW:['oil_ufd','oil flow settings']};
-  const field=fields[code]||(raw.startsWith('Hot-start prevention')&&fields.HOT_START);
-  if(field)return {url:(code==='RELIGHT_FAILED'?'/controllers.html#cf-':'/safety.html#cf-')+field[0],label:'Open '+field[1]};
-  if(code==='LOW_OIL'||code==='OIL_ZERO')return {url:'/safety.html#protection-low_oil',label:'Open oil pressure limit'};
-  if(code==='PCB_OUTPUT_STAGE_FAULT'||code==='PCB output stage')return {url:'/hardware.html#hardware-buses-editor',label:'Check PCB devices'};
-  if(code==='OUTPUT_OVERCURRENT'||code==='I2C_OUTPUT_LOST'||raw.startsWith('I2C output '))return {url:'/hardware.html#hardware-outputs-panel',label:'Check output hardware'};
-  if(code==='STARTUP_TEMP_SENSOR'||code==='MULTIPLE_SENSOR_FAILURE'||code==='STOP_INPUT_LOST'||raw.startsWith('STOP input device ')||data?.limited_start_allowed)
-    return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
-  if(code==='STARTUP_SEQUENCE_FAULT'||raw.startsWith('Startup sequence fault at '))return {url:'/sequence.html',label:'Review startup sequence'};
-  if(code==='SHUTDOWN_SEQ_FAULT'||/^Cannot start: sequence (setup|requires)/.test(raw))return {url:'/sequence.html',label:'Open Sequence'};
-  if(/^Cannot start: (Extra Cooldown|an actuator test)/.test(raw))return {url:'/tools.html',label:'Open Tools'};
-  if(/^Cannot start: fitted PCB device/.test(raw))return {url:'/hardware.html#hardware-buses-editor',label:'Check PCB devices'};
-  if(/^Cannot start: I2C output/.test(raw))return {url:'/hardware.html#hardware-outputs-panel',label:'Check output hardware'};
-  if(/^Cannot start: .*(STOP switch|safety input|unhealthy or stale|Hardware page)/.test(raw)||code==='I2C_INTERLOCK_LOST')
-    return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
-  if(/^Cannot start: (the stored configuration|factory reset)/.test(raw))return {url:'/system.html#system-backup-restore',label:'Open Backup & restore'};
-  if(data?.config_storage_fault||data?.profile_match===false)return {url:'/system.html#system-backup-restore',label:'Open Backup & restore'};
-  return {url:'/log.html?view=events',label:'Open event log'};
-}
 // The sensor behind a fault and the test that proves the repair. Only parts
 // fitted to this engine are offered.
 function faultChecks(data) {

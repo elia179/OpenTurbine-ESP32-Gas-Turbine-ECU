@@ -2,6 +2,7 @@
 #include "SessionCapture.h"
 #include "SessionMemory.h"
 #include "SessionArchivePlan.h"
+#include "EventLogSpace.h"
 #include "ByteRecordRing.h"
 #include "../hal/actuators/RelayDemand.h"
 #include "SessionFiles.h"
@@ -64,14 +65,15 @@ static volatile bool     _endPending   = false;
 static constexpr size_t  SESSION_MAX_RESERVE_BYTES = 150 * 1024;
 #else
 // Full restores release the upload before writing the candidate and only
-// stage settings. Keep 64 KiB for recovery, leaving two more 4 KiB sectors
-// for event records on Classic with a long sequence installed.
-static constexpr size_t  SESSION_MAX_RESERVE_BYTES = 64 * 1024;
+// stage settings. Keep the space of the largest save (EventLogSpace) plus one
+// 4 KiB block, so Classic with a large setup still has room for a run log.
+static constexpr size_t  SESSION_MAX_RESERVE_BYTES = EventLogSpace::SAVE_HEADROOM_BYTES + 4 * 1024;
 #endif
 static constexpr size_t  SESSION_MIN_RESERVE_BYTES = 32 * 1024;
 static constexpr uint32_t SESSION_FREE_CHECK_MS = 5000;
 static uint32_t          _lastFreeCheckMs = 0;
 static bool              _lowSpaceDropActive = false;
+static bool              _freeCheckDue = false;
 static constexpr uint32_t SESSION_FLUSH_MS = 5000;
 static uint32_t          _lastFlushMs = 0;
 // Retain the original worst-case byte budget, but spend it only on selected
@@ -82,6 +84,7 @@ static bool _externalStorage = false;
 static SessionArchivePlan _archivePlan;
 static bool _archivePlanning = false;
 static bool _archivePrepared = false;
+static size_t _archiveSpace = 0;
 static SessionCapture::Layout _captureLayout;
 static uint32_t _captureMask = 0;
 static uint32_t _captureIntervalMs = 1000;
@@ -210,6 +213,11 @@ static size_t _sessionReserveBytes() {
 }
 
 size_t SessionLogger::reserveBytes() { return _sessionReserveBytes(); }
+// Room for one run log, with a block left for file metadata.
+static size_t _sessionSpace() {
+    const size_t free = SessionLogger::freeBytes(), reserved = _sessionReserveBytes() + 4096;
+    return free > reserved ? free - reserved : 0;
+}
 bool SessionLogger::healthy() { return _healthy; }
 uint8_t SessionLogger::errorCode() { return _errorCode; }
 bool SessionLogger::captureActive() { return _acceptRows; }
@@ -358,25 +366,28 @@ static size_t _writeRow(const SessionRow& row) {
         return 0;
     }
     const uint32_t nowMs = millis();
-    if (_lowSpaceDropActive || nowMs - _lastFreeCheckMs >= SESSION_FREE_CHECK_MS) {
-        _lastFreeCheckMs = nowMs;
-        _lowSpaceDropActive = (LittleFS.totalBytes() - LittleFS.usedBytes()) < _sessionReserveBytes();
+    // Each free-space count reads the whole filesystem, about 0.3 s on Classic.
+    // Count once per interval, not per row: live values wait for this task.
+    if (_freeCheckDue || nowMs - _lastFreeCheckMs >= SESSION_FREE_CHECK_MS) {
+        _freeCheckDue = false;
+        _lowSpaceDropActive = SessionLogger::freeBytes() < _sessionReserveBytes();
+        if (_lowSpaceDropActive) {
+            _evictOldSessions();
+            _lowSpaceDropActive = SessionLogger::freeBytes() < _sessionReserveBytes();
+        }
+        _lastFreeCheckMs = millis();
     }
     if (_lowSpaceDropActive) {
-        _evictOldSessions();
-        _lastFreeCheckMs = nowMs;
-        _lowSpaceDropActive = (LittleFS.totalBytes() - LittleFS.usedBytes()) < _sessionReserveBytes();
-        if (_lowSpaceDropActive) {
-            _droppedRows = _droppedRows + 1;
-            _healthy = false;
-            _errorCode = 5;
-            return length + 2;
-        }
+        _droppedRows = _droppedRows + 1;
+        _healthy = false;
+        _errorCode = 5;
+        return length + 2;
     }
     if (_file.println(r) != length + 2) {
         _droppedRows = _droppedRows + 1;
         _healthy = false;
         _errorCode = 6;
+        // Drop rows until the next interval, when space is counted again.
         _lowSpaceDropActive = true;
         return length + 2;
     }
@@ -547,7 +558,7 @@ static void _openSession() {
     }
     _healthy = _droppedRows == 0;
     _errorCode = _healthy ? 0 : 4;
-    _lastFreeCheckMs = 0;
+    _freeCheckDue = true;
     _lowSpaceDropActive = false;
     _lastFlushMs = millis();
     _open     = true;
@@ -750,11 +761,11 @@ void SessionLogger::drainQueue() {
         return;
     }
     if (!_open || !_rowStorage) return;
-    // PSRAM can hold more binary samples than flash can hold rendered CSV.
+    // The queue can hold more binary samples than flash can hold rendered CSV.
     // Measure without consuming the original queue, evict older sessions,
     // then discard only the oldest excess rows. Keep the shutdown/fault tail.
     // Never scan while capture is still writing to this shared buffer.
-    if (_externalStorage && _endPending && !_archivePrepared && !_archivePlanning) {
+    if (_endPending && !_archivePrepared && !_archivePlanning) {
         portENTER_CRITICAL(&_rowMux);
         _archivePlan.begin(_rowRing);
         portEXIT_CRITICAL(&_rowMux);
@@ -777,16 +788,14 @@ void SessionLogger::drainQueue() {
             _evictOldSessions(_archivePlan.bytes() + 4096);
             _archivePlanning = false;
             _archivePrepared = true;
+            _archiveSpace = _sessionSpace();
         }
         return;
     }
     if (_archivePrepared) {
-        const size_t free = freeBytes();
-        const size_t reserved = reserveBytes() + 4096;
-        const size_t available = free > reserved ? free - reserved : 0;
         const uint32_t started = millis();
         uint8_t trimmed = 0;
-        while (_archivePlan.bytes() > available && _queuedRowCount() && trimmed < 64) {
+        while (_archivePlan.bytes() > _archiveSpace && _queuedRowCount() && trimmed < 64) {
             SessionRow row;
             if (_receiveRow(row)) {
                 const size_t length = _formatRow(row);

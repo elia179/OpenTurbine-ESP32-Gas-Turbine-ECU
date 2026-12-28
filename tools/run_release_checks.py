@@ -136,13 +136,15 @@ def main() -> int:
         return 0
 
     pio = pio_command()
-    for env, partitions, minimum_dram, app_reserve, filesystem_free in (
+    for env, partitions, minimum_dram, app_reserve, filesystem_free, block_free in (
         # Classic is now feature-complete inside its fixed 1.625 MiB OTA
         # slots. Keep a hard 32 KiB image margin and roughly 140 KiB of raw
         # LittleFS working/log space; the S3 retains the broader defaults.
-        ("esp32dev", "partitions.csv", "16384", "0x8000", "0x23000"),
-        ("esp32s3dev", "partitions_8mb.csv", "65536", "0x10000", "0x28000"),
-        ("esp32s3n8r2", "partitions_8mb.csv", "65536", "0x10000", "0x28000"),
+        # The last value counts whole 4 KiB blocks: a page that grows by one
+        # byte can take a block from the settings, events and run logs.
+        ("esp32dev", "partitions.csv", "16384", "0x8000", "0x23000", "0x1E000"),
+        ("esp32s3dev", "partitions_8mb.csv", "65536", "0x10000", "0x28000", "0x28000"),
+        ("esp32s3n8r2", "partitions_8mb.csv", "65536", "0x10000", "0x28000", "0x28000"),
     ):
         run(f"{env} firmware", pio + ["run", "-e", env, "-j", "2"])
         run(f"{env} LittleFS", pio + ["run", "-e", env, "-t", "buildfs", "-j", "2"])
@@ -167,6 +169,8 @@ def main() -> int:
                 app_reserve,
                 "--minimum-filesystem-free",
                 filesystem_free,
+                "--minimum-filesystem-block-free",
+                block_free,
             ],
         )
 

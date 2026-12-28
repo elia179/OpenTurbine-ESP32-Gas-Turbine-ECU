@@ -1734,7 +1734,8 @@ expect('session logging keeps usable target-aware filesystem headroom',
   sessionLogger.includes('LittleFS.totalBytes() / 8U') &&
   sessionLogger.includes('SESSION_MIN_RESERVE_BYTES = 32 * 1024') &&
   sessionLogger.includes('SESSION_MAX_RESERVE_BYTES = 150 * 1024') &&
-  sessionLogger.includes('SESSION_MAX_RESERVE_BYTES = 64 * 1024') &&
+  sessionLogger.includes('SESSION_MAX_RESERVE_BYTES = EventLogSpace::SAVE_HEADROOM_BYTES + 4 * 1024') &&
+  /if \(_freeCheckDue \|\| nowMs - _lastFreeCheckMs >= SESSION_FREE_CHECK_MS\)[\s\S]*?_evictOldSessions\(\);[\s\S]*?_lastFreeCheckMs = millis\(\);\s*}\s*if \(_lowSpaceDropActive\)/.test(sessionLogger) &&
   flightRecorder.includes('millis() - lastFailedDrainMs < 5000U') &&
   sessionLogger.includes('return min(SESSION_MAX_RESERVE_BYTES') &&
   flightRecorder.includes('const size_t reserveBytes = SessionLogger::reserveBytes();') &&
