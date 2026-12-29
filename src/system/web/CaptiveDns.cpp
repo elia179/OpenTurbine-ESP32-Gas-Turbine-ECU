@@ -8,18 +8,18 @@
 static uint8_t s_address[4];
 static udp_pcb* s_pcb = nullptr;
 
-// Runs on the network task only, so one static workspace is enough.
+// Runs on the network task. Builds the reply in place, without static memory.
 static void _answer(void*, udp_pcb* pcb, pbuf* packet, const ip_addr_t* from, u16_t port) {
-    static uint8_t query[CaptiveDnsReply::HEADER_BYTES + CaptiveDnsReply::MAX_NAME_BYTES + 4];
-    static uint8_t reply[CaptiveDnsReply::MAX_BYTES];
-    const size_t length = pbuf_copy_partial(packet, query, sizeof(query), 0);
+    const size_t length = packet->len; // A question always fits one buffer.
+    pbuf* out = pbuf_alloc(PBUF_TRANSPORT, CaptiveDnsReply::capacity(length), PBUF_RAM);
+    const size_t replyLength = out ? CaptiveDnsReply::build(static_cast<const uint8_t*>(packet->payload), length,
+        s_address, static_cast<uint8_t*>(out->payload)) : 0;
     pbuf_free(packet);
-    const size_t replyLength = CaptiveDnsReply::build(query, length, s_address, reply);
-    if (!replyLength) return;
-    pbuf* out = pbuf_alloc(PBUF_TRANSPORT, replyLength, PBUF_RAM);
-    if (!out) return; // The client asks again.
-    if (pbuf_take(out, reply, replyLength) == ERR_OK) udp_sendto(pcb, out, from, port);
-    pbuf_free(out);
+    if (replyLength) {
+        pbuf_realloc(out, replyLength);
+        udp_sendto(pcb, out, from, port);
+    }
+    if (out) pbuf_free(out); // Without memory the client simply asks again.
 }
 
 bool CaptiveDns::start(const IPAddress& address) {

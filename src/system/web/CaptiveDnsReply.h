@@ -12,8 +12,11 @@ constexpr size_t HEADER_BYTES = 12;
 constexpr size_t MAX_NAME_BYTES = 255;
 constexpr size_t MAX_BYTES = HEADER_BYTES + MAX_NAME_BYTES + 4 + 34;
 
+// Room that a reply to a packet of this length can need.
+constexpr size_t capacity(size_t length) { return length + 34 < MAX_BYTES ? length + 34 : MAX_BYTES; }
+
 // Returns the reply length, or 0 when the packet deserves no reply.
-// `reply` must hold MAX_BYTES. `address` is the IPv4 address in network order.
+// `reply` must hold capacity(length). `address` is the IPv4 address in network order.
 inline size_t build(const uint8_t* query, size_t length, const uint8_t address[4], uint8_t* reply) {
     if (length < HEADER_BYTES + 5 || (query[2] & 0x80)) return 0; // Too short, or a response.
     memcpy(reply, query, HEADER_BYTES);

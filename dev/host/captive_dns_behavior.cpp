@@ -22,7 +22,7 @@ static Bytes question(const std::string& name, uint16_t type) {
 
 // Exact-size heap buffers let a sanitizer or debug heap catch any overrun.
 static Bytes ask(const Bytes& q) {
-    Bytes reply(CaptiveDnsReply::MAX_BYTES, 0xEE);
+    Bytes reply(CaptiveDnsReply::capacity(q.size()), 0xEE);
     const size_t length = CaptiveDnsReply::build(q.data(), q.size(), ECU, reply.data());
     assert(length <= reply.size());
     reply.resize(length);
