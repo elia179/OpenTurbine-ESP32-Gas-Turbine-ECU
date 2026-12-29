@@ -2147,6 +2147,7 @@ namespace Hardware {
             g_ctrlGovernor.targetRpm    = Config::governorTargetRpm;
             g_ctrlGovernor.bandRpm      = Config::governorBandRpm;
             g_ctrlGovernor.kp           = Config::governorKp;
+            g_ctrlGovernor.minFuelDemand = Config::fuelPumpMinPct / 100.0f;
             g_ctrlGovernor.pitchKp       = Config::governorPitchKp;
             g_ctrlGovernor.pitchRampSec  = Config::governorPitchRampSec;
             g_ctrlGovernor.twoPositionPitch = hw.hasPropPitch && hw.propPitchType == 2;
@@ -3550,6 +3551,7 @@ namespace Hardware {
         g_ctrlGovernor.targetRpm = Config::governorTargetRpm;
         g_ctrlGovernor.bandRpm = Config::governorBandRpm;
         g_ctrlGovernor.kp = Config::governorKp;
+        g_ctrlGovernor.minFuelDemand = Config::fuelPumpMinPct / 100.0f;
         g_ctrlGovernor.pitchKp = Config::governorPitchKp;
         g_ctrlGovernor.pitchRampSec = Config::governorPitchRampSec;
 

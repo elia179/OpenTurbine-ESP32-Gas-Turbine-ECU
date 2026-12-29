@@ -60,7 +60,9 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - Sequence shows a note when changes cannot be saved because the engine is active.
 - Saving settings on a classic ESP32 uses much less free memory, and a save that would run short is refused with nothing changed.
 - Replacing the complete Hardware section through the API now works when the current setup is large.
-- Existing setups, names and engine files are kept. Engine control and protection work as in 2.8.0.
+- **Check your idle after updating.** A Main Fuel throttle controller now respects the chosen idle source while running, also when **Use idle fuel** is off. Before, a controller made on the Controllers page ignored Automatic Idle, a fixed idle or an idle input, although the page said it was used. Fuel at minimum throttle can now be higher than before. Setups with no idle source chosen are unchanged.
+- N2 governor on main fuel no longer cuts fuel below the calibrated fuel pump minimum, which could put the flame out when N2 went over its target. Overspeed protection still cuts fuel.
+- Existing setups, names and engine files are kept. Apart from these two changes, engine control and protection work as in 2.8.0.
 
 ## [2.8.0] — 2026-12-24
 

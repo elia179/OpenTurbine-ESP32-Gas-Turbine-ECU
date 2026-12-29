@@ -53,6 +53,7 @@ public:
     float kp           = 0.00025f;  // 25 fuel percentage-points/s at 1000 RPM error
     float pitchKp      = 0.00020f;  // 20 pitch percentage-points/s at 1000 RPM error
     float pitchRampSec = 10.0f;     // hard slew limit for pitch (0=off)
+    float minFuelDemand = 0.0f;     // least fuel the governor may cut to
     bool  usePropPitch = false;     // true = turboprop pitch-primary mode
     bool  twoPositionPitch = false; // relay: OFF=fine, ON=coarse
 
@@ -175,7 +176,12 @@ public:
         // Throttle-primary (or pitch authority exhausted).
         // dt-scaled so effective gain is loop-rate-independent.
         float adj = kp * error * dt;
-        ed.throttleDemand = constrain(ed.throttleDemand + adj, 0.0f, 1.0f);
+        // Below the reliable pump minimum the output is off, which would put
+        // the flame out. Stop there, but never raise fuel that another limit
+        // has already brought lower. N2 overspeed protection still cuts fuel.
+        const float current = ed.throttleDemand;
+        const float lowest = fminf(current, minFuelDemand);
+        ed.throttleDemand = constrain(current + adj, adj < 0.0f ? lowest : 0.0f, 1.0f);
     }
 
     void reset() override {

@@ -1248,7 +1248,7 @@ function renderSimpleControls() {
     const idle = configuredIdleSource();
     const target = simpleControlOutputs().find(row => String(row.id) === String(rule?.target));
     const fuel = ['main_fuel','fuel_pump'].includes(String(target?.purpose || ''));
-    const note = key === 'input_min' && fuel && !rule.use_idle_as_mapping_minimum && idle.active && (Number(rule?.mode_mask ?? 4) & 4)
+    const note = key === 'input_min' && fuel && !rule.use_idle_as_mapping_minimum && idle.active && displayedIdleMode() !== 0 && (Number(rule?.mode_mask ?? 4) & 4)
       ? `<span class="cfg-desc" data-idle-floor-note>In Running, the lower fuel command is limited by the idle source: ${esc(idle.title)}. See Idle under Fuel-metering support.</span>` : '';
     if (outputVariable) attrs = `min="${outputVariable.minimum}" max="${outputVariable.maximum}" step="any"`;
     const accessibleLabel = outputVariable ? label.replace(/\s*\(%\)$/,'') : `${gain?label.replace('unit',gainDisplay.unit||'unit'):label}${display.unit ? ` (${display.unit})` : ''}`;

@@ -302,6 +302,21 @@ int main() {
     }
 
     auto& ed = EngineData::instance();
+    {
+        // Main-fuel governing may not cut below the reliable pump minimum,
+        // and may not raise fuel that is already lower.
+        PowerTurbineGovernor fuel;
+        fuel.targetRpm = 30000; fuel.bandRpm = 300; fuel.kp = 0.001f;
+        fuel.minFuelDemand = 0.15f;
+        resetData(); fakeMillisClock() = 0; fuel.begin();
+        ed.n2Rpm = 42000; ed.throttleDemand = 0.8f;
+        for (int i = 1; i <= 20; ++i) { fakeMillisClock() = i * 100; fuel.tick(); }
+        assert(ed.throttleDemand > 0.149f && ed.throttleDemand < 0.151f);
+        ed.throttleDemand = 0.05f; fakeMillisClock() = 2100; fuel.tick();
+        assert(ed.throttleDemand > 0.049f && ed.throttleDemand < 0.051f);
+        ed.n2Rpm = 20000; fakeMillisClock() = 2200; fuel.tick();
+        assert(ed.throttleDemand > 0.051f);
+    }
     PowerTurbineGovernor governor;
     governor.targetRpm = 10000;
     governor.bandRpm = 100;

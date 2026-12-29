@@ -378,7 +378,14 @@ public:
             // can contain yesterday's idle floor and prevent an idle source
             // from backing down.
             const bool remapIdle = applies && r.kind == 1 && r.useIdleAsMappingMinimum;
-            if (r.actuator == THROTTLE && (remapIdle || (r.activateEvents == 0 && ed.mode == SysMode::RUNNING))) {
+            // A scheduled throttle map gets the floor of a chosen idle source
+            // too. Setups that only retain the startup idle keep their fuel
+            // map, and a lost input keeps its safe demand.
+            const bool idleChosen = Config::fuelIdleMode != 0 || HardwareConfig::hasDynamicIdle ||
+                HardwareConfig::hasIdleInput;
+            const bool floorIdle = ed.mode == SysMode::RUNNING &&
+                (r.activateEvents == 0 || (applies && r.kind == 1 && idleChosen));
+            if (r.actuator == THROTTLE && (remapIdle || floorIdle)) {
                 int8_t idleSensor = IDLE_INPUT;
                 const bool explicitInput = Config::fuelIdleMode == 3 && Config::fuelIdleInputId[0];
                 if (explicitInput)

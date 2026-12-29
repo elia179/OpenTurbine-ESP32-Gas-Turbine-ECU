@@ -583,6 +583,26 @@ int main() {
     ed.idleInputValid = false; RulesEngine::evaluate(); near(ed.throttleDemand,.05f);
     assert(ed.mainFuelMappingMinimum < 0);
     ed.idleInputValid = true; ed.idleInputRaw = 4095;
+    // Without the idle link, a chosen idle source is still the Running floor.
+    running.useIdleAsMappingMinimum = false; ed.idleInputRaw = 0;
+    ed.dynamicIdleFloorDemand = .25f; RulesEngine::evaluate(); near(ed.throttleDemand,.25f);
+    ed.idleInputRaw = 4095; RulesEngine::evaluate(); near(ed.throttleDemand,.8f);
+    ed.idleInputValid = false; RulesEngine::evaluate(); near(ed.throttleDemand,.05f);
+    ed.idleInputValid = true; ed.idleInputRaw = 0;
+    ed.dynamicIdleFloorDemand = 0; RulesEngine::evaluate(); near(ed.throttleDemand,.1f);
+    // A file that only retains the startup idle keeps its fuel map.
+    Config::fuelIdleMode = 0; ed.sequencerIdleDemand = .4f;
+    const bool idleFitted = HardwareConfig::hasIdleInput, idleAutomatic = HardwareConfig::hasDynamicIdle;
+    HardwareConfig::hasIdleInput = HardwareConfig::hasDynamicIdle = false;
+    HardwareConfig::hasN1Rpm = ed.n1Healthy = true; ed.n1Rpm = 0; // N1 stands in as the mapped input.
+    running.sensor = RulesEngine::N1_RPM;
+    RulesEngine::evaluate(); near(ed.throttleDemand,.1f);
+    Config::fuelIdleMode = 2; Config::fuelIdleFixedPct = 40;
+    RulesEngine::evaluate(); near(ed.throttleDemand,.4f);
+    running.sensor = RulesEngine::IDLE_INPUT;
+    HardwareConfig::hasIdleInput = idleFitted; HardwareConfig::hasDynamicIdle = idleAutomatic;
+    Config::fuelIdleMode = 4; ed.sequencerIdleDemand = 0;
+    running.useIdleAsMappingMinimum = true; ed.idleInputRaw = 4095;
     HardwareConfig::hasN1Rpm = ed.n1Healthy = ed.dynamicIdleEnabled = true;
     Config::fuelPumpMinPct = 20;
     DynamicIdle automaticIdle;
