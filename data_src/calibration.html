@@ -96,7 +96,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     <small id="calibration-save-note" hidden>Save per card. Some changes restart the ECU.</small>
   </div>
 
-  <div id="calibration-active-note" class="error-banner" style="display:none">The engine is active. Stop it before you save a calibration.</div>
+  <div id="calibration-active-note" class="error-banner" style="display:none"><span></span> <button type="button" onclick="OTToggleLiveTuning(!live.live_tuning)"></button></div>
   <div class="sensor-row" id="thrust-cal-row" style="display:none">
     <div class="sensor-name"><span id="thrust-h-cal" class="dot"></span> Thrust</div>
     <div class="sensor-vals">
@@ -1135,6 +1135,37 @@ const calibrationFrames = new EventTarget();
 const CALIBRATION_FRAME_TIMEOUT_MS = 800;
 let calibrationSnapshotId, calibrationFrameBoot;
 let calibrationFrameAt = -Infinity;
+// While the engine runs, the ECU lists the sensors that its control does not use.
+let liveCalibration = null;
+const canCalibrateLive = id => live.mode === 'RUNNING' && !!liveCalibration?.includes(id);
+function showRunningNote() {
+  const note = document.getElementById('calibration-active-note'), [text, button] = note.children;
+  const running = live.mode === 'RUNNING', on = running && live.live_tuning === true;
+  note.style.display = ['STARTUP','RUNNING','SHUTDOWN'].includes(live.mode) ? '' : 'none';
+  button.hidden = !running || live.dev_mode === true;
+  button.textContent = on ? 'Turn off' : 'Allow live tuning';
+  if (!on) liveCalibration = null;
+  else if (!liveCalibration) {
+    liveCalibration = [];
+    window.OTReadJson('/api/status').then(status => { liveCalibration = status.live_calibration || []; showRunningNote(); })
+      .catch(() => { liveCalibration = null; });
+  }
+  const registry = cfg.hardware?.channel_registry;
+  const names = [...registry?.inputs || [], ...(registry?.outputs || []).map(row => ({...row, id:'@' + row.id, name:(row.name || row.id) + ' current'}))]
+    .filter(row => canCalibrateLive(row.id)).map(row => row.name || row.id);
+  text.textContent = names.length ? 'Can be calibrated now: ' + names.join(', ') + '. Stop the engine for the others, because its control uses them.'
+    : 'Stop the engine to save a calibration.' + (on ? ' Its control uses every sensor here.'
+      : running ? ' Sensors that its control does not use can be calibrated with live tuning.' : '');
+}
+async function saveChannelCalibration(patch, source, settings, ecu, boot) {
+  if (live.mode !== 'RUNNING') return window.OTSaveHardwarePatch(patch, source, settings, ecu, boot);
+  const {_capture, ...calibration} = patch.channel_registry_calibration || {};
+  if (!canCalibrateLive((calibration.direction === 'output' ? '@' : '') + calibration.id))
+    throw new Error('Stop the engine to save this calibration.');
+  const result = await window.OTSaveConfigPatch({live:{calibration}}, ecu, boot);
+  if (!result.response.ok || result.data.ok !== true) throw new Error(result.data.error || 'HTTP ' + result.response.status);
+  return result;
+}
 function installCalibrationTelemetryExtension() {
 const _base = window.applyData;
 if (typeof _base !== 'function' || _base._calibrationExtended) return;
@@ -1143,8 +1174,7 @@ window.applyData = function(d) {
   if (!merged) return;
   const previousMode=live.mode;
   live = Object.assign(live || {}, merged, d);
-  document.getElementById('calibration-active-note').style.display =
-    ['STARTUP','RUNNING','SHUTDOWN'].includes(live.mode) ? '' : 'none';
+  showRunningNote();
   const snapshotId = d.cv === 2 ? d.s : d.snapshot_id;
   const rebooted = calibrationFrameBoot !== undefined && merged.boot_count !== undefined &&
     merged.boot_count !== calibrationFrameBoot;
@@ -1267,7 +1297,6 @@ window.applyData = function(d) {
   if (hasFuelFlowAnalog) {
     setText('cal-ff-raw', adcMvText(d.fuel_flow_raw, 'fuel_flow'));
     if (d.fuel_flow !== undefined) {
-      const ffValMax = cfg.calibration?.fuel_flow_val_max ?? 10;
       setText('cal-ff', flowReading(d.fuel_flow,d.fuel_flow_healthy));
     }
   }
@@ -2121,7 +2150,7 @@ function renderOutputCurrentCalibrations(hw) {
         throw new Error('Calculated sensitivity is outside the supported range. Check the reference current and capture again.');
       const patch = {channel_registry_calibration:{id:output.id, direction:'output',
         current_zero_v:+zeroV.toFixed(4), current_mv_a:+sensitivity.toFixed(4)}};
-      const {response, data} = await window.OTSaveHardwarePatch(patch, 'calibration', null, ecu, reference.boot);
+      const {response, data} = await saveChannelCalibration(patch, 'calibration', null, ecu, reference.boot);
       if (data.apply_generation) status.textContent = 'Saved — applying…';
       const applied = await window.OTConfirmConfigApply(data, ecu);
       window.OTSetup?.mark('calibration', response);
@@ -3196,7 +3225,7 @@ function showCalibrationSaveResult(data, expectedEcu, message, applied) {
     return;
   }
   const result = data.unchanged ? 'No changes to save' : message ||
-    (applied ? 'Saved and applied' : window.OTSavedMessage(data));
+    (data.persist ? 'Applied live · saves when stopped' : applied ? 'Saved and applied' : window.OTSavedMessage(data));
   window.OTShowSaveNotice(document.getElementById('calibration-save-feedback'),
     [result, data.warn].filter(Boolean).join(' · '));
 }
@@ -3209,7 +3238,7 @@ function patchHardware(patch, onOk, canSave, expectedBoot) {
     if (canSave && !await canSave()) return null;
     requireCalibrationEcu();
     if(!OTConfigPatchChanged(current,patch))return {response:{ok:true},data:{ok:true,unchanged:true}};
-    const result = await window.OTSaveHardwarePatch(patch, '', null, expectedEcu, expectedBoot);
+    const result = await saveChannelCalibration(patch, '', null, expectedEcu, expectedBoot);
     return {...result, expectedEcu};
   };
   const request = window.OTWithTelemetryPaused ? window.OTWithTelemetryPaused(save) : save();
@@ -3232,7 +3261,7 @@ async function saveCalibrationPatch(hardwarePatch, onHardwareOk, configPatch, ms
   }
   try {
     const expectedEcu = requireCalibrationEcu();
-    const {response, data} = await window.OTSaveHardwarePatch(hardwarePatch, 'calibration', configPatch, expectedEcu, expectedBoot);
+    const {response, data} = await saveChannelCalibration(hardwarePatch, 'calibration', configPatch, expectedEcu, expectedBoot);
     const applied = await confirmCalibrationApply(data, expectedEcu);
     if (!data.unchanged) window.OTSetup?.mark('calibration', response);
     onHardwareOk?.();
@@ -3916,7 +3945,7 @@ function stagePhaseTorqueCalibration(fields) {
 function savePendingPhaseTorqueCalibration() {
   const pending = showPendingPhaseTorqueCalibration();
   if (!pending) { alert('No matching captured phase calibration is pending. Capture it again with this hardware configuration.'); return; }
-  if (live.mode !== 'STANDBY') { alert('Stop the engine and wait for STANDBY before saving captured calibration.'); return; }
+  if (live.mode !== 'STANDBY' && !canCalibrateLive(registryInputForPurpose('torque')?.id)) { alert('Stop the engine and wait for STANDBY before saving captured calibration.'); return; }
   const fields = {};
   if (Number.isFinite(pending.zero_deg)) fields.phase_zero_deg = pending.zero_deg;
   if (Number.isFinite(pending.deg_per_nm)) fields.phase_deg_per_nm = pending.deg_per_nm;
@@ -3928,7 +3957,7 @@ function savePendingPhaseTorqueCalibration() {
     if (channel) Object.assign(channel,fields);
     sessionStorage.removeItem(PHASE_TORQUE_PENDING_KEY);
     showPendingPhaseTorqueCalibration();
-    document.getElementById('torque-phase-status').textContent = 'Captured running calibration saved in STANDBY.';
+    document.getElementById('torque-phase-status').textContent = 'Captured running calibration saved.';
   });
 }
 document.addEventListener('ot-ready',showPendingPhaseTorqueCalibration,{once:true});
@@ -3940,7 +3969,7 @@ function livePhaseTorqueDegrees() {
 function capturePhaseTorqueZero() {
   const phase = livePhaseTorqueDegrees();
   if (phase === null) { alert('Spin the shaft at verified zero torque and wait for healthy, fresh readings from both pickups. Static tooth alignment cannot be calibrated.'); return; }
-  if (live.mode === 'RUNNING') {
+  if (live.mode === 'RUNNING' && !canCalibrateLive(registryInputForPurpose('torque')?.id)) {
     if (stagePhaseTorqueCalibration({zero_deg:phase,deg_per_nm:null}))
       document.getElementById('torque-phase-status').textContent =
         `Running zero captured at ${phase.toFixed(3)} shaft degrees. Capture known torque, then save in STANDBY.`;
@@ -3977,13 +4006,13 @@ function savePhaseTorqueKnown() {
       Math.abs(sensitivity) > 180) {
     alert('The measured phase change is too small or outside the supported sensitivity. Check the pickup signals and applied torque.'); return;
   }
-  if (live.mode === 'RUNNING') {
+  if (live.mode === 'RUNNING' && !canCalibrateLive(channel?.id)) {
     if (stagePhaseTorqueCalibration({deg_per_nm:sensitivity}))
       document.getElementById('torque-phase-status').textContent =
         `Known-torque point captured: ${sensitivity.toFixed(6)} shaft degrees per Nm. Save after STANDBY.`;
     return;
   }
-  if (pending && live.mode === 'STANDBY') {
+  if (pending) {
     if (stagePhaseTorqueCalibration({deg_per_nm:sensitivity})) savePendingPhaseTorqueCalibration();
     return;
   }
@@ -4286,14 +4315,14 @@ function ffClear() {
 
 // ── Current sensor calibration (glow + igniter) ───────────────
 const _curState = {};
+const CURRENT_ACTUATORS = {oilpump:'oil_pump', glow:'glow_plug', ign:'igniter', ign2:'igniter2'};
+const currentRawKey = which => CURRENT_ACTUATORS[which].replace('_plug', '') + '_current_raw';
 function curCaptureZero(which) {
   const state = _curState[which] ??= {};
   delete state.zeroRaw;
   delete state.zeroV;
   setText(which + '-cur-zero-captured', '—');
-  const rawKeys = { glow: 'glow_current_raw', ign: 'igniter_current_raw', ign2: 'igniter2_current_raw', oilpump: 'oil_pump_current_raw' };
-  const rawKey = rawKeys[which] || (which + '_current_raw');
-  const raw = liveAdcRaw(rawKey);
+  const raw = liveAdcRaw(currentRawKey(which));
   if (!Number.isFinite(raw)) { alert('No live ADC-pin voltage for ' + which + ' current sensor'); return; }
   state.zeroRaw = raw;
   state.zeroV = (raw / 4095.0) * 3.3;
@@ -4305,9 +4334,7 @@ function curCaptureRef(which) {
   delete state.refRaw;
   delete state.refAmps;
   setText(which + '-cur-ref-captured', '—');
-  const rawKeys = { glow: 'glow_current_raw', ign: 'igniter_current_raw', ign2: 'igniter2_current_raw', oilpump: 'oil_pump_current_raw' };
-  const rawKey = rawKeys[which] || (which + '_current_raw');
-  const raw = liveAdcRaw(rawKey);
+  const raw = liveAdcRaw(currentRawKey(which));
   const refId = which + '-cur-ref-a';
   const amps  = parseFloat(document.getElementById(refId).value);
   if (!Number.isFinite(raw)) { alert('No live ADC-pin voltage for ' + which + ' current sensor'); return; }
@@ -4329,50 +4356,17 @@ function curSave(which) {
   const zeroV   = st.zeroV;
   const deltaV  = ((st.refRaw - st.zeroRaw) / 4095.0) * 3300.0;  // mV
   const mvPerA  = deltaV / st.refAmps;
-  const statusEl = document.getElementById(which + '-cur-status');
-  // All current sensors live inside actuator objects in the hardware section.
-  if (which === 'oilpump') {
-    patchHardware({ actuators: { oil_pump: { current_zero_v: +zeroV.toFixed(4), current_mv_a: +mvPerA.toFixed(4) } } }, () => {
-      statusEl.textContent = '✓ Saved: zero=' + zeroV.toFixed(3) + ' V,  sensitivity=' + mvPerA.toFixed(2) + ' mV/A';
-    });
-  } else if (which === 'glow') {
-    // Glow current stored inside actuators.glow_plug
-    patchHardware({ actuators: { glow_plug: { current_zero_v: +zeroV.toFixed(4), current_mv_a: +mvPerA.toFixed(4) } } }, () => {
-      statusEl.textContent = '✓ Saved: zero=' + zeroV.toFixed(3) + ' V,  sensitivity=' + mvPerA.toFixed(2) + ' mV/A';
-    });
-  } else if (which === 'ign2') {
-    // secondary igniter current stored inside actuators.igniter2
-    patchHardware({ actuators: { igniter2: { current_zero_v: +zeroV.toFixed(4), current_mv_a: +mvPerA.toFixed(4) } } }, () => {
-      statusEl.textContent = '✓ Saved: zero=' + zeroV.toFixed(3) + ' V,  sensitivity=' + mvPerA.toFixed(2) + ' mV/A';
-    });
-  } else {
-    // Igniter 1 current stored inside actuators.igniter
-    patchHardware({ actuators: { igniter: { current_zero_v: +zeroV.toFixed(4), current_mv_a: +mvPerA.toFixed(4) } } }, () => {
-      statusEl.textContent = '✓ Saved: zero=' + zeroV.toFixed(3) + ' V,  sensitivity=' + mvPerA.toFixed(2) + ' mV/A';
-    });
-  }
+  saveCurrentSensor(which, +zeroV.toFixed(4), +mvPerA.toFixed(4),
+    '✓ Saved: zero=' + zeroV.toFixed(3) + ' V,  sensitivity=' + mvPerA.toFixed(2) + ' mV/A');
+}
+// All current sensors live inside actuator objects in the hardware section.
+function saveCurrentSensor(which, zeroV, mvPerA, message) {
+  patchHardware({actuators:{[CURRENT_ACTUATORS[which]]:{current_zero_v:zeroV, current_mv_a:mvPerA}}},
+    () => { document.getElementById(which + '-cur-status').textContent = message; });
 }
 function curClear(which) {
-  const statusEl = document.getElementById(which + '-cur-status');
-  if (which === 'oilpump') {
-    patchHardware({ actuators: { oil_pump: { current_zero_v: 1.65, current_mv_a: 100 } } }, () => {
-      statusEl.textContent = 'Reset to defaults (1.65 V zero, 100 mV/A)';
-    });
-  } else if (which === 'glow') {
-    patchHardware({ actuators: { glow_plug: { current_zero_v: 1.65, current_mv_a: 185 } } }, () => {
-      statusEl.textContent = 'Reset to defaults (1.65 V zero, 185 mV/A)';
-    });
-  } else if (which === 'ign2') {
-    // secondary igniter current
-    patchHardware({ actuators: { igniter2: { current_zero_v: 1.65, current_mv_a: 100 } } }, () => {
-      statusEl.textContent = 'Reset to defaults (1.65 V zero, 100 mV/A)';
-    });
-  } else {
-    // 'ign' — igniter 1
-    patchHardware({ actuators: { igniter: { current_zero_v: 1.65, current_mv_a: 100 } } }, () => {
-      statusEl.textContent = 'Reset to defaults (1.65 V zero, 100 mV/A)';
-    });
-  }
+  const sensitivity = which === 'glow' ? 185 : 100;
+  saveCurrentSensor(which, 1.65, sensitivity, `Reset to defaults (1.65 V zero, ${sensitivity} mV/A)`);
 }
 
 function curSaveDatasheet(which) {
@@ -4381,10 +4375,7 @@ function curSaveDatasheet(which) {
   if (!Number.isFinite(zeroV) || zeroV < 0 || zeroV > 3.3 || !Number.isFinite(mvPerA) || mvPerA <= 0) {
     alert('Enter a zero-output voltage from 0 to 3.3 V and a positive sensitivity in mV/A. Use values measured at the ECU ADC pin after any divider.'); return;
   }
-  const actor = {oilpump:'oil_pump', glow:'glow_plug', ign:'igniter', ign2:'igniter2'}[which];
-  patchHardware({actuators:{[actor]:{current_zero_v:zeroV,current_mv_a:mvPerA}}}, () => {
-    document.getElementById(which + '-cur-status').textContent = `Datasheet calibration saved: zero=${zeroV.toFixed(3)} V, sensitivity=${mvPerA.toFixed(2)} mV/A`;
-  });
+  saveCurrentSensor(which, zeroV, mvPerA, `Datasheet calibration saved: zero=${zeroV.toFixed(3)} V, sensitivity=${mvPerA.toFixed(2)} mV/A`);
 }
 
 function installCalGraphs() {
@@ -4403,9 +4394,8 @@ function installCalGraphs() {
       }});
   addCalGraph('ff-graph', {unit:() => 'L/min', channel:() => registryInputForPurpose('fuel_flow'), raw:() => liveAdcRaw('fuel_flow_raw'),
     points:() => [{raw:_ffState.zeroRaw, value:0}, {raw:_ffState.refRaw, value:_ffState.refVal}]});
-  for (const [which, actuator, key] of [['glow','glow_plug','glow_current_raw'],['oilpump','oil_pump','oil_pump_current_raw'],
-      ['ign','igniter','igniter_current_raw'],['ign2','igniter2','igniter2_current_raw']])
-    addCalGraph(which + '-cur-graph', {unit:() => 'A', raw:() => liveAdcRaw(key),
+  for (const [which, actuator] of Object.entries(CURRENT_ACTUATORS))
+    addCalGraph(which + '-cur-graph', {unit:() => 'A', raw:() => liveAdcRaw(currentRawKey(which)),
       saved:() => currentLinePoints(cfg.hardware.actuators?.[actuator]),
       points:() => { const state = _curState[which] || {}; return [{raw:state.zeroRaw, value:0}, {raw:state.refRaw, value:state.refAmps}]; }});
   calibrationFrames.addEventListener('sample', drawCalGraphs);

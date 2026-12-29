@@ -1853,6 +1853,30 @@ namespace Hardware {
     }
 
     // ── Apply config values to block/controller instances ────
+    inline void applyAfterburnerConfig() {
+        const bool abPumpRelay = HardwareConfig::hasAbPump && HardwareConfig::abPumpType == 2;
+        g_blkABCheckReady.minN1           = Config::abMinN1;
+        g_blkABCheckReady.maxN1           = Config::abMaxN1;
+        g_blkABCheckReady.maxTotForLight  = Config::abMaxTotForLight;
+        g_blkABCheckReady.minThrottle     = (HardwareConfig::abTriggerSource == 1)
+                                            ? Config::abThrottleThreshold : 0.0f;
+        g_blkABIgnite.useTorch            = Config::abUseTorch;
+        g_blkABIgnite.useIgniter          = Config::abUseIgniter;
+        g_blkABIgnite.torchSpikePct       = Config::abTorchSpikePct;
+        g_blkABIgnite.torchDurationMs     = Config::abTorchDurationMs;
+        g_blkABIgnite.torchTotLimit       = Config::abTorchGuardMode == 2 ? 0.0f
+            : (Config::abTorchGuardMode == 1 ? Config::abTorchTotLimit
+               : max(0.0f, Config::primaryEgtLimitC() - Config::totSafeMargin));
+        g_blkABPumpOn.demandPct           = abPumpRelay ? 100.0f : Config::abLightupPumpPct;
+        g_blkABFlameConfirm.flameMode     = Config::abFlameMode;
+        g_blkABFlameConfirm.totRiseDegC   = Config::abTotRiseDegC;
+        g_blkABFlameConfirm.totRiseWindowMs= Config::abTotRiseWindowMs;
+        g_blkABFlameConfirm.assumeIgnitedMs= Config::abAssumeIgnitedMs;
+        g_blkABFlameConfirm.flameTimeoutMs= Config::abFlameTimeoutMs;
+        g_blkABStabilize.stabilizeMs      = Config::abStabilizeMs;
+        g_blkABStabilize.stabilizeMaxTot  = Config::abStabilizeMaxTot;
+    }
+
     inline void applyConfig() {
         // Startup blocks
         g_blkOilPrime.timeoutMs           = Config::startupOilArmTimeoutMs;
@@ -1860,7 +1884,6 @@ namespace Hardware {
         g_blkOilPrime.startupOilDemand    = Config::oilStartupPressure;
         const bool starterRelay = HardwareConfig::hasStarter && HardwareConfig::starterType == 2;
         const bool oilPumpRelay = HardwareConfig::hasOilPump && HardwareConfig::oilPumpType == 2;
-        const bool abPumpRelay = HardwareConfig::hasAbPump && HardwareConfig::abPumpType == 2;
         g_blkOilPrime.startupOilPct       = oilPumpRelay ? 100.0f : Config::oilStartupPct;
         g_blkStarterSpin.starterDemand    = starterRelay ? 1.0f : Config::starterDemand / 100.0f;
         g_blkStarterSpin.targetRpm        = Config::preIgnRpm;
@@ -1941,27 +1964,7 @@ namespace Hardware {
         g_blkOilPrime.useScavengePump      = Config::oilPrimeUseScavengePump;
         g_blkCooldownSpin.useScavengePump  = Config::cooldownUseScavengePump;
 
-        // AB blocks
-        g_blkABCheckReady.minN1           = Config::abMinN1;
-        g_blkABCheckReady.maxN1           = Config::abMaxN1;
-        g_blkABCheckReady.maxTotForLight  = Config::abMaxTotForLight;
-        g_blkABCheckReady.minThrottle     = (HardwareConfig::abTriggerSource == 1)
-                                            ? Config::abThrottleThreshold : 0.0f;
-        g_blkABIgnite.useTorch            = Config::abUseTorch;
-        g_blkABIgnite.useIgniter          = Config::abUseIgniter;
-        g_blkABIgnite.torchSpikePct       = Config::abTorchSpikePct;
-        g_blkABIgnite.torchDurationMs     = Config::abTorchDurationMs;
-        g_blkABIgnite.torchTotLimit       = Config::abTorchGuardMode == 2 ? 0.0f
-            : (Config::abTorchGuardMode == 1 ? Config::abTorchTotLimit
-               : max(0.0f, Config::primaryEgtLimitC() - Config::totSafeMargin));
-        g_blkABPumpOn.demandPct           = abPumpRelay ? 100.0f : Config::abLightupPumpPct;
-        g_blkABFlameConfirm.flameMode     = Config::abFlameMode;
-        g_blkABFlameConfirm.totRiseDegC   = Config::abTotRiseDegC;
-        g_blkABFlameConfirm.totRiseWindowMs= Config::abTotRiseWindowMs;
-        g_blkABFlameConfirm.assumeIgnitedMs= Config::abAssumeIgnitedMs;
-        g_blkABFlameConfirm.flameTimeoutMs= Config::abFlameTimeoutMs;
-        g_blkABStabilize.stabilizeMs      = Config::abStabilizeMs;
-        g_blkABStabilize.stabilizeMaxTot  = Config::abStabilizeMaxTot;
+        applyAfterburnerConfig();
 
         auto& hw = HardwareConfig::instance();
         g_blkCooldownSpin.oilMinPct = constrain(Config::oilMinPct, 0.0f, 100.0f);
@@ -3530,10 +3533,17 @@ namespace Hardware {
         return low + normalized * (high - low);
     }
 
-    // Narrow Developer-Mode live tuning surface. These values are copied as
-    // one ECU-core transaction without touching pins, sources, sequence
-    // structure, calibration, or accumulated controller state.
+    // Narrow live tuning surface. These values are copied as one ECU-core
+    // transaction without touching pins, sources, sequence structure or
+    // accumulated controller state.
     inline void applyLiveControllerTuning() {
+        applyAfterburnerConfig();
+        const auto& registry = HardwareConfig::channelRegistry;
+        for (uint8_t i = 0; i < registry.inputCount; ++i)
+            if (g_registryHx711Slot[i] >= 0)
+                g_registryHx711[(uint8_t)g_registryHx711Slot[i]].setCalibration(
+                    registry.inputs[i].hx711Scale, registry.inputs[i].hx711Zero);
+
         g_ctrlThrottleSlew.rampUpMs = Config::throttleRampUpMs;
         g_ctrlThrottleSlew.rampDownMs = Config::throttleRampDownMs;
 

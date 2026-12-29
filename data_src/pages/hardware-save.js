@@ -504,18 +504,15 @@ async function saveHardware() {
   const wifiPassword = String(cfg.wifi_password || '');
   if (!profileId || utf8Bytes(profileId) > 63) {
     alert('Engine profile name must be 1–63 bytes. Shorten it and try again.');
-    document.getElementById('f-profile-id')?.focus();
     return;
   }
   if (utf8Bytes(profileDesc) > 63) {
     alert('Engine description must be at most 63 bytes. Symbols and accented characters can use more than one byte. Shorten it and try again.');
-    document.getElementById('f-profile-desc')?.focus();
     return;
   }
   if (wifiPassword !== '__KEEP_PASSWORD__' && wifiPassword &&
       (utf8Bytes(wifiPassword) < 8 || utf8Bytes(wifiPassword) > 63)) {
     alert('Wi-Fi password must be empty for an open hotspot or 8–63 bytes long.');
-    document.getElementById('f-wifi-password')?.focus();
     return;
   }
   const igniterModeConversions = [];

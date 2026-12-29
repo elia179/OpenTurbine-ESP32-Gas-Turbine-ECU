@@ -84,7 +84,7 @@ func renderCases() []renderCase {
 	}
 	return []renderCase{
 		{"home", []string{"new"}, func(ui *NativeUI) {
-			ui.homeSubtitle = "OpenTurbine 2.9.0 is downloaded and verified. Choose what matches your board."
+			ui.homeSubtitle = "OpenTurbine 3.0.0 is downloaded and verified. Choose what matches your board."
 			ui.showHome()
 		}},
 		{"preparing", nil, func(ui *NativeUI) { ui.showPreparing() }},
@@ -123,7 +123,7 @@ func renderCases() []renderCase {
 			}
 		}},
 		{"done", []string{"openDashboard", "home", "openBackup"}, func(ui *NativeUI) {
-			job(screenDone, "update", "Update complete", "Verified OpenTurbine 2.9.0 for ESP32-S3.\nFirmware identity and all 12 dashboard files match the update package.", "Keep fuel disconnected until Hardware, Controllers, Calibration, Safety and Sequence have been checked.", "", 0, 0, 100)(ui)
+			job(screenDone, "update", "Update complete", "Verified OpenTurbine 3.0.0 for ESP32-S3.\nFirmware identity and all 12 dashboard files match the update package.", "Keep fuel disconnected until Hardware, Controllers, Calibration, Safety and Sequence have been checked.", "", 0, 0, 100)(ui)
 			ui.backupPath = `C:\Users\Name\Documents\OpenTurbine\Backups\2026-12-28_101500\engine.json`
 		}},
 		{"failed", []string{"home", "openBackup"}, job(screenError, "new", "Could not finish", "The COM port is in use by another program. Close serial monitors and try again.\n\nNo update is running now. You can go back to the start screen and try again.", "Support log:\nC:\\Users\\Name\\AppData\\Local\\OpenTurbine\\update_log.txt", "", 0, 0, 0)},

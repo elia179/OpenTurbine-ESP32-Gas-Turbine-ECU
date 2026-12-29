@@ -406,7 +406,7 @@ function enumNames(source, marker) {
     assert.match(webSource, /doc\["has_igniter2_current"\]\s+=\s+HardwareConfig::hasIgniter2 && HardwareConfig::hasIgniter2CurrentSensor/);
     assert.match(webSource, /doc\["has_oil_pump_current"\]\s+=\s+HardwareConfig::hasOilPump && HardwareConfig::hasOilPumpCurrentSensor/);
     assert.match(webSource, /doc\["uptime_s"\]\s+=\s+ed\.uptimeMs \/ 1000;\s*doc\["boot_count"\]\s+=\s+ed\.bootCount/);
-    assert.match(webSource, /doc\["config_storage_fault"\]\s+=\s+ed\.configStorageFault/);
+    assert.match(webSource, /\{"config_storage_fault", &EngineData::configStorageFault\}/);
     assert.match(webSource, /RecentEventLog::seekTail\(f,/);
     assert.match(fs.readFileSync('src/system/RecentEventLog.h','utf8'), /readBytesUntil\('\\n',line,capacity-1\)/);
     assert.match(webSource, /JsonDocument doc;[\s\S]*char lineBuf\[640\];[\s\S]*deserializeJson\(doc, lineBuf\)/);

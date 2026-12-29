@@ -343,17 +343,6 @@ function connectedI2cDevices(type) {
 }
 
 function populate() {
-  v('f-profile-id',  cfg.profile_id   || '');
-  _checkProfileIdWarn();
-  v('f-profile-desc',cfg.profile_desc || '');
-  v('f-wifi-tx-power', cfg.wifi_tx_power_dbm ?? 8);
-  const wifiTxLabel = document.getElementById('f-wifi-tx-power-val');
-  if (wifiTxLabel) wifiTxLabel.textContent = (cfg.wifi_tx_power_dbm ?? 8) + ' dBm';
-  v('f-wifi-password', '');
-  const wifiPw = document.getElementById('f-wifi-password');
-  if (wifiPw) wifiPw.placeholder = cfg.wifi_password === '__KEEP_PASSWORD__'
-    ? '(saved password unchanged)' : '(open network)';
-  updateFeaturesUI();
   cfg.i2c ||= {enabled:false,sda_pin:cfg.platform==='esp32s3'?8:26,scl_pin:cfg.platform==='esp32s3'?9:27,interrupt_pin:-1,frequency_hz:400000};
   const firstSavedSpi = (registryRoot().inputs || []).find(registryTemperatureIsSpi);
   cfg.spi ||= {
@@ -409,26 +398,9 @@ function populate() {
     controlsNote.innerHTML = '<strong>Physical controls:</strong> add a Stop switch before saving Hardware. Add a Start switch if you use one. Choose the labelled PCB connection and the active state for each fitted switch.';
 
   const c = cfg.controls || {};
-  v('f-stop-pol', c.stop_active_h ? '1' : '0');
-  chk('f-stop-pullup', c.stop_pullup !== false);
-  chk('f-stop-pulldown', !!c.stop_pulldown);
-  v('f-start-pol', c.start_active_h ? '1' : '0');
-  chk('f-start-pullup', c.start_pullup !== false);
-  chk('f-start-pulldown', !!c.start_pulldown);
-
-  const mav = cfg.mavlink || {};
-  chk('en-mavlink', mav.enabled || false);
-  updateGroupEnabled('grp-mavlink', mav.enabled || false);
-  const mavBaud = document.getElementById('f-mav-baud');
-  if (mavBaud) {
-    const mb = (mav.baud || 115200).toString();
-    for (let o of mavBaud.options) if (o.value === mb) { o.selected = true; break; }
-  }
-  v('f-mav-interval', mav.interval_ms ?? 200);
 
   updateSafetyPrerequisites(false);
   updateHardwarePrerequisites(false);
-  applyEnableDependencyTooltips();
   refreshAllPins();
   // Re-evaluate changed borders after pin selects have been rebuilt
   if (Object.keys(_fieldSnap).length) _refreshChangedBorders();
@@ -693,13 +665,6 @@ async function acceptPinChange(gpio) {
 }
 
 function set(key, val) { cfg[key] = val; dirty(); }
-function _checkProfileIdWarn() {
-  // Warn only (never block): the profile ID doubles as the softAP SSID (max 32 bytes).
-  const warn = document.getElementById('profile-id-warn');
-  if (!warn) return;
-  const id = (cfg.profile_id || 'OpenTurbine').trim() || 'OpenTurbine';
-  warn.style.display = new TextEncoder().encode(id).length > 32 ? '' : 'none';
-}
 async function setNested(group, key, val) {
   if (isPinField(key) && !await acceptPinChange(val)) { refreshAllPins(); return; }
   if (!cfg[group]) cfg[group] = {};
@@ -719,26 +684,12 @@ async function setProfileSerialEnabled(group, enabled) {
   updateSaveButton();
   renderHardwareWorkflowSummaries();
 }
-const setSerialEnabled = setProfileSerialEnabled;
 function setLabel(key, val) {
   if (!cfg.labels) cfg.labels = {};
   cfg.labels[key] = val;
   const purpose = {start:'start_switch',stop:'stop_switch'}[key];
   const channels = purpose ? (cfg.channel_registry?.inputs || []).filter(c=>c.installed!==false && c.purpose===purpose) : [];
   if (channels.length === 1) channels[0].name = val;
-  dirty();
-}
-async function setSensor(sensor, key, val) {
-  if (!cfg.sensors) cfg.sensors = {};
-  if (!cfg.sensors[sensor]) cfg.sensors[sensor] = {};
-  if (['pin','clk','cs','miso','mosi'].includes(key)) {
-    if (!await checkPinWarning(val)) { refreshAllPins(); return; }
-  }
-  cfg.sensors[sensor][key] = val;
-  if (['pin','clk','cs','miso','mosi'].includes(key) ||
-      (key === 'rc_pwm' && (sensor === 'throttle_input' || sensor === 'idle_input'))) {
-    refreshAllPins();
-  }
   dirty();
 }
 
@@ -752,35 +703,6 @@ const ACT_RULE_ENUM = {
   throttle:4, starter:5, starter_en:6, oil_pump:7, fuel_sol:8,
   igniter:9, igniter2:10, ab_sol:11, ab_pump:12, airstarter_sol:15,
   glow_plug:16, prop_pitch:17
-};
-const SEQ_ACTION_KEYS = [
-  'startup_enter_actions','startup_exit_actions','shutdown_enter_actions','shutdown_exit_actions',
-  'ab_enter_actions','ab_exit_actions','ab_shut_enter_actions','ab_shut_exit_actions'
-];
-const SENSOR_DEPENDENCIES = {
-  n1_rpm: { name:'N1 RPM sensor', safety:['overspeed','surge'], logs:['n1'], rules:[2],
-            functions:['N1 overspeed protection','Surge protection','automatic idle speed feedback','windmilling oil protection source','automatic relight windmilling check','flameout detection','startup RPM checks','N1 session logging','rules using N1 RPM'] },
-  n2_rpm: { name:'N2 RPM sensor', safety:['n2_overspeed'], logs:['n2'], rules:[6],
-            functions:['N2 hard overspeed protection','Automatic N2 speed control','automatic idle N2 feedback','windmilling oil protection source','shaft power calculation with torque sensor','N2 session logging','rules using N2 RPM'] },
-  tot: { name:'TOT sensor', safety:['overtemp','hot_start'], logs:['tot'], rules:[1],
-         functions:['Primary EGT safety when selected','Hot-start guard','TOT session logging','rules using TOT'] },
-  tit: { name:'TIT sensor', safety:['overtemp','hot_start'], logs:['tit'], rules:[4],
-         functions:['Primary EGT safety when selected','Hot-start guard','TIT session logging','rules using TIT'] },
-  oil_press: { name:'Oil pressure sensor', safety:['low_oil','oil_zero'], controllers:['oil_loop'], logs:['oil'], rules:[3],
-               functions:['Low oil pressure guard','Zero oil pressure guard','Oil pressure loop','Oil pressure logging','rules using oil pressure'] },
-  oil_temp: { name:'Oil temperature sensor', safety:['oil_temp_high'], logs:['oil_temp'], rules:[0],
-              functions:['Oil temperature high guard','Oil temperature logging','rules using oil temperature'] },
-  fuel_press: { name:'Fuel pressure sensor', safety:['fuel_press_low'], logs:['fuel_press'], rules:[11],
-                functions:['Fuel pressure low guard','Fuel pressure logging','rules using fuel pressure'] },
-  fuel_flow: { name:'Fuel flow sensor', logs:['fuel_flow'], rules:[12], functions:['Fuel flow logging','rules using fuel flow'] },
-  batt_voltage: { name:'Battery voltage sensor', safety:['batt_low'], logs:['batt'], rules:[5],
-                  functions:['Battery low guard','Battery voltage logging','rules using battery voltage'] },
-  p1: { name:'P1 sensor', logs:['p1'], rules:[13], functions:['P1 logging','rules using P1'] },
-  p2: { name:'P2 sensor', logs:['p2'], rules:[14], functions:['P2 logging','rules using P2'] },
-  torque: { name:'Torque sensor', rules:[15], functions:['shaft power calculation with N2 RPM sensor','rules using torque'] },
-  flame: { name:'Flame sensor', rules:[16], functions:['FlameConfirm / flameout source if selected','rules using flame'] },
-  throttle_input: { name:'Throttle input', rules:[17], functions:['rules using throttle input'] },
-  idle_input: { name:'Idle input', rules:[18], functions:['idle input mapping','rules using idle input'] },
 };
 const ACT_DEPENDENCIES = {
   oil_scavenge_pump: { name:'Oil scavenge pump', rules:[3], logs:[], blocks:['OilScavengeOn','OilScavengeOff'],
@@ -807,86 +729,10 @@ const ACT_DEPENDENCIES = {
   fault_led: { name:'Fault LED', functions:['dedicated fault blink','suppresses Status LED fault blinking when fitted'] },
 };
 
-const SPECIAL_DEPENDENCIES = {
-  oil_pump_current: { name:'Oil pump current sensor', functions:['oil-pump current live data','oil-pump current calibration','oil-pump current session logging'] },
-  glow_current: { name:'Glow plug current sensor', functions:['glow current live data','glow current calibration','glow current session logging'] },
-  ab_flame: { name:'Afterburner flame sensor', functions:['AB flame-confirm mode','AB flame live data','rules and diagnostics using AB flame state'] },
-  buzzer: { name:'Buzzer', functions:['audible mode transitions','audible fault indication','bench-test tone output'] },
-  mavlink: { name:'MAVLink connection', functions:['Engine telemetry and named channels','Optional remote engine controls','Optional controller throttle input'] }
-};
 
-const HW_ENABLE_DEP_KEYS = {
-  'en-n1rpm': ['sensor', 'n1_rpm'],
-  'en-n2rpm': ['sensor', 'n2_rpm'],
-  'en-tot': ['sensor', 'tot'],
-  'en-tit': ['sensor', 'tit'],
-  'en-oilpress': ['sensor', 'oil_press'],
-  'en-oiltemp': ['sensor', 'oil_temp'],
-  'en-fuelpress': ['sensor', 'fuel_press'],
-  'en-fuelflow': ['sensor', 'fuel_flow'],
-  'en-battvolt': ['sensor', 'batt_voltage'],
-  'en-p1': ['sensor', 'p1'],
-  'en-p2': ['sensor', 'p2'],
-  'en-torque': ['sensor', 'torque'],
-  'en-flame': ['sensor', 'flame'],
-  'en-thinput': ['sensor', 'throttle_input'],
-  'en-idiinput': ['sensor', 'idle_input'],
-  'en-throttle': ['actuator', 'throttle'],
-  'en-starter': ['actuator', 'starter'],
-  'en-starteren': ['actuator', 'starter_en'],
-  'en-airstarter': ['actuator', 'airstarter_sol'],
-  'en-fuelsol': ['actuator', 'fuel_sol'],
-  'en-oilpump': ['actuator', 'oil_pump'],
-  'en-oilscav': ['actuator', 'oil_scavenge_pump'],
-  'en-igniter': ['actuator', 'igniter'],
-  'en-igniter2': ['actuator', 'igniter2'],
-  'en-absol': ['actuator', 'ab_sol'],
-  'en-abpump': ['actuator', 'ab_pump'],
-  'en-coolfan': ['actuator', 'cool_fan'],
-  'en-fuelpump2': ['actuator', 'fuel_pump2'],
-  'en-bleedvalve': ['actuator', 'bleed_valve'],
-  'en-proppitch': ['actuator', 'prop_pitch'],
-  'en-glowplug': ['actuator', 'glow_plug'],
-  'en-statusled': ['actuator', 'status_led'],
-  'en-oilpumpcurrent': ['special', 'oil_pump_current'],
-  'en-glowcurrent': ['special', 'glow_current'],
-  'en-buzzer': ['special', 'buzzer'],
-  'en-cluster': ['special', 'cluster'],
-  'en-mavlink': ['special', 'mavlink']
-};
 
-function dependencyFor(kind, key) {
-  if (kind === 'sensor') return SENSOR_DEPENDENCIES[key];
-  if (kind === 'actuator') return ACT_DEPENDENCIES[key];
-  return SPECIAL_DEPENDENCIES[key];
-}
 
-function unlockTooltip(kind, key, enabled) {
-  const dep = dependencyFor(kind, key);
-  if (!dep) return '';
-  const list = [...new Set(dep.functions || [])];
-  if (!list.length) return enabled ? dep.name + ' is enabled.' : 'Enable ' + dep.name + '.';
-  return (enabled ? dep.name + ' is enabled. Provides: ' : 'Enable ' + dep.name + ' to unlock: ') + list.join(', ') + '.';
-}
 
-function applyEnableDependencyTooltips() {
-  for (const [id, [kind, key]] of Object.entries(HW_ENABLE_DEP_KEYS)) {
-    const input = document.getElementById(id);
-    if (!input) continue;
-    const text = unlockTooltip(kind, key, input.checked);
-    input.title = text;
-    const label = input.closest('label') || input.parentElement;
-    if (label) label.title = text;
-    const card = input.closest('.hw-item-card');
-    if (card) card.title = text;
-  }
-}
-
-document.addEventListener('change', ev => {
-  if (ev.target?.id && HW_ENABLE_DEP_KEYS[ev.target.id]) {
-    setTimeout(applyEnableDependencyTooltips, 0);
-  }
-});
 
 async function setAct(act, key, val) {
   if (!cfg.actuators) cfg.actuators = {};
@@ -910,7 +756,6 @@ function setStatusLedType(val) {
   }
   if (val !== 1) cfg.actuators.status_led.mode = 0;
   dirty();
-  updateStatusLedTypeUI();
   refreshAllPins();
 }
 
@@ -943,7 +788,6 @@ function setStatusLedMode(val) {
   }
   cfg.actuators.status_led.mode = colorMode ? 1 : 0;
   dirty();
-  updateStatusLedTypeUI();
   refreshAllPins();
 }
 
@@ -952,7 +796,6 @@ function setStatusLedColor(key, value) {
   if (!cfg.actuators.status_led) cfg.actuators.status_led = {};
   cfg.actuators.status_led[key] = hexToColor(value, cfg.actuators.status_led[key] || 0);
   dirty();
-  updateStatusLedTypeUI();
 }
 
 function renderPcbSpiDevices() {

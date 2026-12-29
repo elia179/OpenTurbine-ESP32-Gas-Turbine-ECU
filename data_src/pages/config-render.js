@@ -468,9 +468,9 @@ function _mountControllerLocalSettings(outputs) {
     const feedbackResponse = Number(loop.feedback_loss_response ?? 2);
     const responseOptions = (selected,feedback=false) => `<option value="0"${selected===0?' selected':''}>${feedback?'Fallback only':'Disabled'}</option><option value="1"${selected===1?' selected':''}>Warning only</option><option value="2"${selected===2?' selected':''}>Normal fault shutdown</option><option value="3"${selected===3?' selected':''}>Immediate dry-oil stop</option>`;
     const options = (rows, selected) => rows.map(row => `<option value="${_escHtml(row.id)}"${String(row.id)===String(selected)?' selected':''}>${_escHtml(controllerChannelName(row))}</option>`).join('');
-    const number = (key,label,value,step,min=0,max='',percent=false,baseScale=1) => `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)}${percent?' (%)':''}</span><input type="number" min="${min}"${max!==''?` max="${max}"`:''} step="${step}" value="${Number(value)}" onchange="updateControllerOilLoop(${loopIndex},'${key}',+this.value${percent?'/100':baseScale!==1?'*'+baseScale:''})"></label>`;
+    const number = (key,label,value,step,min=0,max='',percent=false,baseScale=1) => `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)}${percent?' (%)':''}</span><input ${LIVE_OIL_KEYS.includes(key)?liveMark():''}type="number" min="${min}"${max!==''?` max="${max}"`:''} step="${step}" value="${Number(value)}" onchange="updateControllerOilLoop(${loopIndex},'${key}',+this.value${percent?'/100':baseScale!==1?'*'+baseScale:''})"></label>`;
     const pressure = (key,label,value,step,max=20) => {
-      const control=`<input type="number" min="0" max="${toDispPress(max)}" step="${toDispPress(step)}" value="${Math.round(toDispPress(Number(value))*1000)/1000}" onchange="updateControllerOilLoop(${loopIndex},'${key}',fromDispPress(+this.value))">`;
+      const control=`<input ${loop.target_variable&&key==='target_bar'?'':liveMark()}type="number" min="0" max="${toDispPress(max)}" step="${toDispPress(step)}" value="${Math.round(toDispPress(Number(value))*1000)/1000}" onchange="updateControllerOilLoop(${loopIndex},'${key}',fromDispPress(+this.value))">`;
       return `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)} (${dispPressUnit()})</span>${key==='target_bar'&&(source===0||source===4)?variableNumber(control,label,loop.target_variable,`updateControllerOilLoop(${loopIndex},'target_variable',this.value)`,0,20,' bar'):control}</label>`;
     };
     const card = document.createElement('details');
@@ -897,14 +897,10 @@ function markControllerHardwareDirty() {
   _controllerHardwareDirty = true;
   _markDirty();
   renderForm(true);
+  if (runtimeLiveTuning) applyDeveloperLiveFields();
   _applyAllVisibility();
   applyView();
   runValidation();
-}
-function setControllerEnabled(key, enabled) {
-  hwCfg.controllers ||= {};
-  hwCfg.controllers[key] = !!enabled;
-  markControllerHardwareDirty();
 }
 function setSafetyEnabled(key, enabled) {
   hwCfg.safety ||= {};
@@ -1251,8 +1247,7 @@ function renderSimpleControls() {
     const edited = outputVariable ? `(+this.value-${outputVariable.minimum})/${outputVariable.maximum-outputVariable.minimum}` : gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
     const inputLabel = `<span class="cfg-label">${accessibleLabel}</span>`;
     const link=percent?(['output_min','off_value'].includes(key)?'low_variable':'high_variable'):key+'_variable';
-    const live = ['output_min','output_max'].includes(key) && Number(rule?.kind) === 1 && target?.purpose === 'main_fuel' &&
-      target.id === mainFuelId && rule.controller_id && !rule[link] ? `data-live-rule ${runtimeLiveTuning ? 'data-applies-live' : ''} ` : '';
+    const live = rule?.controller_id && !target?.virtual && !rule[link] ? liveMark() : '';
     const inputAttrs = idleLink?.readOnly
       ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Live value when active"` : ''}`
       : `${live}${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
@@ -1410,7 +1405,6 @@ const WORKSPACE_GROUPS = ALL_WORKSPACE_GROUPS
   .map(group => ({...group, sections:group.sections.filter(title =>
     SCHEMA.some(section => section.title === title))}))
   .filter(group => group.sections.length);
-const SECTION_GROUP = new Map(WORKSPACE_GROUPS.flatMap(group => group.sections.map(title => [title, group.id])));
 let _workspaceFilter = 'configured';
 let _searchQuery = '';
 let _workspaceRefreshFrame = 0;
@@ -1592,7 +1586,6 @@ function applyView() {
 
   document.querySelectorAll('.config-group').forEach(group => {
     const sections = Array.from(group.querySelectorAll('.cfg-section'));
-    const shownSections = sections.filter(section => !section.classList.contains('filter-hidden'));
     const count = Array.from(group.querySelectorAll('.cfg-field:not(.filter-hidden)')).filter(field => {
       const section = field.closest('.cfg-section');
       return !section || !section.classList.contains('filter-hidden');

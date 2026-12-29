@@ -43,6 +43,7 @@ const {chromium, firefox, webkit} = require('playwright');
           return route.continue();
         });
         await page.request.post(base + '/__sim/reset');
+        await page.request.post(base + '/__sim/data', {data:{mode:'STANDBY'}});
         await page.goto(base + '/calibration.html');
         await page.waitForFunction(ecu => calibrationHardwareEcu === ecu && !!cfg.hardware, firstEcu);
         const attempt = kind => page.evaluate(async kind => {

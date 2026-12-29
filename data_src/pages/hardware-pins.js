@@ -335,77 +335,17 @@ function refreshAllPins() {
   const c = cfg.controls  || {};
   const abt = cfg.ab_trigger || {};
 
-  refreshPinSel('f-stop-pin',       'in',  c.stop_pin);
-  refreshPinSel('f-start-pin',      'in',  c.start_pin);
   refreshPinSel('f-i2c-sda',        'i2c-sda', (cfg.i2c||{}).sda_pin);
   refreshPinSel('f-i2c-scl',        'i2c-scl', (cfg.i2c||{}).scl_pin);
   refreshPinSel('f-spi-sck',         'spi-clk', (cfg.spi||{}).sck_pin);
   refreshPinSel('f-spi-miso',        'spi-miso', (cfg.spi||{}).miso_pin);
   refreshPinSel('f-spi-mosi',        'spi-mosi', (cfg.spi||{}).mosi_pin ?? -1);
-  refreshPinSel('f-n1-pin',         'in',  (s.n1_rpm||{}).pin);
-  refreshPinSel('f-n2-pin',         'in',  (s.n2_rpm||{}).pin);
-  refreshPinSel('f-tot-clk',        'spi-clk', (s.tot||{}).clk);
-  refreshPinSel('f-tot-cs',         'out', (s.tot||{}).cs);
-  refreshPinSel('f-tot-miso',       'spi-miso',  (s.tot||{}).miso);
-  refreshPinSel('f-tot-mosi',       'spi-mosi', (s.tot||{}).mosi);
-  refreshPinSel('f-tit-clk',        'spi-clk', (s.tit||{}).clk);
-  refreshPinSel('f-tit-cs',         'out', (s.tit||{}).cs);
-  refreshPinSel('f-tit-miso',       'spi-miso',  (s.tit||{}).miso);
-  refreshPinSel('f-tit-mosi',       'spi-mosi', (s.tit||{}).mosi);
-  refreshPinSel('f-oilpress-pin',   'adc', (s.oil_press||{}).pin);
-  refreshPinSel('f-flame-pin',      'adc', (s.flame||{}).pin);
-  refreshPinSel('f-thinput-pin',    (s.throttle_input||{}).rc_pwm ? 'in' : 'adc', (s.throttle_input||{}).pin);
-  refreshPinSel('f-idiinput-pin',   (s.idle_input||{}).rc_pwm ? 'in' : 'adc', (s.idle_input||{}).pin);
   const ffType = (s.fuel_flow||{}).type || 0;
-  v('f-fuelflow-type', ffType);
-  v('f-fuelflow-ppl',  (s.fuel_flow||{}).pulses_per_litre || 100);
-  refreshPinSel('f-fuelflow-pin', ffType === 1 ? 'any' : 'adc', (s.fuel_flow||{}).pin);
-  updateFuelFlowTypeUI();
-  refreshPinSel('f-p1-pin',         'adc', (s.p1||{}).pin);
-  refreshPinSel('f-p2-pin',         'adc', (s.p2||{}).pin);
-  refreshPinSel('f-thr-pin',        'out', (a.throttle||{}).pin);
-  refreshPinSel('f-str-pin',        'out', (a.starter||{}).pin);
-  refreshPinSel('f-op-pin',         'out', (a.oil_pump||{}).pin);
-  refreshPinSel('f-oscav-pin',      'out', (a.oil_scavenge_pump||{}).pin);
-  refreshPinSel('f-fsol-pin',       'out', (a.fuel_sol||{}).pin);
-  refreshPinSel('f-ign-pin',        'out', (a.igniter||{}).pin);
-  refreshPinSel('f-ign2-pin',       'out', (a.igniter2||{}).pin);
-  refreshPinSel('f-wetglow-pin',    'out', (a.glow_plug||{}).fuel_pin);
-  refreshPinSel('f-sen-pin',        'out', (a.starter_en||{}).pin);
-  refreshPinSel('f-abs-pin',        'out', (a.ab_sol||{}).pin);
-  refreshPinSel('f-abp-pin',        'out', (a.ab_pump||{}).pin);
-  refreshPinSel('f-airs-pin',       'out', (a.airstarter_sol||{}).pin);
-  refreshPinSel('f-fan-pin',        'out', (a.cool_fan||{}).pin);
-  refreshPinSel('f-led-pin',        'status-led', (a.status_led||{}).pin);
-  refreshPinSel('f-buzzer-pin',     'out', (cfg.buzzer||{}).pin);
-  refreshPinSel('f-ab-sw-pin',      'in',  abt.switch_pin);
-  refreshPinSel('f-ab-inp-pin',     abt.input_rc_pwm ? 'in' : 'adc', abt.input_pin);
-  refreshPinSel('f-ab-arm-pin',     'in',  abt.arm_pin);
 
   // New sensors
   const ot = s.oil_temp || {};
-  refreshPinSel('f-oiltemp-pin',    'adc', ot.pin);   // NTC (ADC)
-  refreshPinSel('f-oiltemp-ow-pin', 'any', ot.pin);   // DS18B20 (any GPIO)
-  refreshPinSel('f-oiltemp-clk',    'spi-clk', ot.clk ?? ot.pin);
-  refreshPinSel('f-oiltemp-cs',     'out', ot.cs);
-  refreshPinSel('f-oiltemp-miso',   'spi-miso',  ot.miso);
-  refreshPinSel('f-oiltemp-mosi',   'spi-mosi', ot.mosi);
-  refreshPinSel('f-battvolt-pin', 'adc', (s.batt_voltage||{}).pin);
-  refreshPinSel('f-torque-pin',   'adc', (s.torque||{}).pin);
-  refreshPinSel('f-torque-dt',    'in',  (s.torque||{}).dt_pin);
-  refreshPinSel('f-torque-clk',   'out', (s.torque||{}).clk_pin);
-  refreshPinSel('f-fuelpress-pin','adc', (s.fuel_press||{}).pin);
-  refreshPinSel('f-ign2cur-pin',  'adc', (a.igniter2||{}).current_pin);
   // New actuators
-  refreshPinSel('f-fp2-pin',   'out', (a.fuel_pump2||{}).pin);
-  refreshPinSel('f-bleed-pin', 'out', (a.bleed_valve||{}).pin);
-  refreshPinSel('f-pp-pin',    'out', (a.prop_pitch||{}).pin);
-  refreshPinSel('f-glow-pin',    'out', (a.glow_plug||{}).pin);
-  refreshPinSel('f-mav-tx',      'out', (cfg.mavlink||{}).tx_pin);
   // Current sensor pin selectors — glow/igniter stored inside their actuator objects
-  refreshPinSel('f-glowcur-pin',      'adc', (a.glow_plug||{}).current_pin);
-  refreshPinSel('f-igncur-pin',       'adc', (a.igniter||{}).current_pin);
-  refreshPinSel('f-oilpumpcur-pin',   'adc', (a.oil_pump||{}).current_pin);
   // DI channel pin selectors (dynamically rendered)
   (cfg.di_channels || []).forEach((ch, i) => {
     refreshPinSel('f-di' + i + '-pin', 'in', ch.pin);
@@ -415,38 +355,6 @@ function refreshAllPins() {
 }
 
 // ─── General-purpose DI channel renderer ────────────────────
-function updateStatusLedTypeUI() {
-  const sel = document.getElementById('f-led-type');
-  if (!sel) return;
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.status_led) cfg.actuators.status_led = {};
-  if (cfg.actuators.status_led.mode === undefined) cfg.actuators.status_led.mode = 0;
-  if (cfg.actuators.status_led.standby_color === undefined) cfg.actuators.status_led.standby_color = 0x00FF40;
-  if (cfg.actuators.status_led.startup_color === undefined) cfg.actuators.status_led.startup_color = 0x0060FF;
-  if (cfg.actuators.status_led.running_color === undefined) cfg.actuators.status_led.running_color = 0x00FF00;
-  if (cfg.actuators.status_led.shutdown_color === undefined) cfg.actuators.status_led.shutdown_color = 0xFF8000;
-  if (cfg.actuators.status_led.blink_color === undefined) cfg.actuators.status_led.blink_color = 0x0000FF;
-  if (!pcbProfileActive() && cfg.platform === 'esp32s3' && cfg.actuators.status_led.type === 1 &&
-      (cfg.actuators.status_led.pin === undefined || cfg.actuators.status_led.pin === null ||
-       cfg.actuators.status_led.pin < 0 || cfg.actuators.status_led.pin === 38)) {
-    cfg.actuators.status_led.pin = 48;
-  }
-  sel.value = String(cfg.actuators.status_led.type ?? 0);
-  const isNeo = cfg.actuators.status_led.type === 1;
-  const isColor = isNeo && cfg.actuators.status_led.mode === 1;
-  const modeGrp = document.getElementById('grp-led-mode');
-  const colorGrp = document.getElementById('grp-led-colors');
-  const blinkGrp = document.getElementById('grp-led-blink');
-  if (modeGrp) modeGrp.style.display = isNeo ? '' : 'none';
-  if (colorGrp) colorGrp.style.display = isColor ? '' : 'none';
-  if (blinkGrp) blinkGrp.style.display = (isNeo && !isColor) ? '' : 'none';
-  v('f-led-mode', cfg.actuators.status_led.mode ?? 0);
-  v('f-led-color-blink', colorToHex(cfg.actuators.status_led.blink_color, '#0000ff'));
-  v('f-led-color-standby', colorToHex(cfg.actuators.status_led.standby_color, '#00ff40'));
-  v('f-led-color-startup', colorToHex(cfg.actuators.status_led.startup_color, '#0060ff'));
-  v('f-led-color-running', colorToHex(cfg.actuators.status_led.running_color, '#00ff00'));
-  v('f-led-color-shutdown', colorToHex(cfg.actuators.status_led.shutdown_color, '#ff8000'));
-}
 
 function colorToHex(value, fallback) {
   const n = Number(value);

@@ -739,7 +739,6 @@ const WORKSPACE_GROUPS = ALL_WORKSPACE_GROUPS
   .map(group => ({...group, sections:group.sections.filter(title =>
     SCHEMA.some(section => section.title === title))}))
   .filter(group => group.sections.length);
-const SECTION_GROUP = new Map(WORKSPACE_GROUPS.flatMap(group => group.sections.map(title => [title, group.id])));
 let _workspaceFilter = 'configured';
 let _searchQuery = '';
 let _workspaceRefreshFrame = 0;
@@ -921,7 +920,6 @@ function applyView() {
 
   document.querySelectorAll('.config-group').forEach(group => {
     const sections = Array.from(group.querySelectorAll('.cfg-section'));
-    const shownSections = sections.filter(section => !section.classList.contains('filter-hidden'));
     const count = Array.from(group.querySelectorAll('.cfg-field:not(.filter-hidden)')).filter(field => {
       const section = field.closest('.cfg-section');
       return !section || !section.classList.contains('filter-hidden');
@@ -1712,13 +1710,14 @@ async function _performConfigSave() {
 
   }));
   // A save that also changes hardware goes to another route, which needs the complete rules.
-  const fuelTuning = !safetyPage && _controllerRulesDirty && !_controllerHardwareDirty ? mainFuelTuning() : null;
-  if (fuelTuning) payload.main_fuel = fuelTuning;
+  const ruleNumbers = !safetyPage && _controllerRulesDirty && (runningLive || !_controllerHardwareDirty) &&
+    numberChanges(cfg.rules, _controllerRulesSnap, 'controller_id', LIVE_RULE_KEYS);
+  if (ruleNumbers) payload.live = {rules:ruleNumbers};
   else if (!safetyPage && _controllerRulesDirty) {
     payload.rules = JSON.parse(JSON.stringify(cfg.rules || []));
     payload.controller_schema = Number(cfg.controller_schema || 1);
   }
-  if (_controllerHardwareDirty || _systemHardwareDirty) {
+  if ((_controllerHardwareDirty && !payload.live?.oil_loops) || _systemHardwareDirty) {
     try {
       return await (_controllerHardwareDirty
         ? _saveControllerChanges(payload, saveMsg, cb)
@@ -2613,7 +2612,6 @@ function refreshFeatureCachesFromHardware() {
   );
 }
 function applyExtSectionVisibility() {
-  const safetyExts = ['sf_tit','sf_ot','sf_fp','sf_bv','sf_sg'];
   const anyExt = _hasSafetyExtCfg;
   const safetyExtSec = document.getElementById('safety-ext-section');
   if (safetyExtSec) { safetyExtSec.dataset.forceHidden = anyExt ? '0' : '1'; safetyExtSec.style.display = ''; }
@@ -2658,10 +2656,6 @@ function registryOutputByPurpose(...purposes) {
     registryChannelInstalled(channel) && !String(channel.mirror_of || '') &&
     wanted.has(String(channel.purpose || channel.id || '')));
 }
-function hasMonitoredOilFlowInputs(){
-  return (hwCfg.channel_registry?.outputs||[]).some(output=>registryChannelInstalled(output)&&output.has_flow_monitor&&
-    ((output.purpose==='oil_pump'&&hasRegistryInput('oil_flow'))||(output.purpose==='scavenge_pump'&&hasRegistryInput('scavenge_flow'))));
-}
 function hasRegistryInput(...purposes) { return !!registryInputByPurpose(...purposes); }
 function hasRegistryOutput(...purposes) { return !!registryOutputByPurpose(...purposes); }
 function hasActualAfterburnerHardware(hw = hwCfg) {
@@ -2702,28 +2696,6 @@ function applyHwConditions() {
       wrap.title = unlockHints[key] || wrap.dataset.baseTitle || '';
     } else {
       wrap.title = wrap.dataset.baseTitle || '';
-    }
-  }
-
-  function ghostSectionByTitle(title, available, reason) {
-    const sec = Array.from(document.querySelectorAll('.cfg-section'))
-      .find(s => s.dataset.section === title);
-    if (!sec) return;
-    sec.dataset.hardwareUnavailable = available ? '0' : '1';
-    sec.dataset.inactiveReason = available ? '' : reason;
-    sec.title = available ? '' : reason;
-  }
-
-  function ghostSelectOption(key, value, available, reason) {
-    const el = document.getElementById('cf-' + key);
-    const opt = el?.querySelector(`option[value="${value}"]`);
-    if (!opt) return;
-    if (!opt.dataset.baseLabel) opt.dataset.baseLabel = opt.textContent;
-    opt.dataset.hardwareUnavailable = available ? '0' : '1';
-    opt.dataset.inactiveReason = available ? '' : reason;
-    if (el && !available && String(el.value) === String(value)) {
-      const wrap = el.closest('.cfg-field');
-      if (wrap) wrap.title = reason;
     }
   }
 

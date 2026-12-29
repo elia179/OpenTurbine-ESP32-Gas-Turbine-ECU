@@ -121,6 +121,7 @@ def main() -> int:
             ("telemetry_catalog_behavior_s3", [str(ROOT / "dev/host/telemetry_catalog_behavior.cpp"),str(ROOT / "src/engine/EngineData.cpp")], ["-DOT_PLATFORM_ESP32S3"]),
             ("mavlink_service_behavior", [str(ROOT / "dev/host/mavlink_service_behavior.cpp"),str(ROOT / "src/engine/EngineData.cpp"),str(ROOT / "src/system/CommandQueue.cpp")], ["-DOT_PLATFORM_ESP32"]),
             ("mavlink_service_behavior_s3", [str(ROOT / "dev/host/mavlink_service_behavior.cpp"),str(ROOT / "src/engine/EngineData.cpp"),str(ROOT / "src/system/CommandQueue.cpp")], ["-DOT_PLATFORM_ESP32S3"]),
+            ("live_values_behavior", [str(ROOT / "dev" / "host" / "live_values_behavior.cpp")], ["-DOT_PLATFORM_ESP32"]),
             ("rule_fields_behavior", [str(ROOT / "dev" / "host" / "rule_fields_behavior.cpp")], []),
             ("switch_timing_behavior", [str(ROOT / "dev" / "host" / "switch_timing_behavior.cpp")], []),
             ("startup_temperature_integration", [str(ROOT / "dev" / "host" / "startup_temperature_integration.cpp")], []),

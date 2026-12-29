@@ -1238,7 +1238,6 @@ function confirmRegistryRemoveChannel() {
     cleanupOilFlowShutdownDependency();
     closeRegistryRemoveDialog();
     updateHardwarePrerequisites(true);
-    applyEnableDependencyTooltips();
     renderRegistryInventory(); renderI2cDiscovery(); dirty(); updateSaveButton();
     return;
   }
@@ -1262,6 +1261,5 @@ function confirmRegistryRemoveChannel() {
   cleanupOilFlowShutdownDependency();
   closeRegistryRemoveDialog();
   updateHardwarePrerequisites(true);
-  applyEnableDependencyTooltips();
   renderRegistryInventory(); dirty(); updateSaveButton();
 }

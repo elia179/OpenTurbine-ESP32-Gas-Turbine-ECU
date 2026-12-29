@@ -1116,9 +1116,6 @@ window.OTUpdateLogLock = (status, ecu) => {
   _applySessionSettingsLock();
 };
 
-async function fetchJsonWithTimeout(url, ms = 8000) {
-  return window.OTReadJson(url, {attempts:1, timeoutMs:ms});
-}
 async function fetchJsonWithRetry(url, attempts = 5) {
   return window.OTReadJson(url, {attempts});
 }

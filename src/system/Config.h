@@ -558,9 +558,9 @@ public:
     static void autoFillNewlyEnabledSafety(bool prevOilTemp,
                                            bool prevFuelPress, bool prevBatt,
                                            bool prevSurge, bool prevHotStart);
-    // The mapped Main Fuel controller with this ID, or null.
-    static Rule* mainFuelMapping(uint16_t controllerId);
-    static void requestSave();   // Core 1: mark save needed, zero file I/O
+    // Core 1: mark save needed, zero file I/O. Set hardware when an oil or
+    // calibration value changed too, so that section is written as well.
+    static void requestSave(bool hardware = false);
     static bool deferredSaveDue();
     static void discardPendingSave();
     static bool flushPendingSave(); // Core 0 in STANDBY/FAULT: perform deferred save

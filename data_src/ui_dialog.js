@@ -837,6 +837,18 @@
     root._otLock?.observe(root, {childList:true, subtree:true});
     apply();
   };
+  window.OTToggleLiveTuning = async on => {
+    if (on && !await OTDialog.confirm(
+      'Each save reaches the running engine at once. Change one value in small steps and keep STOP within reach.\n\nShutdown limits stay active. Live tuning turns off when the engine stops.',
+      {title:'Allow live tuning?', confirmText:'Allow live tuning'})) return;
+    try {
+      const response = await fetch('/api/command', {method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({cmd:'SET_LIVE_TUNING', iParam:on ? 1 : 0}), signal:AbortSignal.timeout(2500)});
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || body.ok !== true) throw new Error(body.error || body.reason || 'HTTP ' + response.status);
+      await new Promise(done => setTimeout(done, 200));
+    } catch (error) { alert('Live tuning was not changed: ' + error.message); }
+  };
   window.OTValidationLinks = messages => {
     const seen = new Set();
     return messages.flatMap(message => [validationRoutes.find(route => route[0].test(message)),

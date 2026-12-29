@@ -2,47 +2,22 @@ function setBuzzerEnabled(val) {
   if (!cfg.buzzer) cfg.buzzer = {};
   cfg.buzzer.enabled = val;
   if (!val) cfg.buzzer.pin = -1;
-  updateGroupEnabled('grp-buzzer', val);
   dirty(); refreshAllPins(); updateSaveButton();
-}
-function setSafety(key, val, cardId) {
-  setNested('safety', key, val);
-  setSafetyUI(key, val, cardId);
-}
-function setSafetyUI(key, val, cardId) {
-  const map = {
-    overspeed:'f-saf-overspeed', overtemp:'f-saf-overtemp', low_oil:'f-saf-lowoil',
-    n2_overspeed:'f-saf-n2overspeed',
-    oil_zero:'f-saf-oilzero', flameout:'f-saf-flameout',
-    hot_start:'f-saf-hotstart', oil_temp_high:'f-saf-oiltemphi',
-    fuel_press_low:'f-saf-fuelpresslo', batt_low:'f-saf-battlo', surge:'f-saf-surge',
-  };
-  chk(map[key], val);
-  const card = document.getElementById(cardId);
-  if (card) card.classList.toggle('disabled-safety', !val);
 }
 
 function updateSafetyPrerequisites(markDirty) {
   const requirements = {
-    overspeed: ['n1_rpm', 'sc-overspeed', 'N1 RPM sensor required'],
-    n2_overspeed: ['n2_rpm', 'sc-n2overspeed', 'N2 RPM sensor required'],
-    overtemp: ['egt_source', 'sc-overtemp', 'TOT or TIT sensor required'],
-    low_oil: ['oil_safety_low', 'sc-lowoil', 'Oil pressure sensor or low-oil switch required'],
-    oil_zero: ['oil_safety_zero', 'sc-oilzero', 'Oil pressure sensor or zero-oil switch required'],
-    flameout: ['combustion_source', 'sc-flameout', 'Flameout safety requires a flame sensor, N1 RPM, TOT, or TIT sensor'],
-    hot_start: ['egt_source', 'sc-hotstart', 'TOT or TIT sensor required'],
-    oil_temp_high: ['oil_temp', 'sc-oiltemphi', 'Oil temperature sensor required'],
-    fuel_press_low: ['fuel_press', 'sc-fuelpresslo', 'Fuel pressure sensor required'],
-    batt_low: ['batt_voltage', 'sc-battlo', 'Battery voltage sensor required'],
-    surge: ['n1_rpm', 'sc-surge', 'N1 RPM sensor required'],
-  };
-  const inputs = {
-    overspeed:'f-saf-overspeed', overtemp:'f-saf-overtemp', low_oil:'f-saf-lowoil',
-    n2_overspeed:'f-saf-n2overspeed',
-    oil_zero:'f-saf-oilzero', flameout:'f-saf-flameout',
-    hot_start:'f-saf-hotstart',
-    oil_temp_high:'f-saf-oiltemphi', fuel_press_low:'f-saf-fuelpresslo',
-    batt_low:'f-saf-battlo', surge:'f-saf-surge',
+    overspeed: 'n1_rpm',
+    n2_overspeed: 'n2_rpm',
+    overtemp: 'egt_source',
+    low_oil: 'oil_safety_low',
+    oil_zero: 'oil_safety_zero',
+    flameout: 'combustion_source',
+    hot_start: 'egt_source',
+    oil_temp_high: 'oil_temp',
+    fuel_press_low: 'fuel_press',
+    batt_low: 'batt_voltage',
+    surge: 'n1_rpm',
   };
   const availableBySensor = sensor => {
     if (sensor === 'combustion_source') {
@@ -71,34 +46,14 @@ function updateSafetyPrerequisites(markDirty) {
     if (sensor === 'batt_voltage') return registryHasPurpose('input','battery_voltage');
     return false;
   };
-  for (const [key, [sensor, cardId, reason]] of Object.entries(requirements)) {
-    const available = availableBySensor(sensor);
-    const input = document.getElementById(inputs[key]);
-    const card = document.getElementById(cardId);
-    if (input) input.disabled = !available;
-    if (card) card.title = available ? '' : reason;
-    if (!available && cfg.safety?.[key]) {
+  for (const [key, sensor] of Object.entries(requirements)) {
+    if (cfg.safety?.[key] && !availableBySensor(sensor)) {
       cfg.safety[key] = false;
-      setSafetyUI(key, false, cardId);
       if (markDirty) dirty();
     }
   }
 }
 
-async function setController(key, val) {
-  if (!val && cfg.controllers?.[key]) {
-    const label = controllerLabel(key);
-    if (!await OTDialog.confirm(`Disable ${label}?\n\nIts tuning values stay saved, but the controller will no longer act until enabled again.`, {
-      title: 'Disable controller?', confirmText: 'Disable', danger: true
-    })) {
-      renderHardwareWorkflowSummaries();
-      return;
-    }
-  }
-  setNested('controllers', key, val);
-  if (key === 'oil_loop' && val && typeof ensureOilLoops === 'function') ensureOilLoops();
-  updateHardwarePrerequisites(true);
-}
 
 function updateHardwarePrerequisites(markDirty) {
   const sensors = cfg.sensors || {};

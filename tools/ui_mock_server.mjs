@@ -473,7 +473,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/telemetry') return sendJson(res, 200, state.data);
     if (req.method === 'GET' && url.pathname === '/api/status') return sendJson(res, 200, {
       ok: true, mode: state.data.mode, locked: !!state.data.config_locked,
-      dev_mode: !!state.data.dev_mode, live_tuning: !!state.data.live_tuning, config_apply_busy: false
+      dev_mode: !!state.data.dev_mode, live_tuning: !!state.data.live_tuning, config_apply_busy: false,
+      ...(state.data.mode === 'RUNNING' && (state.data.live_tuning || state.data.dev_mode) && {live_calibration:
+        (state.hardware.channel_registry?.inputs || []).filter(row => ['thrust', 'fuel_flow'].includes(row.purpose)).map(row => row.id)})
     });
     if (req.method === 'GET' && url.pathname === '/api/session/status') {
       const hardware = state.hardware;
@@ -583,12 +585,17 @@ const server = http.createServer(async (req, res) => {
     if ((req.method === 'POST' || req.method === 'PATCH') && url.pathname === '/api/config') {
       const body = await bodyJson(req);
       if (req.method === 'PATCH') state.last_config_patch = clone(body);
-      const fuel = body.main_fuel;
-      if (fuel) {
-        delete body.main_fuel;
-        const rule = state.settings.rules?.find((row, i) => (row.controller_id ?? i + 1) === fuel.controller_id);
-        if (!rule) return sendJson(res, 400, {ok:false, error:'Main Fuel limits were not accepted.'});
-        Object.assign(rule, fuel);
+      const {rules = [], oil_loops = [], calibration} = body.live || {};
+      delete body.live;
+      for (const change of rules) {
+        const rule = state.settings.rules?.find((row, i) => (row.controller_id ?? i + 1) === change.controller_id);
+        if (!rule) return sendJson(res, 409, {ok:false, error:'A value was not accepted.'});
+        Object.assign(rule, change);
+      }
+      for (const change of oil_loops) Object.assign(state.hardware.oil_loops.find(row => row.id === change.id), change);
+      if (calibration) {
+        const {id, direction, ...values} = calibration;
+        Object.assign(state.hardware.channel_registry[direction === 'output' ? 'outputs' : 'inputs'].find(row => row.id === id), values);
       }
       state.settings = req.method === 'POST' ? body : merge(state.settings, body);
       const live = req.method === 'PATCH' && state.data.mode === 'RUNNING' && (state.data.dev_mode || state.data.live_tuning);

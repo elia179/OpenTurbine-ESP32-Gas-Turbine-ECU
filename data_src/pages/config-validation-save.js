@@ -920,13 +920,19 @@ async function _performConfigSave() {
 
   }));
   // A save that also changes hardware goes to another route, which needs the complete rules.
-  const fuelTuning = !safetyPage && _controllerRulesDirty && !_controllerHardwareDirty ? mainFuelTuning() : null;
-  if (fuelTuning) payload.main_fuel = fuelTuning;
+  const ruleNumbers = !safetyPage && _controllerRulesDirty && (runningLive || !_controllerHardwareDirty) &&
+    numberChanges(cfg.rules, _controllerRulesSnap, 'controller_id', LIVE_RULE_KEYS);
+  if (ruleNumbers) payload.live = {rules:ruleNumbers};
   else if (!safetyPage && _controllerRulesDirty) {
     payload.rules = JSON.parse(JSON.stringify(cfg.rules || []));
     payload.controller_schema = Number(cfg.controller_schema || 1);
   }
-  if (_controllerHardwareDirty || _systemHardwareDirty) {
+// OT_CONTROLLERS_ONLY_BEGIN
+  // The ECU refuses oil settings other than these numbers until the engine has stopped.
+  if (runningLive && _controllerHardwareDirty)
+    (payload.live ||= {}).oil_loops = numberChanges(hwCfg.oil_loops, _controllerHardwareSnap.oil_loops, 'id', LIVE_OIL_KEYS);
+// OT_CONTROLLERS_ONLY_END
+  if ((_controllerHardwareDirty && !payload.live?.oil_loops) || _systemHardwareDirty) {
     try {
       return await (_controllerHardwareDirty
         ? _saveControllerChanges(payload, saveMsg, cb)

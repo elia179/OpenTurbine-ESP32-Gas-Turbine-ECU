@@ -945,6 +945,7 @@ body.ot-manual-controls.ot-controls-collapsed .cfg-workspace {
 body:not(.ot-save-attention,.ot-manual-controls) .ot-managed-save:not(.is-dirty) { display: none !important; }
 .save-bar.is-dirty { border-color: var(--border-light); }
 .save-bar.is-dirty .save-msg { color: var(--text); font-weight: 600; }
+.save-problem { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: left; text-decoration: underline; }
 .save-bar.is-dirty .save-status { color: var(--accent); font-weight: 600; }
 
 /* Unsaved-change indicator — applied to individual form controls */

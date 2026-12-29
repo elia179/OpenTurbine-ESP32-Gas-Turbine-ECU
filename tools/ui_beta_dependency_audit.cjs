@@ -179,7 +179,7 @@ async function optionDisabled(page, selector, value) {
         const el = document.getElementById(id);
         return { disabled: !!el?.disabled, checked: !!el?.checked };
       }
-      const sst = key => ({ disabled: !safetyAvailability(key).ok, checked: !!cfg.safety[key] });
+      const sst = key => !!cfg.safety[key];
       const cst = key => ({ disabled: !controllerAvailability(key).ok, checked: !!cfg.controllers[key] });
       cfg.safety.overspeed = cfg.safety.surge = cfg.safety.overtemp = cfg.safety.hot_start = true;
       cfg.safety.low_oil = cfg.safety.oil_zero = cfg.safety.flameout = true;
@@ -196,7 +196,6 @@ async function optionDisabled(page, selector, value) {
       cfg.has_two_shaft = false;
       cfg.sensors.n2_rpm.enabled = true;
       cfg.actuators.prop_pitch.enabled = false;
-      updateFeaturesUI();
       updateHardwarePrerequisites(true);
        return {
         safety: {
@@ -215,7 +214,7 @@ async function optionDisabled(page, selector, value) {
       };
     });
     assert.equal(await page.locator('#f-saf-titovertemp').count(), 0);
-    for (const state of Object.values(hwPrereq.safety)) assert.deepEqual(state, { disabled: true, checked: false });
+    assert.deepEqual([...new Set(Object.values(hwPrereq.safety))], [false]);
     for (const state of Object.values(hwPrereq.controllers)) assert.deepEqual(state, { disabled: true, checked: false });
     assert.equal(hwPrereq.fuelResponseAutomatic, false);
     assert.deepEqual(hwPrereq.currentGroups.oil, { disabled: true, checked: false });
@@ -328,19 +327,6 @@ async function optionDisabled(page, selector, value) {
     assert.deepEqual(s3Pins, { output22:false, adc1:true });
     results.push('hardware GPIO choices switch by ESP32 target');
 
-    const dependencyTips = await page.evaluate(() => ({
-      n1: unlockTooltip('sensor', 'n1_rpm', false),
-      mavlink: unlockTooltip('feature', 'mavlink', false),
-      glowCurrent: unlockTooltip('feature', 'glow_current', false)
-    }));
-    const n1UnlockTip = dependencyTips.n1;
-    assert.match(n1UnlockTip || '', /automatic idle/i);
-    assert.match(n1UnlockTip || '', /windmilling oil/i);
-    assert.match(n1UnlockTip || '', /overspeed/i);
-    assert.match(dependencyTips.mavlink, /engine telemetry and named channels/i);
-    assert.match(dependencyTips.glowCurrent, /glow current live data/i);
-    assert.doesNotMatch(dependencyTips.glowCurrent, /wait-until-hot|preheat/i);
-    results.push('hardware enable checkboxes explain what currently disabled hardware unlocks');
 
     await reset(page);
     await patchHardware(page, {

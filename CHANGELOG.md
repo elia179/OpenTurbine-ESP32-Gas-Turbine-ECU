@@ -10,7 +10,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
-## [2.9.0] — Unreleased
+## [3.0.0] — Unreleased
 
 - New look for every page, made for both phones and computers: one clear heading, larger text and controls, and the save controls always in the same place.
 - Simpler wording. **Main TOT** is now **TOT** by default, and each sequence step is marked **Wait**, **Delay**, **Action** or **Check**.
@@ -45,11 +45,14 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - A failed oil temperature sensor no longer leaves an old reading on the Dashboard.
 - Oil pressure no longer turns red on the Dashboard while the engine runs down after a normal stop.
 - When the connection is lost, the last numbers and bars on the Dashboard turn grey.
-- Live tuning: open Controllers while the engine runs and select **Allow live tuning** to change fuel at minimum and full throttle, throttle times, idle and N2 governor values. They reach the engine when you save and are stored when it has stopped. Developer Mode is not needed, and live tuning turns off after each run.
+- Live tuning: open Controllers while the engine runs and select **Allow live tuning** to change the numbers of your controllers, the oil pressure target, throttle times, idle, N2 governor, reduced-power and afterburner values. They reach the engine when you save and are stored when it has stopped. Developer Mode is not needed, and live tuning turns off after each run.
 - A classic ESP32 no longer restarts when you save only these tuning values.
-- Hardware and Controllers are otherwise read-only while the engine is active. You can still open cards to look at them. Calibration says that the engine must be stopped before you save.
+- Hardware and Controllers are otherwise read-only while the engine is active. You can still open cards to look at them.
+- With live tuning on, Calibration can save sensors that the engine control does not use, such as fuel flow or thrust. It lists them. The others need a stopped engine.
 - Safety warns when a gradual fuel reduction for temperature, pressure or torque would start after the shutdown limit.
 - The Dashboard repeats a STOP that the ECU could not receive for up to 2.5 seconds before it reports STOP as unconfirmed. Tools and Calibration repeat an OFF command in the same way.
+- When Hardware cannot save yet, the save bar names the missing setting and opens it. A new thermocouple sensor has a button that opens the SPI bus.
+- The Hardware page is smaller and loads faster.
 - On Hardware, click Status LED, MAVLink, I2C, SPI and similar rows to edit just that device.
 - On phones, tapping away from a field closes the keyboard and it stays closed. An iPhone no longer zooms in when you tap a field.
 - The page that a phone opens by itself after joining the ECU Wi-Fi has a new look. On an iPhone or iPad, tap **✓** (**Done** on older versions) in that window to keep the ECU Wi-Fi and use Safari.

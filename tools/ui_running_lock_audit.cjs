@@ -20,6 +20,9 @@ const {chromium} = require('playwright');
       [...area.querySelectorAll('input,select,textarea')].filter(e => !e.disabled && !e.closest('[data-lock-keep]'))
         .map(e => e.getAttribute('aria-label') || e.id || e.outerHTML.slice(0, 80))), root);
     await page.request.post(base + '/__sim/scenario/full');
+    const oilLoop = {id:'oil1', name:'Oil', enabled:true, pressure_input:'oil_pressure_main', pump_output:'oil_pump',
+      target_source:0, target_bar:3, target_high_bar:4, deadband_bar:.2, response_gain:2, low_pressure_bar:1};
+    await page.request.patch(base + '/api/hardware', {data:{oil_loops:[oilLoop]}});
 
     // Hardware: a change of mode while an editor is open, then opening another one.
     await mode(STANDBY);
@@ -81,8 +84,28 @@ const {chromium} = require('playwright');
     await page.locator('#save-recap-confirm-btn').click();  // the same warning is not repeated
     await page.waitForFunction(() => !_cfgDirty && !_cfgSavePending);
     const state = await (await page.request.get(base + '/__sim/state')).json();
-    assert.equal(state.last_config_patch.main_fuel.output_max, .85);
-    assert.deepEqual(Object.keys(state.last_config_patch), ['main_fuel'], 'other controllers are not sent');
+    assert.deepEqual(state.last_config_patch, {live:{rules:[{controller_id:1, output_max:.85}]}}, 'other controllers are not sent');
+    // Any controller number, the oil pressure target and the afterburner values, saved together.
+    const change = async (selector, value) => {
+      const field = page.locator(selector);
+      await field.evaluate(e => { for (; e; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true; });
+      await field.fill(value);
+      await field.blur();
+    };
+    const structural = () => page.locator('#oil-loop-controller-0 :is(input,select,button)').evaluateAll(all =>
+      all.filter(e => !e.closest('[data-applies-live]')).map(e => e.disabled));
+    assert.ok((await structural()).length > 5);
+    await change('#oil-loop-controller-0 [onchange*="target_bar"]', '3.4');
+    await change('[data-applies-live] #cf-ab_lpp, #cf-ab_lpp[data-applies-live]', '35');
+    await change('input[onchange*="updateSimpleControl(1,\'threshold\'"]', '95');
+    assert.ok((await structural()).every(Boolean), 'pump, sensor and limits stay locked after an edit');
+    assert.equal(await page.locator('#cf-th_ru').isDisabled(), false);
+    await page.evaluate(() => { saveConfig(); });
+    await page.locator('#save-recap-confirm-btn').click();
+    await page.waitForFunction(() => !_cfgDirty && !_cfgSavePending);
+    assert.deepEqual((await (await page.request.get(base + '/__sim/state')).json()).last_config_patch, {
+      afterburner:{lightup_pump_pct:35},
+      live:{rules:[{controller_id:2, threshold:95}], oil_loops:[{id:'oil1', target_bar:3.4}]}});
     assert.equal(state.data.dev_mode, false, 'live tuning does not use Developer Mode');
     await mode({...RUNNING, mode:'SHUTDOWN', live_tuning:false});
     await page.locator('#lock-warn:not(.live)').waitFor();
@@ -97,9 +120,27 @@ const {chromium} = require('playwright');
     const note = page.locator('#calibration-active-note');
     await page.waitForFunction(() => document.getElementById('conn').classList.contains('connected'));
     assert.equal(await note.isVisible(), false);
-    await mode(RUNNING);
+    await mode({...RUNNING, live_tuning:false});
     await note.waitFor();
-    await mode(STANDBY);
+    // Sensors that the control does not use can be calibrated with live tuning.
+    const calibrate = (purpose, values) => page.evaluate(async ([purpose, values]) => {
+      let saved = false;
+      await patchHardware(registryCalibrationPatch(purpose, values), () => { saved = true; });
+      return saved;
+    }, [purpose, values]);
+    const refusals = [];
+    page.on('dialog', dialog => { refusals.push(dialog.message()); dialog.accept(); });
+    assert.equal(await calibrate('fuel_flow', {pulses_per_unit:480}), false, 'refused before live tuning is on');
+    await mode({live_tuning:true});
+    await note.filter({hasText:'Can be calibrated now:'}).waitFor();
+    assert.equal(await note.getByRole('button').textContent(), 'Turn off');
+    assert.equal(await calibrate('fuel_flow', {pulses_per_unit:480}), true);
+    await page.getByText('Applied live · saves when stopped').waitFor();
+    assert.deepEqual((await (await page.request.get(base + '/__sim/state')).json()).last_config_patch,
+      {live:{calibration:{id:'fuel_flow', pulses_per_unit:480}}});
+    assert.equal(await calibrate('oil_pressure', {analog_zero_mv:400}), false, 'the oil control uses this sensor');
+    assert.deepEqual([...new Set(refusals)], []);
+    await mode({...STANDBY, live_tuning:false});
     await note.waitFor({state:'hidden'});
 
     // Dashboard: numbers and bars fade together when the readings are old.

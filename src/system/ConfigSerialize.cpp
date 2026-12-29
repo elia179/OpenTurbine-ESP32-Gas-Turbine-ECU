@@ -2,6 +2,7 @@
 #include "ConfigInternal.h"
 #include "RuleFields.h"
 #include "HardwareConfig.h"
+#include "LiveValues.h"
 #include "RulesEngine.h"
 #include "hardware_profile.h"
 #include <cstring>
@@ -484,13 +485,6 @@ bool Config::applyStandbySettingsPatch(const JsonDocument& patch) {
     return true;
 }
 
-Config::Rule* Config::mainFuelMapping(uint16_t controllerId) {
-    for (int i = 0; controllerId && i < ruleCount; ++i)
-        if (rules[i].controllerId == controllerId && rules[i].kind == 1 &&
-            rules[i].actuator == RulesEngine::THROTTLE) return &rules[i];
-    return nullptr;
-}
-
 bool Config::applyJsonLivePatch(const JsonDocument& patch) {
     JsonObjectConst root = patch.as<JsonObjectConst>();
     if (root.isNull() || root.size() == 0) return false;
@@ -509,21 +503,22 @@ bool Config::applyJsonLivePatch(const JsonDocument& patch) {
             if (!liveSectionKeysValid(values, GOVERNOR_FLOAT_FIELDS)) return false;
         } else if (!strcmp(name, "dynamic_idle")) {
             if (!liveSectionKeysValid(values, IDLE_FLOAT_FIELDS)) return false;
-        } else if (!strcmp(name, "main_fuel")) {
-            if (!mainFuelMapping(values["controller_id"] | uint16_t(0))) return false;
-        } else return false;
+        } else if (!strcmp(name, "live")) {
+            if (LiveValues::apply(values, false)) return false;
+        } else if (strcmp(name, "afterburner") && strcmp(name, "limp_mode")) return false;
     }
 
     JsonVariantConst throttle = root["throttle"];
     JsonVariantConst governor = root["governor"];
     JsonVariantConst idle = root["dynamic_idle"];
-    if (Rule* fuel = mainFuelMapping(root["main_fuel"]["controller_id"] | uint16_t(0))) {
-        // ThrottleSlew limits how fast the output follows the new endpoints.
-        const float low = root["main_fuel"]["output_min"] | fuel->outputMin;
-        const float high = root["main_fuel"]["output_max"] | fuel->outputMax;
-        fuel->outputMin = constrain(low, 0.0f, 1.0f);
-        fuel->outputMax = constrain(high, 0.0f, 1.0f);
+    JsonVariantConst afterburner = root["afterburner"];
+    JsonVariantConst limp = root["limp_mode"];
+    LiveValues::apply(root["live"], true);
+    if (!afterburner.isNull()) {
+        readConfigFields(afterburner, AFTERBURNER_FLOAT_FIELDS);
+        readConfigFields(afterburner, AFTERBURNER_INT_FIELDS);
     }
+    if (!limp.isNull()) readConfigFields(limp, LIMP_FLOAT_FIELDS);
     if (!throttle.isNull()) readConfigFields(throttle, LIVE_THROTTLE_FLOAT_FIELDS);
     if (!governor.isNull()) readConfigFields(governor, GOVERNOR_FLOAT_FIELDS);
     if (!idle.isNull()) readConfigFields(idle, IDLE_FLOAT_FIELDS);

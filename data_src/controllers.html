@@ -606,7 +606,8 @@ const LIVE_CONFIG_KEYS = new Set([
   'th_ru','th_rd','th_mx','fi_fixed','gv_tr','gv_bd','gv_kp','gv_pk','gv_pr',
   'di_tr','di_tp','di_ru','di_rd','di_db','di_rl','di_pd','di_pl','di_mx','di_ig','di_im',
   'di_de','di_dd','di_lk','di_sb','di_fr','di_tu','di_td','di_lr','di_la',
-  'di_pde','di_psb','di_pfr','di_plr'
+  'di_pde','di_psb','di_pfr','di_plr','lm_mt',
+  'ab_tpct','ab_tms','ab_lpp','ab_tr','ab_tw','ab_ams','ab_fto','ab_sms','ab_pmn','ab_pmx','ab_mo'
 ]);
 // OT_CONTROLLERS_ONLY_END
 let _cfgDirty = false;
@@ -954,12 +955,11 @@ function showSettingsLock() {
   const box = document.getElementById('lock-warn');
   box.classList.toggle('live', runtimeLiveTuning && tunable);
   document.getElementById('lock-warn-text').textContent = runtimeLiveTuning && tunable
-    ? 'Live tuning is on. Highlighted fuel, idle and governor values reach the running engine when you save. They are stored when the engine has stopped.'
-    : 'Read-only while the engine is active.' + (!running ? '' : tunable ? ' Fuel, idle and governor values can be tuned live.'
-      : ' Fuel, idle and governor values can be tuned live on Controllers.');
+    ? 'Live tuning is on. Highlighted values reach the running engine when you save, and are stored when it has stopped.'
+    : 'Read-only while the engine is active.' + (!running ? '' : tunable ? ' Numbers can be tuned live.' : ' Controllers can be tuned live.');
   let button = document.getElementById('btn-live-tuning');
   if (!button) {
-    box.insertAdjacentHTML('beforeend', '<button type="button" id="btn-live-tuning" onclick="toggleLiveTuning()"></button>');
+    box.insertAdjacentHTML('beforeend', '<button type="button" id="btn-live-tuning" onclick="OTToggleLiveTuning(!runtimeLiveTuning).then(pollStatusHeartbeat)"></button>');
     button = box.lastElementChild;
   }
   button.hidden = !running || !tunable || runtimeDevMode;
@@ -969,30 +969,22 @@ function showSettingsLock() {
 // OT_CONTROLLERS_ONLY_END
 }
 // OT_CONTROLLERS_ONLY_BEGIN
-// Only the two fuel endpoints of a mapped Main Fuel controller changed: these
-// can be saved on their own, also while the engine runs.
-function mainFuelTuning() {
-  const rules = cfg.rules || [], without = ({output_min, output_max, ...rest}) => JSON.stringify(rest);
-  if (rules.length !== _controllerRulesSnap.length) return null;
-  const changed = rules.filter((rule, i) => JSON.stringify(rule) !== JSON.stringify(_controllerRulesSnap[i]));
-  if (changed.length !== 1) return null;
-  const rule = changed[0], before = _controllerRulesSnap[rules.indexOf(rule)];
-  const purpose = hwCfg?.channel_registry?.outputs?.find(row => row.id === rule.target)?.purpose;
-  if (purpose !== 'main_fuel' || Number(rule.kind) !== 1 || !rule.controller_id || without(rule) !== without(before)) return null;
-  return {controller_id:rule.controller_id, output_min:Number(rule.output_min ?? 0), output_max:Number(rule.output_max ?? 1)};
-}
-async function toggleLiveTuning() {
-  const on = !runtimeLiveTuning;
-  if (on && !await OTDialog.confirm(
-    'Each save reaches the running engine at once. Change one value in small steps and keep STOP within reach.\n\nShutdown limits stay active. Live tuning turns off when the engine stops.',
-    {title:'Allow live tuning?', confirmText:'Allow live tuning'})) return;
-  try {
-    const response = await fetch('/api/command', {method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({cmd:'SET_LIVE_TUNING', iParam:on ? 1 : 0}), signal:AbortSignal.timeout(2500)});
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok || body.ok !== true) throw new Error(body.error || body.reason || 'HTTP ' + response.status);
-    setTimeout(pollStatusHeartbeat, 200);
-  } catch (error) { alert('Live tuning was not changed: ' + error.message); }
+const LIVE_RULE_KEYS = ['confirm_ms','threshold','hysteresis','on_value','off_value','input_min','input_max','output_min','output_max',
+  'target_fixed','target_low','target_high','target_input_min','target_input_max','response_gain','integral_gain','deadband'];
+const LIVE_OIL_KEYS = ['target_bar','target_high_bar','deadband_bar','response_gain'];
+const liveMark = () => 'data-live-rule ' + (runtimeLiveTuning ? 'data-applies-live ' : '');
+// The changed numbers of each row, or null when anything else changed too.
+// Only these can be saved on their own, also while the engine runs.
+function numberChanges(rows = [], before = [], id, keys) {
+  if (rows.length !== before.length) return null;
+  const changed = [];
+  for (const [i, row] of rows.entries()) {
+    const diff = Object.keys({...before[i], ...row}).filter(k => JSON.stringify(row[k]) !== JSON.stringify(before[i][k]));
+    if (!diff.length) continue;
+    if (!row[id] || diff.some(k => !keys.includes(k) || !Number.isFinite(row[k]))) return null;
+    changed.push({[id]:row[id], ...Object.fromEntries(diff.map(k => [k, row[k]]))});
+  }
+  return changed;
 }
 // OT_CONTROLLERS_ONLY_END
 function _markDirty() {
@@ -1512,9 +1504,9 @@ function _mountControllerLocalSettings(outputs) {
     const feedbackResponse = Number(loop.feedback_loss_response ?? 2);
     const responseOptions = (selected,feedback=false) => `<option value="0"${selected===0?' selected':''}>${feedback?'Fallback only':'Disabled'}</option><option value="1"${selected===1?' selected':''}>Warning only</option><option value="2"${selected===2?' selected':''}>Normal fault shutdown</option><option value="3"${selected===3?' selected':''}>Immediate dry-oil stop</option>`;
     const options = (rows, selected) => rows.map(row => `<option value="${_escHtml(row.id)}"${String(row.id)===String(selected)?' selected':''}>${_escHtml(controllerChannelName(row))}</option>`).join('');
-    const number = (key,label,value,step,min=0,max='',percent=false,baseScale=1) => `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)}${percent?' (%)':''}</span><input type="number" min="${min}"${max!==''?` max="${max}"`:''} step="${step}" value="${Number(value)}" onchange="updateControllerOilLoop(${loopIndex},'${key}',+this.value${percent?'/100':baseScale!==1?'*'+baseScale:''})"></label>`;
+    const number = (key,label,value,step,min=0,max='',percent=false,baseScale=1) => `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)}${percent?' (%)':''}</span><input ${LIVE_OIL_KEYS.includes(key)?liveMark():''}type="number" min="${min}"${max!==''?` max="${max}"`:''} step="${step}" value="${Number(value)}" onchange="updateControllerOilLoop(${loopIndex},'${key}',+this.value${percent?'/100':baseScale!==1?'*'+baseScale:''})"></label>`;
     const pressure = (key,label,value,step,max=20) => {
-      const control=`<input type="number" min="0" max="${toDispPress(max)}" step="${toDispPress(step)}" value="${Math.round(toDispPress(Number(value))*1000)/1000}" onchange="updateControllerOilLoop(${loopIndex},'${key}',fromDispPress(+this.value))">`;
+      const control=`<input ${loop.target_variable&&key==='target_bar'?'':liveMark()}type="number" min="0" max="${toDispPress(max)}" step="${toDispPress(step)}" value="${Math.round(toDispPress(Number(value))*1000)/1000}" onchange="updateControllerOilLoop(${loopIndex},'${key}',fromDispPress(+this.value))">`;
       return `<label class="cfg-field"><span class="cfg-label">${_escHtml(label)} (${dispPressUnit()})</span>${key==='target_bar'&&(source===0||source===4)?variableNumber(control,label,loop.target_variable,`updateControllerOilLoop(${loopIndex},'target_variable',this.value)`,0,20,' bar'):control}</label>`;
     };
     const card = document.createElement('details');
@@ -1941,14 +1933,10 @@ function markControllerHardwareDirty() {
   _controllerHardwareDirty = true;
   _markDirty();
   renderForm(true);
+  if (runtimeLiveTuning) applyDeveloperLiveFields();
   _applyAllVisibility();
   applyView();
   runValidation();
-}
-function setControllerEnabled(key, enabled) {
-  hwCfg.controllers ||= {};
-  hwCfg.controllers[key] = !!enabled;
-  markControllerHardwareDirty();
 }
 function setSafetyEnabled(key, enabled) {
   hwCfg.safety ||= {};
@@ -2101,8 +2089,7 @@ function renderSimpleControls() {
     const edited = outputVariable ? `(+this.value-${outputVariable.minimum})/${outputVariable.maximum-outputVariable.minimum}` : gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
     const inputLabel = `<span class="cfg-label">${accessibleLabel}</span>`;
     const link=percent?(['output_min','off_value'].includes(key)?'low_variable':'high_variable'):key+'_variable';
-    const live = ['output_min','output_max'].includes(key) && Number(rule?.kind) === 1 && target?.purpose === 'main_fuel' &&
-      target.id === mainFuelId && rule.controller_id && !rule[link] ? `data-live-rule ${runtimeLiveTuning ? 'data-applies-live' : ''} ` : '';
+    const live = rule?.controller_id && !target?.virtual && !rule[link] ? liveMark() : '';
     const inputAttrs = idleLink?.readOnly
       ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Live value when active"` : ''}`
       : `${live}${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
@@ -2260,7 +2247,6 @@ const WORKSPACE_GROUPS = ALL_WORKSPACE_GROUPS
   .map(group => ({...group, sections:group.sections.filter(title =>
     SCHEMA.some(section => section.title === title))}))
   .filter(group => group.sections.length);
-const SECTION_GROUP = new Map(WORKSPACE_GROUPS.flatMap(group => group.sections.map(title => [title, group.id])));
 let _workspaceFilter = 'configured';
 let _searchQuery = '';
 let _workspaceRefreshFrame = 0;
@@ -2442,7 +2428,6 @@ function applyView() {
 
   document.querySelectorAll('.config-group').forEach(group => {
     const sections = Array.from(group.querySelectorAll('.cfg-section'));
-    const shownSections = sections.filter(section => !section.classList.contains('filter-hidden'));
     const count = Array.from(group.querySelectorAll('.cfg-field:not(.filter-hidden)')).filter(field => {
       const section = field.closest('.cfg-section');
       return !section || !section.classList.contains('filter-hidden');
@@ -3969,13 +3954,19 @@ async function _performConfigSave() {
 
   }));
   // A save that also changes hardware goes to another route, which needs the complete rules.
-  const fuelTuning = !safetyPage && _controllerRulesDirty && !_controllerHardwareDirty ? mainFuelTuning() : null;
-  if (fuelTuning) payload.main_fuel = fuelTuning;
+  const ruleNumbers = !safetyPage && _controllerRulesDirty && (runningLive || !_controllerHardwareDirty) &&
+    numberChanges(cfg.rules, _controllerRulesSnap, 'controller_id', LIVE_RULE_KEYS);
+  if (ruleNumbers) payload.live = {rules:ruleNumbers};
   else if (!safetyPage && _controllerRulesDirty) {
     payload.rules = JSON.parse(JSON.stringify(cfg.rules || []));
     payload.controller_schema = Number(cfg.controller_schema || 1);
   }
-  if (_controllerHardwareDirty || _systemHardwareDirty) {
+// OT_CONTROLLERS_ONLY_BEGIN
+  // The ECU refuses oil settings other than these numbers until the engine has stopped.
+  if (runningLive && _controllerHardwareDirty)
+    (payload.live ||= {}).oil_loops = numberChanges(hwCfg.oil_loops, _controllerHardwareSnap.oil_loops, 'id', LIVE_OIL_KEYS);
+// OT_CONTROLLERS_ONLY_END
+  if ((_controllerHardwareDirty && !payload.live?.oil_loops) || _systemHardwareDirty) {
     try {
       return await (_controllerHardwareDirty
         ? _saveControllerChanges(payload, saveMsg, cb)
@@ -4465,7 +4456,6 @@ function refreshFeatureCachesFromHardware() {
   );
 }
 function applyExtSectionVisibility() {
-  const safetyExts = ['sf_tit','sf_ot','sf_fp','sf_bv','sf_sg'];
   const anyExt = _hasSafetyExtCfg;
   const safetyExtSec = document.getElementById('safety-ext-section');
   if (safetyExtSec) { safetyExtSec.dataset.forceHidden = anyExt ? '0' : '1'; safetyExtSec.style.display = ''; }
@@ -4510,10 +4500,12 @@ function registryOutputByPurpose(...purposes) {
     registryChannelInstalled(channel) && !String(channel.mirror_of || '') &&
     wanted.has(String(channel.purpose || channel.id || '')));
 }
+// OT_CONTROLLERS_ONLY_BEGIN
 function hasMonitoredOilFlowInputs(){
   return (hwCfg.channel_registry?.outputs||[]).some(output=>registryChannelInstalled(output)&&output.has_flow_monitor&&
     ((output.purpose==='oil_pump'&&hasRegistryInput('oil_flow'))||(output.purpose==='scavenge_pump'&&hasRegistryInput('scavenge_flow'))));
 }
+// OT_CONTROLLERS_ONLY_END
 function hasRegistryInput(...purposes) { return !!registryInputByPurpose(...purposes); }
 function hasRegistryOutput(...purposes) { return !!registryOutputByPurpose(...purposes); }
 function hasActualAfterburnerHardware(hw = hwCfg) {
@@ -4559,7 +4551,6 @@ function applyHwConditions() {
   const hasCoolFan     = hasRegistryOutput('cooling_fan');
   const hasAirstarter  = hasRegistryOutput('air_starter');
   const hasOilScavenge = hasRegistryOutput('scavenge_pump');
-  const oilScavengeChannel = registryOutputByPurpose('scavenge_pump');
   const hasMonitoredOilFlow=hasMonitoredOilFlowInputs();
   const hasBleedValve  = hasRegistryOutput('bleed_valve');
   const hasStarterEn   = hasRegistryOutput('starter_enable');
@@ -4621,6 +4612,7 @@ function applyHwConditions() {
     }
   }
 
+// OT_CONTROLLERS_ONLY_BEGIN
   function ghostSectionByTitle(title, available, reason) {
     const sec = Array.from(document.querySelectorAll('.cfg-section'))
       .find(s => s.dataset.section === title);
@@ -4643,7 +4635,6 @@ function applyHwConditions() {
     }
   }
 
-// OT_CONTROLLERS_ONLY_BEGIN
   // ── Oil system: hide pressure-control fields when no sensor ──────────────
   // Without a sensor the closed-loop controller does not run; direct pump
   // output during startup and shutdown is configured on the Sequence page.
@@ -4655,7 +4646,6 @@ function applyHwConditions() {
   ghostField('oil_ufs', hasMonitoredOilFlow,
     'Configure and enable a pump flow monitor in Hardware before allowing low flow to request shutdown.');
   const oilMpEl  = document.getElementById('cf-oil_mp');
-  const oilMmEl  = document.getElementById('cf-oil_mm');
   if (oilMpEl) {
     const label = oilMpEl.closest('.cfg-field')?.querySelector('.cfg-label');
     if (label) label.textContent = 'Controller Minimum Duty %';

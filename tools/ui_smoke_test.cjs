@@ -1047,7 +1047,6 @@ function installedBrowser() {
       }];
       updateSafetyPrerequisites(true);
       const result = {
-        disabled: !safetyAvailability('low_oil').ok,
         enabled: cfg.safety.low_oil === true
       };
       cfg.sensors = savedSensors;
@@ -1056,7 +1055,6 @@ function installedBrowser() {
       updateSafetyPrerequisites(false);
       return result;
     });
-    assert.equal(oilSwitchSafety.disabled, false);
     assert.equal(oilSwitchSafety.enabled, true);
     const precisePurposeDeps = await page.evaluate(() => {
       const savedSensors = structuredClone(cfg.sensors);
@@ -1076,7 +1074,6 @@ function installedBrowser() {
       updateSafetyPrerequisites(true);
       updateHardwarePrerequisites(true);
       const result = {
-        overtempDisabled: !safetyAvailability('overtemp').ok,
         overtempCleared: cfg.safety.overtemp === false,
         oilLoopDisabled: !controllerAvailability('oil_loop').ok,
         oilLoopCleared: cfg.controllers.oil_loop === false
@@ -1089,7 +1086,6 @@ function installedBrowser() {
       updateHardwarePrerequisites(false);
       return result;
     });
-    assert.equal(precisePurposeDeps.overtempDisabled, true);
     assert.equal(precisePurposeDeps.overtempCleared, true);
     assert.equal(precisePurposeDeps.oilLoopDisabled, true);
     assert.equal(precisePurposeDeps.oilLoopCleared, true);
@@ -1659,7 +1655,6 @@ function installedBrowser() {
       cfg.channel_registry.inputs.find(channel => channel.purpose === 'n2_speed').installed = true;
       cfg.channel_registry.outputs.find(channel => channel.purpose === 'main_fuel').installed = true;
       cfg.controllers.governor = true;
-      updateFeaturesUI();
       updateHardwarePrerequisites(true);
     });
     assert.equal(await page.evaluate(() => registryHasPurpose('input', 'n2_speed')), true);

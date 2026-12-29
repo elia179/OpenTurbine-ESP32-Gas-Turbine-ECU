@@ -1105,10 +1105,10 @@ expect('starter-enable output resolves as a supported custom on-off target',
   hwConfig.includes('starter_enable_main') && configCpp.includes('return HardwareConfig::outputActuatorForId(id)') &&
   configCpp.includes('case 6:  return HardwareConfig::hasStarterEn'));
 expect('oil-loop editor separates binary and proportional hardware semantics',
-  hardwareHtml.includes('On/off oil-pressure control') &&
-  hardwareHtml.includes('Minimum pump output (%)') &&
-  hardwareHtml.includes('Effective core-fuel demand') &&
-  hardwareHtml.includes('N1 shaft speed') && hardwareHtml.includes('N2 shaft speed'));
+  configHtml.includes("binary?'On/off pressure regulation':'Variable pressure regulation'") &&
+  configHtml.includes("binary?'':number('min_demand','Minimum pump command'") &&
+  configHtml.includes('>Main fuel demand</option>') &&
+  configHtml.includes('(N1 speed)</option>') && configHtml.includes('(N2 speed)</option>'));
 expect('multiple oil systems use explicit pressure and pump bindings',
   channelRegistry.includes('strcmp(purpose, "oil_pressure") && isCoreManagedInputPurpose') &&
   channelRegistry.includes('if (d == Output) return false;') &&
@@ -1149,10 +1149,30 @@ expect('live tuning is opened by the user for one run and never unlocks bench or
   main.includes('ed.liveTuning = ed.mode == SysMode::RUNNING && pkt.iParam != 0;') &&
   /static void enterRunning\(\) \{[\s\S]{0,300}ed\.liveTuning\s*=\s*false;/.test(main) &&
   (main.match(/liveTuning/g) || []).length === 2);
-expect('live fuel endpoints stay ordered, reach only the mapped Main Fuel controller and leave the rest alone',
-  web.includes('if (!(low >= 0.0f && high <= 1.0f && low < high)) return false;') &&
-  web.includes('EngineData::instance().limpMode && !patch["throttle"]["idle_max_pct"].isNull()') &&
-  configCpp.includes('rules[i].kind == 1 &&') && configCpp.includes('rules[i].actuator == RulesEngine::THROTTLE) return &rules[i];'));
+const liveValues = read('src/system/LiveValues.cpp');
+expect('live controller numbers are checked completely before any of them is applied',
+  liveValues.includes('const char* refused = walk(live, false);') &&
+  liveValues.includes('return !refused && commit ? walk(live, true) : refused;') &&
+  configSerialize.includes('if (LiveValues::apply(values, false)) return false;'));
+expect('live tuning cannot reverse a controller or change one that stops the engine',
+  liveValues.includes('active->actuator == RulesEngine::REQUEST_SHUTDOWN || active->actuator == RulesEngine::REQUEST_FAULT') &&
+  ['inputMin, next.inputMax', 'targetInputMin, next.targetInputMax', 'targetLow, next.targetHigh', 'outputMin, next.outputMax']
+    .every(ends => liveValues.includes('next.' + ends)));
+expect('a live oil target stays above the low-pressure limit',
+  liveValues.includes('next.targetCentiBar <= next.lowPressureCentiBar') &&
+  liveValues.includes('next.targetHighCentiBar <= next.lowPressureCentiBar'));
+expect('a fuel ceiling cannot change in Reduced-Power Mode while the engine runs',
+  web.includes('if (activePatch && EngineData::instance().limpMode &&') &&
+  web.includes(`(!patch["throttle"]["idle_max_pct"].isNull() || !patch["limp_mode"].isNull())`));
+expect('live calibration refuses every sensor that the engine control uses',
+  liveValues.includes('if (const char* blocked = LiveValues::calibrationBlocked(*found)) return blocked;') &&
+  ['torqueForProtectionOrControl()', 'p1ForProtectionOrControl()', 'p2ForProtectionOrControl()', 'safetyFuelPressLow',
+    'c.currentMaxAmps > 0.0f', 'registry.ownsCoreOutput(c)', 'uses(rule.sensor)', 'uses(rule.targetSensor)', 'uses(block.sensor)']
+    .every(use => liveValues.includes(use)) &&
+  !/"(oil_pressure|n1_speed|n2_speed|tot|tit|flame|throttle|idle|battery_voltage|oil_temperature)"/.test(liveValues));
+expect('live values never write flash while the engine runs',
+  !/LittleFS|save\(|persist/.test(liveValues.replaceAll('requestSave(', '')) &&
+  configCpp.includes('bool ok = save(s_saveHardware);'));
 expect('active Developer Mode accepts only narrow atomic controller tuning',
   web.includes('_runtimeTuningPatchAllowed') &&
   web.includes('only fields marked Applies live may be changed') &&
@@ -1350,14 +1370,16 @@ expect('oil calibration owns a bounded output independent of the manual oil comm
   !calibrationHtml.includes("cmd:'SET_OIL_PCT'") &&
   calibrationHtml.includes('if (!_oilDutyPending) send()'));
 expect('paired input-card calibration and settings are committed together',
-  calibrationHtml.includes("OTSaveHardwarePatch(hardwarePatch, 'calibration', configPatch, expectedEcu, expectedBoot)") &&
+  calibrationHtml.includes("saveChannelCalibration(hardwarePatch, 'calibration', configPatch, expectedEcu, expectedBoot)") &&
   web.includes('Config::saveStagedJsonCandidate(stagedSettingsLen, true)') &&
   web.includes('combined settings validation rollback'));
 expect('calibration writes require the ECU whose setup was loaded',
   calibrationHtml.includes('hardware.ecu !== settings.ecu') &&
   calibrationHtml.includes('calibrationEcuChanged = true;') &&
   calibrationHtml.includes('OTSaveConfigPatch(patch, expectedEcu, expectedBoot)') &&
-  calibrationHtml.includes("OTSaveHardwarePatch(patch, '', null, expectedEcu, expectedBoot)") &&
+  calibrationHtml.includes("saveChannelCalibration(patch, '', null, expectedEcu, expectedBoot)") &&
+  calibrationHtml.includes('OTSaveHardwarePatch(patch, source, settings, ecu, boot)') &&
+  calibrationHtml.includes('OTSaveConfigPatch({live:{calibration}}, ecu, boot)') &&
   ['/api/config", HTTP_PATCH', '/api/hardware", HTTP_PATCH', '/api/ecu_config", HTTP_POST'].every(route => {
     const handler = web.indexOf(route);
     return handler >= 0 && web.slice(handler, handler + 450).includes('if (_rejectWrongConfigEcu(req, index)) return;');

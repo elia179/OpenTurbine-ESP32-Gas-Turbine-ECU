@@ -835,7 +835,6 @@ function refreshFeatureCachesFromHardware() {
   );
 }
 function applyExtSectionVisibility() {
-  const safetyExts = ['sf_tit','sf_ot','sf_fp','sf_bv','sf_sg'];
   const anyExt = _hasSafetyExtCfg;
   const safetyExtSec = document.getElementById('safety-ext-section');
   if (safetyExtSec) { safetyExtSec.dataset.forceHidden = anyExt ? '0' : '1'; safetyExtSec.style.display = ''; }
@@ -880,10 +879,12 @@ function registryOutputByPurpose(...purposes) {
     registryChannelInstalled(channel) && !String(channel.mirror_of || '') &&
     wanted.has(String(channel.purpose || channel.id || '')));
 }
+// OT_CONTROLLERS_ONLY_BEGIN
 function hasMonitoredOilFlowInputs(){
   return (hwCfg.channel_registry?.outputs||[]).some(output=>registryChannelInstalled(output)&&output.has_flow_monitor&&
     ((output.purpose==='oil_pump'&&hasRegistryInput('oil_flow'))||(output.purpose==='scavenge_pump'&&hasRegistryInput('scavenge_flow'))));
 }
+// OT_CONTROLLERS_ONLY_END
 function hasRegistryInput(...purposes) { return !!registryInputByPurpose(...purposes); }
 function hasRegistryOutput(...purposes) { return !!registryOutputByPurpose(...purposes); }
 function hasActualAfterburnerHardware(hw = hwCfg) {
@@ -929,7 +930,6 @@ function applyHwConditions() {
   const hasCoolFan     = hasRegistryOutput('cooling_fan');
   const hasAirstarter  = hasRegistryOutput('air_starter');
   const hasOilScavenge = hasRegistryOutput('scavenge_pump');
-  const oilScavengeChannel = registryOutputByPurpose('scavenge_pump');
   const hasMonitoredOilFlow=hasMonitoredOilFlowInputs();
   const hasBleedValve  = hasRegistryOutput('bleed_valve');
   const hasStarterEn   = hasRegistryOutput('starter_enable');
@@ -991,6 +991,7 @@ function applyHwConditions() {
     }
   }
 
+// OT_CONTROLLERS_ONLY_BEGIN
   function ghostSectionByTitle(title, available, reason) {
     const sec = Array.from(document.querySelectorAll('.cfg-section'))
       .find(s => s.dataset.section === title);
@@ -1013,7 +1014,6 @@ function applyHwConditions() {
     }
   }
 
-// OT_CONTROLLERS_ONLY_BEGIN
   // ── Oil system: hide pressure-control fields when no sensor ──────────────
   // Without a sensor the closed-loop controller does not run; direct pump
   // output during startup and shutdown is configured on the Sequence page.
@@ -1025,7 +1025,6 @@ function applyHwConditions() {
   ghostField('oil_ufs', hasMonitoredOilFlow,
     'Configure and enable a pump flow monitor in Hardware before allowing low flow to request shutdown.');
   const oilMpEl  = document.getElementById('cf-oil_mp');
-  const oilMmEl  = document.getElementById('cf-oil_mm');
   if (oilMpEl) {
     const label = oilMpEl.closest('.cfg-field')?.querySelector('.cfg-label');
     if (label) label.textContent = 'Controller Minimum Duty %';

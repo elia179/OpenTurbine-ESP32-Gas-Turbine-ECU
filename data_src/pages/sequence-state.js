@@ -43,9 +43,6 @@ function registryLabel(c, fallback) {
 function hasIgnitionOutput(hw = hwCfg) {
   return !!(registryOutputPurpose('igniter') || registryOutputPurpose('ab_igniter') || registryOutputPurpose('glow_plug'));
 }
-function demandText(key, pct, label = 'on') {
-  return actuatorIsRelay(key) ? label : `${pct}%`;
-}
 
 // ── Display-unit helpers (this page does not load app.js) ────
 // Read-only mirror of app.js's unit preference: same localStorage key
@@ -441,9 +438,6 @@ async function loadAll() {
   }
 }
 
-async function fetchJsonWithTimeout(url, ms = 8000) {
-  return window.OTReadJson(url, {attempts:1, timeoutMs:ms});
-}
 
 // Build paramVals from the settings section using each block's configKey mapping.
 function buildParamVals() {
@@ -618,7 +612,7 @@ function render(tab, idleRaw, openKeys = new Set()) {
   const key = seqKey(tab);
   const seq  = hwCfg[key] || [];
   const count = document.getElementById('count-' + tab);
-  if (count) count.textContent = seq.length + (seq.length === 1 ? ' step' : ' steps');
+  if (count) count.textContent = !seq.length ? 'No steps yet. Add them in the order they should run.' : seq.length + (seq.length === 1 ? ' step' : ' steps');
   ensureDelaySlots(tab);
   ensureIgnitionTargetSlots(tab);
   ensureDeviceTargetSlots(tab);

@@ -1525,17 +1525,21 @@ public:
     ~ConfigStorageWriteRelease() { Config::releaseStorageWrite(); }
 };
 
-void Config::requestSave() {
+static volatile bool s_saveHardware = false;
+
+void Config::requestSave(bool hardware) {
     // Called from Core 1 — sets a flag only, zero file I/O.
     // Core 0 picks this up in flushPendingSave() via WebServer::tick() once
     // the ECU reaches STANDBY/FAULT. Flash access can suspend both cores.
     s_configSaveFailures = 0;
     s_configSaveRetryAfterMs = 0;
+    if (hardware) s_saveHardware = true;
     _savePending = true;
 }
 
 void Config::discardPendingSave() {
     _savePending = false;
+    s_saveHardware = false;
     s_configSaveFailures = 0;
     s_configSaveRetryAfterMs = 0;
 }
@@ -1548,7 +1552,8 @@ bool Config::deferredSaveDue() {
 bool Config::flushPendingSave() {
     if (!deferredSaveDue()) return false;
     _savePending = false;
-    bool ok = save();
+    bool ok = save(s_saveHardware);
+    if (ok) s_saveHardware = false;
     if (!ok) {
         ++s_configSaveFailures;
         if (s_configSaveFailures < 3) {

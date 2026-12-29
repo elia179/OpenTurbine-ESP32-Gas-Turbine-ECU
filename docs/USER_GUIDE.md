@@ -494,7 +494,7 @@ In **Tools → Settings**, choose the duration for each timed test and the outpu
 
 The Dashboard names timed steps by duration (for example **5 s delay**). The counter below each startup or shutdown step shows tenths of a second since the step began, including time before you opened the page. The run summary uses the ECU’s time in RUNNING, excluding startup and shutdown. An attempt that never reached RUNNING shows 0 s. Changing pages does not reset this duration.
 
-Open **Log → Runs** and expand a run to follow it in elapsed minutes and seconds. Each step shows its recorded outcome. Durations use whole seconds and appear when the start and end fall in different seconds. Expand **Sensor snapshots and event details** for individual records with timestamps since boot. **Events** lists the newest records first. Each run shows its running time first, then who asked it to start and stop: the web page, the start/stop switch, MAVLink, a named controller or a named input. Runs recorded before version 2.9.0 do not include this. A missing end record can mean the ECU restarted or the recorded window is incomplete.
+Open **Log → Runs** and expand a run to follow it in elapsed minutes and seconds. Each step shows its recorded outcome. Durations use whole seconds and appear when the start and end fall in different seconds. Expand **Sensor snapshots and event details** for individual records with timestamps since boot. **Events** lists the newest records first. Each run shows its running time first, then who asked it to start and stop: the web page, the start/stop switch, MAVLink, a named controller or a named input. Runs recorded before version 3.0.0 do not include this. A missing end record can mean the ECU restarted or the recorded window is incomplete.
 
 New custom steps retain their names in the event log even after a rename. Older records without a stored name show **Custom step**. The original ID remains in Event NDJSON. During a custom sensor wait, the dashboard shows the reading and target beside the timer. Relative waits show the change since step entry. A timed-out startup wait can include the last reading in its run details.
 
@@ -702,14 +702,30 @@ that option.
 
 ### Change values while the engine runs
 
-Open **Controllers** while the engine is RUNNING and select **Allow live tuning** to change a few values without stopping:
+Open **Controllers** while the engine is RUNNING and select **Allow live tuning** to change these values without stopping:
 
-- fuel at minimum and full throttle of a mapped Main Fuel controller
+- the numbers of every controller: input and output ends, targets, thresholds, on and off values, and response
+- oil pressure target, deadband and response gain
 - throttle opening and closing times
 - fixed idle fuel, maximum normal idle fuel and automatic-idle tuning
 - N2 governor tuning
+- maximum fuel in reduced-power mode
+- afterburner fuel, light-up and flame-check values
 
-The values you can change are highlighted. A save reaches the running engine at once and is stored when the engine has stopped. Change one value in small steps and keep STOP within reach. Live tuning turns off when the run ends. Shutdown limits stay active. Shutdown limits, hardware, calibration, sensor choices, the fuel pump minimum and sequences stay read-only until the engine has stopped. In STANDBY these same values are saved without restarting the ECU. On a classic ESP32 most other settings still need a restart.
+The values you can change are highlighted. A save reaches the running engine at once and is stored when the engine has stopped. Change one value in small steps and keep STOP within reach. Live tuning turns off when the run ends. In STANDBY these same values are saved without restarting the ECU. On a classic ESP32 most other settings still need a restart.
+
+**Calibration** can also save a sensor while the engine runs, if the engine control does not use it. Thrust, torque, fuel flow, fuel pressure, P1, P2, general sensors and current sensors of extra outputs qualify until a shutdown limit, a gradual limit, a controller, a current limit or a sequence step uses them. Select **Allow live tuning** there or on Controllers. The page lists the sensors you can calibrate now.
+
+These stay read-only until the engine has stopped:
+
+- shutdown and gradual limits, and controllers that request a shutdown
+- which sensor, output or method a controller uses, whether it is enabled and when it is active
+- automatic relight
+- the fuel pump minimum, minimum and maximum oil pump commands, and what the oil pump does when pressure feedback is lost
+- calibration of every sensor and input that the control uses
+- hardware and sequences
+
+The low and high ends of a controller cannot swap, and an oil pressure target must stay above its low-pressure limit.
 
 ### 6. Bench-test outputs
 

@@ -74,7 +74,7 @@ const BLOCKS = {
       {key:'oil_arm_min_bar',    label:'Minimum pressure before ignition', unit:'bar', type:'float', min:0, max:20, step:0.1, def:1.5,
         visibleIf: hw => sensorEnabled('oil_press'), configKey:'oil_arm_min_bar'},
       // ------ Without oil pressure sensor ---------------------------------------------------------------------------------------------------------------------
-      {key:'startup_oil_pct',    label:'Pump duty %',         unit:'%',  type:'float', min:0, max:100, step:5, def:80,
+      {key:'startup_oil_pct',    label:'Pump duty',           unit:'%',  type:'float', min:0, max:100, step:5, def:80,
         visibleIf: hw => (!sensorEnabled('oil_press') || !hw.controllers?.oil_loop) && actuatorHasProportionalOutput('oil_pump'),
         configKey:'startup_oil_pct',
         desc:'Direct pump demand when there is no active oil-pressure control loop. With a fitted pressure sensor, the block still waits for the minimum pressure; without one, it runs until the timer completes.'},
@@ -622,8 +622,8 @@ const BLOCKS = {
     condition: null, timeout_action: null,
     desc:'Ramps the secondary or auxiliary fuel-pump demand linearly from the selected start value to the end value over the configured duration. Useful for pilot-fuel staging, turboshaft pre-metering, or other staged fuel delivery.',
     params:[
-      {key:'fp2_start_pct',      label:'Start %',                     unit:'%',  type:'float', min:0,  max:100,   step:1,   def:0,    configKey:'fp2_start_pct'},
-      {key:'fp2_end_pct',        label:'End %',                       unit:'%',  type:'float', min:0,  max:100,   step:1,   def:80,   configKey:'fp2_end_pct'},
+      {key:'fp2_start_pct',      label:'Start demand',                     unit:'%',  type:'float', min:0,  max:100,   step:1,   def:0,    configKey:'fp2_start_pct'},
+      {key:'fp2_end_pct',        label:'End demand',                       unit:'%',  type:'float', min:0,  max:100,   step:1,   def:80,   configKey:'fp2_end_pct'},
       {key:'fp2_ramp_ms',        label:'Ramp duration',               unit:'ms', type:'int',   min:100,max:60000, step:100, def:3000, configKey:'fp2_ramp_ms'},
     ],
     visibleIf: hw => actuatorHasProportionalOutput('fuel_pump2'),
@@ -633,7 +633,7 @@ const BLOCKS = {
     condition: null, timeout_action: null,
     desc:'Sets secondary / auxiliary fuel pump demand to a fixed value immediately. Use for known set-points after a ramp or as a quick preset.',
     params:[
-      {key:'fp2_demand_pct',     label:'Demand %',                    unit:'%',  type:'float', min:0, max:100, step:1, def:0, configKey:'fp2_demand_pct'},
+      {key:'fp2_demand_pct',     label:'Demand',                    unit:'%',  type:'float', min:0, max:100, step:1, def:0, configKey:'fp2_demand_pct'},
     ],
     visibleIf: hw => actuatorHasProportionalOutput('fuel_pump2'),
   },

@@ -178,7 +178,7 @@ async function goto(page, route, waitSelector) {
     results.push('hardware page does not expose unsupported low-fuel flow safety');
 
     const safetyMatrix = await page.evaluate(() => {
-      const sst = key => ({ disabled: !safetyAvailability(key).ok, checked: !!cfg.safety[key] });
+      const sst = key => ({ checked: !!cfg.safety[key] });
       const cst = key => ({ disabled: !controllerAvailability(key).ok, checked: !!cfg.controllers[key] });
       function setSensor(key, enabled) {
         cfg.sensors[key].enabled = enabled;
@@ -247,11 +247,11 @@ async function goto(page, route, waitSelector) {
     assert.equal(await page.locator('#f-saf-titovertemp').count(), 0);
     for (const [groupName, group] of Object.entries(safetyMatrix)) {
       for (const [stateName, state] of Object.entries(group)) {
-        assert.equal(state.disabled, true, `${groupName}.${stateName} should be disabled`);
+        if ('disabled' in state) assert.equal(state.disabled, true, `${groupName}.${stateName} should be disabled`);
         assert.equal(state.checked, false, `${groupName}.${stateName} should be unchecked`);
       }
     }
-    results.push('hardware safety cards disable and uncheck when required sensors disappear');
+    results.push('hardware switches off protections when required sensors disappear');
 
     const hardwareDeps = await page.evaluate(() => {
       cfg.has_two_shaft = false;

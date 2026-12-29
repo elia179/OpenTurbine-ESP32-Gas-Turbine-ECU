@@ -253,7 +253,8 @@ const LIVE_CONFIG_KEYS = new Set([
   'th_ru','th_rd','th_mx','fi_fixed','gv_tr','gv_bd','gv_kp','gv_pk','gv_pr',
   'di_tr','di_tp','di_ru','di_rd','di_db','di_rl','di_pd','di_pl','di_mx','di_ig','di_im',
   'di_de','di_dd','di_lk','di_sb','di_fr','di_tu','di_td','di_lr','di_la',
-  'di_pde','di_psb','di_pfr','di_plr'
+  'di_pde','di_psb','di_pfr','di_plr','lm_mt',
+  'ab_tpct','ab_tms','ab_lpp','ab_tr','ab_tw','ab_ams','ab_fto','ab_sms','ab_pmn','ab_pmx','ab_mo'
 ]);
 // OT_CONTROLLERS_ONLY_END
 let _cfgDirty = false;
@@ -624,12 +625,11 @@ function showSettingsLock() {
   const box = document.getElementById('lock-warn');
   box.classList.toggle('live', runtimeLiveTuning && tunable);
   document.getElementById('lock-warn-text').textContent = runtimeLiveTuning && tunable
-    ? 'Live tuning is on. Highlighted fuel, idle and governor values reach the running engine when you save. They are stored when the engine has stopped.'
-    : 'Read-only while the engine is active.' + (!running ? '' : tunable ? ' Fuel, idle and governor values can be tuned live.'
-      : ' Fuel, idle and governor values can be tuned live on Controllers.');
+    ? 'Live tuning is on. Highlighted values reach the running engine when you save, and are stored when it has stopped.'
+    : 'Read-only while the engine is active.' + (!running ? '' : tunable ? ' Numbers can be tuned live.' : ' Controllers can be tuned live.');
   let button = document.getElementById('btn-live-tuning');
   if (!button) {
-    box.insertAdjacentHTML('beforeend', '<button type="button" id="btn-live-tuning" onclick="toggleLiveTuning()"></button>');
+    box.insertAdjacentHTML('beforeend', '<button type="button" id="btn-live-tuning" onclick="OTToggleLiveTuning(!runtimeLiveTuning).then(pollStatusHeartbeat)"></button>');
     button = box.lastElementChild;
   }
   button.hidden = !running || !tunable || runtimeDevMode;
@@ -639,30 +639,22 @@ function showSettingsLock() {
 // OT_CONTROLLERS_ONLY_END
 }
 // OT_CONTROLLERS_ONLY_BEGIN
-// Only the two fuel endpoints of a mapped Main Fuel controller changed: these
-// can be saved on their own, also while the engine runs.
-function mainFuelTuning() {
-  const rules = cfg.rules || [], without = ({output_min, output_max, ...rest}) => JSON.stringify(rest);
-  if (rules.length !== _controllerRulesSnap.length) return null;
-  const changed = rules.filter((rule, i) => JSON.stringify(rule) !== JSON.stringify(_controllerRulesSnap[i]));
-  if (changed.length !== 1) return null;
-  const rule = changed[0], before = _controllerRulesSnap[rules.indexOf(rule)];
-  const purpose = hwCfg?.channel_registry?.outputs?.find(row => row.id === rule.target)?.purpose;
-  if (purpose !== 'main_fuel' || Number(rule.kind) !== 1 || !rule.controller_id || without(rule) !== without(before)) return null;
-  return {controller_id:rule.controller_id, output_min:Number(rule.output_min ?? 0), output_max:Number(rule.output_max ?? 1)};
-}
-async function toggleLiveTuning() {
-  const on = !runtimeLiveTuning;
-  if (on && !await OTDialog.confirm(
-    'Each save reaches the running engine at once. Change one value in small steps and keep STOP within reach.\n\nShutdown limits stay active. Live tuning turns off when the engine stops.',
-    {title:'Allow live tuning?', confirmText:'Allow live tuning'})) return;
-  try {
-    const response = await fetch('/api/command', {method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({cmd:'SET_LIVE_TUNING', iParam:on ? 1 : 0}), signal:AbortSignal.timeout(2500)});
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok || body.ok !== true) throw new Error(body.error || body.reason || 'HTTP ' + response.status);
-    setTimeout(pollStatusHeartbeat, 200);
-  } catch (error) { alert('Live tuning was not changed: ' + error.message); }
+const LIVE_RULE_KEYS = ['confirm_ms','threshold','hysteresis','on_value','off_value','input_min','input_max','output_min','output_max',
+  'target_fixed','target_low','target_high','target_input_min','target_input_max','response_gain','integral_gain','deadband'];
+const LIVE_OIL_KEYS = ['target_bar','target_high_bar','deadband_bar','response_gain'];
+const liveMark = () => 'data-live-rule ' + (runtimeLiveTuning ? 'data-applies-live ' : '');
+// The changed numbers of each row, or null when anything else changed too.
+// Only these can be saved on their own, also while the engine runs.
+function numberChanges(rows = [], before = [], id, keys) {
+  if (rows.length !== before.length) return null;
+  const changed = [];
+  for (const [i, row] of rows.entries()) {
+    const diff = Object.keys({...before[i], ...row}).filter(k => JSON.stringify(row[k]) !== JSON.stringify(before[i][k]));
+    if (!diff.length) continue;
+    if (!row[id] || diff.some(k => !keys.includes(k) || !Number.isFinite(row[k]))) return null;
+    changed.push({[id]:row[id], ...Object.fromEntries(diff.map(k => [k, row[k]]))});
+  }
+  return changed;
 }
 // OT_CONTROLLERS_ONLY_END
 function _markDirty() {
