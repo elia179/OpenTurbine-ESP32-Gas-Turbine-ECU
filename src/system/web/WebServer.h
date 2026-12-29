@@ -38,7 +38,6 @@ public:
     static bool begin();
     static bool prepare();
     static void startNetworking();
-    static void probeStartAp();
     static void tick();
     static bool otaInProgress();
     // True while a hardware/config save has scheduled the apply-reboot.
