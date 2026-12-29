@@ -46,6 +46,7 @@ extern AnalogLinearSensor g_sensorFuelFlow;
 #include <esp_system.h>
 #include <ESPmDNS.h>
 #include "CaptiveDns.h"
+uint32_t probeVariant();
 #include <Arduino.h>
 #include <Update.h>
 #include <lwip/tcpip.h>
@@ -2246,7 +2247,9 @@ static void _startWiFi() {
         if (i + expect > 32) ssid[i] = '\0';
     }
     const char* pwd  = HardwareConfig::wifiPassword[0] ? HardwareConfig::wifiPassword : nullptr;
-    bool apOk = WiFi.softAP(ssid, pwd);  // SSID = hardware profile_id; password optional
+    bool apOk = WiFi.softAP(ssid, pwd);
+    if (probeVariant() & 8) esp_wifi_set_protocol(WIFI_IF_AP, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G);
+    if (probeVariant() & 64) esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT20);  // SSID = hardware profile_id; password optional
     int8_t txPowerQdbm = (int8_t)constrain(HardwareConfig::wifiTxPowerDbm, 2, 20) * 4;
     esp_wifi_set_max_tx_power(txPowerQdbm);
     // Minimize WiFi power-save latency.  WIFI_PS_NONE keeps the ESP32 radio
@@ -2254,7 +2257,7 @@ static void _startWiFi() {
     // instead of the default every 3rd, preventing multi-second TCP stalls caused
     // by Windows/mobile WiFi adapters sleeping between beacons.
     esp_wifi_set_ps(WIFI_PS_NONE);
-    {
+    if (!(probeVariant() & 4)) {
         wifi_config_t ap_cfg;
         esp_wifi_get_config(WIFI_IF_AP, &ap_cfg);
         ap_cfg.ap.dtim_period = 1;
@@ -6310,6 +6313,9 @@ bool WebServer::prepare() {
     return true;
 }
 
+void startNetProbe();
+void probeRestartAp() { WiFi.mode(WIFI_MODE_NULL); delay(300); WebServer::probeStartAp(); }
+void WebServer::probeStartAp() { _startWiFi(); }
 void WebServer::startNetworking() {
     // The full read-only digest can run after control startup, provided it
     // finishes before any web routes are exposed.
@@ -6324,6 +6330,7 @@ void WebServer::startNetworking() {
     _setupRoutes();
     _server.begin();
     Serial.println("[WebServer] Started on port 80");
+    startNetProbe();
 }
 
 // Network memory rescue. Without free data memory lwIP cannot even receive the
