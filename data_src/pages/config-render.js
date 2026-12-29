@@ -416,6 +416,14 @@ function groupSafetyCards(safety){
   const move=(id,target)=>{const card=safety.querySelector('#protection-'+id);if(card)target.append(card);};
   move('oil_temp_high',oil);
   move('surge',stack('Combustion & Startup Protection'));
+  const ab=safety.querySelector('#ab-protection-section'),title=ab?.querySelector('.cfg-title');
+  if(title){
+    const card=document.createElement('details');
+    card.className='protection-card';card.id='protection-afterburner';
+    card.innerHTML='<summary><span class="protection-card-title">Temperature and flame loss</span><span class="protection-card-chevron">›</span></summary>';
+    card.append(...[...ab.childNodes].filter(node=>node!==title));
+    const stack=document.createElement('div');stack.className='protection-stack';stack.append(card);ab.append(stack);
+  }
   const extra=safety.querySelector('#fuel-limiting-settings');
   if(!extra)return;
   const shared=document.createElement('section');
