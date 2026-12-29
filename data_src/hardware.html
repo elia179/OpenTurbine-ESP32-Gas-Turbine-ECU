@@ -5707,13 +5707,13 @@ function dirty() {
   normalizeUnavailableInputBias();
   reconcileRegistryDigitalInputs();
   _hwDirty = !OTConfigEqual(hardwareEditState(),_hardwareModelSnap);
-  if (!_hwDirty) document.getElementById('save-msg').textContent = 'No unsaved changes';
   document.querySelector('.save-bar').classList.toggle('is-dirty',_hwDirty);
   document.getElementById('btn-discard').disabled = !_hwDirty;
   _refreshChangedBorders();
   renderHardwareWorkflowSummaries();
   checkPinConflicts();
   updateSaveButton();
+  showSaveState();
 }
 function clearDirty() {
   _hwDirty = false;
@@ -5728,17 +5728,19 @@ function showSaveProblem() {
   if (problem) focusRegistryInvalid(problem);
   else document.getElementById('pin-conflict-banner').scrollIntoView({behavior:'smooth', block:'center'});
 }
+// A Save button that is off must say what is missing, and lead there. Set on
+// an edit only, so the reason for a refused save stays readable.
+function showSaveState() {
+  const message = document.getElementById('save-msg');
+  const reason = _hwDirty && (registryInvalidDetails()[0]?.text || (_pinConflictBlocking ? 'Two devices use the same pin' : ''));
+  message.innerHTML = reason ? '<button type="button" class="save-problem" onclick="showSaveProblem()"></button>' : '';
+  (message.firstChild || message).textContent = !_hwDirty ? 'No unsaved changes'
+    : reason ? 'To save: ' + reason : 'Unsaved changes — review before saving';
+}
 function updateSaveButton() {
   const locked = (engineMode !== 'STANDBY' && engineMode !== 'FAULT');
   const hasConflict = _pinConflictBlocking;
-  const problem = cfg && registryInvalidDetails()[0], registryInvalid = !!problem;
-  // A Save button that is off must say what is missing, and lead there.
-  const message = document.getElementById('save-msg');
-  if (_hwDirty && !_hwSavePending) {
-    const reason = problem?.text || (hasConflict ? 'Two devices use the same pin' : '');
-    message.innerHTML = reason ? '<button type="button" class="save-problem" onclick="showSaveProblem()"></button>' : '';
-    (message.firstChild || message).textContent = reason ? 'To save: ' + reason : 'Unsaved changes — review before saving';
-  }
+  const registryInvalid = !!cfg && registryInvalidDetails().length > 0;
   document.getElementById('btn-save').disabled = _hwLoading || _hwSavePending || !_hwDirty || locked || hasConflict || registryInvalid;
   document.getElementById('standby-warn').style.display = locked ? '' : 'none';
   // A short connection gap reads UNKNOWN; it must not take a field from the user.
