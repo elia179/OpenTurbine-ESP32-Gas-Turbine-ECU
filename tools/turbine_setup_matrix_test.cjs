@@ -457,6 +457,7 @@ const setups = [
     for (const setup of setups) {
       let extraToolCommands = 0;
       await api('POST', '/__sim/reset');
+      await api('POST', '/__sim/data', {mode:'STANDBY', config_locked:false});
       const state = await api('GET', '/__sim/state');
       const hardware = merge(clone(state.hardware), setup.hardware);
       const settings = merge(clone(state.settings), setup.config);

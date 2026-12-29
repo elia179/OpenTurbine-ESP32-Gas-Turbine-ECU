@@ -40,6 +40,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
     assert.ok(!await page.locator('body').evaluate(el=>el.classList.contains('ot-controls-collapsed')));
     assert.match(await page.locator('.ot-save-handle').innerText(),/Hide controls/i);
     await page.evaluate(()=>{const b=document.querySelector('.ot-managed-save');b.classList.add('is-dirty');});
+    await page.waitForFunction(()=>document.body.classList.contains('ot-has-unsaved'));await page.waitForTimeout(280);
     await page.locator('.ot-save-handle').click();
     await page.waitForTimeout(280);
     assert.match(await page.locator('.ot-save-handle').innerText(),/Unsaved changes/i);
