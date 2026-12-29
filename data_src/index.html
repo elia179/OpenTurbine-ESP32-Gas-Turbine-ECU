@@ -130,9 +130,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     <strong>Storage fault - engine operations locked.</strong>
     The ECU could not load or save its engine file. Use Backup &amp; restore in System to download a copy or restore a complete engine file.
   </div>
-  <!-- Config schema mismatch banner -->
+  <!-- Settings from another firmware version banner -->
   <div id="config-version-banner" style="display:none;background:color-mix(in srgb, var(--yellow) 7%, transparent);border:1px solid color-mix(in srgb, var(--yellow) 40%, transparent);border-radius:7px;padding:.75rem 1rem;margin-bottom:1rem;font-size:.82rem;color:var(--yellow);line-height:1.6">
-    <strong>⚠ Config schema mismatch</strong> — this engine file was written for a different firmware settings schema.
+    <strong>⚠ Settings from another firmware version</strong> — this engine file was written for a different firmware settings schema.
     Missing or unsupported settings may use built-in defaults and may not match your engine.<br>
     <b>Recommended:</b> Go to <a href="/calibration.html" style="color:var(--yellow);text-decoration:underline">Calibration</a> and re-run sensor calibration, then review <a href="/controllers.html">Controllers</a> and <a href="/safety.html">Safety</a> before starting the engine.
   </div>
@@ -790,7 +790,7 @@ function renderStartChecks(changed = false) {
       escapeHtmlText(String(sensor || 'Required sensor')) +
       ' feedback is unavailable.</strong> ' +
       (failures & 4096 ? 'Idle starts at the pump minimum. ' : '') +
-      'The fuel cap' + cap + ' applies. The afterburner is disabled. Temperature and flame waits still time out. Final checks must pass. Every unrelated interlock remains active.</div>'
+      'The fuel cap' + cap + ' applies. The afterburner is disabled. Temperature and flame waits still time out. Final checks must pass. All other protections and start conditions still apply.</div>'
     : '';
   box.innerHTML = '<div class="start-confirm-checks-title">Live ECU start checks</div>' +
     rows.map(([name, value]) => `<div class="start-confirm-checks-row"><span>${escapeHtmlText(name)}</span><span>${value}</span></div>`).join('') +

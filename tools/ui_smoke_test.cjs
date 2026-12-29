@@ -536,7 +536,7 @@ function installedBrowser() {
     assert.equal(await page.locator('#btn-confirm-limited-start').count(), 0);
     assert.equal(await text(page, '#btn-confirm-start'), 'Start Reduced Power');
     assert.equal(await page.locator('#btn-confirm-start').isDisabled(), false);
-    assert.match(await text(page, '#start-confirm-checks'), /TOT feedback is unavailable.*fuel cap.*afterburner.*unrelated interlock/is);
+    assert.match(await text(page, '#start-confirm-checks'), /TOT feedback is unavailable.*fuel cap.*afterburner.*All other protections and start conditions still apply/is);
     await page.locator('#btn-confirm-start').click();
     await page.waitForFunction(() => _lastData?.mode === 'STARTUP' && _lastData?.limp_mode === true);
     saved = await state(page);

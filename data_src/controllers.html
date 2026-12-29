@@ -407,17 +407,17 @@ const ALL_CONFIG_SCHEMA = [
   { title: 'Gradual Fuel Limit Protection', id: 'gradual-protection', sectionNote:'Fuel limiting eases fuel back as a value nears its limit. Shutdown is separate and has its own switch.', fields: [
     { key:'pb_n1e', path:['throttle','pullback_n1'], modePath:['throttle','pullback_n1_mode'], label:'N1 Fuel-Limiting Mode', type:'pullback_mode', desc:'Off disables gradual fuel limiting; it does not change the separate N1 overspeed safety switch. Simple uses measured N1. Predictive uses N1 acceleration to act earlier. The maximum causes shutdown only when N1 overspeed safety is enabled.' },
     { key:'pb_n1s', path:['throttle','pullback_n1_soft_rpm'], label:'Begin N1 Throttle Reduction', unit:'RPM', desc:'N1 speed where gradual fuel reduction begins.', step:500, min:0, max:1000000000 },
-    { key:'pb_n1h', path:['throttle','pullback_n1_hard_rpm'], label:'Full N1 Throttle Reduction', unit:'RPM', desc:'N1 speed where the gradual reduction reaches full authority. Hard shutdown protection remains separate.', step:500, min:0, max:1000000000 },
+    { key:'pb_n1h', path:['throttle','pullback_n1_hard_rpm'], label:'Full N1 Throttle Reduction', unit:'RPM', desc:'N1 speed where the gradual reduction reaches its full effect. Hard shutdown protection remains separate.', step:500, min:0, max:1000000000 },
     { key:'pb_n1l', path:['throttle','pullback_n1_lookahead_ms'], label:'N1 Prediction Time (ms)', desc:'How far into the future predictive N1 limiting projects the measured shaft acceleration.', step:100, min:0, max:5000 },
     { key:'pb_n1str', path:['throttle','pullback_n1_strength'], label:'N1 Reduction Strength', desc:'1.0 reaches the configured fuel floor at the full-reduction speed. Lower is gentler; higher reaches the floor sooner.', step:0.1, min:0, max:5 },
     { key:'pb_n2e', path:['throttle','pullback_n2'], modePath:['throttle','pullback_n2_mode'], label:'N2 Fuel-Limiting Mode', type:'pullback_mode', desc:'Off disables gradual fuel limiting; it does not change the separate N2 overspeed safety switch. Simple uses measured N2; Predictive uses N2 acceleration to act earlier.' },
     { key:'pb_n2s', path:['throttle','pullback_n2_soft_rpm'], label:'Begin N2 Throttle Reduction', unit:'RPM', desc:'N2 speed where gradual fuel reduction begins.', step:500, min:0, max:1000000000 },
-    { key:'pb_n2h', path:['throttle','pullback_n2_hard_rpm'], label:'Full N2 Throttle Reduction', unit:'RPM', desc:'N2 speed where gradual reduction reaches full authority.', step:500, min:0, max:1000000000 },
+    { key:'pb_n2h', path:['throttle','pullback_n2_hard_rpm'], label:'Full N2 Throttle Reduction', unit:'RPM', desc:'N2 speed where gradual reduction reaches its full effect.', step:500, min:0, max:1000000000 },
     { key:'pb_n2l', path:['throttle','pullback_n2_lookahead_ms'], label:'N2 Prediction Time (ms)', desc:'How far into the future predictive N2 limiting projects measured shaft acceleration.', step:100, min:0, max:5000 },
     { key:'pb_n2str', path:['throttle','pullback_n2_strength'], label:'N2 Reduction Strength', desc:'Strength of N2 fuel reduction within its configured band.', step:0.1, min:0, max:5 },
     { key:'pb_egte', path:['throttle','pullback_egt'], modePath:['throttle','pullback_egt_mode'], label:'Temperature Fuel-Limiting Mode', type:'pullback_mode', desc:'Off disables gradual fuel limiting; it does not change the separate engine overtemperature safety switch. Simple uses measured temperature; Predictive also uses its rate of rise.' },
     { key:'pb_egts', path:['throttle','pullback_egt_soft_c'], label:'Begin Temperature Reduction', unitType:'temp', desc:'Temperature where gradual fuel reduction begins.', step:10, min:0, max:100000 },
-    { key:'pb_egth', path:['throttle','pullback_egt_hard_c'], label:'Full Temperature Reduction', unitType:'temp', desc:'Temperature where gradual reduction reaches full authority.', step:10, min:0, max:100000 },
+    { key:'pb_egth', path:['throttle','pullback_egt_hard_c'], label:'Full Temperature Reduction', unitType:'temp', desc:'Temperature where gradual reduction reaches its full effect.', step:10, min:0, max:100000 },
     { key:'pb_egtl', path:['throttle','pullback_egt_lookahead_ms'], label:'Temperature Prediction Time (ms)', desc:'How far ahead predictive temperature limiting projects the current rise rate.', step:100, min:0, max:5000 },
     { key:'pb_egtstr', path:['throttle','pullback_egt_strength'], label:'Temperature Reduction Strength', desc:'Strength of temperature-based fuel reduction within its configured band.', step:0.1, min:0, max:5 },
     { key:'pb_p1e', path:['throttle','pullback_p1'], modePath:['throttle','pullback_p1_mode'], label:'Pressure 1 Fuel-Limiting Mode', type:'pullback_mode', desc:'Off disables anticipatory fuel limiting. Simple uses measured pressure; Predictive also uses its rate of rise. The separate hard-pressure shutdown remains independent.' },
@@ -458,7 +458,7 @@ const ALL_CONFIG_SCHEMA = [
     { key:'di_rl', path:['dynamic_idle','rpm_limit'],     label:'Stop Controlling Above (N1/N2)', unit:'RPM', desc:'Used for an N1/N2 feedback source. 0 disables automatic idle correction.', step:1000, min:0, basic:true },
     { key:'di_pd', path:['dynamic_idle','pressure_deadband_bar'], label:'No-Correction Band (P1/P2)', unitType:'press', desc:'Used for a P1/P2 feedback source.', step:0.01, min:0, max:1000, basic:true },
     { key:'di_pl', path:['dynamic_idle','pressure_limit_bar'], label:'Stop Controlling Above (P1/P2)', unitType:'press', desc:'Used for a P1/P2 feedback source. 0 disables automatic idle correction.', step:0.1, min:0, max:1000, basic:true },
-    { key:'di_mx', path:['dynamic_idle','max_multiplier'],label:'Maximum Fuel Range Multiplier', desc:'Allows the controller extra fuel authority above the configured maximum idle output.', step:0.05, min:1, max:3 },
+    { key:'di_mx', path:['dynamic_idle','max_multiplier'],label:'Maximum Fuel Range Multiplier', desc:'Lets the controller add more fuel above the configured maximum idle output.', step:0.05, min:1, max:3 },
     { key:'di_ig', path:['dynamic_idle','i_gain'],       label:'Long-Term Correction Strength', desc:'Removes a persistent speed error caused by changing accessory load. 0 disables this correction. Start small: 0.05–0.15. Technical name: integral gain.', step:0.01, min:0, max:2 },
     { key:'di_im', path:['dynamic_idle','i_max'],        label:'Maximum Long-Term Correction', desc:'Limits how much fuel the long-term correction may add or remove. 0.10 means 10% of the available fuel range.', step:0.01, min:0, max:0.5 },
     { key:'di_mode', path:['dynamic_idle','idle_mode'], label:'Idle-Control Method', type:'select', options:[{v:0,l:'Standard idle control (default)'},{v:1,l:'Predictive fast-deceleration control'}], desc:'Standard control corrects present feedback error and does not apply a predictive fuel drop. Predictive control adds optional learned fast-deceleration behavior.', basic:true },
@@ -500,7 +500,7 @@ const ALL_CONFIG_SCHEMA = [
   ]},
 // OT_CONTROLLERS_ONLY_END
   { title: 'ECU Runtime', sectionNote:'Advanced control-loop scheduling. Logging frequency and channel selection are configured on the Log page.', fields: [
-    { key:'tm_lh', path:['telemetry','control_loop_hz'], label:'ECU Loop Target Hz', desc:'Main control-loop target frequency. Default 400 Hz. Lower values reduce CPU use; higher values improve control granularity but increase load. Recommended range: 200-500 Hz. Takes effect after a reboot.', step:50, min:50, max:1000, basic:true },
+    { key:'tm_lh', path:['telemetry','control_loop_hz'], label:'ECU Loop Target', desc:'Main control-loop target frequency. Default 300 Hz. Choose a value the ECU can keep up with. Live loop metrics below show that. A very high target does not make sensors or servos react faster. Recommended range: 200-500 Hz. Takes effect after a reboot.', step:50, min:50, max:1000, basic:true },
   ]},
   { title: 'External display references', sectionNote:'Display-only warning references sent with MAVLink channel metadata. Every fitted named input and output is available automatically. These references do not enable protection or trigger shutdown.', fields: [
     { key:'cl_n1', path:['cluster','n1_warn_rpm'],  label:'N1 Warn RPM',   desc:'N1 warning-zone start on the external cluster. 0 selects an automatic value at 90% of configured Maximum N1 Speed, even if N1 overspeed safety is off. This changes only cluster presentation.', step:500, min:0 },
@@ -540,7 +540,7 @@ const ALL_CONFIG_SCHEMA = [
     { key:'ab_fto', path:['afterburner','flame_timeout_ms'],    label:'Confirmation Timeout (ms)', desc:'Overall deadline from the first afterburner fuel command. It includes any sequence steps before the verification card. Exceeding it cuts afterburner fuel and ignition.', step:200, min:0, max:3600000 },
   ]},
   { title: 'Afterburner — Running', id: 'ab-run-section', fields: [
-    { key:'ab_pcm', path:['afterburner','pump_control_mode'],     label:'Pump Command Source',   type:'select', options:[{v:0,l:'Fixed Max Output'},{v:1,l:'Follow Main Throttle'},{v:2,l:'Dedicated AB Input'}], desc:'Choose how AB pump flow is commanded while lit. Dedicated AB Input uses the analog, RC, PWM-duty, or registry/I2C AB command configured in Hardware.' },
+    { key:'ab_pcm', path:['afterburner','pump_control_mode'],     label:'Pump Command Source',   type:'select', options:[{v:0,l:'Fixed Max Output'},{v:1,l:'Follow Main Throttle'},{v:2,l:'Dedicated AB Input'}], desc:'Choose how AB pump flow is commanded while lit. Dedicated AB Input uses the analog, RC, PWM-duty, or I2C AB command configured in Hardware.' },
     { key:'ab_pmn', path:['afterburner','pump_min_pct'],         label:'Afterburner Fuel Pump Min %', desc:'Minimum afterburner fuel-pump demand for a variable command source. With a missing servo-PWM afterburner input, demand fails to this minimum.', step:5, min:0, max:100 },
     { key:'ab_pmx', path:['afterburner','pump_max_pct'],         label:'Afterburner Fuel Pump Max %', desc:'Maximum afterburner fuel-pump demand. Fixed Max Output holds this value while the afterburner is running.', step:5, min:0, max:100 },
     { key:'ab_mo',  path:['afterburner','main_fuel_offset_pct'], label:'Main Fuel Offset %',    desc:'Adds to main fuel while AB is running. A negative value may reduce fuel, but a running pump is held at its calibrated reliable minimum; an Off command remains Off. 0 = none.', step:2, min:-20, max:50 },
@@ -2158,7 +2158,7 @@ function renderSimpleControls() {
         : targetSourceType === 1
           ? `<div class="controller-switch-target"><span class="controller-switch-target-head"><b>Low target</b><span>OFF</span></span>${numberField(index,'target_low','When selector input is OFF',rule.target_low??0)}</div><div class="controller-switch-target"><span class="controller-switch-target-head"><b>High target</b><span class="on">ON</span></span>${numberField(index,'target_high','When selector input is ON',rule.target_high??1)}</div>`
           : targetSourceType === 3 ? '' : `${numberField(index,'target_input_min','Target input low',rule.target_input_min??0)}${numberField(index,'target_input_max','Target input high',rule.target_input_max??1)}${lowTarget}${numberField(index,'target_high','Target at input high',rule.target_high??1)}`;
-      topology = flowBlock('02','Feedback','Choose the sensor this controller will hold near the target.',methodChoice+inputChoice) + flowBlock('03','Target','Choose where the requested feedback value comes from.',`<label class="cfg-field"><span class="cfg-label">How is the target selected?</span><select onchange="updateSimpleControl(${index},'target_source_type',+this.value)"><option value="0"${targetSourceType===0?' selected':''}>${hwCfg.variables?.length?'Single target':'Fixed value'}</option><option value="1" title="Two-state switch"${targetSourceType===1?' selected':''}>Input switch</option><option value="2" title="Variable input mapping"${targetSourceType===2?' selected':''}>Variable input</option>${(hwCfg.variables||[]).length||targetSourceType===3?`<option value="3"${targetSourceType===3?' selected':''}>Internal variable (direct)</option>`:''}</select></label>${targetSource}${targetValues}`) + flowBlock('04','Output authority','The lowest and highest commands this controller can request.',`${numberField(index,'output_min','Minimum output (%)',Number(rule.output_min??0)*100,'min="0" max="100" step="any"')}${numberField(index,'output_max','Maximum output (%)',Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`) + `<details class="protection-card" style="grid-column:1/-1"><summary><span><span class="protection-card-title">Response tuning</span><span class="protection-card-desc">Start gently, then tune during safe bench tests</span></span><span class="protection-card-chevron">›</span></summary><div class="cfg-grid">${numberField(index,'response_gain','Immediate response (% / unit)',Number(rule.response_gain??.02)*100,'min="0" step="any"')}${numberField(index,'integral_gain','Correction rate (% / unit / s)',Number(rule.integral_gain??.005)*100,'min="0" step="any"')}${numberField(index,'deadband','Target deadband',rule.deadband??0,'min="0" step="any"')}</div></details>`;
+      topology = flowBlock('02','Feedback','Choose the sensor this controller will hold near the target.',methodChoice+inputChoice) + flowBlock('03','Target','Choose where the requested feedback value comes from.',`<label class="cfg-field"><span class="cfg-label">How is the target selected?</span><select onchange="updateSimpleControl(${index},'target_source_type',+this.value)"><option value="0"${targetSourceType===0?' selected':''}>${hwCfg.variables?.length?'Single target':'Fixed value'}</option><option value="1" title="Two-state switch"${targetSourceType===1?' selected':''}>Input switch</option><option value="2" title="Variable input mapping"${targetSourceType===2?' selected':''}>Variable input</option>${(hwCfg.variables||[]).length||targetSourceType===3?`<option value="3"${targetSourceType===3?' selected':''}>Internal variable (direct)</option>`:''}</select></label>${targetSource}${targetValues}`) + flowBlock('04','Output range','The lowest and highest commands this controller can request.',`${numberField(index,'output_min','Minimum output (%)',Number(rule.output_min??0)*100,'min="0" max="100" step="any"')}${numberField(index,'output_max','Maximum output (%)',Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`) + `<details class="protection-card" style="grid-column:1/-1"><summary><span><span class="protection-card-title">Response tuning</span><span class="protection-card-desc">Start gently, then tune during safe bench tests</span></span><span class="protection-card-chevron">›</span></summary><div class="cfg-grid">${numberField(index,'response_gain','Immediate response (% / unit)',Number(rule.response_gain??.02)*100,'min="0" step="any"')}${numberField(index,'integral_gain','Correction rate (% / unit / s)',Number(rule.integral_gain??.005)*100,'min="0" step="any"')}${numberField(index,'deadband','Target deadband',rule.deadband??0,'min="0" step="any"')}</div></details>`;
       topology += inputLoss('05',targetSourceType ? 'Requested if feedback or the target input is lost.' : 'Requested if feedback is lost.');
     } else {
       topology = flowBlock('02','Output command','Choose the command to send while this controller is active.',`${numberField(index,'on_value',relay?'Fixed state (0 = Off, above 0 = On)':'Fixed output (%)',Number(rule.on_value??0)*100,'min="0" max="100" step="any"')}<div class="cfg-field"><span class="cfg-label">No feedback input required</span><span class="cfg-desc">Applied while this controller is active. Deactivation sends the Hardware safe command before releasing ownership; a following sequence block or controller can then take over.</span></div>`);
@@ -2192,7 +2192,7 @@ function renderSimpleControls() {
 
 // ── Render form ───────────────────────────────────────────────
 const ALL_WORKSPACE_GROUPS = [
-  { id:'fuel', title:'Main Fuel & Idle', desc:'Normal fuel demand, idle authority, and reduced-power behavior', sections:['Throttle Response','Idle','Reduced-Power Mode'] },
+  { id:'fuel', title:'Main Fuel & Idle', desc:'Normal fuel demand, idle control and reduced-power behavior', sections:['Throttle Response','Idle','Reduced-Power Mode'] },
   { id:'power', title:'Power Turbine & Afterburner', desc:'N2 control and afterburner ignition/running behavior', sections:['Afterburner — Ignition Method','Afterburner — Flame Confirmation','Afterburner — Running'] },
   { id:'oil', title:'Oil & Lubrication Controllers', desc:'Normal pressure response and windmilling oil behavior', sections:['Oil Pressure Control','Windmilling Oil Protection'] },
   { id:'recovery', title:'Start & Recovery Controllers', desc:'Automatic and manual relight behavior', sections:['Automatic Relight','Manual Relight'] },
@@ -3062,6 +3062,23 @@ function oilPressureTargetWarnings() {
              {url:'/safety.html#oil-loop-protection-'+index,label:'Open '+controllerChannelName(pump)+' low-pressure protection'}]}];
   });
 }
+// Gradual fuel reduction must act before the shutdown it is meant to avoid.
+// N1 and N2 have their own checks with the shaft limits.
+function lateFuelReductionWarnings(settings) {
+  const throttle=settings.throttle || {}, safety=settings.safety || {};
+  const hasTot=hasRegistryInput('tot'),hasTit=hasRegistryInput('tit');
+  const tit=hasTit&&(Number(safety.egt_source || 0)===2||!hasTot);
+  return [
+    ['egt','Temperature',hasTot||hasTit,'c',!!hwCfg.safety?.overtemp,tit?safety.tit_limit_c:settings.engine?.tot_limit],
+    ['p1','Pressure 1',hasRegistryInput('p1_pressure'),'bar',!!safety.p1_trip_enabled,safety.p1_trip_bar],
+    ['p2','Pressure 2',hasRegistryInput('p2_pressure'),'bar',!!safety.p2_trip_enabled,safety.p2_trip_bar],
+    ['torque','Torque',hasRegistryInput('torque'),'nm',!!safety.torque_trip_enabled,safety.torque_trip_nm]
+  ].filter(([id,,fitted,unit,shutdown,limit])=>{
+    const start=Number(throttle[`pullback_${id}_soft_${unit}`]),full=Number(throttle[`pullback_${id}_hard_${unit}`]);
+    return fitted&&shutdown&&throttle['pullback_'+id]&&Number(limit)>0&&(start>=Number(limit)||full>Number(limit));
+  }).map(([id,name])=>({key:`warn-${id}-pullback-trip`,
+    msg:`${name} fuel reduction starts or reaches its full effect too late: the shutdown limit comes first. Set both reduction points below the shutdown limit.`}));
+}
 function preStartTemperatureWarning(settings) {
   if (!hwCfg.safety?.hot_start) return null;
   const hasTot=hasRegistryInput('tot'),hasTit=hasRegistryInput('tit');
@@ -3092,6 +3109,8 @@ const INLINE_WARNING_DESTINATIONS = {
   'warn-standby-oil-output':'#cf-so_fp', 'warn-standby-oil-device':'#cf-so_oid',
   'warn-standby-oil-loop':'/controllers.html#controller-overview',
   'warn-ab-main-fuel-floor':'#cf-ab_mo', 'warn-n2-pullback-trip':'/safety.html#cf-pb_n2e',
+  'warn-egt-pullback-trip':'/safety.html#cf-pb_egte', 'warn-p1-pullback-trip':'/safety.html#cf-pb_p1e',
+  'warn-p2-pullback-trip':'/safety.html#cf-pb_p2e', 'warn-torque-pullback-trip':'/safety.html#cf-pb_tqe',
   'warn-n2-governor-trip':'#controller-overview', 'warn-n2-cluster-trip':'/system.html#cf-cl_n2',
   'warn-prestart-egt-limit':'/safety.html#cf-sf_hs', 'warn-tot-zero':'/safety.html#cf-tot_limit',
   'warn-tit-zero':'/safety.html#cf-sf_tit', 'warn-oil-zero':'/safety.html#oil-pressure-protection'
@@ -3160,7 +3179,7 @@ function runValidation() {
       ? 'the hard N1 shutdown limit'
       : 'Maximum N1 Speed';
     warnings.push({section:'Engine Protection Limits', key:'warn-n1-pullback-trip',
-      msg:`⚠ N1 pullback starts or reaches full authority at/above ${n1LimitLabel}. Set both pullback points below that limit.`});
+      msg:`⚠ N1 pullback starts or reaches full effect at/above ${n1LimitLabel}. Set both pullback points below that limit.`});
   }
 
   const governorTargetNow = fv('gv_tr');
@@ -3221,7 +3240,7 @@ function runValidation() {
     if (pbEnabled && ((pbSoft > 0 && pbSoft >= n2RpmLimit) ||
                       (pbFull > 0 && pbFull >= n2RpmLimit))) {
       warnings.push({section:'Engine Protection Limits', key:'warn-n2-pullback-trip',
-        msg:'⚠ N2 pullback starts or reaches full authority at/above the hard N2 shutdown limit. Set both pullback points below the trip.'});
+        msg:'⚠ N2 pullback starts or reaches full effect at/above the hard N2 shutdown limit. Set both pullback points below the trip.'});
     }
     const govTarget = fv('gv_tr'), govBand = fv('gv_bd') || 0;
     if (hwCfg.controllers?.governor && govTarget > 0 && govTarget + govBand >= n2RpmLimit) {
@@ -3268,6 +3287,18 @@ function runValidation() {
       startup_egt_dwell_enabled:checked('sf_sd_en',currentStartup.startup_egt_dwell_enabled),
       startup_egt_limit_c:canonical('sf_st'),startup_egt_dwell_c:canonical('sf_sd')}}});
   if(inlineTemperatureWarning)warnings.push({targetId:'protection-egt',key:'warn-prestart-egt-limit',msg:inlineTemperatureWarning.msg});
+  const reduction={};
+  for (const [id,key,unit] of [['egt','egt','c'],['p1','p1','bar'],['p2','p2','bar'],['torque','tq','nm']]) {
+    reduction['pullback_'+id]=checked(`pb_${key}e_on`,cfg.throttle?.['pullback_'+id]);
+    reduction[`pullback_${id}_soft_${unit}`]=canonical(`pb_${key}s`);
+    reduction[`pullback_${id}_hard_${unit}`]=canonical(`pb_${key}h`);
+  }
+  lateFuelReductionWarnings({engine:{tot_limit:totLimitCanonical ?? cfg.engine?.tot_limit},throttle:reduction,
+    safety:{egt_source:egtSourceVal,tit_limit_c:titLimitCanonical ?? cfg.safety?.tit_limit_c,
+      p1_trip_enabled:checked('sf_p1en',cfg.safety?.p1_trip_enabled),p1_trip_bar:canonical('sf_p1t'),
+      p2_trip_enabled:checked('sf_p2en',cfg.safety?.p2_trip_enabled),p2_trip_bar:canonical('sf_p2t'),
+      torque_trip_enabled:checked('sf_tqen',cfg.safety?.torque_trip_enabled),torque_trip_nm:canonical('sf_tqt')}})
+    .forEach(w=>warnings.push({section:'Engine Protection Limits',key:w.key,msg:'⚠ '+w.msg}));
   if (hwCfg.safety?.overtemp && effectiveEgt === 1 && totLimitCanonical !== undefined && Math.abs(totLimitCanonical) < 0.001) {
     warnings.push({
       section: 'Engine Protection Limits',
@@ -3519,7 +3550,7 @@ async function validateBeforeSave(cfg) {
     const pbN2Full = Number(gv(cfg, 'throttle', 'pullback_n2_hard_rpm') || 0);
     if (pbN2Enabled && ((pbN2Soft > 0 && pbN2Soft >= n2RpmLimit) ||
                         (pbN2Full > 0 && pbN2Full >= n2RpmLimit)))
-      warns.push('N2 pullback should begin and reach full authority below Maximum N2 Speed (' + n2RpmLimit + ' RPM), otherwise the hard shutdown can occur before gradual reduction is effective.');
+      warns.push('N2 pullback should begin and reach full effect below Maximum N2 Speed (' + n2RpmLimit + ' RPM), otherwise the hard shutdown can occur before gradual reduction is effective.');
     const governorTarget = Number(gv(cfg, 'governor', 'target_rpm') || 0);
     const governorBand = Number(gv(cfg, 'governor', 'band_rpm') || 0);
     if (hwCfg.controllers?.governor && governorTarget > 0 && governorTarget + governorBand >= n2RpmLimit)
@@ -3539,7 +3570,7 @@ async function validateBeforeSave(cfg) {
     const consequence = hwCfg.safety?.overspeed
       ? 'the hard shutdown can occur before gradual reduction is effective'
       : 'gradual reduction cannot finish before the configured maximum';
-    warns.push('N1 pullback should begin and reach full authority below Maximum N1 Speed (' + rpmLimit + ' RPM), otherwise ' + consequence + '.');
+    warns.push('N1 pullback should begin and reach full effect below Maximum N1 Speed (' + rpmLimit + ' RPM), otherwise ' + consequence + '.');
   }
   const governorTarget = Number(gv(cfg, 'governor', 'target_rpm') || 0);
   if (hwCfg.controllers?.governor && hasN2 && governorTarget <= 0)
@@ -3583,6 +3614,7 @@ async function validateBeforeSave(cfg) {
                        hasTotHw ? 'TOT' : (hasTitHw ? 'TIT' : 'EGT');
   if (Number(primaryLimit)>0 && totMargin !== undefined && totMargin >= primaryLimit)
     errors.push('EGT Soft Margin (' + totMargin + '°) must be less than selected ' + primaryLabel + ' limit (' + primaryLimit + '°).');
+  warns.push(...lateFuelReductionWarnings(cfg).map(w=>w.msg));
   const temperatureWarning=preStartTemperatureWarning(cfg);
   if(temperatureWarning)warns.push(temperatureWarning.msg);
 
@@ -4192,9 +4224,14 @@ function updateLoopDiagnostics(d) {
   const hz = Number(d.loop_hz);
   const stateEl = document.getElementById('loop-diag-state');
   if (stateEl && Number.isFinite(hz) && hz > 0) {
-    stateEl.textContent = 'Live';
-    stateEl.style.color = 'var(--green)';
-    stateEl.style.borderColor = 'var(--green)';
+    // Compare with the saved target, not an unsaved edit.
+    const target = Number(_fieldSnap['cf-tm_lh']);
+    const keepsUp = !(target > 0) || hz >= target * .9;
+    const color = keepsUp ? 'var(--green)' : 'var(--yellow)';
+    stateEl.textContent = keepsUp ? 'Keeps up' : 'Below target';
+    stateEl.style.color = stateEl.style.borderColor = color;
+    const note = document.getElementById('loop-diag-note');
+    if (note) note.hidden = keepsUp;
   }
 }
 window.updateLoopDiagnostics = updateLoopDiagnostics;

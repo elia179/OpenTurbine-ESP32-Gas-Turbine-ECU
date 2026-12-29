@@ -216,7 +216,7 @@ window.OT_CONFIG_SURFACE='system';
 // ── Config schema — maps UI field key → JSON path + metadata ──
 const ALL_CONFIG_SCHEMA = [
   { title: 'ECU Runtime', sectionNote:'Advanced control-loop scheduling. Logging frequency and channel selection are configured on the Log page.', fields: [
-    { key:'tm_lh', path:['telemetry','control_loop_hz'], label:'ECU Loop Target Hz', desc:'Main control-loop target frequency. Default 400 Hz. Lower values reduce CPU use; higher values improve control granularity but increase load. Recommended range: 200-500 Hz. Takes effect after a reboot.', step:50, min:50, max:1000, basic:true },
+    { key:'tm_lh', path:['telemetry','control_loop_hz'], label:'ECU Loop Target', desc:'Main control-loop target frequency. Default 300 Hz. Choose a value the ECU can keep up with. Live loop metrics below show that. A very high target does not make sensors or servos react faster. Recommended range: 200-500 Hz. Takes effect after a reboot.', step:50, min:50, max:1000, basic:true },
   ]},
   { title: 'External display references', sectionNote:'Display-only warning references sent with MAVLink channel metadata. Every fitted named input and output is available automatically. These references do not enable protection or trigger shutdown.', fields: [
     { key:'cl_n1', path:['cluster','n1_warn_rpm'],  label:'N1 Warn RPM',   desc:'N1 warning-zone start on the external cluster. 0 selects an automatic value at 90% of configured Maximum N1 Speed, even if N1 overspeed safety is off. This changes only cluster presentation.', step:500, min:0 },
@@ -589,19 +589,20 @@ function renderSystemSetup() {
         <div id="appearance-picker"></div>
         <span class="cfg-desc" style="margin-top:.45rem">Interface theme for this device — applies instantly.</span>
       </div>`;
-  const runtimeHz = Number(getPath(cfg, ['telemetry','control_loop_hz']) ?? 400);
+  const runtimeHz = Number(getPath(cfg, ['telemetry','control_loop_hz']) ?? 300);
   const runtimeFields = `
       <div class="cfg-field" data-key="tm_lh" data-level="essential" style="grid-column:1/-1">
-        <div class="cfg-field-head"><div class="cfg-label">ECU Loop Target Hz (Hz)</div></div>
-        <input type="number" id="cf-tm_lh" aria-label="ECU Loop Target Hz" value="${runtimeHz}" step="50" min="50" max="1000" ${isLocked ? 'disabled' : ''}>
-        <details class="cfg-help"><summary>About this setting</summary><div class="cfg-desc">Main control-loop target frequency. Default 400 Hz. Lower values reduce CPU use; higher values improve control granularity but increase load. Recommended range: 200-500 Hz. Takes effect after a reboot.</div></details>
+        <div class="cfg-field-head"><div class="cfg-label">ECU Loop Target (Hz)</div></div>
+        <input type="number" id="cf-tm_lh" aria-label="ECU Loop Target" value="${runtimeHz}" step="50" min="50" max="1000" ${isLocked ? 'disabled' : ''}>
+        <details class="cfg-help"><summary>About this setting</summary><div class="cfg-desc">Main control-loop target frequency. Default 300 Hz. Choose a value the ECU can keep up with. Live loop metrics below show that. A very high target does not make sensors or servos react faster. Recommended range: 200-500 Hz. Takes effect after a reboot.</div></details>
       </div>`;
   const loopTimingFields = `
       <div class="cfg-field" style="grid-column:1/-1">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem">
           <span class="cfg-label">Live loop metrics</span>
-          <span class="tool-state off" id="loop-diag-state" style="font-size:.8rem;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--border);color:var(--dim)">Live</span>
+          <span class="tool-state off" id="loop-diag-state" style="font-size:.8rem;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--border);color:var(--dim)">-</span>
         </div>
+        <p class="cfg-desc" id="loop-diag-note" hidden>The ECU does not reach the loop target. It keeps controlling the engine at the rate shown. For steadier timing, choose a lower target.</p>
         <div class="loop-metric-grid">
           <div class="loop-metric"><div class="cfg-desc">Loop rate (1 s average)</div><div class="loop-metric-value" id="diag-loop-hz">-</div></div>
           <div class="loop-metric"><div class="cfg-desc">Latest period</div><div class="loop-metric-value" id="diag-loop-period">-</div></div>
@@ -619,7 +620,7 @@ function renderSystemSetup() {
           <div class="loop-metric"><div class="cfg-desc">Logging</div><div class="loop-metric-value" id="diag-loop-logging">-</div></div>
           <div class="loop-metric"><div class="cfg-desc">Status LED</div><div class="loop-metric-value" id="diag-loop-led">-</div></div>
         </div>
-        <span class="cfg-desc" style="margin-top:.75rem">Loop period includes waiting. Execution time measures work only. Worst values reset every second. A missed deadline means execution exceeded the target period.</span>
+        <span class="cfg-desc" style="margin-top:.75rem">Loop period includes waiting. Execution time measures work only. Worst values reset every second. A missed deadline means one loop took longer than the target allows. The count includes every one since the ECU started.</span>
       </div>`;
   const backupRestoreFields = `
       <div class="cfg-field" style="grid-column:1/-1">
@@ -725,7 +726,7 @@ function renderSystemSetup() {
 
 // ── Render form ───────────────────────────────────────────────
 const ALL_WORKSPACE_GROUPS = [
-  { id:'fuel', title:'Main Fuel & Idle', desc:'Normal fuel demand, idle authority, and reduced-power behavior', sections:['Throttle Response','Idle','Reduced-Power Mode'] },
+  { id:'fuel', title:'Main Fuel & Idle', desc:'Normal fuel demand, idle control and reduced-power behavior', sections:['Throttle Response','Idle','Reduced-Power Mode'] },
   { id:'power', title:'Power Turbine & Afterburner', desc:'N2 control and afterburner ignition/running behavior', sections:['Afterburner — Ignition Method','Afterburner — Flame Confirmation','Afterburner — Running'] },
   { id:'oil', title:'Oil & Lubrication Controllers', desc:'Normal pressure response and windmilling oil behavior', sections:['Oil Pressure Control','Windmilling Oil Protection'] },
   { id:'recovery', title:'Start & Recovery Controllers', desc:'Automatic and manual relight behavior', sections:['Automatic Relight','Manual Relight'] },
@@ -2033,9 +2034,14 @@ function updateLoopDiagnostics(d) {
   const hz = Number(d.loop_hz);
   const stateEl = document.getElementById('loop-diag-state');
   if (stateEl && Number.isFinite(hz) && hz > 0) {
-    stateEl.textContent = 'Live';
-    stateEl.style.color = 'var(--green)';
-    stateEl.style.borderColor = 'var(--green)';
+    // Compare with the saved target, not an unsaved edit.
+    const target = Number(_fieldSnap['cf-tm_lh']);
+    const keepsUp = !(target > 0) || hz >= target * .9;
+    const color = keepsUp ? 'var(--green)' : 'var(--yellow)';
+    stateEl.textContent = keepsUp ? 'Keeps up' : 'Below target';
+    stateEl.style.color = stateEl.style.borderColor = color;
+    const note = document.getElementById('loop-diag-note');
+    if (note) note.hidden = keepsUp;
   }
 }
 window.updateLoopDiagnostics = updateLoopDiagnostics;

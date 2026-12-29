@@ -227,7 +227,7 @@ float    Config::toolPropPitchTestPct = 50.0f;
 
 uint32_t Config::wsIntervalMs       = 333;
 uint32_t Config::snapshotIntervalMs = 10000;
-uint32_t Config::controlLoopHz      = 400;
+uint32_t Config::controlLoopHz      = 300;
 bool     Config::logStandby         = false;
 
 bool     Config::starterAssistEnabled = false;

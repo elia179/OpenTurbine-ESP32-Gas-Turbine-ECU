@@ -93,6 +93,13 @@ const {isBrowserNotice}=require('./save_controls_helper.cjs');
      await pollSystemTelemetry();
     });
     await p.waitForFunction(()=>window._lastSystemData?.loop_hz===137);
+    const loopState=hz=>p.evaluate(value=>{
+     updateLoopDiagnostics({loop_hz:value});
+     return [document.getElementById('loop-diag-state').textContent,document.getElementById('loop-diag-note').hidden];
+    },hz);
+    const target=await p.evaluate(()=>Number(_fieldSnap['cf-tm_lh']));
+    assert.deepEqual(await loopState(target*.95),['Keeps up',true]);
+    assert.deepEqual(await loopState(target*.8),['Below target',false]);
     await p.unroute(diagnostics);
    }
    await p.route('**/api/status',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({max_alloc_heap:40000})}));

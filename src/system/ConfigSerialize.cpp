@@ -699,7 +699,7 @@ void Config::_applyDefaults() {
     toolAbSolTestMs = 1000; toolAbPumpTestMs = 2000; toolAbPumpTestPct = 30.0f;
     toolRegistryOutputTestMs=toolStatusLedTestMs=toolFaultLedTestMs=3000;
     toolStarterEnTestMs = 1000; toolPropPitchTestMs = 3000; toolPropPitchTestPct = 50.0f;
-    wsIntervalMs = 333; snapshotIntervalMs = 10000; controlLoopHz = 400; logStandby = false;
+    wsIntervalMs = 333; snapshotIntervalMs = 10000; controlLoopHz = 300; logStandby = false;
     strcpy(uiTheme, "carbon");
     dashboardAccents = true;
     starterAssistEnabled = false; starterAssistPwmPct = 15.0f; starterAssistUntilRpm = 1000.0f;
@@ -1230,7 +1230,7 @@ void Config::_fromDoc(JsonVariantConst doc, bool resolveRuleHandles) {
     // so an accepted value survives a reboot unchanged — keep the two in sync.
     if (wsIntervalMs < 333u || wsIntervalMs > 60000u) wsIntervalMs = 333u;
     if (snapshotIntervalMs < 500u || snapshotIntervalMs > 3600000u) snapshotIntervalMs = 10000u;
-    if (controlLoopHz < 50u || controlLoopHz > 1000u) controlLoopHz = 400u;
+    if (controlLoopHz < 50u || controlLoopHz > 1000u) controlLoopHz = 300u;
     if (sessionLogIntervalMs < 100u || sessionLogIntervalMs > 60000u) sessionLogIntervalMs = 1000u;
     if (cooldownSkipHoldMs < 0) cooldownSkipHoldMs = 0;
     if (fp2RampMs < 0) fp2RampMs = 0;

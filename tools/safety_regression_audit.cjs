@@ -501,7 +501,7 @@ expect('running afterburner flame loss has an AB-only configurable delay',
   main.includes('shutting down afterburner only') &&
   configHtml.includes('Running Flame-Loss Delay'));
 expect('custom afterburner ignition requires explicit confirmation',
-  main.includes('Add ABFlameConfirm; select sensor, EGT-rise or timed assumption in Afterburner.') &&
+  main.includes('Add the afterburner flame check, then choose sensor, EGT rise or timed under Afterburner.') &&
   main.includes('[AB] Ignition sequence rejected: %s'));
 expect('afterburner checks confirmed feedback through every remaining light-up card',
   main.includes('checkABLightupFeedback();\n    g_abSequencer.tick();') &&

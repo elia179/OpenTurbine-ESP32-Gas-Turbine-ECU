@@ -367,7 +367,7 @@ Oil-pressure and low-fuel-pressure cards separately select **Monitor during: Sta
 
 Additional independently named oil/fuel switch protections use custom controllers and **Request Fault Shutdown**, with their own condition, confirmation and activation. Direct switches use ON/OFF; an ADC-backed switch is first converted to that logical state using its calibrated threshold.
 
-Configured speed, selected temperature, pressure and torque limits remain Dashboard advisory references with automatic shutdown off. Positive pressure/torque limits supply scale, limit marker and approach colours; without a positive limit, the card uses automatic range unless a manual display range was selected. Use **Dashboard → Edit cards → Edit limit & safety**, or the note/link beside the corresponding safety field. The enable toggle controls automatic action, not whether the saved reference exists.
+Configured speed, selected temperature, pressure and torque limits remain Dashboard advisory references with automatic shutdown off. Positive pressure/torque limits supply scale, limit marker and approach colours; without a positive limit, the card uses automatic range unless a manual display range was selected. Use **Dashboard → Edit cards → Edit limit & safety**, or the note/link beside the corresponding safety field. The enable toggle controls automatic action, not whether the saved reference exists. Red stripes cover the side of a limit that shuts the engine down. Bars whose shutdown is off have no stripes, and any limit line there is yellow.
 
 <span id="part-11-calibrate-inputs-and-outputs"></span>
 ## Part 10: Calibrate inputs and outputs

@@ -2302,7 +2302,7 @@ function registryRangeMeta(direction, c) {
     }
     if (d === 2) {
       if (role === 'speed') return {min:'Minimum speed (RPM)', max:'Maximum speed (RPM)', step:'100', limitMin:0, limitMax:1000000000,
-        note:'N1/N2 speed registry cards are claimed by the ESP32 PCNT RPM path, not the low-rate generic interrupt counter. Set pulses/rev below.'};
+        note:'N1 and N2 speed inputs use the fast pulse counter of the ESP32. Set pulses/rev below.'};
       if (role === 'flow') return {min:'Minimum flow (L/min)', max:'Maximum flow (L/min)', step:'0.01', limitMin:0,
         note:'Fuel-flow pulse cards use pulses/litre below; displayed flow is litres/min before any page-level unit conversion.'};
       return {min:'Minimum frequency (Hz)', max:'Maximum frequency (Hz)', step:'0.01', limitMin:0,
@@ -2403,7 +2403,7 @@ function registryAnalogScaleEditor(direction, c, index) {
       ['start_switch','stop_switch'].includes(registryDerivedPurpose(direction,c))) return '';
   if (String(c.role||'') === 'temperature' && Number(c.temp_interface||0) !== 0) return '';
   if (Array.isArray(c.calibration_points) && c.calibration_points.length >= 2)
-    return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Analog conversion</span><span class="hw-desc">The multi-point sensor curve below is authoritative. Choose Use linear calibration there to edit the normal offset/scale fields again.</span></div>`;
+    return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Analog conversion</span><span class="hw-desc">The multi-point sensor curve below is in use. Choose Use linear calibration there to edit the normal offset/scale fields again.</span></div>`;
   const role = String(c.role || '');
   if (role === 'generic' || role === 'operator' || role === 'flame') return '';
   const cal = registryDefaultAnalogCalibration(role);
@@ -4710,7 +4710,7 @@ function setPumpFlowSensorEnabled(outputIndex, enabled) {
   let {channel} = pumpFlowInput(output);
   if (enabled && !channel) {
     if ((registryRoot().inputs || []).length >= registryCapacity('input')) {
-      alert('Input registry capacity is full. Remove an unused input before adding this flow sensor.');
+      alert('All input places are used. Remove an unused input before adding this flow sensor.');
       return;
     }
     const main = purpose === 'oil_flow';
@@ -5017,7 +5017,7 @@ function updateRegistryChannel(direction, index, key, value) {
     }
     const companion = registryPhaseSpeedCompanion(c);
     if (value === 3 && !companion && registryRoot().inputs.length >= registryCapacity('input')) {
-      alert('Input registry capacity is full. Remove an unused input before enabling Torque shaft speed.');
+      alert('All input places are used. Remove an unused input before enabling Torque shaft speed.');
       renderRegistryInventory(); return;
     }
   }
@@ -5378,7 +5378,7 @@ function selectRegistryAddPreset(index) {
   const max = registryCapacity(_registryAddDirection);
   const requiredSlots = 1;
   if (rows.length + requiredSlots > max)
-    return registryAddError(`Registry capacity is full (${rows.length}/${max}). Remove an unused ${_registryAddDirection} first.`);
+    return registryAddError(`All places are used (${rows.length}/${max}). Remove an unused ${_registryAddDirection} first.`);
   const purpose = preset.purpose || registryDerivedPurpose(_registryAddDirection,preset);
   if (_registryAddDirection === 'input' && ['n1_speed','n2_speed'].includes(purpose) &&
       registryPhaseShaftOwner(purpose === 'n1_speed' ? 1 : 2))
@@ -5464,7 +5464,7 @@ function createRegistryChannelFromPreset(index, pcbChoice, bareGpio = false) {
   const rows = r[_registryAddDirection + 's'];
   const requiredSlots = 1;
   if (rows.length + requiredSlots > registryCapacity(_registryAddDirection))
-    return registryAddError('Registry capacity is full.');
+    return registryAddError('All places are used.');
   const purpose = preset.purpose || registryDerivedPurpose(_registryAddDirection,preset);
   const existing = rows.filter(c=>registryDerivedPurpose(_registryAddDirection,c)===purpose).length;
   const name = existing > 0 && purpose !== 'generic' ? `${preset.name} ${existing + 1}` : preset.name;
@@ -5791,7 +5791,7 @@ function duplicateRegistryChannel(index) {
   const src = r.outputs[index];
   if (!src) return;
   const max = registryCapacity('output');
-  if (r.outputs.length >= max) return alert(`Output registry capacity is full (${r.outputs.length}/${max}). Remove an unused output first.`);
+  if (r.outputs.length >= max) return alert(`All output places are used (${r.outputs.length}/${max}). Remove an unused output first.`);
   const role = src.role || 'generic';
   const n = registryRoleNumber('output', role);
   const baseName = registryDisplayName('output', src, 'Output').replace(/\s+\d+$/, '');
@@ -7086,7 +7086,7 @@ async function saveHardware() {
   });
   const registryErrors = registryInvalidDetails();
   if (registryErrors.length) {
-    alert('Fix hardware registry channel(s) before saving:\n\n' + registryErrors.map(e => '• ' + e.text).join('\n'));
+    alert('Fix these inputs or outputs before saving:\n\n' + registryErrors.map(e => '• ' + e.text).join('\n'));
     focusRegistryInvalid(registryErrors[0]);
     updateSaveButton();
     return;
@@ -7379,7 +7379,7 @@ function applyContextTooltips(root) {
     'Pulse at 0% command (µs)': 'Pulse width at zero output demand.',
     'Pulse at 100% command (µs)': 'Pulse width at full output demand.',
     'Post-boot initialization demand': 'Output demand written after firmware gains control; reset and bootloader state depend on external wiring.',
-    'Boot safe demand (%)': 'Proportional demand written when outputs initialize or a registry output test ends.',
+    'Boot safe demand (%)': 'Proportional demand written when outputs initialize or a output test ends.',
     'Minimum reliable command (%)': 'Lowest nonzero normalized command that reliably keeps this motor or fan running. It is applied inside the electrical PWM/servo range.',
     'Current sensor ADC': 'ADC-capable pin connected to the current sensor output.',
     'Current sensor ADC GPIO': 'ADC-capable GPIO connected to the current sensor output.',

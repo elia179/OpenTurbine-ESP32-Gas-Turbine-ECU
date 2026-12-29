@@ -608,7 +608,7 @@ function registryRangeMeta(direction, c) {
     }
     if (d === 2) {
       if (role === 'speed') return {min:'Minimum speed (RPM)', max:'Maximum speed (RPM)', step:'100', limitMin:0, limitMax:1000000000,
-        note:'N1/N2 speed registry cards are claimed by the ESP32 PCNT RPM path, not the low-rate generic interrupt counter. Set pulses/rev below.'};
+        note:'N1 and N2 speed inputs use the fast pulse counter of the ESP32. Set pulses/rev below.'};
       if (role === 'flow') return {min:'Minimum flow (L/min)', max:'Maximum flow (L/min)', step:'0.01', limitMin:0,
         note:'Fuel-flow pulse cards use pulses/litre below; displayed flow is litres/min before any page-level unit conversion.'};
       return {min:'Minimum frequency (Hz)', max:'Maximum frequency (Hz)', step:'0.01', limitMin:0,
@@ -709,7 +709,7 @@ function registryAnalogScaleEditor(direction, c, index) {
       ['start_switch','stop_switch'].includes(registryDerivedPurpose(direction,c))) return '';
   if (String(c.role||'') === 'temperature' && Number(c.temp_interface||0) !== 0) return '';
   if (Array.isArray(c.calibration_points) && c.calibration_points.length >= 2)
-    return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Analog conversion</span><span class="hw-desc">The multi-point sensor curve below is authoritative. Choose Use linear calibration there to edit the normal offset/scale fields again.</span></div>`;
+    return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Analog conversion</span><span class="hw-desc">The multi-point sensor curve below is in use. Choose Use linear calibration there to edit the normal offset/scale fields again.</span></div>`;
   const role = String(c.role || '');
   if (role === 'generic' || role === 'operator' || role === 'flame') return '';
   const cal = registryDefaultAnalogCalibration(role);

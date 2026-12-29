@@ -918,7 +918,7 @@ window.applyData = function(d) {
   const scCard = document.getElementById('card-TOGGLE_SAFETY_CHECKS');
   if (scCard) scCard.style.display = (devOn && benchOn) ? '' : 'none';
 
-  // Config schema mismatch banner: missing or unsupported fields may need review.
+  // Settings from another firmware version banner: missing or unsupported fields may need review.
   let cvmBanner = document.getElementById('cfg-version-mismatch-banner');
   if (d.config_version_mismatch) {
     if (!cvmBanner) {
@@ -929,8 +929,8 @@ window.applyData = function(d) {
         'border-radius:6px;padding:.55rem .85rem;margin-bottom:.8rem;' +
         'font-size:.8rem;color:var(--yellow);line-height:1.5';
       cvmBanner.innerHTML =
-        '<b>⚠ Config schema mismatch</b><br>' +
-        'This engine file uses a different firmware settings schema. Missing or unsupported parameters may use ' +
+        '<b>⚠ Settings from another firmware version</b><br>' +
+        'These settings were saved by a different firmware version. Missing or unsupported parameters may use ' +
         'factory defaults — review <a href="/controllers.html" style="color:inherit">Controllers</a> ' +
         'and <a href="/hardware.html" style="color:inherit">Hardware</a> before starting the engine.';
       const main = document.querySelector('main');

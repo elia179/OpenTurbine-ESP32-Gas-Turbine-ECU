@@ -38,6 +38,12 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - Several pages opened at once no longer make a classic ESP32 drop off Wi-Fi until it is restarted. A few page files are now sent at a time while the others wait their turn, and the ECU closes stalled connections by itself when network memory runs short.
 - The pages no longer stop loading until a restart after heavy Wi-Fi traffic, while the Wi-Fi is still visible. The Wi-Fi driver gets less memory, so the ECU keeps more of its own. If sending still stops, the ECU restarts only its Wi-Fi and writes **Wifi restarted** to the event log.
 - An engine file with up to 16 controllers can be restored on a classic ESP32. Before, a file with more than 16 KB of settings was refused.
+- New setups use a control loop target of 300 per second. A saved setup keeps its own value. System now shows whether the ECU keeps up with the target.
+- Clearer wording in warnings and error messages.
+- Dashboard bars show red stripes on the side of a limit that shuts the engine down. Oil pressure, fuel pressure and battery bars now show their minimum in the same way. A yellow line marks a limit whose shutdown is off.
+- The Dashboard shows the pressure minimum only as a shutdown limit in the engine states chosen on Safety. Before, a limit monitored during startup was not shown then.
+- A failed oil temperature sensor no longer leaves an old reading on the Dashboard.
+- Safety warns when a gradual fuel reduction for temperature, pressure or torque would start after the shutdown limit.
 - The Dashboard repeats a STOP that the ECU could not receive for up to 2.5 seconds before it reports STOP as unconfirmed. Tools and Calibration repeat an OFF command in the same way.
 - On Hardware, click Status LED, MAVLink, I2C, SPI and similar rows to edit just that device.
 - On phones, tapping away from a field closes the keyboard and it stays closed. An iPhone no longer zooms in when you tap a field.

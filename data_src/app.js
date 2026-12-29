@@ -871,7 +871,7 @@ function renderCalibrationCoverage(container, channel, healthy, formatRaw = null
   note.title=outside?'Continues the end of the calibration curve as a straight line. Check against a known reference.'
     :'Range covered by the saved calibration points.';
 }
-function renderSensorView(card, key, name, value, healthy, kind, sample, reference = 0, canvasId = '', limit = 0, shutdownEnabled = false, channel = null) {
+function renderSensorView(card, key, name, value, healthy, kind, sample, reference = 0, canvasId = '', limit = 0, shutdownEnabled = false, channel = null, low = false) {
   if (!card) return;
   renderCalibrationCoverage(card,channel,healthy);
   const arr = registryInputSparkSeries('view:' + key);
@@ -880,7 +880,9 @@ function renderSensorView(card, key, name, value, healthy, kind, sample, referen
   else if (sample) pushSparkline(arr,Number(value));
   const values = valid ? [...arr,Number(value)] : arr;
   const hasLimit=Number.isFinite(limit)&&limit>0;
-  const range = sensorViewRange(key,values,reference,kind === 'generic',limit);
+  // A minimum needs room above it, so it only joins the automatic scale.
+  if (low && hasLimit) values.push(limit*1.5);
+  const range = sensorViewRange(key,values,reference,kind === 'generic',low?0:limit);
   _sensorViews.set(key,{name,kind,range});
   let wrap = card.querySelector('.sensor-view');
   if (!wrap) {
@@ -907,18 +909,30 @@ function renderSensorView(card, key, name, value, healthy, kind, sample, referen
     ? Math.max(0,Math.min(100,(Number(value)-range.min)/(range.max-range.min)*100))+'%' : '0%';
   const fill=track.querySelector('.gauge-bar'),reading=card.querySelector('.value');
   const ratio=hasLimit&&valid?Number(value)/limit:0;
-  fill.style.background=hasLimit&&valid?shutdownGaugeColor(ratio):'';
+  fill.style.background=!hasLimit||!valid?'':low?limitReadingColor(ratio,true)||'var(--green)':shutdownGaugeColor(ratio);
   if(reading&&['p1','p2','torque'].includes(key))reading.style.color=limitReadingColor(ratio);
   let marker=track.querySelector('.sensor-limit-marker');
   if(!marker){marker=document.createElement('span');marker.className='sensor-limit-marker';marker.setAttribute('aria-hidden','true');track.appendChild(marker);}
   const markerPosition=(limit-range.min)/(range.max-range.min)*100;
   marker.hidden=!hasLimit||markerPosition<0||markerPosition>100;
   marker.style.left=markerPosition+'%';
-  track.title=hasLimit?(shutdownEnabled?'Shutdown limit':'Advisory limit — automatic shutdown off')+': '+Number(sensorDisplayValue(limit,kind).toPrecision(4))+' '+sensorDisplayUnit(kind)+'. Setting: Safety.':'Display range only — no shutdown limit set.';
+  marker.classList.toggle('advisory',!shutdownEnabled);
+  let zone=track.querySelector('.sensor-limit-zone');
+  if(!zone){zone=document.createElement('span');zone.className='sensor-limit-zone';zone.setAttribute('aria-hidden','true');track.insertBefore(zone,marker);}
+  // Stripes cover the side of the limit that shuts the engine down.
+  const edge=Math.max(0,Math.min(100,markerPosition));
+  zone.hidden=!hasLimit||!shutdownEnabled||(low?edge<=0:edge>=100);
+  zone.classList.toggle('low',low);
+  zone.style.left=low?'0':edge+'%';
+  zone.style.right=low?100-edge+'%':'0';
+  track.classList.toggle('has-limit',hasLimit);
+  track.title=hasLimit?(shutdownEnabled?(low?'Minimum shutdown limit':'Shutdown limit'):'Advisory limit — automatic shutdown off')+': '+Number(sensorDisplayValue(limit,kind).toPrecision(4))+' '+sensorDisplayUnit(kind)+'. Setting: Safety.':'Display range only — no shutdown limit set.';
   const outside = valid && (Number(value) < range.min || Number(value) > range.max);
   const format = val => Number(sensorDisplayValue(val,kind).toPrecision(4));
   const scaleButton = wrap.querySelector('button');
-  scaleButton.textContent = `${format(range.min)}–${format(range.max)} ${sensorDisplayUnit(kind)} · ${range.manual?'fixed':range.limited?'limit scale':'auto'}${hasLimit?' · limit '+format(limit)+(shutdownEnabled?'':' (advisory)'):''}${hasLimit&&marker.hidden?' · limit outside view':''}${outside?' · outside view':''}`;
+  // An automatic scale needs no more than three digits; a saved one stays exact.
+  const end = val => range.manual?format(val):Number(sensorDisplayValue(val,kind).toPrecision(3));
+  scaleButton.textContent = `${end(range.min)}–${end(range.max)} ${sensorDisplayUnit(kind)} · ${range.manual?'fixed':range.limited?'limit scale':'auto'}${hasLimit?(low?' · minimum ':' · limit ')+format(limit)+(shutdownEnabled?'':' (advisory)'):''}${hasLimit&&marker.hidden?' · limit outside view':''}${outside?' · outside view':''}`;
   scaleButton.title = hasLimit?'Saved limit controls warning colours and the marker. Select to change the display range; Use auto range restores the saved-limit scale.':'Display scale only—not a safe operating range. Select to set a fixed range or restore automatic scaling.';
   scaleButton.setAttribute('aria-label',`Set ${name} display range`);
   scaleButton.dataset.sensorRangeKey = key;
@@ -928,6 +942,18 @@ function renderSensorView(card, key, name, value, healthy, kind, sample, referen
   canvas.setAttribute('aria-label',`${name}: up to 30 recent valid samples, sampled once per second`);
   canvas.title = 'Recent trend, about 30 seconds while connected. Sensor faults clear the trace.';
   drawSparkline(canvas.id,arr,'var(--accent)',range);
+}
+// Pressure minimums apply only in the engine modes chosen on Safety. RUNNING
+// (and SHUTDOWN for oil) still shows the value as advisory when not monitored.
+function lowLimitState(key,d) {
+  const [field,advisory]={oil:['oil_running_min',['RUNNING','SHUTDOWN']],'fuel-press':['fuel_press_min',['RUNNING']],
+    batt:['batt_volt_min']}[key]||[];
+  const limit=Number(d[field]||0);
+  if(!(limit>0))return null;
+  const enabled=d[field+'_active']===true;
+  if(!advisory)return {limit,active:enabled};
+  const active=enabled&&!!(Number(d[field+'_modes']??4)&({STARTUP:2,RUNNING:4}[d.mode]||0));
+  return active||advisory.includes(d.mode)?{limit,active}:null;
 }
 function renderAdditionalSensorViews(d,sample) {
   if (!isDashboardPage()) return;
@@ -949,6 +975,7 @@ function renderAdditionalSensorViews(d,sample) {
     const card = document.getElementById(id);
     if (!card || !d[fitted]) return;
     const trip={p1:['p1_trip_bar',1],p2:['p2_trip_bar',2],torque:['torque_trip_nm',4]}[key];
+    const minimum=lowLimitState(key,d);
     const purpose={oil:'oil_pressure','oil-temp':'oil_temperature',p1:'p1_pressure',p2:'p2_pressure',
       'fuel-press':'fuel_pressure',batt:'battery_voltage',torque:'torque',thrust:'thrust',
       'fuel-flow':'fuel_flow','glow-current':'glow_current','igniter-current':'igniter_current',
@@ -956,7 +983,8 @@ function renderAdditionalSensorViews(d,sample) {
     const channel=sensorCalibrationChannel(d.registry_inputs,purpose);
     const reading = kind === 'current' && !(d[health] === true && Number.isFinite(d[field])) ? null : d[field];
     renderSensorView(card,key,name,reading,d[health],kind,sample,reference?Number(d[reference]):0,canvas,
-      trip?Number(d[trip[0]]||0):0,trip?!!(Number(d.trip_enabled||0)&trip[1]):false,channel);
+      minimum?minimum.limit:trip?Number(d[trip[0]]||0):0,
+      minimum?minimum.active:trip?!!(Number(d.trip_enabled||0)&trip[1]):false,channel,!!minimum);
     if (d[health] === false && kind !== 'current') {
       const value = card.querySelector('.value');
       if (value) { value.textContent = kind === 'torque' || kind === 'thrust' ? 'N/A' : '—'; value.style.color = ''; }
@@ -1559,12 +1587,12 @@ function applyData(d) {
   const throttleCard = document.getElementById('throttle-output-card');
   if (throttleCard) {
     throttleCard.title = `Final command owner: ${d.throttle_command_owner || 'Unavailable'}. Actual fuel output remains subject to protection and calibrated hardware limits.`;
-    setText('throttle-command-details', `Owner: ${d.throttle_command_owner || 'Unavailable'}. Safety limits and the calibrated hardware range remain authoritative.`);
+    setText('throttle-command-details', `Owner: ${d.throttle_command_owner || 'Unavailable'}. Safety limits and the calibrated output range still apply.`);
   }
   const oilOwnerCard = document.getElementById('oil-output-card');
   if (oilOwnerCard) {
-    oilOwnerCard.title = `Final command owner: ${d.oil_command_owner || 'Unavailable'}. Bearing oil pressure and configured fault protection remain authoritative.`;
-    setText('oil-command-details', `Owner: ${d.oil_command_owner || 'Unavailable'}. Oil-pressure protection and the configured output range remain authoritative.`);
+    oilOwnerCard.title = `Final command owner: ${d.oil_command_owner || 'Unavailable'}. Bearing oil pressure and configured fault protection still apply.`;
+    setText('oil-command-details', `Owner: ${d.oil_command_owner || 'Unavailable'}. Oil-pressure protection and the configured output range still apply.`);
   }
   const pitchStatus = document.getElementById('adv-pitch');
   if (pitchStatus)
@@ -2018,8 +2046,9 @@ function applyData(d) {
     showUnavailableReading('oil');
   } else if (d.oil !== undefined) {
     const oilMin = Number(d.oil_running_min || 0);
-    const oilAdvisory = oilMin > 0 && (d.mode === 'RUNNING' || d.mode === 'SHUTDOWN');
-    const oilLimitActive = d.oil_running_min_active === true && oilAdvisory;
+    const oilState = lowLimitState('oil', d);
+    const oilAdvisory = !!oilState;
+    const oilLimitActive = oilState?.active === true;
     setLowLimitStatus('oil', d.oil, oilMin, oilAdvisory, oilLimitActive);
     const absLbl = document.getElementById('oil-abs-label');
     if (absLbl?.title === 'Sensor reading unavailable') absLbl.removeAttribute('title');
@@ -2057,10 +2086,10 @@ function applyData(d) {
       pushSparkline(_sparkTit, Number(d.tit));
       drawSparkline('tit-sparkline', _sparkTit, 'var(--accent)');
     } else if (d.tit_healthy === false) drawSparkline('tit-sparkline', [], 'var(--accent)');
-    if (d.has_oil_temp && d.oil_temp !== undefined) {
+    if (d.has_oil_temp && d.oil_temp !== undefined && d.oil_temp_healthy !== false) {
       pushSparkline(_sparkOilTemp, Number(d.oil_temp));
       drawSparkline('oil-temp-sparkline', _sparkOilTemp, 'var(--accent)');
-    }
+    } else if (d.oil_temp_healthy === false) drawSparkline('oil-temp-sparkline', [], 'var(--accent)');
     if (d.has_batt_voltage && d.batt_voltage !== undefined) {
       pushSparkline(_sparkBattVolt, Number(d.batt_voltage));
       drawSparkline('batt-sparkline', _sparkBattVolt, 'var(--accent)');
@@ -2091,10 +2120,11 @@ function applyData(d) {
   if (oilTempCard) {
     oilTempCard.style.display = d.has_oil_temp ? '' : 'none';
     if (d.has_oil_temp) {
-      setText('oil-temp', d.oil_temp !== undefined ? toDispTemp(Number(d.oil_temp)).toFixed(0) : '—');
+      setText('oil-temp', d.oil_temp !== undefined && d.oil_temp_healthy !== false ? toDispTemp(Number(d.oil_temp)).toFixed(0) : '—');
       setText('max-oil-temp', d.max_oil_temp !== undefined ? toDispTemp(Number(d.max_oil_temp)).toFixed(0) : '—');
       setDot('oil-temp-health', d.oil_temp_healthy, lbl('oil_temp'));
-      if (d.oil_temp !== undefined) {
+      if (d.oil_temp_healthy === false) showUnavailableGauge('oil-temp');
+      else if (d.oil_temp !== undefined) {
         const oilTempLimit = Number(d.oil_temp_limit || 0);
         const oilTempLimitActive = d.oil_temp_limit_active === true;
         setShutdownGaugeBar('oil-temp-gauge-bar', d.oil_temp, oilTempLimit,
@@ -2142,8 +2172,9 @@ function applyData(d) {
       setDot('fuel-press-health', d.fuel_press_healthy, lbl('fuel_press'));
       if (d.fuel_press !== undefined) {
         const fuelPressMin = Number(d.fuel_press_min || 0);
-        const fuelAdvisory = fuelPressMin > 0 && d.mode === 'RUNNING';
-        const fuelLimitActive = d.fuel_press_min_active === true && fuelAdvisory;
+        const fuelState = lowLimitState('fuel-press', d);
+        const fuelAdvisory = !!fuelState;
+        const fuelLimitActive = fuelState?.active === true;
         setLowLimitStatus('fuel-press', d.fuel_press, fuelPressMin, fuelAdvisory, fuelLimitActive);
         const absLbl = document.getElementById('fuel-press-abs-label');
         if (absLbl) absLbl.textContent = fuelAdvisory
@@ -2874,6 +2905,7 @@ function setShutdownGaugeBar(id, value, limit, safetyActive = false) {
   const hasScale = Number.isFinite(threshold) && threshold > 0 && Number.isFinite(reading);
   wrap.style.visibility = hasScale ? 'visible' : 'hidden';
   wrap.classList.toggle('shutdown-limit-high', hasScale && safetyActive);
+  wrap.classList.toggle('has-limit', hasScale);
   if (!hasScale) {
     bar.style.width = '0%';
     bar.style.background = '';

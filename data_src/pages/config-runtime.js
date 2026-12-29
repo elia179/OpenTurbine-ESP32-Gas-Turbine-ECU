@@ -218,9 +218,14 @@ function updateLoopDiagnostics(d) {
   const hz = Number(d.loop_hz);
   const stateEl = document.getElementById('loop-diag-state');
   if (stateEl && Number.isFinite(hz) && hz > 0) {
-    stateEl.textContent = 'Live';
-    stateEl.style.color = 'var(--green)';
-    stateEl.style.borderColor = 'var(--green)';
+    // Compare with the saved target, not an unsaved edit.
+    const target = Number(_fieldSnap['cf-tm_lh']);
+    const keepsUp = !(target > 0) || hz >= target * .9;
+    const color = keepsUp ? 'var(--green)' : 'var(--yellow)';
+    stateEl.textContent = keepsUp ? 'Keeps up' : 'Below target';
+    stateEl.style.color = stateEl.style.borderColor = color;
+    const note = document.getElementById('loop-diag-note');
+    if (note) note.hidden = keepsUp;
   }
 }
 window.updateLoopDiagnostics = updateLoopDiagnostics;

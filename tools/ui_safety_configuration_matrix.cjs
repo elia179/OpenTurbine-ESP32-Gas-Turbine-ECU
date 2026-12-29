@@ -101,6 +101,23 @@ const {chromium,firefox,webkit}=require('playwright');
     return {rows,psi,manual,unhealthy,auto};
    });
    for(const row of bars.rows){assert.equal(row.color,row.expected,JSON.stringify(row));assert.equal(row.marker,'90%');assert.ok(row.visible&&row.advisory);}
+   // Stripes mark the shutdown side: above a maximum, below a monitored minimum.
+   const zones=await page.evaluate(()=>{
+    _sensorRanges={};const d={has_p1:true,p1:5,p1_healthy:true,p1_trip_bar:10,trip_enabled:1,has_oil_press:true,oil:3,oil_healthy:true,
+     oil_running_min:2,oil_running_min_active:true,oil_running_min_modes:2,has_batt_voltage:true,batt_voltage:12,batt_healthy:true,batt_volt_min:10,batt_volt_min_active:true};
+    const zone=id=>{const z=document.querySelector(id+' .sensor-limit-zone');return z.hidden?null:[parseFloat(z.style.left),100-parseFloat(z.style.right)];};
+    const marker=id=>{const m=document.querySelector(id+' .sensor-limit-marker');return m.hidden?null:parseFloat(m.style.left);};
+    const out={};for(const mode of ['STANDBY','STARTUP','RUNNING','SHUTDOWN']){renderAdditionalSensorViews({...d,mode},false);out[mode]={oil:zone('#oil-card'),oilMarker:marker('#oil-card'),p1:zone('#p1-card'),batt:zone('#batt-card'),battMarker:marker('#batt-card')};}
+    renderAdditionalSensorViews({...d,mode:'RUNNING',trip_enabled:0},false);out.advisory=zone('#p1-card');return out;
+   });
+   await page.waitForFunction(()=>_lastData?.has_oil_temp!==undefined); // the first complete reading has arrived
+   const oilTemperature=await page.evaluate(()=>{const d={mode:'STANDBY',has_oil_temp:true,oil_temp:78,oil_temp_limit:115,oil_temp_limit_active:true};
+    const read=()=>document.getElementById('oil-temp').textContent;applyData({...d,oil_temp_healthy:true});const good=read();applyData({...d,oil_temp_healthy:false});return [good,read()];});
+   assert.deepEqual(oilTemperature,['78','—'],'a failed oil temperature sensor must not leave a plausible reading');
+   for(const mode of ['STANDBY','STARTUP','RUNNING','SHUTDOWN']){assert.deepEqual(zones[mode].p1,[90,100]);assert.equal(zones[mode].batt[0],0);assert.ok(Math.abs(zones[mode].batt[1]-zones[mode].battMarker)<.01);}
+   assert.equal(zones.STARTUP.oil[0],0);assert.ok(Math.abs(zones.STARTUP.oil[1]-zones.STARTUP.oilMarker)<.01);
+   assert.equal(zones.STANDBY.oilMarker,null);assert.equal(zones.RUNNING.oil,null,'a minimum that is not monitored while running is advisory');
+   assert.ok(zones.RUNNING.oilMarker>0);assert.equal(zones.SHUTDOWN.oil,null);assert.equal(zones.advisory,null);
    assert.equal(bars.psi.position,'90%');assert.match(bars.psi.text,/PSI/);assert.equal(bars.manual,'50%');assert.equal(bars.unhealthy,'0%');assert.ok(bars.auto.hidden);assert.match(bars.auto.text,/auto/);assert.deepEqual(errors,[]);
    console.log(engine.name(),compressed?'compressed':'source',JSON.stringify(matrix),'pressure/torque colours, marker positions, advisory state, manual/auto range, unhealthy readings and mobile passed');
   }finally{await browser.close();}

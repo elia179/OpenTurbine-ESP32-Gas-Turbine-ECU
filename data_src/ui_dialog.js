@@ -785,6 +785,10 @@
   };
 
   const validationRoutes = [
+    [/^Temperature fuel reduction/,'#cf-pb_egte','Temperature fuel reduction'],
+    [/^Pressure 1 fuel reduction/,'#cf-pb_p1e','Pressure 1 fuel reduction'],
+    [/^Pressure 2 fuel reduction/,'#cf-pb_p2e','Pressure 2 fuel reduction'],
+    [/^Torque fuel reduction/,'#cf-pb_tqe','Torque fuel reduction'],
     [/Windmilling/i,'#cf-so_en','Windmilling oil'],
     [/custom controller|operating state|fitted input|feedback signal|output is unavailable|owns this output|mapped input|target-source/i,'#controller-overview','Custom controllers'],
     [/N2 Pullback Full|N2 pullback should/i,'#cf-pb_n2e','N2 pullback'],

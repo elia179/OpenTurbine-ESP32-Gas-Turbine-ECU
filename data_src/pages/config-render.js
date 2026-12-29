@@ -1086,19 +1086,20 @@ function renderSystemSetup() {
         <div id="appearance-picker"></div>
         <span class="cfg-desc" style="margin-top:.45rem">Interface theme for this device — applies instantly.</span>
       </div>`;
-  const runtimeHz = Number(getPath(cfg, ['telemetry','control_loop_hz']) ?? 400);
+  const runtimeHz = Number(getPath(cfg, ['telemetry','control_loop_hz']) ?? 300);
   const runtimeFields = `
       <div class="cfg-field" data-key="tm_lh" data-level="essential" style="grid-column:1/-1">
-        <div class="cfg-field-head"><div class="cfg-label">ECU Loop Target Hz (Hz)</div></div>
-        <input type="number" id="cf-tm_lh" aria-label="ECU Loop Target Hz" value="${runtimeHz}" step="50" min="50" max="1000" ${isLocked ? 'disabled' : ''}>
-        <details class="cfg-help"><summary>About this setting</summary><div class="cfg-desc">Main control-loop target frequency. Default 400 Hz. Lower values reduce CPU use; higher values improve control granularity but increase load. Recommended range: 200-500 Hz. Takes effect after a reboot.</div></details>
+        <div class="cfg-field-head"><div class="cfg-label">ECU Loop Target (Hz)</div></div>
+        <input type="number" id="cf-tm_lh" aria-label="ECU Loop Target" value="${runtimeHz}" step="50" min="50" max="1000" ${isLocked ? 'disabled' : ''}>
+        <details class="cfg-help"><summary>About this setting</summary><div class="cfg-desc">Main control-loop target frequency. Default 300 Hz. Choose a value the ECU can keep up with. Live loop metrics below show that. A very high target does not make sensors or servos react faster. Recommended range: 200-500 Hz. Takes effect after a reboot.</div></details>
       </div>`;
   const loopTimingFields = `
       <div class="cfg-field" style="grid-column:1/-1">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem">
           <span class="cfg-label">Live loop metrics</span>
-          <span class="tool-state off" id="loop-diag-state" style="font-size:.8rem;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--border);color:var(--dim)">Live</span>
+          <span class="tool-state off" id="loop-diag-state" style="font-size:.8rem;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--border);color:var(--dim)">-</span>
         </div>
+        <p class="cfg-desc" id="loop-diag-note" hidden>The ECU does not reach the loop target. It keeps controlling the engine at the rate shown. For steadier timing, choose a lower target.</p>
         <div class="loop-metric-grid">
           <div class="loop-metric"><div class="cfg-desc">Loop rate (1 s average)</div><div class="loop-metric-value" id="diag-loop-hz">-</div></div>
           <div class="loop-metric"><div class="cfg-desc">Latest period</div><div class="loop-metric-value" id="diag-loop-period">-</div></div>
@@ -1116,7 +1117,7 @@ function renderSystemSetup() {
           <div class="loop-metric"><div class="cfg-desc">Logging</div><div class="loop-metric-value" id="diag-loop-logging">-</div></div>
           <div class="loop-metric"><div class="cfg-desc">Status LED</div><div class="loop-metric-value" id="diag-loop-led">-</div></div>
         </div>
-        <span class="cfg-desc" style="margin-top:.75rem">Loop period includes waiting. Execution time measures work only. Worst values reset every second. A missed deadline means execution exceeded the target period.</span>
+        <span class="cfg-desc" style="margin-top:.75rem">Loop period includes waiting. Execution time measures work only. Worst values reset every second. A missed deadline means one loop took longer than the target allows. The count includes every one since the ECU started.</span>
       </div>`;
   const backupRestoreFields = `
       <div class="cfg-field" style="grid-column:1/-1">
@@ -1358,7 +1359,7 @@ function renderSimpleControls() {
         : targetSourceType === 1
           ? `<div class="controller-switch-target"><span class="controller-switch-target-head"><b>Low target</b><span>OFF</span></span>${numberField(index,'target_low','When selector input is OFF',rule.target_low??0)}</div><div class="controller-switch-target"><span class="controller-switch-target-head"><b>High target</b><span class="on">ON</span></span>${numberField(index,'target_high','When selector input is ON',rule.target_high??1)}</div>`
           : targetSourceType === 3 ? '' : `${numberField(index,'target_input_min','Target input low',rule.target_input_min??0)}${numberField(index,'target_input_max','Target input high',rule.target_input_max??1)}${lowTarget}${numberField(index,'target_high','Target at input high',rule.target_high??1)}`;
-      topology = flowBlock('02','Feedback','Choose the sensor this controller will hold near the target.',methodChoice+inputChoice) + flowBlock('03','Target','Choose where the requested feedback value comes from.',`<label class="cfg-field"><span class="cfg-label">How is the target selected?</span><select onchange="updateSimpleControl(${index},'target_source_type',+this.value)"><option value="0"${targetSourceType===0?' selected':''}>${hwCfg.variables?.length?'Single target':'Fixed value'}</option><option value="1" title="Two-state switch"${targetSourceType===1?' selected':''}>Input switch</option><option value="2" title="Variable input mapping"${targetSourceType===2?' selected':''}>Variable input</option>${(hwCfg.variables||[]).length||targetSourceType===3?`<option value="3"${targetSourceType===3?' selected':''}>Internal variable (direct)</option>`:''}</select></label>${targetSource}${targetValues}`) + flowBlock('04','Output authority','The lowest and highest commands this controller can request.',`${numberField(index,'output_min','Minimum output (%)',Number(rule.output_min??0)*100,'min="0" max="100" step="any"')}${numberField(index,'output_max','Maximum output (%)',Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`) + `<details class="protection-card" style="grid-column:1/-1"><summary><span><span class="protection-card-title">Response tuning</span><span class="protection-card-desc">Start gently, then tune during safe bench tests</span></span><span class="protection-card-chevron">›</span></summary><div class="cfg-grid">${numberField(index,'response_gain','Immediate response (% / unit)',Number(rule.response_gain??.02)*100,'min="0" step="any"')}${numberField(index,'integral_gain','Correction rate (% / unit / s)',Number(rule.integral_gain??.005)*100,'min="0" step="any"')}${numberField(index,'deadband','Target deadband',rule.deadband??0,'min="0" step="any"')}</div></details>`;
+      topology = flowBlock('02','Feedback','Choose the sensor this controller will hold near the target.',methodChoice+inputChoice) + flowBlock('03','Target','Choose where the requested feedback value comes from.',`<label class="cfg-field"><span class="cfg-label">How is the target selected?</span><select onchange="updateSimpleControl(${index},'target_source_type',+this.value)"><option value="0"${targetSourceType===0?' selected':''}>${hwCfg.variables?.length?'Single target':'Fixed value'}</option><option value="1" title="Two-state switch"${targetSourceType===1?' selected':''}>Input switch</option><option value="2" title="Variable input mapping"${targetSourceType===2?' selected':''}>Variable input</option>${(hwCfg.variables||[]).length||targetSourceType===3?`<option value="3"${targetSourceType===3?' selected':''}>Internal variable (direct)</option>`:''}</select></label>${targetSource}${targetValues}`) + flowBlock('04','Output range','The lowest and highest commands this controller can request.',`${numberField(index,'output_min','Minimum output (%)',Number(rule.output_min??0)*100,'min="0" max="100" step="any"')}${numberField(index,'output_max','Maximum output (%)',Number(rule.output_max??1)*100,'min="0" max="100" step="any"')}`) + `<details class="protection-card" style="grid-column:1/-1"><summary><span><span class="protection-card-title">Response tuning</span><span class="protection-card-desc">Start gently, then tune during safe bench tests</span></span><span class="protection-card-chevron">›</span></summary><div class="cfg-grid">${numberField(index,'response_gain','Immediate response (% / unit)',Number(rule.response_gain??.02)*100,'min="0" step="any"')}${numberField(index,'integral_gain','Correction rate (% / unit / s)',Number(rule.integral_gain??.005)*100,'min="0" step="any"')}${numberField(index,'deadband','Target deadband',rule.deadband??0,'min="0" step="any"')}</div></details>`;
       topology += inputLoss('05',targetSourceType ? 'Requested if feedback or the target input is lost.' : 'Requested if feedback is lost.');
     } else {
       topology = flowBlock('02','Output command','Choose the command to send while this controller is active.',`${numberField(index,'on_value',relay?'Fixed state (0 = Off, above 0 = On)':'Fixed output (%)',Number(rule.on_value??0)*100,'min="0" max="100" step="any"')}<div class="cfg-field"><span class="cfg-label">No feedback input required</span><span class="cfg-desc">Applied while this controller is active. Deactivation sends the Hardware safe command before releasing ownership; a following sequence block or controller can then take over.</span></div>`);
@@ -1392,7 +1393,7 @@ function renderSimpleControls() {
 
 // ── Render form ───────────────────────────────────────────────
 const ALL_WORKSPACE_GROUPS = [
-  { id:'fuel', title:'Main Fuel & Idle', desc:'Normal fuel demand, idle authority, and reduced-power behavior', sections:['Throttle Response','Idle','Reduced-Power Mode'] },
+  { id:'fuel', title:'Main Fuel & Idle', desc:'Normal fuel demand, idle control and reduced-power behavior', sections:['Throttle Response','Idle','Reduced-Power Mode'] },
   { id:'power', title:'Power Turbine & Afterburner', desc:'N2 control and afterburner ignition/running behavior', sections:['Afterburner — Ignition Method','Afterburner — Flame Confirmation','Afterburner — Running'] },
   { id:'oil', title:'Oil & Lubrication Controllers', desc:'Normal pressure response and windmilling oil behavior', sections:['Oil Pressure Control','Windmilling Oil Protection'] },
   { id:'recovery', title:'Start & Recovery Controllers', desc:'Automatic and manual relight behavior', sections:['Automatic Relight','Manual Relight'] },

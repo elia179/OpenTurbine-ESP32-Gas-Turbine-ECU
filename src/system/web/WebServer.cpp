@@ -759,7 +759,7 @@ static const char* _missingHardwareForCommand(const OTPacket& pkt) {
         case OTCommand::PROP_PITCH_TEST: return HardwareConfig::hasPropPitch ? nullptr : "Prop pitch actuator is not configured";
         case OTCommand::REGISTRY_OUTPUT_TEST: {
             if (pkt.iParam < 0 || pkt.iParam >= HardwareConfig::channelRegistry.outputCount)
-                return "Registry output is not configured";
+                return "Output is not configured";
             const auto& c = HardwareConfig::channelRegistry.outputs[pkt.iParam];
             const bool physicalEndpoint =
                 c.driver == ChannelRegistry::I2cRelay
@@ -768,7 +768,7 @@ static const char* _missingHardwareForCommand(const OTPacket& pkt) {
             if (!c.installed || !physicalEndpoint ||
                 HardwareConfig::channelRegistry.ownsCoreOutput(c) ||
                 HardwareConfig::channelRegistry.boundToCoreOutput(c))
-                return "Registry output is not testable";
+                return "Output is not testable";
             return nullptr;
         }
         case OTCommand::TOGGLE_DYNAMIC_IDLE:
@@ -3086,6 +3086,7 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
         doc["oil_running_min"]       = HardwareConfig::hasOilLoop ? 0 : Config::oilRunningMin;
         doc["oil_running_min_active"] = HardwareConfig::safetyLowOil && HardwareConfig::hasOilPress
                                           && !HardwareConfig::hasOilLoop && Config::oilRunningMin > 0.0f;
+        doc["oil_running_min_modes"] = Config::oilSafetyModes;
         doc["p1_trip_bar"] = Config::p1TripLimit;
         doc["p2_trip_bar"] = Config::p2TripLimit;
         doc["torque_trip_nm"] = Config::torqueTripLimit;
@@ -3104,6 +3105,7 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
         doc["fuel_press_min"]        = Config::fuelPressMin;
         doc["fuel_press_min_active"] = HardwareConfig::safetyFuelPressLow && HardwareConfig::hasFuelPress
                                          && Config::fuelPressMin > 0.0f;
+        doc["fuel_press_min_modes"]  = Config::fuelPressureSafetyModes;
         // has_* capability flags
         doc["has_ab_flame"]          = HardwareConfig::hasAfterburner && HardwareConfig::hasAbFlame;
         if (HardwareConfig::hasAbFlame) {
@@ -5725,7 +5727,7 @@ void WebServer::_setupRoutes() {
                     break;
                 }
                 if (!applied) {
-                    sendJsonReply(req, 400, "{\"error\":\"registry calibration channel not found\"}");
+                    sendJsonReply(req, 400, "{\"error\":\"the input or output to calibrate was not found\"}");
                     return;
                 }
                 patch.remove("channel_registry_calibration");
@@ -6061,18 +6063,21 @@ void WebServer::_setupRoutes() {
                               settingsError.c_str(), settingsOverflowed ? 1 : 0,
                               (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(),
                               uploadedSettings ? (unsigned)measureJson(*uploadedSettings) : 0U);
+                const bool tooManyControllers = uploadedSettings &&
+                    (*uploadedSettings)["rules"].size() > Config::MAX_RULES;
                 uploadedSettings.reset();
                 if (!restoreTxWorkspace()) {
                     _scheduleRestart("web workspace recovery", 1000);
-                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
+                    sendJsonReply(req, 503, "{\"error\":\"The ECU ran short of memory; restart it and retry\"}");
                     _finishConfigUpload();
                     return;
                 }
                 JsonDocument errorDoc;
                 errorDoc["error"] = "settings section rejected";
-                if (!settingsRead) errorDoc["detail"] = "staged settings could not be read";
+                if (!settingsRead) errorDoc["detail"] = "the uploaded settings could not be read";
                 else if (settingsError != DeserializationError::Ok) errorDoc["detail"] = settingsError.c_str();
                 else if (settingsOverflowed) errorDoc["detail"] = "settings parser ran out of memory";
+                else if (tooManyControllers) errorDoc["detail"] = "the file has more than 16 controllers";
                 else errorDoc["detail"] = "one or more settings values are invalid";
                 size_t errorLen = serializeJson(errorDoc, g_webTxBuf, sizeof(g_webTxBuf));
                 _sendOwnedJson(req, g_webTxBuf, errorLen, 400);
@@ -6095,7 +6100,7 @@ void WebServer::_setupRoutes() {
             if (!settingsApplied) {
                 if (!restoreTxWorkspace()) {
                     _scheduleRestart("web workspace recovery", 1000);
-                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
+                    sendJsonReply(req, 503, "{\"error\":\"The ECU ran short of memory; restart it and retry\"}");
                     _finishConfigUpload();
                     return;
                 }
@@ -6123,7 +6128,7 @@ void WebServer::_setupRoutes() {
                 hwDoc.reset();
                 if (!restoreTxWorkspace()) {
                     _scheduleRestart("web workspace recovery", 1000);
-                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
+                    sendJsonReply(req, 503, "{\"error\":\"The ECU ran short of memory; restart it and retry\"}");
                     _finishConfigUpload();
                     return;
                 }
@@ -6158,7 +6163,7 @@ void WebServer::_setupRoutes() {
                 hwDoc.reset();
                 if (!restoreTxWorkspace()) {
                     _scheduleRestart("web workspace recovery", 1000);
-                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
+                    sendJsonReply(req, 503, "{\"error\":\"The ECU ran short of memory; restart it and retry\"}");
                     _finishConfigUpload();
                     return;
                 }
@@ -6179,7 +6184,7 @@ void WebServer::_setupRoutes() {
                 hwDoc.reset();
                 if (!restoreTxWorkspace()) {
                     _scheduleRestart("web workspace recovery", 1000);
-                    sendJsonReply(req, 503, "{\"error\":\"ECU could not restore its web workspace; reboot and retry\"}");
+                    sendJsonReply(req, 503, "{\"error\":\"The ECU ran short of memory; restart it and retry\"}");
                     _finishConfigUpload();
                     return;
                 }

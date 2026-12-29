@@ -35,6 +35,23 @@ function oilPressureTargetWarnings() {
              {url:'/safety.html#oil-loop-protection-'+index,label:'Open '+controllerChannelName(pump)+' low-pressure protection'}]}];
   });
 }
+// Gradual fuel reduction must act before the shutdown it is meant to avoid.
+// N1 and N2 have their own checks with the shaft limits.
+function lateFuelReductionWarnings(settings) {
+  const throttle=settings.throttle || {}, safety=settings.safety || {};
+  const hasTot=hasRegistryInput('tot'),hasTit=hasRegistryInput('tit');
+  const tit=hasTit&&(Number(safety.egt_source || 0)===2||!hasTot);
+  return [
+    ['egt','Temperature',hasTot||hasTit,'c',!!hwCfg.safety?.overtemp,tit?safety.tit_limit_c:settings.engine?.tot_limit],
+    ['p1','Pressure 1',hasRegistryInput('p1_pressure'),'bar',!!safety.p1_trip_enabled,safety.p1_trip_bar],
+    ['p2','Pressure 2',hasRegistryInput('p2_pressure'),'bar',!!safety.p2_trip_enabled,safety.p2_trip_bar],
+    ['torque','Torque',hasRegistryInput('torque'),'nm',!!safety.torque_trip_enabled,safety.torque_trip_nm]
+  ].filter(([id,,fitted,unit,shutdown,limit])=>{
+    const start=Number(throttle[`pullback_${id}_soft_${unit}`]),full=Number(throttle[`pullback_${id}_hard_${unit}`]);
+    return fitted&&shutdown&&throttle['pullback_'+id]&&Number(limit)>0&&(start>=Number(limit)||full>Number(limit));
+  }).map(([id,name])=>({key:`warn-${id}-pullback-trip`,
+    msg:`${name} fuel reduction starts or reaches its full effect too late: the shutdown limit comes first. Set both reduction points below the shutdown limit.`}));
+}
 function preStartTemperatureWarning(settings) {
   if (!hwCfg.safety?.hot_start) return null;
   const hasTot=hasRegistryInput('tot'),hasTit=hasRegistryInput('tit');
@@ -65,6 +82,8 @@ const INLINE_WARNING_DESTINATIONS = {
   'warn-standby-oil-output':'#cf-so_fp', 'warn-standby-oil-device':'#cf-so_oid',
   'warn-standby-oil-loop':'/controllers.html#controller-overview',
   'warn-ab-main-fuel-floor':'#cf-ab_mo', 'warn-n2-pullback-trip':'/safety.html#cf-pb_n2e',
+  'warn-egt-pullback-trip':'/safety.html#cf-pb_egte', 'warn-p1-pullback-trip':'/safety.html#cf-pb_p1e',
+  'warn-p2-pullback-trip':'/safety.html#cf-pb_p2e', 'warn-torque-pullback-trip':'/safety.html#cf-pb_tqe',
   'warn-n2-governor-trip':'#controller-overview', 'warn-n2-cluster-trip':'/system.html#cf-cl_n2',
   'warn-prestart-egt-limit':'/safety.html#cf-sf_hs', 'warn-tot-zero':'/safety.html#cf-tot_limit',
   'warn-tit-zero':'/safety.html#cf-sf_tit', 'warn-oil-zero':'/safety.html#oil-pressure-protection'
@@ -136,7 +155,7 @@ function runValidation() {
       ? 'the hard N1 shutdown limit'
       : 'Maximum N1 Speed';
     warnings.push({section:'Engine Protection Limits', key:'warn-n1-pullback-trip',
-      msg:`⚠ N1 pullback starts or reaches full authority at/above ${n1LimitLabel}. Set both pullback points below that limit.`});
+      msg:`⚠ N1 pullback starts or reaches full effect at/above ${n1LimitLabel}. Set both pullback points below that limit.`});
   }
 
   const governorTargetNow = fv('gv_tr');
@@ -197,7 +216,7 @@ function runValidation() {
     if (pbEnabled && ((pbSoft > 0 && pbSoft >= n2RpmLimit) ||
                       (pbFull > 0 && pbFull >= n2RpmLimit))) {
       warnings.push({section:'Engine Protection Limits', key:'warn-n2-pullback-trip',
-        msg:'⚠ N2 pullback starts or reaches full authority at/above the hard N2 shutdown limit. Set both pullback points below the trip.'});
+        msg:'⚠ N2 pullback starts or reaches full effect at/above the hard N2 shutdown limit. Set both pullback points below the trip.'});
     }
     const govTarget = fv('gv_tr'), govBand = fv('gv_bd') || 0;
     if (hwCfg.controllers?.governor && govTarget > 0 && govTarget + govBand >= n2RpmLimit) {
@@ -244,6 +263,18 @@ function runValidation() {
       startup_egt_dwell_enabled:checked('sf_sd_en',currentStartup.startup_egt_dwell_enabled),
       startup_egt_limit_c:canonical('sf_st'),startup_egt_dwell_c:canonical('sf_sd')}}});
   if(inlineTemperatureWarning)warnings.push({targetId:'protection-egt',key:'warn-prestart-egt-limit',msg:inlineTemperatureWarning.msg});
+  const reduction={};
+  for (const [id,key,unit] of [['egt','egt','c'],['p1','p1','bar'],['p2','p2','bar'],['torque','tq','nm']]) {
+    reduction['pullback_'+id]=checked(`pb_${key}e_on`,cfg.throttle?.['pullback_'+id]);
+    reduction[`pullback_${id}_soft_${unit}`]=canonical(`pb_${key}s`);
+    reduction[`pullback_${id}_hard_${unit}`]=canonical(`pb_${key}h`);
+  }
+  lateFuelReductionWarnings({engine:{tot_limit:totLimitCanonical ?? cfg.engine?.tot_limit},throttle:reduction,
+    safety:{egt_source:egtSourceVal,tit_limit_c:titLimitCanonical ?? cfg.safety?.tit_limit_c,
+      p1_trip_enabled:checked('sf_p1en',cfg.safety?.p1_trip_enabled),p1_trip_bar:canonical('sf_p1t'),
+      p2_trip_enabled:checked('sf_p2en',cfg.safety?.p2_trip_enabled),p2_trip_bar:canonical('sf_p2t'),
+      torque_trip_enabled:checked('sf_tqen',cfg.safety?.torque_trip_enabled),torque_trip_nm:canonical('sf_tqt')}})
+    .forEach(w=>warnings.push({section:'Engine Protection Limits',key:w.key,msg:'⚠ '+w.msg}));
   if (hwCfg.safety?.overtemp && effectiveEgt === 1 && totLimitCanonical !== undefined && Math.abs(totLimitCanonical) < 0.001) {
     warnings.push({
       section: 'Engine Protection Limits',
@@ -495,7 +526,7 @@ async function validateBeforeSave(cfg) {
     const pbN2Full = Number(gv(cfg, 'throttle', 'pullback_n2_hard_rpm') || 0);
     if (pbN2Enabled && ((pbN2Soft > 0 && pbN2Soft >= n2RpmLimit) ||
                         (pbN2Full > 0 && pbN2Full >= n2RpmLimit)))
-      warns.push('N2 pullback should begin and reach full authority below Maximum N2 Speed (' + n2RpmLimit + ' RPM), otherwise the hard shutdown can occur before gradual reduction is effective.');
+      warns.push('N2 pullback should begin and reach full effect below Maximum N2 Speed (' + n2RpmLimit + ' RPM), otherwise the hard shutdown can occur before gradual reduction is effective.');
     const governorTarget = Number(gv(cfg, 'governor', 'target_rpm') || 0);
     const governorBand = Number(gv(cfg, 'governor', 'band_rpm') || 0);
     if (hwCfg.controllers?.governor && governorTarget > 0 && governorTarget + governorBand >= n2RpmLimit)
@@ -515,7 +546,7 @@ async function validateBeforeSave(cfg) {
     const consequence = hwCfg.safety?.overspeed
       ? 'the hard shutdown can occur before gradual reduction is effective'
       : 'gradual reduction cannot finish before the configured maximum';
-    warns.push('N1 pullback should begin and reach full authority below Maximum N1 Speed (' + rpmLimit + ' RPM), otherwise ' + consequence + '.');
+    warns.push('N1 pullback should begin and reach full effect below Maximum N1 Speed (' + rpmLimit + ' RPM), otherwise ' + consequence + '.');
   }
   const governorTarget = Number(gv(cfg, 'governor', 'target_rpm') || 0);
   if (hwCfg.controllers?.governor && hasN2 && governorTarget <= 0)
@@ -559,6 +590,7 @@ async function validateBeforeSave(cfg) {
                        hasTotHw ? 'TOT' : (hasTitHw ? 'TIT' : 'EGT');
   if (Number(primaryLimit)>0 && totMargin !== undefined && totMargin >= primaryLimit)
     errors.push('EGT Soft Margin (' + totMargin + '°) must be less than selected ' + primaryLabel + ' limit (' + primaryLimit + '°).');
+  warns.push(...lateFuelReductionWarnings(cfg).map(w=>w.msg));
   const temperatureWarning=preStartTemperatureWarning(cfg);
   if(temperatureWarning)warns.push(temperatureWarning.msg);
 

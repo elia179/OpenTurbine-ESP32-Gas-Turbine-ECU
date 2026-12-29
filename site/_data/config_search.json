@@ -255,7 +255,7 @@
     "title": "Full N1 Throttle Reduction",
     "context": "Setting · Gradual Fuel Limit Protection",
     "url": "/user-guide/#field-pb_n1h",
-    "text": "N1 speed where the gradual reduction reaches full authority. Hard shutdown protection remains separate."
+    "text": "N1 speed where the gradual reduction reaches its full effect. Hard shutdown protection remains separate."
   },
   {
     "title": "N1 Prediction Time (ms)",
@@ -285,7 +285,7 @@
     "title": "Full N2 Throttle Reduction",
     "context": "Setting · Gradual Fuel Limit Protection",
     "url": "/user-guide/#field-pb_n2h",
-    "text": "N2 speed where gradual reduction reaches full authority."
+    "text": "N2 speed where gradual reduction reaches its full effect."
   },
   {
     "title": "N2 Prediction Time (ms)",
@@ -315,7 +315,7 @@
     "title": "Full Temperature Reduction",
     "context": "Setting · Gradual Fuel Limit Protection",
     "url": "/user-guide/#field-pb_egth",
-    "text": "Temperature where gradual reduction reaches full authority."
+    "text": "Temperature where gradual reduction reaches its full effect."
   },
   {
     "title": "Temperature Prediction Time (ms)",
@@ -537,7 +537,7 @@
     "title": "Maximum Fuel Range Multiplier",
     "context": "Setting · Idle",
     "url": "/user-guide/#field-di_mx",
-    "text": "Allows the controller extra fuel authority above the configured maximum idle output."
+    "text": "Lets the controller add more fuel above the configured maximum idle output."
   },
   {
     "title": "Long-Term Correction Strength",
@@ -744,10 +744,10 @@
     "text": "Maximum relight time after a flameout. If combustion is not restored, ignition is cut and the engine shuts down. 0 uses the hard 30-second maximum; shorter configured values win."
   },
   {
-    "title": "ECU Loop Target Hz",
+    "title": "ECU Loop Target",
     "context": "Setting · ECU Runtime",
     "url": "/user-guide/#field-tm_lh",
-    "text": "Main control-loop target frequency. Default 400 Hz. Lower values reduce CPU use; higher values improve control granularity but increase load. Recommended range: 200-500 Hz. Takes effect after a reboot."
+    "text": "Main control-loop target frequency. Default 300 Hz. Choose a value the ECU can keep up with. Live loop metrics below show that. A very high target does not make sensors or servos react faster. Recommended range: 200-500 Hz. Takes effect after a reboot."
   },
   {
     "title": "N1 Warn RPM",
@@ -897,7 +897,7 @@
     "title": "Pump Command Source",
     "context": "Setting · Afterburner — Running",
     "url": "/user-guide/#field-ab_pcm",
-    "text": "Choose how AB pump flow is commanded while lit. Dedicated AB Input uses the analog, RC, PWM-duty, or registry/I2C AB command configured in Hardware."
+    "text": "Choose how AB pump flow is commanded while lit. Dedicated AB Input uses the analog, RC, PWM-duty, or I2C AB command configured in Hardware."
   },
   {
     "title": "Afterburner Fuel Pump Min %",

@@ -333,7 +333,7 @@ function enumNames(source, marker) {
     assert.match(mainSource, /configuredIgnitionOutputAvailable\(Config::relightOutputId, relightTarget\)/);
     assert.match(mainSource, /selected relight ignition output is not configured in Hardware/);
     assert.match(mainSource, /N2 overspeed safety is enabled but the hard N2 RPM limit is 0/);
-    assert.match(mainSource, /N2 gradual pullback starts or reaches full authority at\/above the hard N2 shutdown limit/);
+    assert.match(mainSource, /N2 gradual pullback starts or reaches its full effect at or above the hard N2 shutdown limit/);
     assert.match(mainSource, /Governor target plus no-correction band reaches the hard N2 shutdown limit/);
     assert.match(mainSource, /N2-based idle target is at\/above the hard N2 shutdown limit/);
     assert.match(mainSource, /Cluster N2 warning is at\/above the hard N2 shutdown limit/);
@@ -352,7 +352,7 @@ function enumNames(source, marker) {
       /Stored engine file has no settings object[^\n]*\n[\s\S]*?ed\.configStorageFault = true;\s*profileMatch = false;\s*return;/,
       'an incomplete stored file must inhibit START and remain available for recovery');
     assert.match(configSourceCpp, /return fmaxf\(relightMinRpm, minRpm\)/);
-    assert.match(mainSource, /Relight timeout is 0 - the ECU will use its hardcoded 30 second maximum", false/);
+    assert.match(mainSource, /Relight timeout is 0 - the ECU then stops trying after 30 seconds", false/);
     assert.match(mainSource, /START blocked: actuator tool active/);
     assert.match(mainSource, /Cannot start: an actuator test or prime tool is still active/);
     assert.match(mainSource, /auto checkAbActuatorBlockHardware = \[\&\]\(const char\* nm\)/);

@@ -600,6 +600,27 @@ section:has(> .dashboard-user-hidden:only-child){display:none!important}
   background: var(--red);
 }
 .gauge-bar-wrap.shutdown-limit-high::after { left: calc(90% - 1px); }
+/* Stripes mark the side of a limit that shuts the engine down. */
+.gauge-bar-wrap.shutdown-limit-high::before {
+  content: '';
+  left: 90%;
+  right: 0;
+}
+.gauge-bar-wrap.shutdown-limit-high::before,
+.sensor-limit-zone {
+  forced-color-adjust: none;
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: repeating-linear-gradient(135deg, var(--red) 0 2px, transparent 2px 5px) color-mix(in srgb, var(--red) 22%, transparent);
+  pointer-events: none;
+}
+.sensor-limit-zone[hidden] { display: none; }
+/* A healthy reading passes over a minimum, so keep its bar clearly visible. */
+.sensor-limit-zone.low { top: auto; height: 4px; background-color: var(--surface-2); }
+.sensor-limit-marker.advisory { background: var(--yellow); }
 
 /* ── Sparkline ──────────────────────────────────────────────── */
 .sparkline {
@@ -2314,7 +2335,7 @@ body.dashboard-awaiting-snapshot #adv-act-section {
 #dashboard-fullscreen-btn[hidden] { display:none!important; }
 
 .sensor-view-track .gauge-bar{forced-color-adjust:none}
-.sensor-limit-marker{forced-color-adjust:none;position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--red);transform:translateX(-1px);pointer-events:none}.sensor-limit-marker[hidden]{display:none}
+.sensor-limit-marker{forced-color-adjust:none;position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--red);transform:translateX(-1px);z-index:2;pointer-events:none}.sensor-limit-marker[hidden]{display:none}
 
 #fault-card.reduced-start-available { border-color:var(--yellow); background:rgba(180,130,0,.06); }
 #fault-card.reduced-start-available .fault-title { color:var(--yellow); }
@@ -2687,6 +2708,7 @@ html[data-dashboard-accents] body[data-page="dashboard"] #engine-grid .card {bac
 #engine-grid .card .peak-val {}
 #engine-grid .card .gauge-abs-label {font: .8rem var(--font-ui)}
 #engine-grid .card .gauge-bar-wrap {height:3px;margin-top:.4rem}
+#dashboard-content .card .gauge-bar-wrap.has-limit,#engine-grid .card .gauge-bar-wrap.has-limit {height:9px}
 #engine-grid .card .label {margin-bottom:.4rem}
 #adv-act-section .label,#actuator-output-cards .label {font:600 .94rem var(--font-ui);color:var(--text)}
 #adv-act-section .card,#actuator-output-cards .card {border-radius:12px}

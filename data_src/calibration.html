@@ -2943,7 +2943,7 @@ function flameThresholdAdvisory(thr, activeHigh = true) {
 }
 function saveMainFlameCondition(thr) {
   const registry = registryInputForPurpose('flame');
-  if (!registry) { alert('No canonical main flame input is fitted.'); return; }
+  if (!registry) { alert('No main flame sensor is fitted. Add one on Hardware.'); return; }
   const maxHysteresis = Math.max(0, Math.min(2047, 2 * Math.min(thr, 4095 - thr)));
   const hysteresisMv = document.getElementById('flame-hyst-direct').valueAsNumber;
   const hysteresis = Math.max(0, Math.min(maxHysteresis,
