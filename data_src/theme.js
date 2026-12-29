@@ -24,7 +24,8 @@
         sent++;
         open.push(request);
         next(500);
-        fetch(url, Object.assign({}, options, {signal:request.signal})).then(function(r) {
+        // In SHUTDOWN a second STOP also ends starter cooling, so the ECU must know a repeat.
+        fetch(sent>1&&url==='/api/stop'?url+'?repeat=1':url, Object.assign({}, options, {signal:request.signal})).then(function(r) {
           open.splice(open.indexOf(request),1);
           // A refusal counts only when no other request can still succeed.
           if(r.ok||!open.length)settle(resolve, r);

@@ -4455,7 +4455,9 @@ void WebServer::_setupRoutes() {
 
     // POST /api/stop
     _server.on("/api/stop", HTTP_POST, [](AsyncWebServerRequest* req) {
-        if (CommandQueue::pushEmergencyStop({ OTCommand::STOP })) {
+        // The pages repeat an unconfirmed STOP by themselves. A marked repeat stops
+        // a running engine, but does not count as a second press in SHUTDOWN.
+        if (CommandQueue::pushEmergencyStop({ OTCommand::STOP, 0.0f, req->hasParam("repeat") })) {
             sendJsonReply(req, 200, "{\"ok\":true}");
         } else {
             _sendCommandReject(req, 503, "STOP could not be queued");

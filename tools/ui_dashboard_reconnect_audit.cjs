@@ -149,7 +149,7 @@ const {chromium} = require('playwright');
         let message = '';
         window.alert = text => { message = text; };
         window.fetch = (url, options) => {
-          if (url !== '/api/stop') return realFetch(url, options);
+          if (new URL(url, location.href).pathname !== '/api/stop') return realFetch(url, options);
           attempts++;
           return new Promise((resolve, reject)=>{
             options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true});
@@ -179,7 +179,7 @@ const {chromium} = require('playwright');
       // A request that gets stuck: STOP is sent again on another one, START is not. Late ones are dropped.
       const stuck = await page.evaluate(async () => {
         const realFetch = window.fetch, realAlert = window.alert;
-        const seen = {stop:0, start:0, dropped:0}, messages = [];
+        const seen = {stop:0, start:0, dropped:0, marks:[]}, messages = [];
         const hang = options => new Promise((resolve, reject) => options.signal.addEventListener('abort', () => {
           seen.dropped++; reject(options.signal.reason);
         }, {once:true}));
@@ -189,20 +189,21 @@ const {chromium} = require('playwright');
           const path = new URL(url, location.href).pathname;
           if (path === '/api/start') { seen.start++; return hang(options); }
           if (path !== '/api/stop') return realFetch(url, options);
+          seen.marks.push(url.endsWith('?repeat=1'));
           return ++seen.stop % 2 ? hang(options) : Promise.resolve(answer());
         };
         try {
           const began = performance.now(), stop = await sendCmd('/api/stop'), took = performance.now() - began;
-          const afterStop = {...seen}, quiet = messages.length;
+          const afterStop = {...seen, marks:undefined}, quiet = messages.length;
           document.querySelector('.ot-nav [aria-label="Stop engine"]').onclick();
           await new Promise(done => setTimeout(done, 900));
-          const bar = {...seen}, barQuiet = messages.length;
+          const bar = {...seen, marks:seen.marks}, barQuiet = messages.length;
           const start = await sendCmd('/api/start');
           return {ok:stop.ok, quick:took < 1200, afterStop, quiet, bar, barQuiet, start:start.ok, starts:seen.start};
         } finally { window.fetch = realFetch; window.alert = realAlert; }
       });
-      assert.deepEqual(stuck, {ok:true, quick:true, afterStop:{stop:2, start:0, dropped:1}, quiet:0,
-        bar:{stop:4, start:0, dropped:2}, barQuiet:0, start:false, starts:1});
+      assert.deepEqual(stuck, {ok:true, quick:true, afterStop:{stop:2, start:0, dropped:1, marks:undefined}, quiet:0,
+        bar:{stop:4, start:0, dropped:2, marks:[false,true,false,true]}, barQuiet:0, start:false, starts:1});
       const pendingStart = await page.evaluate(async () => {
         const originalFetch = window.fetch;
         const originalAlert = window.alert;

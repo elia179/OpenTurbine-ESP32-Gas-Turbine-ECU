@@ -4111,9 +4111,10 @@ static void handleCommand(const OTPacket& pkt) {
             if (ed.mode == SysMode::RUNNING || ed.mode == SysMode::STARTUP) {
                 enterShutdown(commandSource(pkt));
             } else if (ed.mode == SysMode::SHUTDOWN) {
+                // An automatic repeat must not end starter cooling.
+                if (pkt.iParam) break;
                 cutCombustionAndStarterNow();
                 if (HardwareConfig::hasAfterburner) enterABShutdown();
-                // Already shutting down — do nothing
             } else if (standbyLike) {
                 // STOP is also the immediate escape from any timed/manual
                 // maintenance output. This includes FAULT, where tools remain

@@ -1951,6 +1951,10 @@ expect('operator input health uses the tested endpoint-window policy',
   hardware.includes('const bool operatorPot = ChannelRegistry::isOperatorPosition(c)') &&
   hardware.includes('OperatorAdc::healthy(raw, c.minValue, c.maxValue)') &&
   hardware.includes('OperatorAdc::position(value, ed.registryInputValue[i], ed.registryInputHealthy[i])'));
+expect('an automatic STOP repeat is marked and cannot end starter cooling in SHUTDOWN',
+  web.includes('OTCommand::STOP, 0.0f, req->hasParam("repeat")') &&
+  /ed\.mode == SysMode::SHUTDOWN\) \{\s*(?:\/\/[^\n]*\s*)*if \(pkt\.iParam\) break;\s*cutCombustionAndStarterNow\(\)/.test(main) &&
+  fs.readFileSync(path.join(root, 'data_src', 'theme.js'), 'utf8').includes("sent>1&&url==='/api/stop'?url+'?repeat=1':url"));
 expect('low-temperature ADC smoothing uses valid sample history and leaves raw counts available',
   hardware.includes('if (ChannelRegistry::isSlowAnalogTemperature(c))') &&
   hardware.includes('else if (g_registryInputFlags[i] & REG_INPUT_SLOW_ANALOG_TEMPERATURE)') &&
