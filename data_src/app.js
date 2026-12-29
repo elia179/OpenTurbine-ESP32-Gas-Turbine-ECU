@@ -2975,62 +2975,6 @@ function sendCmd(url, expectedEcu = '', failures = 0) {
     });
 }
 
-async function clearFault() {
-  if (!await OTDialog.confirm(
-      'Clear the latched ECU fault?\n\nOnly continue after the cause has been inspected. The ECU will re-check fitted hardware, sensors, interlocks, and start conditions before it can run again.',
-      {title:'Clear ECU fault', confirmLabel:'Clear fault'})) return;
-  const result = await fetch('/api/command', {
-    method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({cmd:'CLEAR_FAULT'}), signal:AbortSignal.timeout(2500)
-  }).then(async response => {
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok || body?.ok !== true) throw new Error(body?.error || body?.reason ||
-      (response.ok ? 'The response did not confirm the command. Check the live fault state.' : `HTTP ${response.status}`));
-    return body;
-  }).catch(error => {
-    alert(error instanceof TypeError || ['AbortError','TimeoutError'].includes(error.name)
-      ? 'Fault clear unconfirmed. Check the live fault state before trying again.'
-      : 'Fault clear: ' + error.message);
-    return null;
-  });
-  if (result) requestTelemetryNow();
-  return !!result;
-}
-
-function sendAbCmd(cmd) {
-  if (cmd === 'AB_STOP') return sendCmd('/api/ab-stop');
-  fetch('/api/command', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cmd })
-  })
-    .then(async r => {
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || d.ok === false) throw new Error(d.error || d.reason || ('HTTP ' + r.status));
-    })
-    .catch(e => alert('Afterburner command failed: ' + e.message));
-}
-
-// Clear all session peak values (max N1/N2/TOT/TIT/pressures/battery) — the
-// firmware command existed but had no web control, so a bench spike could
-// only be cleared by reboot or cluster command.
-async function resetPeaks() {
-  if (!await OTDialog.confirm('Reset all session peak values (max RPM, temperatures, pressures)?', {
-    title:'Reset session peaks', confirmLabel:'Reset peaks'
-  })) return;
-  fetch('/api/command', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cmd: 'RESET_PEAKS' })
-  })
-    .then(async r => {
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || d.ok === false) throw new Error(d.error || d.reason || ('HTTP ' + r.status));
-      requestTelemetryNow();
-    })
-    .catch(e => alert('Peak reset failed: ' + e.message));
-}
-
 // ── Boot: prime the dashboard, then continue bounded REST telemetry polling ─
 function initializeSharedDom() {
   applyUnitLabels();
