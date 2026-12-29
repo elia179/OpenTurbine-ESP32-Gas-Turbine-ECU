@@ -126,6 +126,7 @@ def main() -> int:
             ("startup_temperature_integration", [str(ROOT / "dev" / "host" / "startup_temperature_integration.cpp")], []),
             ("startup_temperature_behavior", [str(ROOT / "dev" / "host" / "startup_temperature_behavior.cpp")], []),
             ("operator_adc_behavior", [str(ROOT / "dev" / "host" / "operator_adc_behavior.cpp")], []),
+            ("captive_dns_behavior", [str(ROOT / "dev" / "host" / "captive_dns_behavior.cpp")], []),
             ("log_memory_behavior", [str(ROOT / "dev" / "host" / "log_memory_behavior.cpp")], []),
             ("psram_behavior", [str(ROOT / "dev" / "host" / "psram_behavior.cpp")], []),
             ("recent_event_log_behavior", [str(ROOT / "dev" / "host" / "recent_event_log_behavior.cpp")], []),

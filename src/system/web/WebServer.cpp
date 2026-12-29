@@ -45,7 +45,7 @@ extern AnalogLinearSensor g_sensorFuelFlow;
 #include <esp_app_desc.h>
 #include <esp_system.h>
 #include <ESPmDNS.h>
-#include <DNSServer.h>
+#include "CaptiveDns.h"
 #include <Arduino.h>
 #include <Update.h>
 #include <lwip/tcpip.h>
@@ -1648,7 +1648,6 @@ static bool _isHardwareDisplayPatch(JsonObjectConst patch, JsonObjectConst curre
 }
 
 static AsyncWebServer  _server(80);
-static DNSServer       _dns;                 // captive portal DNS
 static char s_setupEcuId[13] = {};
 
 static bool _configReadBusy() {
@@ -2224,7 +2223,6 @@ static void _startWiFi() {
     // is asynchronous, and starting AP mode while it is still stopping fails
     // netstack registration with ESP_ERR_WIFI_STOP_STATE (0x3014).  That leaves
     // ICMP alive but HTTP unavailable for roughly a TCP timeout after warm boot.
-    _dns.stop();
     MDNS.end();
     WiFi.persistent(false);
     WiFi.mode(WIFI_AP);
@@ -2270,8 +2268,8 @@ static void _startWiFi() {
 
     // Captive portal DNS — answers all DNS queries with our IP so phones
     // open the dashboard automatically when joining the AP.
-    _dns.start(53, "*", activeIp);
-    Serial.println("[WiFi] Captive portal DNS started");
+    Serial.println(CaptiveDns::start(activeIp) ? "[WiFi] Captive portal DNS started"
+                                               : "[WiFi] Captive portal DNS unavailable");
 
     // mDNS is convenience only. A Classic carrying a named PCB profile needs
     // that heap for deterministic page/config streaming; the captive portal
@@ -6374,7 +6372,6 @@ static void _rescueNetworkMemory(uint32_t now) {
 }
 
 void WebServer::tick() {
-    _dns.processNextRequest();
     _rescueNetworkMemory(millis());
     {
         static unsigned long lastTcpMaintenanceMs = 0;

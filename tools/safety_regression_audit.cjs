@@ -1730,6 +1730,9 @@ expect('abandoned large read responses cannot strand same-tab page navigation',
   web.includes('A new same-tab read must supersede that response') &&
   web.includes('const bool uploadInProgress = g_webRxOwner && !g_webRxResponseLease &&') &&
   web.includes('g_webRxOwner = req;'));
+expect('captive DNS answers on the network task and can never block it',
+  !/#include <(DNSServer|AsyncUDP)\.h>/.test(web) && web.includes('CaptiveDns::start(activeIp)') &&
+  !/xQueue|xSemaphore|malloc\(|portMAX_DELAY/.test(fs.readFileSync(path.join(root, 'src/system/web/CaptiveDns.cpp'), 'utf8')));
 expect('session logging keeps usable target-aware filesystem headroom',
   sessionLogger.includes('LittleFS.totalBytes() / 8U') &&
   sessionLogger.includes('SESSION_MIN_RESERVE_BYTES = 32 * 1024') &&
