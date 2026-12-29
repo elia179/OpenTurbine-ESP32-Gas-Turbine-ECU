@@ -3559,8 +3559,7 @@ static void continueABArming() {
             setABReason("WAITING FOR EGT TO COOL");
             return;
         }
-        if (g_blkABCheckReady.minThrottle > 0.0f &&
-            ed.throttleDemand < g_blkABCheckReady.minThrottle) {
+        if (g_blkABCheckReady.throttleTooLow(ed)) {
             setABReason("WAITING FOR MINIMUM THROTTLE");
             return;
         }

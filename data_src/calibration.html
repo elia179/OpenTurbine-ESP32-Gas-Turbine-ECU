@@ -1146,7 +1146,7 @@ function showRunningNote() {
   button.textContent = on ? 'Turn off' : 'Allow live tuning';
   if (!on) liveCalibration = null;
   else if (!liveCalibration) {
-    liveCalibration = [];
+    liveCalibration = Object.assign([], {loading:true});
     window.OTReadJson('/api/data').then(data => { liveCalibration = data.live_calibration || []; showRunningNote(); })
       .catch(() => { liveCalibration = null; });
   }
@@ -1154,7 +1154,7 @@ function showRunningNote() {
   const names = [...registry?.inputs || [], ...(registry?.outputs || []).map(row => ({...row, id:'@' + row.id, name:(row.name || row.id) + ' current'}))]
     .filter(row => canCalibrateLive(row.id)).map(row => row.name || row.id);
   text.textContent = names.length ? 'Can be calibrated now: ' + names.join(', ') + '. Stop the engine for the others, because its control uses them.'
-    : 'Stop the engine to save a calibration.' + (on ? ' Its control uses every sensor here.'
+    : 'Stop the engine to save a calibration.' + (on ? liveCalibration?.loading ? '' : ' Its control uses every sensor here.'
       : running ? ' Sensors that its control does not use can be calibrated with live tuning.' : '');
 }
 async function saveChannelCalibration(patch, source, settings, ecu, boot) {

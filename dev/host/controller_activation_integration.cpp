@@ -11,6 +11,7 @@ using std::min;
 #include "../../src/engine/sequencer/SequenceEngine.h"
 #include "../../src/engine/sequencer/blocks/ABFlameConfirm.h"
 #include "../../src/engine/sequencer/blocks/StarterSpin.h"
+#include "../../src/engine/sequencer/blocks/ABCheckReady.h"
 
 // Minimal storage/bindings; all demand and lifecycle logic below is production code.
 EngineData& EngineData::instance() { static EngineData ed; return ed; }
@@ -563,7 +564,19 @@ int main() {
     // Afterburner ignition adds to main fuel; it does not take the output.
     assert(!RulesEngine::sequenceBlockConflict("ABIgnite"));
     assert(RulesEngine::sequenceBlockConflict("FuelPumpIdle"));
-    Config::rules[1].actuator = RulesEngine::AB_PUMP;
+    {
+        // A throttle-triggered afterburner may light while that controller owns main fuel.
+        ABCheckReady ready;
+        ready.minN1 = 0; ready.minThrottle = .8f;
+        const float fuel = ed.throttleDemand;
+        ed.throttleDemand = 0;
+        assert(ready.tick() == BlockResult::Complete);
+        Config::rules[1].actuator = RulesEngine::AB_PUMP;
+        assert(ready.tick() == BlockResult::Abort);
+        ed.throttleDemand = .9f;
+        assert(ready.tick() == BlockResult::Complete);
+        ed.throttleDemand = fuel;
+    }
     assert(RulesEngine::sequenceBlockConflict("ABIgnite"));
     Config::rules[1].actuator = RulesEngine::THROTTLE;
     RulesEngine::evaluate();near(ed.throttleDemand,.4f);
