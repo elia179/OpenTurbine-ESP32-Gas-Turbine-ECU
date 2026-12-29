@@ -1721,6 +1721,8 @@ public:
             (_configReadBusy() || _maintenanceUploadInProgress() ||
              !g_webTxStorage || _freeDataHeap() < minimumData || _largestDataBlock() < minimumDataBlock ||
              ESP.getFreeHeap() < minimumHeap || ESP.getMaxAllocHeap() < minimumBlock)) {
+            Serial.printf("[T] %lu REFUSED %s cfg=%d maint=%d tx=%d heap=%u block=%u total=%u max=%u\n", (unsigned long)millis(), request->url().c_str(),
+                _configReadBusy(), _maintenanceUploadInProgress(), g_webTxStorage != nullptr, (unsigned)_freeDataHeap(), (unsigned)_largestDataBlock(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
             // The parser and AsyncTCP still own this request on the receive stack.
             // Defer the disconnect so both can return before the request is freed.
             request->dropResponseAfterReceive();
@@ -4255,6 +4257,9 @@ void WebServer::_setupRoutes() {
     // the Classic can sustain a 3 Hz HTTP request path without large
     // transient response allocations.
     _server.on("/api/telemetry", HTTP_GET, [](AsyncWebServerRequest* req) {
+        static uint32_t lastT = 0; const uint32_t nowT = millis();
+        if (nowT - lastT > 600) Serial.printf("[T] %lu telemetry gap=%lu\n", (unsigned long)nowT, (unsigned long)(nowT - lastT));
+        lastT = nowT;
         size_t n = _buildCompactTelemetry(
             g_webTxBuf, sizeof(g_webTxBuf), s_restTelemetryDoc);
         if (n >= sizeof(g_webTxBuf)) {
@@ -6381,8 +6386,13 @@ void WebServer::tick() {
         if (_isStandbyLike(EngineData::instance().mode) && !_hwRebootPending &&
             !_maintenanceUploadInProgress() && !_outputsActiveForOta() &&
             _beginStorageWriteWindow()) {
+            const uint32_t t0 = millis();
             FlightRecorder::runEviction();
+            const uint32_t t1 = millis();
             SessionLogger::drainQueue();
+            const uint32_t t2 = millis();
+            if (t2 - t0 >= 15) Serial.printf("[T] %lu events=%lu run=%lu heap=%u block=%u q=%u\n", (unsigned long)t0,
+                (unsigned long)(t1-t0), (unsigned long)(t2-t1), (unsigned)_freeDataHeap(), (unsigned)_largestDataBlock(), (unsigned)SessionLogger::queuedRows());
             if (Config::deferredSaveDue()) {
 #if defined(OT_PLATFORM_ESP32)
                 // Lend the idle receive workspace on Classic so a slow
