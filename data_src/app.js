@@ -3038,6 +3038,7 @@ function setDashboardSnapshotLoading(loading) {
     if (stop) stop.disabled = false;
   }
 }
+let _uncalibratedInputs = [];
 async function loadDashboardSnapshot(attempt = 0) {
   if (!isDashboardPage() || document.hidden) return false;
   if (_dashboardSnapshotRequest) return _dashboardSnapshotRequest;
@@ -3070,6 +3071,9 @@ async function loadDashboardSnapshot(attempt = 0) {
       retry(); return false;
     }
     _dashboardSnapshotEcu = response.headers.get('X-OpenTurbine-ECU') || '';
+    // Without a calibrated range the ECU takes a reading at the very end as a lost signal.
+    _uncalibratedInputs = data.registry_inputs.filter(row => row.role === 'operator' && ['throttle','idle'].includes(row.purpose) &&
+      [1,9].includes(row.driver) && row.min <= 0 && row.max >= 4095).map(row => row.name || row.id);
     applyData(data);
     return true;
   } catch (_) {

@@ -845,7 +845,9 @@ function renderStartChecks(changed = false) {
     : '';
   box.innerHTML = '<div class="start-confirm-checks-title">Live ECU start checks</div>' +
     rows.map(([name, value]) => `<div class="start-confirm-checks-row"><span>${escapeHtmlText(name)}</span><span>${value}</span></div>`).join('') +
-    limitedNote + '<div class="start-confirm-checks-note">' +
+    limitedNote + (_uncalibratedInputs.length ? '<div class="start-confirm-checks-note" style="color:var(--yellow)"><strong>Not calibrated: ' +
+      escapeHtmlText(_uncalibratedInputs.join(', ')) + '.</strong> At full travel this can read as a lost signal, which can cut the fuel. ' +
+      '<a href="/calibration.html">Calibrate it first</a>.</div>' : '') + '<div class="start-confirm-checks-note">' +
     (changed ? '<strong>Start conditions changed. Review and confirm again.</strong>' : 'Live state is checked again when you confirm.') + '</div>';
 }
 function confirmStart() {

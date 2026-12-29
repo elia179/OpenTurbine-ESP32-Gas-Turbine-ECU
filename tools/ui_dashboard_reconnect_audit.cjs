@@ -176,6 +176,22 @@ const {chromium} = require('playwright');
         } finally { window.fetch = realFetch; window.alert = realAlert; }
       });
       assert.deepEqual(refused, {seen:{stop:3, start:1}, stop:true, start:false, afterStop:0});
+      // START warns about an analog throttle that still has the full raw range, and only then.
+      const calibrationNote = await page.evaluate(async () => {
+        const realFetch = window.fetch, notes = [];
+        const data = await (await realFetch('/api/data')).json();
+        for (const row of [{driver:1,min:0,max:4095}, {driver:1,min:82,max:4054}, {driver:3,min:1000,max:2000}]) {
+          const registry_inputs = [{id:'operator_throttle',name:'Hand <b>lever</b>',role:'operator',purpose:'throttle',...row}];
+          window.fetch = (url, options) => url === '/api/data' ? Promise.resolve(new Response(JSON.stringify({...data, registry_inputs}))) : realFetch(url, options);
+          try { await loadDashboardSnapshot(); } finally { window.fetch = realFetch; }
+          renderStartChecks();
+          const box = document.getElementById('start-confirm-checks');
+          notes.push([/Not calibrated: Hand <b>lever<\/b>\./.test(box.textContent), !!box.querySelector('a[href="/calibration.html"]')]);
+        }
+        await loadDashboardSnapshot();
+        return notes;
+      });
+      assert.deepEqual(calibrationNote, [[true,true],[false,false],[false,false]]);
       // A request that gets stuck: STOP is sent again on another one, START is not. Late ones are dropped.
       const stuck = await page.evaluate(async () => {
         const realFetch = window.fetch, realAlert = window.alert;

@@ -215,7 +215,7 @@ Potentiometer end 2 -> GND
 Potentiometer wiper -> configured ADC1 pin
 ```
 
-A value around 10 kΩ is commonly practical. Check noise and current on the actual installation, then capture both endpoints on **Calibration**.
+A value around 10 kΩ is commonly practical. Check noise and current on the actual installation, then capture both endpoints on **Calibration** before the first run. An input that still has the full 0–4095 range treats a reading at the very end as a lost signal, which can cut the fuel. START shows a warning until it is calibrated.
 
 ### Pulsed throttle or idle input
 
