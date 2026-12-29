@@ -3085,7 +3085,7 @@ async function loadDashboardSnapshot(attempt = 0) {
   _dashboardSnapshotRequest = (async () => {
   try {
     const response = await fetch('/api/data', {
-      cache:'no-store', headers:{'X-OpenTurbine-Dashboard':'1'}, signal:AbortSignal.timeout(10000)
+      cache:'no-store', signal:AbortSignal.timeout(10000)
     });
     if (!response.ok) {
       const retrySeconds = Number(response.headers.get('Retry-After')) || 0;

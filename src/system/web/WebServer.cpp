@@ -3451,22 +3451,6 @@ void WebServer::_setupRoutes() {
     // GET /api/data — live snapshot. Uses g_webTxBuf (static) to avoid a 6 KB stack
     // allocation inside the async TCP task callback (task stack is ~8 KB).
     _server.on("/api/data", HTTP_GET, [](AsyncWebServerRequest* req) {
-        // A normal dashboard takes one full snapshot and then polls compact
-        // telemetry. Stagger simultaneous browser bootstraps during control.
-        if (req->hasHeader("X-OpenTurbine-Dashboard")) {
-            static uint32_t lastDashboardSnapshot = 0;
-            const uint32_t now = millis();
-            if (lastDashboardSnapshot && now - lastDashboardSnapshot < 1500 &&
-                (!_isStandbyLike(EngineData::instance().mode) || _outputsActiveForOta())) {
-                auto* response = req->beginResponse(503, "application/json",
-                    "{\"error\":\"Dashboard snapshot busy; retry shortly\"}");
-                response->addHeader("Retry-After", "1");
-                _finalizeJsonResponse(response);
-                req->send(response);
-                return;
-            }
-            lastDashboardSnapshot = now;
-        }
 #if defined(OT_PLATFORM_ESP32S3)
         JsonWorkspaceAllocator workspace(g_webTxBuf, sizeof(g_webTxBuf), _allowSnapshotAllocation);
         JsonDocument doc(&workspace);

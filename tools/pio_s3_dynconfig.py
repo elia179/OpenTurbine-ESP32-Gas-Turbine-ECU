@@ -339,7 +339,7 @@ def patch_async_webserver_header_retention(env):
     if (retainHeader) {
       _headers.emplace_back(std::move(header));
     }"""
-    retain_needed = """    // Parsed Host, Content-Type/Length, auth, Upgrade and Accept
+    retain_without_probe = """    // Parsed Host, Content-Type/Length, auth, Upgrade and Accept
     // already live in dedicated request members. Preserve only headers queried
     // later by the cache, SSE, or CORS code used by this firmware.
     const bool retainHeader =
@@ -350,11 +350,26 @@ def patch_async_webserver_header_retention(env):
     if (retainHeader) {
       _headers.emplace_back(std::move(header));
     }"""
+    retain_needed = """    // Parsed Host, Content-Type/Length, auth, Upgrade and Accept
+    // already live in dedicated request members. Preserve only headers queried
+    // later by the cache, SSE, CORS or captive portal code used by this firmware.
+    const bool retainHeader =
+      name.equalsIgnoreCase("If-None-Match") ||
+      name.equalsIgnoreCase("If-Modified-Since") ||
+      name.equalsIgnoreCase("Last-Event-ID") ||
+      name.equalsIgnoreCase("Origin") ||
+      // Apple's connectivity probe is told apart from its sign-in window.
+      (name.equalsIgnoreCase("User-Agent") && value.startsWith("CaptiveNetworkSupport"));
+    if (retainHeader) {
+      _headers.emplace_back(std::move(header));
+    }"""
     # The replacement itself contains ``_headers.emplace_back``. Check for the
     # complete patched form first; otherwise every PlatformIO invocation wraps
     # the already-patched line in another copy and produces a different image.
     if retain_needed in text:
         pass
+    elif retain_without_probe in text:
+        text = text.replace(retain_without_probe, retain_needed, 1)
     elif retain_previous in text:
         text = text.replace(retain_previous, retain_needed, 1)
     elif retain_all in text:

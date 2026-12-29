@@ -1733,6 +1733,9 @@ expect('abandoned large read responses cannot strand same-tab page navigation',
 expect('captive DNS answers on the network task and can never block it',
   !/#include <(DNSServer|AsyncUDP)\.h>/.test(web) && web.includes('CaptiveDns::start(activeIp)') &&
   !/xQueue|xSemaphore|malloc\(|portMAX_DELAY/.test(fs.readFileSync(path.join(root, 'src/system/web/CaptiveDns.cpp'), 'utf8')));
+const keptHeaders = read('tools/pio_s3_dynconfig.py').split('retain_needed = """')[1].split('"""')[0];
+expect('every request header that the firmware reads survives the header filter',
+  [...web.matchAll(/(?:hasHeader|req->header|getHeader)\("([^"]+)"/g)].every(([, name]) => keptHeaders.includes(`"${name}"`)));
 expect('the iPhone sign-in window gets the portal page, only its background check gets Success',
   web.includes("if (!isAppleProbe(req)) s_portalSeen =") && web.includes('shift < 32 && isAppleProbe(req)') &&
   read('src/system/web/PortalPage.h').length < 4096);
