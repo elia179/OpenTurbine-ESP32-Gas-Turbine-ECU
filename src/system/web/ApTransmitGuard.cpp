@@ -8,6 +8,17 @@
 #include <lwip/netif.h>
 #include <lwip/tcpip.h>
 
+// The Arduino core lets the driver take 32 receive and 32 transmit buffers of
+// 1.6 KB each from the heap. Under heavy traffic that leaves almost nothing for
+// the rest of the ECU, and a driver that runs out of memory can stop sending.
+extern "C" esp_err_t __real_esp_wifi_init(const wifi_init_config_t* config);
+extern "C" esp_err_t __wrap_esp_wifi_init(const wifi_init_config_t* config) {
+    wifi_init_config_t bounded = *config;
+    if (bounded.dynamic_rx_buf_num > 12) bounded.dynamic_rx_buf_num = 12;
+    if (bounded.dynamic_tx_buf_num > 16) bounded.dynamic_tx_buf_num = 16;
+    return __real_esp_wifi_init(&bounded);
+}
+
 // Changed by the network task under the lwIP lock, read by the web task.
 static volatile uint32_t s_accepted = 0;
 static volatile uint32_t s_refused = 0;
