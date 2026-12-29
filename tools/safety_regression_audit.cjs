@@ -1955,6 +1955,9 @@ expect('an automatic STOP repeat is marked and cannot end starter cooling in SHU
   web.includes('OTCommand::STOP, 0.0f, req->hasParam("repeat")') &&
   /ed\.mode == SysMode::SHUTDOWN\) \{\s*(?:\/\/[^\n]*\s*)*if \(pkt\.iParam\) break;\s*cutCombustionAndStarterNow\(\)/.test(main) &&
   fs.readFileSync(path.join(root, 'data_src', 'theme.js'), 'utf8').includes("sent>1&&url==='/api/stop'?url+'?repeat=1':url"));
+expect('one rejected operator sample keeps the last good position on GPIO and I2C inputs',
+  /operatorPot && !healthy &&\s*OperatorAdc::keepLast\(ed\.registryInputHealthy\[i\], now, ed\.registryInputSampleMs\[i\]\)\) continue;/.test(hardware) &&
+  fs.readFileSync(path.join(root, 'src/hal/i2c/I2CDeviceManager.h'), 'utf8').includes('!OperatorAdc::keepLast(_valid[i], millis(), _sampleMs[i])'));
 expect('low-temperature ADC smoothing uses valid sample history and leaves raw counts available',
   hardware.includes('if (ChannelRegistry::isSlowAnalogTemperature(c))') &&
   hardware.includes('else if (g_registryInputFlags[i] & REG_INPUT_SLOW_ANALOG_TEMPERATURE)') &&

@@ -29,6 +29,11 @@ int main() {
     for (int i = 0; i < 3; ++i) value = AnalogReading::smooth(90.0f, value, true, 0.6f);
     assert(value > 87.0f && value < 90.0f);
     assert(AnalogReading::smooth(-5.0f, value, false, 0.6f) == -5.0f);
+    using OperatorAdc::keepLast;
+    assert(keepLast(true, 1010, 1000) && keepLast(true, 1099, 1000));
+    assert(!keepLast(true, 1100, 1000));        // the signal stays bad
+    assert(!keepLast(false, 1010, 1000));       // was not healthy before
+    assert(keepLast(true, 5, 0xFFFFFFF0UL));    // millis rollover
     OperatorAdc::RequestHold hold;
     assert(!hold.update(false, false, 5));      // nothing accepted yet
     assert(!hold.update(true, true, 1000));     // a good sample needs no hold

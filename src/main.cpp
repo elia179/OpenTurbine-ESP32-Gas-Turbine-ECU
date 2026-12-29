@@ -2993,7 +2993,8 @@ static void checkABTrigger() {
     }
 
     static OperatorAdc::RequestHold _abHold;
-    if (_abHold.update(requestValid, analogRequest && _abConditionedTrigger, millis()))
+    // The throttle input already keeps its last good position.
+    if (_abHold.update(requestValid, hw.abTriggerSource == 3 && _abConditionedTrigger, millis()))
         requestValid = rawRequest = true;
 
     // Analogue command thresholds retain their separate request conditioning.

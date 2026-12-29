@@ -1186,6 +1186,8 @@ namespace Hardware {
                 const bool healthy = finite &&
                     (operatorPot ? OperatorAdc::healthy(raw, c.minValue, c.maxValue)
                                  : raw >= c.minValue && raw <= c.maxValue);
+                if (operatorPot && !healthy &&
+                    OperatorAdc::keepLast(ed.registryInputHealthy[i], now, ed.registryInputSampleMs[i])) continue;
                 if (healthy && !(g_registryInputFlags[i] & REG_INPUT_THRESHOLD_SWITCH)) {
                     if (operatorPot)
                         value = OperatorAdc::position(value, ed.registryInputValue[i], ed.registryInputHealthy[i]);
