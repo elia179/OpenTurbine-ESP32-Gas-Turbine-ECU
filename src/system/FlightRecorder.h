@@ -46,6 +46,7 @@ public:
     static void logFaultShutdown(const char* code);
     static void logAbort(const char* blockName, const char* reason);
     static void logConfigChange(const char* field, float oldVal, float newVal);
+    static void logWifiRestart(uint32_t count);
     static void logRelight(uint8_t attemptNum);
     static void logRunSummary();   // called automatically by shutdown handlers
 

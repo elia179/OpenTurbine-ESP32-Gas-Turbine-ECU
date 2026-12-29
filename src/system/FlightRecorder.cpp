@@ -346,6 +346,13 @@ void FlightRecorder::logConfigChange(const char* field, float oldVal, float newV
     _append(buf);
 }
 
+void FlightRecorder::logWifiRestart(uint32_t count) {
+    char buf[64];
+    snprintf(buf, sizeof(buf), "{\"t\":%lu,\"ev\":\"WIFI_RESTARTED\",\"count\":%lu}",
+             (unsigned long)_uptimeSec(), (unsigned long)count);
+    _append(buf);
+}
+
 void FlightRecorder::logRelight(uint8_t attemptNum) {
     char buf[256];
     int n = snprintf(buf, sizeof(buf),

@@ -45,6 +45,7 @@ extern AnalogLinearSensor g_sensorFuelFlow;
 #include <esp_app_desc.h>
 #include <esp_system.h>
 #include <ESPmDNS.h>
+#include "ApTransmitGuard.h"
 #include "CaptiveDns.h"
 #include <Arduino.h>
 #include <Update.h>
@@ -6373,6 +6374,7 @@ static void _rescueNetworkMemory(uint32_t now) {
 
 void WebServer::tick() {
     _rescueNetworkMemory(millis());
+    if (!_hwRebootPending) ApTransmitGuard::tick(millis());
     {
         static unsigned long lastTcpMaintenanceMs = 0;
         const unsigned long now = millis();
