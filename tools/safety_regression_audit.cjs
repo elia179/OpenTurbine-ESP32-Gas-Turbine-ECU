@@ -1733,6 +1733,9 @@ expect('abandoned large read responses cannot strand same-tab page navigation',
 expect('captive DNS answers on the network task and can never block it',
   !/#include <(DNSServer|AsyncUDP)\.h>/.test(web) && web.includes('CaptiveDns::start(activeIp)') &&
   !/xQueue|xSemaphore|malloc\(|portMAX_DELAY/.test(fs.readFileSync(path.join(root, 'src/system/web/CaptiveDns.cpp'), 'utf8')));
+expect('the iPhone sign-in window gets the portal page, only its background check gets Success',
+  web.includes("if (!isAppleProbe(req)) s_portalSeen =") && web.includes('shift < 32 && isAppleProbe(req)') &&
+  read('src/system/web/PortalPage.h').length < 4096);
 const transmitGuard = read('src/system/web/ApTransmitGuard.cpp');
 expect('a Wi-Fi driver that stops sending is restarted alone, never together with the ECU',
   web.includes('if (!_hwRebootPending) ApTransmitGuard::tick(millis());') &&

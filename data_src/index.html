@@ -929,7 +929,7 @@ function dismissCaptiveBanner() {
     const banner = document.getElementById('captive-banner');
     // Leaving the iOS sign-in window with Cancel drops the Wi-Fi.
     if (iosCna) document.getElementById('captive-text').textContent =
-      'You can use the ECU in this window. To use Safari, tap Done at the top first, then open 192.168.4.1. If it says Cancel, stay here, because Cancel disconnects the Wi-Fi.';
+      'You can use the ECU in this window. To use Safari, tap ✓ or Done at the top first, then open 192.168.4.1. If you see ✕ or Cancel, stay here, because it disconnects the Wi-Fi.';
     if (banner) banner.style.display = 'flex';
   }
 })();

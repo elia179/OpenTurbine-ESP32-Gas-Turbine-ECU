@@ -41,7 +41,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - The Dashboard repeats a STOP that the ECU could not receive for up to 2.5 seconds before it reports STOP as unconfirmed. Tools and Calibration repeat an OFF command in the same way.
 - On Hardware, click Status LED, MAVLink, I2C, SPI and similar rows to edit just that device.
 - On phones, tapping away from a field closes the keyboard and it stays closed. An iPhone no longer zooms in when you tap a field.
-- iPhone and iPad: tap **Done** in the window that opens by itself to keep the ECU Wi-Fi and use Safari. The pages no longer send you to Safari without that step.
+- The page that a phone opens by itself after joining the ECU Wi-Fi has a new look. On an iPhone or iPad, tap **✓** (**Done** on older versions) in that window to keep the ECU Wi-Fi and use Safari.
 - The commissioning checklist on the Dashboard opens by itself until the first setup step is saved.
 - Sequence shows a note when changes cannot be saved because the engine is active.
 - Saving settings on a classic ESP32 uses much less free memory, and a save that would run short is refused with nothing changed.

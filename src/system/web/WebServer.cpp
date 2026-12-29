@@ -47,6 +47,7 @@ extern AnalogLinearSensor g_sensorFuelFlow;
 #include <ESPmDNS.h>
 #include "ApTransmitGuard.h"
 #include "CaptiveDns.h"
+#include "PortalPage.h"
 #include <Arduino.h>
 #include <Update.h>
 #include <lwip/tcpip.h>
@@ -3357,31 +3358,17 @@ void WebServer::_setupRoutes() {
     //
     // iOS shows the page in its own sign-in window. Leaving that window with
     // Cancel drops the Wi-Fi. Once a phone has seen the page, its next probe is
-    // answered with what Apple expects: Cancel becomes Done and Wi-Fi stays.
+    // answered with what Apple expects: Cancel becomes Done, or a check mark on
+    // newer versions, and the Wi-Fi stays.
+    // The probe itself follows the redirect too, so only the window counts.
     static uint32_t s_portalSeen = 0;   // last address byte of four clients
+    static auto isAppleProbe = [](AsyncWebServerRequest* req) {
+        return req->header("User-Agent").startsWith("CaptiveNetworkSupport");
+    };
     auto sendPortalPage = [](AsyncWebServerRequest* req) {
-        s_portalSeen = (s_portalSeen << 8) | req->client()->remoteIP()[3];
-        String ip = WiFi.softAPIP().toString();
-        String html = F("<!DOCTYPE html><html><head><meta charset=utf-8>"
-            "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
-            "<title>OpenTurbine</title></head>"
-            "<body style=\"font-family:system-ui,-apple-system,sans-serif;background:#101012;"
-            "color:#eee;text-align:center;padding:2.2rem 1rem;margin:0\">"
-            "<h2 style=\"margin:.2rem 0 1rem\">OpenTurbine</h2>"
-            "<p><a href=\"http://");
-        html += ip;
-        html += F("/\" style=\"display:inline-block;padding:.85rem 1.5rem;background:#ee7620;"
-            "color:#fff;border-radius:8px;text-decoration:none;font-weight:700;font-size:1.05rem\">"
-            "Open Control Panel</a></p>"
-            "<p style=\"color:#888;font-size:.85rem;margin-top:1.4rem\">or type <b>");
-        html += ip;
-        html += F("</b> into your browser</p><p id=i hidden style=\"color:#ccc;line-height:1.5\">"
-            "iPhone and iPad: you can use it in this window. To use Safari, tap <b>Done</b> at the top first. "
-            "If it says <b>Cancel</b>, stay here: Cancel disconnects the Wi-Fi. Backup files need Safari.</p>"
-            // Moving to another address makes iOS probe again.
-            "<script>if(/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Mac/.test(navigator.userAgent)){"
-            "i.hidden=false;if(!location.search)setTimeout(function(){location.replace('/portal?ready')},800)}</script></body></html>");
-        auto* resp = req->beginResponse(200, "text/html", html);
+        if (!isAppleProbe(req)) s_portalSeen = (s_portalSeen << 8) | req->client()->remoteIP()[3];
+        auto* resp = req->beginResponse(200, "text/html",
+            reinterpret_cast<const uint8_t*>(PORTAL_PAGE), sizeof(PORTAL_PAGE) - 1);
         resp->addHeader("Cache-Control", "no-store");
         req->send(resp);
     };
@@ -3395,8 +3382,9 @@ void WebServer::_setupRoutes() {
         req->send(resp);
     };
     auto answerApple = [redirectToPortal](AsyncWebServerRequest* req) {
+        // The sign-in window loads the same address and must get the real page.
         const uint8_t client = req->client()->remoteIP()[3];
-        for (uint8_t shift = 0; shift < 32; shift += 8) {
+        for (uint8_t shift = 0; shift < 32 && isAppleProbe(req); shift += 8) {
             if (uint8_t(s_portalSeen >> shift) != client) continue;
             req->send(200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>");
             return;
