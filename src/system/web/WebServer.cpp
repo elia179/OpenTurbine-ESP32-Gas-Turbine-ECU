@@ -6062,8 +6062,9 @@ void WebServer::_setupRoutes() {
                 new (std::nothrow) JsonDocument());
             File stagedSettings = LittleFS.open(SETTINGS_STAGE, "r");
             const size_t uploadedSettingsLen = stagedSettings ? stagedSettings.size() : 0;
-            const bool settingsRead = stagedSettings && uploadedSettingsLen > 0 &&
-                uploadedSettingsLen < sizeof(g_webRxBuf);
+            // The parser streams this file, so only the writer's limit applies.
+            const bool settingsTooLarge = uploadedSettingsLen > Config::MAX_SETTINGS_BYTES;
+            const bool settingsRead = stagedSettings && uploadedSettingsLen > 0 && !settingsTooLarge;
             // Parse directly from the staged file so the idle 16 KiB receive
             // workspace can be released before ArduinoJson allocates its tree.
             // Reading into that workspace first left too little contiguous heap
@@ -6095,7 +6096,8 @@ void WebServer::_setupRoutes() {
                 }
                 JsonDocument errorDoc;
                 errorDoc["error"] = "settings section rejected";
-                if (!settingsRead) errorDoc["detail"] = "staged settings could not be read";
+                if (settingsTooLarge) errorDoc["detail"] = "the settings section is larger than 32 KB";
+                else if (!settingsRead) errorDoc["detail"] = "staged settings could not be read";
                 else if (settingsError != DeserializationError::Ok) errorDoc["detail"] = settingsError.c_str();
                 else if (settingsOverflowed) errorDoc["detail"] = "settings parser ran out of memory";
                 else errorDoc["detail"] = "one or more settings values are invalid";

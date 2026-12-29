@@ -522,7 +522,7 @@ bool Config::persistJsonCandidateReleasing(JsonDocument& doc, char*& outJson,
     const char* id = doc["profile_id"] | "";
     if (!id[0] || strcmp(id, HardwareConfig::profileId) != 0) return false;
     const size_t required = measureJson(doc);
-    if (required == 0 || required > 32768) return false;
+    if (required == 0 || required > MAX_SETTINGS_BYTES) return false;
 #if defined(OT_PLATFORM_ESP32) || defined(OT_PLATFORM_ESP32S3)
     // The web server owns two fixed transfer buffers already. Serialize into
     // its unused response buffer, release the complete merged ArduinoJson tree,

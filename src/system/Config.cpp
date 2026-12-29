@@ -1734,7 +1734,7 @@ bool Config::save(bool writeRuntimeHardware) {
 
 bool Config::saveStagedJsonCandidate(size_t settingsLen,
                                      bool writeRuntimeHardware) {
-    if (settingsLen == 0 || settingsLen > 32768) return false;
+    if (settingsLen == 0 || settingsLen > MAX_SETTINGS_BYTES) return false;
     return _saveSettingsJson(nullptr, settingsLen, writeRuntimeHardware);
 }
 

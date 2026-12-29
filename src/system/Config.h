@@ -620,6 +620,8 @@ public:
     // after releasing that buffer. Other targets implement these as no-ops.
     static DeserializationError loadStagedJsonCandidate(JsonDocument& doc);
     static void clearStagedJsonCandidate();
+    // Largest settings section that a save writes and a restore accepts.
+    static constexpr size_t MAX_SETTINGS_BYTES = 32768;
     // Full-engine restore has already range-validated the exact settings
     // object staged at /config_apply.tmp. Stream that object into the atomic
     // unified writer so Classic never has to rebuild a large JSON tree.
