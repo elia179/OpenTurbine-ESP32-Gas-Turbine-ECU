@@ -552,7 +552,8 @@ const server = http.createServer(async (req, res) => {
       theme: state.settings.ui_theme || 'carbon',
       dashboard_accents: state.settings.dashboard_accents === true
     });
-    if (req.method === 'GET' && url.pathname === '/api/config') return sendJson(res, 200, state.settings);
+    if (req.method === 'GET' && url.pathname === '/api/config')
+      return sendJson(res, 200, url.searchParams.has('changes') ? state.live_changes || [] : state.settings);
     if (req.method === 'GET' && url.pathname === '/api/hardware') {
       const hardware = clone(state.hardware);
       hardware._i2c_discovery = mockI2cDiscovery();
@@ -715,6 +716,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Node closes an idle connection after 5 s. A test that reuses it at that moment gets ECONNRESET.
+server.keepAliveTimeout = 120000;
 server.listen(port, host, () => {
   console.log(`OpenTurbine UI simulator listening on http://${host}:${port}`);
   console.log('Scenarios: POST /__sim/scenario/full, /minimal, /startup, /fault');

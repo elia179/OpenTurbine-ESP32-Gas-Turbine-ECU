@@ -854,6 +854,11 @@ document.addEventListener('ot-ready', () => {
   if (!/^[0-9a-f]{12}$/.test(settings.ecu) || hardware.ecu !== settings.ecu)
     throw new Error('Could not identify a single ECU for Calibration. Reload the page.');
   calibrationHardwareEcu = hardware.ecu;
+  // Live calibrations are stored after the stop; until then the ECU may answer with the stored ones.
+  for (const {live} of await window.OTReadJson('/api/config?changes=1').then(Array.from).catch(() => [])) {
+    const {id, direction, ...values} = live?.calibration || {};
+    Object.assign(hardware.value.channel_registry?.[direction === 'output' ? 'outputs' : 'inputs']?.find(row => row.id === id) || {}, values);
+  }
   return [settings.value, hardware.value];
 })().then(([c, hw]) => {
   cfg = c;
@@ -3237,7 +3242,8 @@ function patchHardware(patch, onOk, canSave, expectedBoot) {
     const current = await readCalibrationConfig('/api/hardware', expectedEcu);
     if (canSave && !await canSave()) return null;
     requireCalibrationEcu();
-    if(!OTConfigPatchChanged(current,patch))return {response:{ok:true},data:{ok:true,unchanged:true}};
+    // While running, the ECU may still answer with the stored values.
+    if(live.mode!=='RUNNING'&&!OTConfigPatchChanged(current,patch))return {response:{ok:true},data:{ok:true,unchanged:true}};
     const result = await saveChannelCalibration(patch, '', null, expectedEcu, expectedBoot);
     return {...result, expectedEcu};
   };

@@ -50,6 +50,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - A classic ESP32 no longer restarts when you save only these tuning values.
 - Hardware and Controllers are otherwise read-only while the engine is active. You can still open cards to look at them.
 - With live tuning on, Calibration can save sensors that the engine control does not use, such as fuel flow or thrust. It lists them. The others need a stopped engine.
+- A page opened or reloaded during the run shows the values changed in that run, also on a classic ESP32, which stores them after the stop.
 - Safety warns when a gradual fuel reduction for temperature, pressure or torque would start after the shutdown limit.
 - The Dashboard repeats a STOP that the ECU could not receive for up to 2.5 seconds before it reports STOP as unconfirmed. Tools and Calibration repeat an OFF command in the same way.
 - When Hardware cannot save yet, the save bar names the missing setting and opens it. A new thermocouple sensor has a button that opens the SPI bus.

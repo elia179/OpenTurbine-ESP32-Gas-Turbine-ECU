@@ -5044,12 +5044,26 @@ function configLockedBy(d) {
     : !!(d.config_locked ?? d.locked);
 }
 
+// OT_CONTROLLERS_ONLY_BEGIN
+function addLiveChange(c, hw, {live = {}, ...settings}) {
+  for (const [section, values] of Object.entries(settings)) c[section] = {...c[section], ...values};
+  for (const [rows, changes, id] of [[c.rules, live.rules, 'controller_id'], [hw.oil_loops, live.oil_loops, 'id']])
+    for (const change of changes || []) Object.assign(rows?.find(row => String(row[id]) === String(change[id])) || {}, change);
+}
+// OT_CONTROLLERS_ONLY_END
+
 document.addEventListener('ot-ready', () => {
 (async () => {
   // These are the ECU's two largest configuration documents and share one
   // bounded transfer buffer. Read them in order so an ordinary page open never
   // has to recover from an expected HTTP 409 collision.
-  return window.OTConfigEditor.load(['/api/config', '/api/hardware']);
+  const [c, hw] = await window.OTConfigEditor.load(['/api/config', '/api/hardware']);
+// OT_CONTROLLERS_ONLY_BEGIN
+  // Live changes are stored after the stop. Until then a classic ESP32 still
+  // answers with the stored settings, so put the changes of this run on top.
+  for (const change of await window.OTReadJson('/api/config?changes=1').then(Array.from).catch(() => [])) addLiveChange(c, hw, change);
+// OT_CONTROLLERS_ONLY_END
+  return [c, hw];
 })()
   .then(([c, hw]) => {
     cfg   = c;

@@ -3076,12 +3076,14 @@ function configLockedBy(d) {
     : !!(d.config_locked ?? d.locked);
 }
 
+
 document.addEventListener('ot-ready', () => {
 (async () => {
   // These are the ECU's two largest configuration documents and share one
   // bounded transfer buffer. Read them in order so an ordinary page open never
   // has to recover from an expected HTTP 409 collision.
-  return window.OTConfigEditor.load(['/api/config', '/api/hardware']);
+  const [c, hw] = await window.OTConfigEditor.load(['/api/config', '/api/hardware']);
+  return [c, hw];
 })()
   .then(([c, hw]) => {
     cfg   = c;

@@ -107,6 +107,30 @@ const {chromium} = require('playwright');
       afterburner:{lightup_pump_pct:35},
       live:{rules:[{controller_id:2, threshold:95}], oil_loops:[{id:'oil1', target_bar:3.4}]}});
     assert.equal(state.data.dev_mode, false, 'live tuning does not use Developer Mode');
+
+    // A classic ESP32 answers with the stored settings until the stop. A reload must still show the
+    // values of this run, and going back to the stored value must be a change that is sent.
+    const stored = JSON.parse(JSON.stringify(state.settings));
+    const older = {throttle:{ramp_up_ms:stored.throttle.ramp_up_ms + 100}, live:{rules:[{controller_id:1, output_max:.5}]}};
+    const newer = {throttle:{ramp_up_ms:stored.throttle.ramp_up_ms + 700},
+      live:{rules:[{controller_id:1, output_max:.7}], oil_loops:[{id:'oil1', target_bar:2.6}]}};
+    await page.route('**/api/config?changes=1', async route => route.fulfill({response:await route.fetch(), json:[older, newer]}));
+    await page.reload();
+    await page.locator('#lock-warn.live').waitFor();
+    assert.equal(Number(await ramp.inputValue()), newer.throttle.ramp_up_ms);
+    assert.equal(await full.inputValue(), '70');
+    assert.equal(Number(await page.locator('#oil-loop-controller-0 [onchange*="target_bar"]').inputValue()), 2.6);
+    assert.equal(await page.evaluate(() => _cfgDirty), false, 'nothing to save after the reload');
+    await change('#cf-th_ru', String(stored.throttle.ramp_up_ms));
+    await page.evaluate(() => { saveConfig(); });
+    const anyway = page.getByRole('button', {name:'Save anyway'}), confirm = page.locator('#save-recap-confirm-btn');
+    await anyway.or(confirm).filter({visible:true}).first().waitFor();
+    if (await anyway.isVisible()) await anyway.click();
+    await confirm.click();
+    await page.waitForFunction(() => !_cfgDirty && !_cfgSavePending);
+    assert.deepEqual((await (await page.request.get(base + '/__sim/state')).json()).last_config_patch,
+      {throttle:{ramp_up_ms:stored.throttle.ramp_up_ms}}, 'back to the stored value');
+    await page.unroute('**/api/config?changes=1');
     await mode({...RUNNING, mode:'SHUTDOWN', live_tuning:false});
     await page.locator('#lock-warn:not(.live)').waitFor();
     assert.equal(await page.locator(overview).count(), 0);
@@ -138,6 +162,12 @@ const {chromium} = require('playwright');
     await page.getByText('Applied live · saves when stopped').waitFor();
     assert.deepEqual((await (await page.request.get(base + '/__sim/state')).json()).last_config_patch,
       {live:{calibration:{id:'fuel_flow', pulses_per_unit:480}}});
+    await page.route('**/api/config?changes=1', async route => route.fulfill({response:await route.fetch(), json:[
+      {throttle:{ramp_up_ms:1}}, {live:{calibration:{id:'fuel_flow', pulses_per_unit:512}}}]}));
+    await page.reload();
+    await note.filter({hasText:'Can be calibrated now:'}).waitFor();
+    assert.equal(await page.evaluate(() => cfg.hardware.channel_registry.inputs.find(row => row.id === 'fuel_flow').pulses_per_unit), 512);
+    await page.unroute('**/api/config?changes=1');
     assert.equal(await calibrate('oil_pressure', {analog_zero_mv:400}), false, 'the oil control uses this sensor');
     assert.deepEqual([...new Set(refusals)], []);
     await mode({...STANDBY, live_tuning:false});

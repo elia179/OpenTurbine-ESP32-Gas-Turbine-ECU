@@ -194,6 +194,10 @@ static bool _runtimeTuningPatchAllowed(JsonObjectConst patch) {
 
 // Settings may change in RUNNING only after the user allowed it for this run,
 // or with Developer Mode.
+// Accepted live changes of one run, comma separated (network task only).
+static String s_liveChanges;
+static uint32_t s_liveChangesRun = 0;
+
 static bool _liveTuningOpen(const EngineData& ed) {
     return ed.mode == SysMode::RUNNING && (ed.devMode || ed.liveTuning);
 }
@@ -3788,7 +3792,15 @@ void WebServer::_setupRoutes() {
     // truncates a large JSON under AP heap pressure — serializeJson ignores
     // the stream's short writes — which the editor pages saw as
     // "Unterminated string in JSON".
+    // ?changes lists the live changes of this run. They reach the settings
+    // file only after the stop, and Classic reads the settings from that file.
     _server.on("/api/config", HTTP_GET, [](AsyncWebServerRequest* req) {
+        if (req->hasParam("changes")) {
+            const auto& ed = EngineData::instance();
+            const bool current = !_isStandbyLike(ed.mode) && s_liveChangesRun == ed.runStartMs && s_liveChanges.length();
+            sendJsonReply(req, 200, current ? ("[" + s_liveChanges + "]").c_str() : "[]");
+            return;
+        }
 #if defined(OT_PLATFORM_ESP32)
         size_t sectionOffset = 0;
         size_t sectionLen = 0;
@@ -4154,6 +4166,18 @@ void WebServer::_setupRoutes() {
                         ? "{\"ok\":false,\"error\":\"live tuning could not be queued safely; stop the turbine and save again\"}"
                         : "{\"ok\":false,\"error\":\"settings were valid but could not be written to storage\"}");
                 return;
+            }
+            if (activePatch) {
+                const uint32_t run = EngineData::instance().runStartMs;
+                if (s_liveChangesRun != run) s_liveChanges = String();
+                s_liveChangesRun = run;
+                // Newest last; the oldest changes make room when it is full.
+                while (s_liveChanges.length() && s_liveChanges.length() + candidateLen > 2048) {
+                    const int end = s_liveChanges.indexOf('\n');
+                    s_liveChanges = end < 0 ? String() : s_liveChanges.substring(end + 1);
+                }
+                if (s_liveChanges.length()) s_liveChanges += ",\n";
+                s_liveChanges += candidateJson;
             }
             FlightRecorder::logConfigChange("config.patch", 0, 0);
             if (restart) {
