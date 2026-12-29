@@ -827,9 +827,9 @@
   // opened to look at them, and controls drawn later are covered as well.
   window.OTLockControls = (root, locked, buttons = '') => {
     if (!root || !!root._otLock === !!locked) return;
-    const apply = () => root.querySelectorAll('input,select,textarea' + (buttons && ',' + buttons)).forEach(el => {
-      if (root._otLock) {
-        if (!el.disabled && !el.closest('[data-lock-keep]')) { el.disabled = true; el.dataset.otLocked = ''; }
+    const apply = root._otApplyLock = () => root.querySelectorAll('input,select,textarea' + (buttons && ',' + buttons)).forEach(el => {
+      if (root._otLock && !el.closest('[data-lock-keep],[data-applies-live]')) {
+        if (!el.disabled) { el.disabled = true; el.dataset.otLocked = ''; }
       } else if ('otLocked' in el.dataset) { el.disabled = false; delete el.dataset.otLocked; }
     });
     root._otLock?.disconnect();

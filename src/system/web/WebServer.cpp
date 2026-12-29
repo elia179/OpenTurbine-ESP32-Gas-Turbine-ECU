@@ -136,12 +136,13 @@ static bool _keyInList(const char* key, const char* const* allowed, size_t count
 }
 
 static bool _runtimeTuningPatchAllowed(JsonObjectConst patch) {
-    static const char* const throttleKeys[] = {"ramp_up_ms", "ramp_down_ms"};
+    static const char* const throttleKeys[] = {"ramp_up_ms", "ramp_down_ms", "idle_max_pct"};
+    static const char* const mainFuelKeys[] = {"controller_id", "output_min", "output_max"};
     static const char* const governorKeys[] = {
         "target_rpm", "band_rpm", "kp", "pitch_kp", "pitch_ramp_sec"
     };
     static const char* const idleKeys[] = {
-        "target_rpm", "target_pressure_bar", "ramp_up_ms", "ramp_down_ms",
+        "fixed_fuel_pct", "target_rpm", "target_pressure_bar", "ramp_up_ms", "ramp_down_ms",
         "deadband_rpm", "rpm_limit", "pressure_deadband_bar", "pressure_limit_bar",
         "max_multiplier", "i_gain", "i_max", "decel_enter_rpm", "decel_drop_pct",
         "lookahead_ms", "settle_band_rpm", "full_response_rpm", "trim_up_pct_s",
@@ -156,6 +157,8 @@ static bool _runtimeTuningPatchAllowed(JsonObjectConst patch) {
         size_t count = 0;
         if (!strcmp(name, "throttle")) {
             keys = throttleKeys; count = sizeof(throttleKeys) / sizeof(throttleKeys[0]);
+        } else if (!strcmp(name, "main_fuel")) {
+            keys = mainFuelKeys; count = sizeof(mainFuelKeys) / sizeof(mainFuelKeys[0]);
         } else if (!strcmp(name, "governor")) {
             keys = governorKeys; count = sizeof(governorKeys) / sizeof(governorKeys[0]);
         } else if (!strcmp(name, "dynamic_idle")) {
@@ -166,6 +169,32 @@ static bool _runtimeTuningPatchAllowed(JsonObjectConst patch) {
                 return false;
     }
     return patch.size() > 0;
+}
+
+// "main_fuel" changes the two fuel endpoints of one mapped Main Fuel controller
+// without replacing the controller list.
+static bool _mergeMainFuelTuning(JsonDocument& settings, JsonObjectConst patch) {
+    const JsonObjectConst change = patch["main_fuel"];
+    if (change.isNull()) return true;
+    const uint16_t id = change["controller_id"] | uint16_t(0);
+    const Config::Rule* active = Config::mainFuelMapping(id);
+    if (!active || !change["output_min"].is<float>() || !change["output_max"].is<float>())
+        return false;
+    const float low = change["output_min"], high = change["output_max"];
+    if (!(low >= 0.0f && high <= 1.0f && low < high)) return false;
+    // Older files have no controller IDs, but the stored order is the active order.
+    JsonObject rule = settings["rules"][active - Config::rules];
+    if (rule.isNull() || strcmp(rule["target"] | "", active->targetId) != 0 ||
+        (rule["controller_id"] | id) != id) return false;
+    rule["output_min"] = low;
+    rule["output_max"] = high;
+    return true;
+}
+
+// Settings may change in RUNNING only after the user allowed it for this run,
+// or with Developer Mode.
+static bool _liveTuningOpen(const EngineData& ed) {
+    return ed.mode == SysMode::RUNNING && (ed.devMode || ed.liveTuning);
 }
 
 static bool _runtimeGovernorAuthorityPreserved(JsonObjectConst patch) {
@@ -837,6 +866,9 @@ static const char* _commandPreflightRejectReason(const OTPacket& pkt) {
     if (pkt.cmd == OTCommand::TOGGLE_DEV_MODE && !_isStandbyLike(ed.mode)) {
         return "Developer Mode can only be changed in STANDBY or FAULT";
     }
+    if (pkt.cmd == OTCommand::SET_LIVE_TUNING && ed.mode != SysMode::RUNNING) {
+        return "Live tuning is available only while the engine is running";
+    }
     if (pkt.cmd == OTCommand::TOGGLE_BENCH_MODE) {
         if (!_isStandbyLike(ed.mode)) return "Bench Mode can only be changed in STANDBY or FAULT";
         if (!ed.devMode) return "Enable Developer Mode before Bench Mode";
@@ -886,6 +918,7 @@ static bool _parseCommandName(const char* text, OTCommand& command) {
         {"TOGGLE_DYNAMIC_IDLE", OTCommand::TOGGLE_DYNAMIC_IDLE},
         {"TOGGLE_LIMP_MODE", OTCommand::TOGGLE_LIMP_MODE},
         {"TOGGLE_DEV_MODE", OTCommand::TOGGLE_DEV_MODE},
+        {"SET_LIVE_TUNING", OTCommand::SET_LIVE_TUNING},
         {"TOGGLE_SAFETY_CHECKS", OTCommand::TOGGLE_SAFETY_CHECKS},
         {"TOGGLE_BENCH_MODE", OTCommand::TOGGLE_BENCH_MODE},
         {"SET_OIL_PCT", OTCommand::SET_OIL_PCT},
@@ -2560,6 +2593,7 @@ static size_t _buildCompactTelemetry(char* buf, size_t len, JsonDocument& doc) {
     doc["bc"] = ed.bootCount;
     doc["rr"] = ed.resetReason;
     if (PcbPowerStage::resetRequired()) doc["pbr"] = true;
+    if (_liveTuningOpen(ed)) doc["lt"] = true;
     if (ed.mode == SysMode::STANDBY || ed.limpOverrideSensor)
         doc["sf"] = FeedbackRequirements::requiredStartFailureMask(ed, millis());
     const uint32_t eligible = FeedbackRequirements::eligibleStartOverride(ed, millis());
@@ -2758,6 +2792,7 @@ static void _sendTelemetrySnapshot(AsyncWebServerRequest* req, JsonDocument& doc
     doc["standby_oil_feed_active"] = ed.standbyOilFeedActive;
     doc["last_event"]            = ed.lastEvent;
     doc["dev_mode"]              = ed.devMode;
+    doc["live_tuning"]           = _liveTuningOpen(ed);
     doc["skip_safety_checks"]    = ed.skipSafetyChecks;
     doc["bench_mode"]            = ed.benchMode;
     doc["relight_armed"]         = ed.relightArmed;
@@ -3486,15 +3521,15 @@ void WebServer::_setupRoutes() {
             if (ConfigApplyGate::completion(strtoul(generation->value().c_str(), nullptr, 10), applied))
                 applyResult = applied ? "applied" : "failed";
         }
-        char buf[480];
+        char buf[512];
         snprintf(buf, sizeof(buf),
-            "{\"mode\":\"%s\",\"locked\":%s,\"dev_mode\":%s,\"profile_match\":%s,\"config_apply_busy\":%s,"
+            "{\"mode\":\"%s\",\"locked\":%s,\"dev_mode\":%s,\"live_tuning\":%s,\"profile_match\":%s,\"config_apply_busy\":%s,"
             "\"free_heap\":%u,\"max_alloc_heap\":%u,\"free_data_heap\":%u,\"max_data_block\":%u,"
             "\"http_time_wait\":%u,\"boot_count\":%lu,\"config_storage_fault\":%s,\"restart_pending\":%s,"
             "\"fw_version\":\"" OT_VERSION "\",\"uptime_s\":%lu,\"apply_result\":\"%s\",\"pcb_reset_required\":%s}",
             sysModeStr(ed.mode),
             Config::isLocked() ? "true" : "false",
-            ed.devMode ? "true" : "false",
+            ed.devMode ? "true" : "false", _liveTuningOpen(ed) ? "true" : "false",
             Config::profileMatch ? "true" : "false",
             _configReadBusy() ? "true" : "false",
             static_cast<unsigned>(ESP.getFreeHeap()),
@@ -3802,9 +3837,9 @@ void WebServer::_setupRoutes() {
             }
             auto& patchEdBeforeGate = EngineData::instance();
             const bool liveWindowBeforeGate =
-                patchEdBeforeGate.mode == SysMode::RUNNING && patchEdBeforeGate.devMode;
+                _liveTuningOpen(patchEdBeforeGate);
             if (Config::isLocked() && !liveWindowBeforeGate) {
-                sendJsonReply(req, 423, "{\"error\":\"settings are read-only during STARTUP and SHUTDOWN; RUNNING permits only marked live fields when Developer Mode was enabled before start\"}");
+                sendJsonReply(req, 423, "{\"error\":\"Settings are read-only while the engine is active. In RUNNING, allow live tuning on the Controllers page to change fuel, idle and governor values.\"}");
                 return;
             }
             if (!_isStandbyLike(EngineData::instance().mode)) {
@@ -3822,7 +3857,7 @@ void WebServer::_setupRoutes() {
                 return;
             }
             const bool liveWindowAfterGate =
-                patchEdAfterGate.mode == SysMode::RUNNING && patchEdAfterGate.devMode;
+                _liveTuningOpen(patchEdAfterGate);
             if (Config::isLocked() && !liveWindowAfterGate) {
                 ConfigApplyGate::release();
                 sendJsonReply(req, 409, "{\"error\":\"configuration became locked before it could be applied\"}");
@@ -3892,9 +3927,9 @@ void WebServer::_setupRoutes() {
             }
             auto& patchEdBeforeGate = EngineData::instance();
             const bool liveWindowBeforeGate =
-                patchEdBeforeGate.mode == SysMode::RUNNING && patchEdBeforeGate.devMode;
+                _liveTuningOpen(patchEdBeforeGate);
             if (Config::isLocked() && !liveWindowBeforeGate) {
-                sendJsonReply(req, 423, "{\"error\":\"settings are read-only during STARTUP and SHUTDOWN; RUNNING permits only marked live fields when Developer Mode was enabled before start\"}");
+                sendJsonReply(req, 423, "{\"error\":\"Settings are read-only while the engine is active. In RUNNING, allow live tuning on the Controllers page to change fuel, idle and governor values.\"}");
                 return;
             }
             if (!ConfigApplyGate::tryBeginWebWrite()) {
@@ -3908,7 +3943,7 @@ void WebServer::_setupRoutes() {
                 return;
             }
             const bool liveWindowAfterGate =
-                patchEdAfterGate.mode == SysMode::RUNNING && patchEdAfterGate.devMode;
+                _liveTuningOpen(patchEdAfterGate);
             if (Config::isLocked() && !liveWindowAfterGate) {
                 ConfigApplyGate::release();
                 sendJsonReply(req, 409, "{\"error\":\"configuration became locked before it could be applied\"}");
@@ -3935,8 +3970,7 @@ void WebServer::_setupRoutes() {
             const SysMode patchMode = EngineData::instance().mode;
             const bool activePatch = !_isStandbyLike(patchMode);
             if (activePatch &&
-                (patchMode != SysMode::RUNNING ||
-                 !EngineData::instance().devMode ||
+                (!_liveTuningOpen(EngineData::instance()) ||
                  !_runtimeTuningPatchAllowed(patch.as<JsonObjectConst>()))) {
                 ConfigApplyGate::release();
                 sendJsonReply(req, 423, "{\"ok\":false,\"error\":\"while running, only fields marked Applies live may be changed; stop the engine for all other settings\"}");
@@ -3947,9 +3981,21 @@ void WebServer::_setupRoutes() {
                 sendJsonReply(req, 423, "{\"ok\":false,\"error\":\"Pitch Gain cannot cross zero while running because that would transfer governor authority between fuel and propeller pitch; stop the turbine to change control mode\"}");
                 return;
             }
+            // With reduced power and lost feedback, idle keeps the startup fuel only
+            // while it fits below this ceiling. Lowering it could stop the engine.
+            if (activePatch && EngineData::instance().limpMode && !patch["throttle"]["idle_max_pct"].isNull()) {
+                ConfigApplyGate::release();
+                sendJsonReply(req, 423, "{\"ok\":false,\"error\":\"Maximum idle fuel cannot change in Reduced-Power Mode while the engine runs.\"}");
+                return;
+            }
             // Load current config into a document, merge patch on top, re-apply.
             // Recursive merge keeps sibling fields inside nested sections.
-            const bool standbyPatch = !activePatch && Config::isStandbySettingsPatch(patch.as<JsonObjectConst>());
+            // Tuning values also need no restart in STANDBY: they are stored first
+            // and then copied to the controllers.
+            const bool standbyPatch = !activePatch &&
+                (Config::isStandbySettingsPatch(patch.as<JsonObjectConst>()) ||
+                 (_runtimeTuningPatchAllowed(patch.as<JsonObjectConst>()) &&
+                  _runtimeGovernorAuthorityPreserved(patch.as<JsonObjectConst>())));
             const bool restart = !activePatch && !standbyPatch && _restartForFullSettingsSave();
 #if defined(OT_PLATFORM_ESP32)
             ClassicRxWorkspaceLoan rxWorkspaceLoan;
@@ -3992,7 +4038,12 @@ void WebServer::_setupRoutes() {
 #else
             Config::toJson(current);
 #endif
-            _mergeJsonObject(current.as<JsonObject>(), patch.as<JsonObjectConst>());
+            if (!_mergeMainFuelTuning(current, patch.as<JsonObjectConst>())) {
+                ConfigApplyGate::release();
+                sendJsonReply(req, 400, "{\"ok\":false,\"error\":\"Main Fuel limits were not accepted. The maximum must be above the minimum. Reload Controllers and try again.\"}");
+                return;
+            }
+            _mergeJsonObject(current.as<JsonObject>(), patch.as<JsonObjectConst>(), "main_fuel");
             if (current.overflowed()) {
                 // A merge that ran out of memory may miss a changed value.
                 ConfigApplyGate::release();

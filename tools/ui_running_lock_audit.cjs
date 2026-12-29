@@ -52,10 +52,45 @@ const {chromium} = require('playwright');
     await page.waitForFunction(() => document.querySelector('#controller-overview').children.length);
     const overview = '#controller-overview :is(input,select,textarea,button):enabled';
     assert.equal(await page.locator(overview).count(), 0);
-    await mode({mode:'RUNNING', dev_mode:true, config_locked:true});
-    await page.locator('#lock-warn').waitFor({state:'hidden'});
-    assert.ok(await page.locator(overview).count() > 0);
+
+    // Live tuning is offered here, opens only the marked values and ends with the run.
+    const allow = page.locator('#btn-live-tuning');
+    assert.equal(await allow.textContent(), 'Allow live tuning');
+    await allow.click();
+    await page.locator('dialog[open] button, [role=dialog] button').filter({hasText:'Allow live tuning'}).click();
+    await page.locator('#lock-warn.live').waitFor();
+    const open = await page.locator(overview).evaluateAll(all => all.map(e =>
+      ({id:e.id || e.getAttribute('aria-label'), live:!!e.closest('[data-applies-live]')})));
+    assert.deepEqual(open.filter(e => !e.live), []);
+    for (const id of ['cf-th_ru', 'cf-th_rd', 'cf-di_tr', 'cf-th_mx', 'Fuel at minimum throttle (%)', 'Fuel at full throttle (%)'])
+      assert.ok(open.some(e => e.id === id), id + ' can be tuned while running');
+    const ramp = page.locator('#cf-th_ru');
+    await page.evaluate(() => { for (let e = document.getElementById('cf-th_ru'); e; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true; });
+    await ramp.fill('4300');
+    await ramp.blur();
+    await page.evaluate(() => { saveConfig(); });
+    await page.getByRole('button', {name:'Save anyway'}).click();
+    await page.locator('#save-recap-confirm-btn').click();
+    await page.waitForFunction(() => /Applied live|Live update queued/.test(document.body.innerText));
+    assert.deepEqual((await (await page.request.get(base + '/__sim/state')).json()).last_config_patch, {throttle:{ramp_up_ms:4300}});
+    const full = page.locator('[data-live-rule][aria-label="Fuel at full throttle (%)"]');
+    await full.evaluate(e => { for (; e; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true; });
+    await full.fill('85');
+    await full.blur();
+    await page.evaluate(() => { saveConfig(); });
+    await page.locator('#save-recap-confirm-btn').click();  // the same warning is not repeated
+    await page.waitForFunction(() => !_cfgDirty && !_cfgSavePending);
+    const state = await (await page.request.get(base + '/__sim/state')).json();
+    assert.equal(state.last_config_patch.main_fuel.output_max, .85);
+    assert.deepEqual(Object.keys(state.last_config_patch), ['main_fuel'], 'other controllers are not sent');
+    assert.equal(state.data.dev_mode, false, 'live tuning does not use Developer Mode');
+    await mode({...RUNNING, mode:'SHUTDOWN', live_tuning:false});
+    await page.locator('#lock-warn:not(.live)').waitFor();
+    assert.equal(await page.locator(overview).count(), 0);
+    assert.equal(await allow.isVisible(), false);
     await mode(STANDBY);
+    await page.locator('#lock-warn').waitFor({state:'hidden'});
+    assert.ok(await page.locator(overview).count() > open.length);
 
     // Calibration says why a calibration cannot be saved now.
     await page.goto(base + '/calibration.html');

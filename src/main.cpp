@@ -3156,6 +3156,7 @@ static void checkCooldownSkip() {
 static void enterRunning() {
     auto& ed = EngineData::instance();
     clearWetGlowSequenceComponents();
+    ed.liveTuning         = false;  // each run has to be opened for tuning again
     ed.mode               = SysMode::RUNNING;
     RulesEngine::modeEntered(ed.mode);
     ed.thermallyLoaded    = true;
@@ -4156,6 +4157,10 @@ static void handleCommand(const OTPacket& pkt) {
             }
             break;
 
+        case OTCommand::SET_LIVE_TUNING:
+            ed.liveTuning = ed.mode == SysMode::RUNNING && pkt.iParam != 0;
+            break;
+
         case OTCommand::TOGGLE_BENCH_MODE:
             // Bench mode only active in dev mode and only changeable in STANDBY
             if (ed.devMode && standbyLike) {
@@ -5052,7 +5057,8 @@ void loop() {
         const uint32_t candidateGeneration = ConfigApplyGate::pendingGeneration();
         bool candidateApplied = !hasCandidate || (candidateParsed &&
             (standbyPatch ? (configMode == SysMode::STANDBY || configMode == SysMode::FAULT) &&
-                            Config::applyStandbySettingsPatch(candidate)
+                            (Config::applyStandbySettingsPatch(candidate) ||
+                             Config::applyJsonLivePatch(candidate))
              : livePatchCandidate
                 ? Config::applyJsonLivePatch(candidate)
                 : Config::applyJsonRuntimeOnly(candidate, liveApply)));
@@ -5095,6 +5101,8 @@ void loop() {
             Serial.println("[OT] ERROR: config publish failed");
         } else if (standbyPatch) {
             // Recorders and bench test commands read these settings directly.
+            // Tuning values are copied here and again by the next START.
+            Hardware::applyLiveControllerTuning();
         } else if (configMode == SysMode::STANDBY || configMode == SysMode::FAULT) {
             if (livePatchCandidate) Config::requestSave();
             if (rebuildSequence) {

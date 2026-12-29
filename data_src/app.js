@@ -1277,7 +1277,7 @@ function decodeCompactTelemetry(frame, previous) {
     ri_on:frame.io, ri_ok:frame.ih, ro_on:frame.oo, di_on:frame.di,
     torque_phase_rpm:frame.pr,
     uptime_s:frame.u, boot_count:frame.bc, reset_reason:frame.rr,
-    pcb_reset_required:frame.pbr === true,
+    pcb_reset_required:frame.pbr === true, live_tuning:frame.lt === true,
     session_dropped_rows:frame.lg, session_queued_rows:frame.lq,
     session_logger_error:frame.lc,
     ab_mode:['Off','Arming','Igniting','Running','ShuttingDown','Fault'][Number(frame.am)] || 'Off'
@@ -1994,8 +1994,6 @@ function applyData(d) {
       label.textContent = 'N/A';
       label.title = 'Sensor reading unavailable';
     }
-    const warning = document.getElementById(key + '-approach-warn');
-    if (warning) warning.style.display = 'none';
   }
   function showUnavailableGauge(key) {
     setShutdownGaugeBar(key + '-gauge-bar', NaN, 0);

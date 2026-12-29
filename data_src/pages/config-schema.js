@@ -247,12 +247,15 @@ let cfg      = {};
 let isLocked = false;
 let runtimeMode = 'STANDBY';
 let runtimeDevMode = false;
+let runtimeLiveTuning = false;
+// OT_CONTROLLERS_ONLY_BEGIN
 const LIVE_CONFIG_KEYS = new Set([
-  'th_ru','th_rd','gv_tr','gv_bd','gv_kp','gv_pk','gv_pr',
+  'th_ru','th_rd','th_mx','fi_fixed','gv_tr','gv_bd','gv_kp','gv_pk','gv_pr',
   'di_tr','di_tp','di_ru','di_rd','di_db','di_rl','di_pd','di_pl','di_mx','di_ig','di_im',
   'di_de','di_dd','di_lk','di_sb','di_fr','di_tu','di_td','di_lr','di_la',
   'di_pde','di_psb','di_pfr','di_plr'
 ]);
+// OT_CONTROLLERS_ONLY_END
 let _cfgDirty = false;
 let _controllerRulesDirty = false;
 let _controllerRulesSnap = [];
@@ -615,9 +618,53 @@ function _clearChangedBorders() {
 let _cfgSavePending = false;
 
 function showSettingsLock() {
-  document.getElementById('lock-warn').style.display = isLocked ? '' : 'none';
-  OTLockControls(document.getElementById('controller-overview'), isLocked, 'button');
+  document.getElementById('lock-warn').style.display = isLocked || runtimeLiveTuning ? '' : 'none';
+// OT_CONTROLLERS_ONLY_BEGIN
+  const running = runtimeMode === 'RUNNING', tunable = CONFIG_SURFACE === 'controllers' && !safetyPage;
+  const box = document.getElementById('lock-warn');
+  box.classList.toggle('live', runtimeLiveTuning && tunable);
+  document.getElementById('lock-warn-text').textContent = runtimeLiveTuning && tunable
+    ? 'Live tuning is on. Highlighted fuel, idle and governor values reach the running engine when you save. They are stored when the engine has stopped.'
+    : 'Read-only while the engine is active.' + (!running ? '' : tunable ? ' Fuel, idle and governor values can be tuned live.'
+      : ' Fuel, idle and governor values can be tuned live on Controllers.');
+  let button = document.getElementById('btn-live-tuning');
+  if (!button) {
+    box.insertAdjacentHTML('beforeend', '<button type="button" id="btn-live-tuning" onclick="toggleLiveTuning()"></button>');
+    button = box.lastElementChild;
+  }
+  button.hidden = !running || !tunable || runtimeDevMode;
+  button.textContent = runtimeLiveTuning ? 'Turn off' : 'Allow live tuning';
+  OTLockControls(document.getElementById('controller-overview'), isLocked || running, 'button');
+  if (runtimeLiveTuning) queueMicrotask(applyDeveloperLiveFields);
+// OT_CONTROLLERS_ONLY_END
 }
+// OT_CONTROLLERS_ONLY_BEGIN
+// Only the two fuel endpoints of a mapped Main Fuel controller changed: these
+// can be saved on their own, also while the engine runs.
+function mainFuelTuning() {
+  const rules = cfg.rules || [], without = ({output_min, output_max, ...rest}) => JSON.stringify(rest);
+  if (rules.length !== _controllerRulesSnap.length) return null;
+  const changed = rules.filter((rule, i) => JSON.stringify(rule) !== JSON.stringify(_controllerRulesSnap[i]));
+  if (changed.length !== 1) return null;
+  const rule = changed[0], before = _controllerRulesSnap[rules.indexOf(rule)];
+  const purpose = hwCfg?.channel_registry?.outputs?.find(row => row.id === rule.target)?.purpose;
+  if (purpose !== 'main_fuel' || Number(rule.kind) !== 1 || !rule.controller_id || without(rule) !== without(before)) return null;
+  return {controller_id:rule.controller_id, output_min:Number(rule.output_min ?? 0), output_max:Number(rule.output_max ?? 1)};
+}
+async function toggleLiveTuning() {
+  const on = !runtimeLiveTuning;
+  if (on && !await OTDialog.confirm(
+    'Each save reaches the running engine at once. Change one value in small steps and keep STOP within reach.\n\nShutdown limits stay active. Live tuning turns off when the engine stops.',
+    {title:'Allow live tuning?', confirmText:'Allow live tuning'})) return;
+  try {
+    const response = await fetch('/api/command', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({cmd:'SET_LIVE_TUNING', iParam:on ? 1 : 0}), signal:AbortSignal.timeout(2500)});
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.ok !== true) throw new Error(body.error || body.reason || 'HTTP ' + response.status);
+    setTimeout(pollStatusHeartbeat, 200);
+  } catch (error) { alert('Live tuning was not changed: ' + error.message); }
+}
+// OT_CONTROLLERS_ONLY_END
 function _markDirty() {
 // OT_CONTROLLERS_ONLY_BEGIN
   if (_controllerRulesDirty) _controllerRulesDirty = _controllerRuleChanges().length > 0;

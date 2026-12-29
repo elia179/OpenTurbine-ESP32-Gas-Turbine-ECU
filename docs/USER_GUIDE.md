@@ -700,6 +700,17 @@ engine down by default. Enable
 threshold have been tested; the shared confirmation delay is configured beside
 that option.
 
+### Change values while the engine runs
+
+Open **Controllers** while the engine is RUNNING and select **Allow live tuning** to change a few values without stopping:
+
+- fuel at minimum and full throttle of a mapped Main Fuel controller
+- throttle opening and closing times
+- fixed idle fuel, maximum normal idle fuel and automatic-idle tuning
+- N2 governor tuning
+
+The values you can change are highlighted. A save reaches the running engine at once and is stored when the engine has stopped. Change one value in small steps and keep STOP within reach. Live tuning turns off when the run ends. Shutdown limits stay active. Shutdown limits, hardware, calibration, sensor choices, the fuel pump minimum and sequences stay read-only until the engine has stopped. In STANDBY these same values are saved without restarting the ECU. On a classic ESP32 most other settings still need a restart.
+
 ### 6. Bench-test outputs
 
 Open **Tools** in STANDBY. The page shows only tests whose hardware is fitted. Select a test card to edit its duration and, for proportional outputs, its demand. Relays have a duration only. **Save** closes the editor without starting the test. Use **Run** separately. The active card counts down and offers **STOP**. If you select **Do not ask again** when confirming a test, this browser remembers the choice for all actuator tests until its site data is cleared.
@@ -719,7 +730,7 @@ In **Sequence → Set Output**, choose the fitted **Wet glow plug** by name to u
 
 The browser is not the emergency stop. Verify the independent physical stop before continuing.
 
-Developer Mode exposes diagnostics and allows Bench Mode. While RUNNING, it permits live saves only for the small set of physically adaptable controller tuning fields identified as **Applies live** (throttle ramps, governor tuning, and automatic-idle tuning). Hardware assignments, calibration, modes, sensor sources, safety structure, and sequences stay read-only and must be saved outside RUNNING. This avoids a mixed old/new controller configuration. Bench Mode bypasses safety shutdowns and sensor waits for dry testing; it must never be enabled for a fueled or mechanically powered engine. `Skip safety checks` is similarly a development-only control, not an operating mode.
+Developer Mode exposes diagnostics and allows Bench Mode. It is not needed for tuning a running engine. Bench Mode bypasses safety shutdowns and sensor waits for dry testing; it must never be enabled for a fueled or mechanically powered engine. `Skip safety checks` is similarly a development-only control, not an operating mode.
 
 
 ### Control settings and protection settings

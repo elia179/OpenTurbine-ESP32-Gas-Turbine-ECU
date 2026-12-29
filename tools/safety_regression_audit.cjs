@@ -1142,8 +1142,17 @@ expect('FinalStop waits for every selected fitted shaft or the configured timeou
 expect('Developer Mode keeps the full config locked and opens only the RUNNING PATCH window',
   configCpp.includes('return active;') &&
   web.includes('liveWindowBeforeGate') && web.includes('liveWindowAfterGate') &&
-  web.includes('patchEdBeforeGate.mode == SysMode::RUNNING && patchEdBeforeGate.devMode') &&
-  web.includes('!EngineData::instance().devMode ||'));
+  web.includes('return ed.mode == SysMode::RUNNING && (ed.devMode || ed.liveTuning);') &&
+  web.includes('_liveTuningOpen(patchEdBeforeGate)') && web.includes('_liveTuningOpen(patchEdAfterGate)') &&
+  web.includes('(!_liveTuningOpen(EngineData::instance()) ||'));
+expect('live tuning is opened by the user for one run and never unlocks bench or safety bypass',
+  main.includes('ed.liveTuning = ed.mode == SysMode::RUNNING && pkt.iParam != 0;') &&
+  /static void enterRunning\(\) \{[\s\S]{0,300}ed\.liveTuning\s*=\s*false;/.test(main) &&
+  (main.match(/liveTuning/g) || []).length === 2);
+expect('live fuel endpoints stay ordered, reach only the mapped Main Fuel controller and leave the rest alone',
+  web.includes('if (!(low >= 0.0f && high <= 1.0f && low < high)) return false;') &&
+  web.includes('EngineData::instance().limpMode && !patch["throttle"]["idle_max_pct"].isNull()') &&
+  configCpp.includes('rules[i].kind == 1 &&') && configCpp.includes('rules[i].actuator == RulesEngine::THROTTLE) return &rules[i];'));
 expect('active Developer Mode accepts only narrow atomic controller tuning',
   web.includes('_runtimeTuningPatchAllowed') &&
   web.includes('only fields marked Applies live may be changed') &&

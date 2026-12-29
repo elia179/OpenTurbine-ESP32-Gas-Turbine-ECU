@@ -23,6 +23,7 @@ function installedBrowser() {
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.request.post(`${base}/__sim/data`, {data:{mode:'STANDBY',config_locked:false}});
     await page.goto(`${base}/hardware.html`);
     await page.waitForFunction(() => typeof updateRegistryChannel === 'function' && !_hwLoading && !!cfg);
     const result = await page.evaluate(() => {

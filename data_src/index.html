@@ -245,7 +245,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="peak-val">max <span id="max-n1">—</span> · rate <span id="n1-rate-val">—</span></div>
       <div class="gauge-bar-wrap"><div class="gauge-bar" id="n1-gauge-bar" style="width:0%"></div></div>
       <span id="n1-abs-label" class="gauge-abs-label">— / — RPM</span>
-      <span id="n1-approach-warn" class="gauge-approach-warn" style="display:none">⚠ approaching limit</span>
       <canvas class="sparkline" id="n1-sparkline"></canvas>
     </div>
     <div class="card big" id="tot-card" style="display:none" title="Turbine Outlet Temperature — exhaust gas temperature measured downstream of the turbine wheel. It is the primary thermal limit only when Engine Temp Source selects TOT; TIT-primary setups use the configured TIT limit instead.">
@@ -254,7 +253,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="peak-val">max <span id="max-tot">—</span> · rate <span id="tot-rise-rate-val">—</span></div>
       <div class="gauge-bar-wrap"><div class="gauge-bar" id="tot-gauge-bar" style="width:0%"></div></div>
       <span id="tot-abs-label" class="gauge-abs-label">— / — °C</span>
-      <span id="tot-approach-warn" class="gauge-approach-warn" style="display:none">⚠ approaching limit</span>
       <canvas class="sparkline" id="tot-sparkline"></canvas>
     </div>
   </section>
@@ -267,14 +265,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="peak-val">max <span id="max-n2">—</span> · rate <span id="n2-rate-val">—</span></div>
       <div class="gauge-bar-wrap"><div class="gauge-bar" id="n2-gauge-bar" style="width:0%"></div></div>
       <span id="n2-abs-label" class="gauge-abs-label">— / — RPM</span>
-      <span id="n2-approach-warn" class="gauge-approach-warn" style="display:none">⚠ approaching hard limit</span>
       <canvas class="sparkline" id="n2-sparkline"></canvas>
     </div>
     <div class="card" id="oil-card" style="display:none" title="Bearing oil pressure. Pressure target is the requested pressure when an oil-pressure controller is active. Tap for targets and settings.">
       <div class="label"><span id="lbl-oil">Oil Press</span> <span data-unit="press">bar</span> <span id="oil-health" class="dot"></span></div>
       <div class="value small" id="oil">—</div>
       <span id="oil-abs-label" class="gauge-abs-label">— / — bar</span>
-      <span id="oil-approach-warn" class="gauge-approach-warn" style="display:none">⚠ approaching limit</span>
       <details class="command-details dashboard-card-details"><summary>Pressure settings</summary>
         <div class="oil-sub" id="oil-target-row" hidden>pressure target: <span id="oil-demand-val">—</span> <span data-unit="press">bar</span></div>
         <div class="oil-sub" id="oil-min-bar-row" hidden>run minimum: <span id="oil-min-bar-val">—</span> <span data-unit="press">bar</span></div>
@@ -369,7 +365,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="peak-val">max <span id="max-tit">—</span> · rate <span id="tit-rise-rate-val">—</span></div>
       <div class="gauge-bar-wrap"><div class="gauge-bar" id="tit-gauge-bar" style="width:0%"></div></div>
       <span class="gauge-abs-label" id="tit-abs-label">— / — °C</span>
-      <span id="tit-approach-warn" class="gauge-approach-warn" style="display:none">⚠ approaching limit</span>
       <canvas class="sparkline" id="tit-sparkline"></canvas>
     </div>
     <div class="card" id="fuel-press-card" style="display:none">

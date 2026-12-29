@@ -209,6 +209,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     results.push('bus-dependent cards open as drafts before wiring is configured; incomplete setup cannot be saved');
 
     await reset(page);
+    await patchData(page, {mode:'STANDBY', config_locked:false});
     await goto(page, 'hardware.html', '#hardware-profile-section');
     await page.waitForFunction(() => /Loaded|Converted/i.test(document.getElementById('save-msg').textContent));
     assert.equal(await page.locator('#btn-save').isDisabled(), true);

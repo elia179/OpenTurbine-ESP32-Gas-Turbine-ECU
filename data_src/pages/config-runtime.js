@@ -71,6 +71,7 @@ function updateLiveBadges(d) {
 
 // ── Compact telemetry integration — track locked state ──────
 let configTelemetryInstallAttempts = 0;
+let lockShown = null;
 function installConfigTelemetryExtension() {
 const _base = window.applyData;
 if (typeof _base !== 'function') {
@@ -90,7 +91,9 @@ window.applyData = function(d) {
   updateLiveBadges(d);
   runtimeMode = d.mode || 'STANDBY';
   runtimeDevMode = !!d.dev_mode;
-  const liveRun = runtimeMode === 'RUNNING' && runtimeDevMode;
+  const liveRun = !configLockedBy(d) && runtimeMode === 'RUNNING';
+  const liveChanged = liveRun !== runtimeLiveTuning;
+  runtimeLiveTuning = liveRun;
   const locked = configLockedBy(d);
   if (locked !== isLocked && cfg.profile_id) {
     isLocked = locked;
@@ -134,7 +137,10 @@ window.applyData = function(d) {
     if (titField) setCfgFieldVisibleByElement(titField, hasRegistryInput('tit'));
   }
   if (extChanged) { applyExtSectionVisibility(); applyHwConditions(); }
+// OT_CONTROLLERS_ONLY_BEGIN
   applyDeveloperLiveFields();
+// OT_CONTROLLERS_ONLY_END
+  if (liveChanged || locked !== lockShown) { lockShown = locked; showSettingsLock(); }
 
   // Lock badge
   const badge = document.getElementById('cfg-lock-badge');
@@ -675,8 +681,9 @@ async function pollSystemTelemetry() {
 }
 
 // OT_SYSTEM_ONLY_END
+// OT_CONTROLLERS_ONLY_BEGIN
 function applyDeveloperLiveFields() {
-  const liveRun = runtimeMode === 'RUNNING' && runtimeDevMode;
+  const liveRun = runtimeLiveTuning;
   const activeMode = ['STARTUP','RUNNING','SHUTDOWN'].includes(runtimeMode);
   SCHEMA.forEach(section => section.fields.forEach(field => {
     const el = document.getElementById('cf-' + field.key);
@@ -702,8 +709,11 @@ function applyDeveloperLiveFields() {
       if (wrap.title === 'Applies live through the existing controller limits.') wrap.title = '';
     }
   }));
+  document.querySelectorAll('[data-live-rule]').forEach(field => field.toggleAttribute('data-applies-live', liveRun));
   _refreshDependencyEditability();
+  document.getElementById('controller-overview')._otApplyLock?.();
 }
+// OT_CONTROLLERS_ONLY_END
 
 // ── Oil throttle-map — show map-max only when enabled ────────
 function applyOilMapVisibility() {
@@ -1662,10 +1672,10 @@ function startSystemWebAssetsUpdate(input) {
 // OT_SYSTEM_ONLY_END
 
 // The complete config remains locked in every active mode. On this page,
-// RUNNING Developer Mode exposes only the marked live-tuning fields.
+// RUNNING exposes only the marked fields, and only after live tuning is allowed.
 function configLockedBy(d) {
   return ['STARTUP','RUNNING','SHUTDOWN'].includes(d.mode)
-    ? !(d.mode === 'RUNNING' && d.dev_mode)
+    ? !(CONFIG_SURFACE === 'controllers' && d.mode === 'RUNNING' && (d.live_tuning || d.dev_mode))
     : !!(d.config_locked ?? d.locked);
 }
 

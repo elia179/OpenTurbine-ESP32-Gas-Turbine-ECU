@@ -113,10 +113,6 @@ globalThis.OT_UI_SIM_I2C_DISCOVERY=discovery;
      assert.equal(await p.locator('#reboot-overlay').evaluate(el=>el.classList.contains('show')),false);
    }
    await p.unroute(hardwareSave);
-   await p.request.post(base+'/__sim/data',{data:{mode:initial.data.mode}});
-   // Leaving STANDBY shows a banner that moves the page. Let it settle so it
-   // cannot land between a later press and release.
-   await p.waitForFunction(mode=>engineMode===mode,initial.data.mode);
    await p.evaluate(()=>{
      const inputs=registryRoot().inputs,index=inputs.length;
      const c={id:'gpio_transfer',name:'N2 test',purpose:'n2_speed',role:'speed',driver:2,pin:-1,min:0,max:100000,pulses_per_unit:1};inputs.push(c);

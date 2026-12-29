@@ -184,7 +184,7 @@ function installedBrowser() {
       ['tot-sparkline', 'tit-sparkline', 'n1-sparkline', 'n2-sparkline'].every(id =>
         document.getElementById(id) instanceof HTMLCanvasElement)), true);
     assert.equal(await page.evaluate(() =>
-      ['gauge-bar', 'abs-label', 'approach-warn'].every(suffix =>
+      ['gauge-bar', 'abs-label'].every(suffix =>
         document.getElementById(`n1-${suffix}`) && document.getElementById(`n2-${suffix}`))), true);
     assert.equal(await text(page, '#n2-abs-label'), '24,200 / 30,000 RPM');
     const shutdownGauge = await page.evaluate(() => {
@@ -530,7 +530,6 @@ function installedBrowser() {
     assert.equal(await page.evaluate(() => _sparkTot.length), failedTotSparkLength);
     assert.equal(await text(page, '#tot-abs-label'), 'N/A');
     assert.equal(await page.locator('#tot-abs-label').getAttribute('title'), 'Sensor reading unavailable');
-    assert.equal(await page.locator('#tot-approach-warn').isVisible(), false);
     await page.evaluate(() => showStartConfirm());
     assert.equal(await page.locator('#btn-limited-start').count(), 0);
     assert.equal(await page.locator('#btn-confirm-limited-start').count(), 0);
@@ -549,11 +548,11 @@ function installedBrowser() {
       applyData({...before, n1:99999, n1_rpm_accel:500, n1_healthy:false});
       const read = id => document.getElementById(id);
       const failed = [read('n1').textContent, read('n1-rate-val').textContent,
-        read('n1-abs-label').textContent, read('n1-approach-warn').style.display];
+        read('n1-abs-label').textContent];
       applyData({...before, n1_healthy:true});
       return {failed, restored:read('n1').textContent};
     });
-    assert.deepEqual(speed.failed, ['—','—','N/A','none']);
+    assert.deepEqual(speed.failed, ['—','—','N/A']);
     assert.notEqual(speed.restored, '—');
 
     assert.equal((await text(page, '#getting-started-banner')).match(/[⚙🔧📋🔨▶]/u), null);

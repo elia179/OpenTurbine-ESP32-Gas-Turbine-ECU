@@ -45,7 +45,9 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - A failed oil temperature sensor no longer leaves an old reading on the Dashboard.
 - Oil pressure no longer turns red on the Dashboard while the engine runs down after a normal stop.
 - When the connection is lost, the last numbers and bars on the Dashboard turn grey.
-- Hardware and Controllers are read-only while the engine is active. You can still open cards to look at them. Calibration says that the engine must be stopped before you save.
+- Live tuning: open Controllers while the engine runs and select **Allow live tuning** to change fuel at minimum and full throttle, throttle times, idle and N2 governor values. They reach the engine when you save and are stored when it has stopped. Developer Mode is not needed, and live tuning turns off after each run.
+- A classic ESP32 no longer restarts when you save only these tuning values.
+- Hardware and Controllers are otherwise read-only while the engine is active. You can still open cards to look at them. Calibration says that the engine must be stopped before you save.
 - Safety warns when a gradual fuel reduction for temperature, pressure or torque would start after the shutdown limit.
 - The Dashboard repeats a STOP that the ECU could not receive for up to 2.5 seconds before it reports STOP as unconfirmed. Tools and Calibration repeat an OFF command in the same way.
 - On Hardware, click Status LED, MAVLink, I2C, SPI and similar rows to edit just that device.

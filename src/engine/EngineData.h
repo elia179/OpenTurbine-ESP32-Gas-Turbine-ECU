@@ -223,6 +223,7 @@ struct EngineData {
     volatile bool     flameMonitorActive = false;
     volatile bool     relightArmed       = false;
     volatile bool     devMode            = false;
+    volatile bool     liveTuning         = false; // allowed by the user for the current run only
     volatile bool     configLocked       = false;
     volatile bool     configStorageFault = false;
     volatile bool     hardwareReady      = true;

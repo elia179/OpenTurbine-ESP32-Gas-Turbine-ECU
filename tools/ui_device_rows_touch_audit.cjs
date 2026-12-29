@@ -14,6 +14,8 @@ const {isBrowserNotice} = require('./save_controls_helper.cjs');
     for (const options of [devices['iPhone 13'], {viewport: {width: 1300, height: 900}}]) {
       const page = await (await browser.newContext(options)).newPage(), errors = [];
       page.on('pageerror', error => { if (!isBrowserNotice(name, error.message, base)) errors.push(error.message); });
+      const simulator = await (await page.request.get(base + '/__sim/state')).json();
+      await page.request.post(base + '/__sim/data', {data:{mode:'STANDBY',config_locked:false}});
       await page.goto(base + '/hardware.html');
       await page.waitForFunction(() => typeof cfg !== 'undefined' && cfg && !_hwLoading &&
         document.querySelector('#hardware-buses-summary [data-card-edit]'));
@@ -67,6 +69,7 @@ const {isBrowserNotice} = require('./save_controls_helper.cjs');
         });
         assert.notEqual(afterDialog, 'INPUT', 'Closing a question does not reopen the keyboard');
       }
+      await page.request.post(base + '/__sim/data', {data:{mode:simulator.data.mode, config_locked:!!simulator.data.config_locked}});
       await page.goto(base + '/sequence.html');
       await page.waitForFunction(() => !document.querySelector('main').inert);
       const saveNote = page.locator('#standby-warn');

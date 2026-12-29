@@ -79,6 +79,7 @@ function installedBrowser() {
     };
     await post(page, '/api/hardware', hardware);
 
+    await page.request.post(`${base}/__sim/data`, {data:{mode:'STANDBY',config_locked:false}});
     await page.goto(`${base}/hardware.html`);
     await page.waitForFunction(() => /Test S3 Turbine ECU/.test(document.querySelector('#hardware-board-summary')?.textContent || ''));
     assert.match(await page.locator('#hardware-board-summary').textContent(), /revision B/i);

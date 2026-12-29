@@ -232,6 +232,7 @@ const ConfigField<float> GOVERNOR_FLOAT_FIELDS[] = {
 const ConfigField<float> LIVE_THROTTLE_FLOAT_FIELDS[] = {
     CONFIG_FIELD(throttleRampUpMs, "ramp_up_ms"),
     CONFIG_FIELD(throttleRampDownMs, "ramp_down_ms"),
+    CONFIG_FIELD(throttleIdleMaxPct, "idle_max_pct"),
 };
 const ConfigField<float> CAL_FLOAT_FIELDS[] = {
     CONFIG_FIELD(p1ValMax, "p1_val_max"), CONFIG_FIELD(p2ValMax, "p2_val_max"),
@@ -483,11 +484,18 @@ bool Config::applyStandbySettingsPatch(const JsonDocument& patch) {
     return true;
 }
 
+Config::Rule* Config::mainFuelMapping(uint16_t controllerId) {
+    for (int i = 0; controllerId && i < ruleCount; ++i)
+        if (rules[i].controllerId == controllerId && rules[i].kind == 1 &&
+            rules[i].actuator == RulesEngine::THROTTLE) return &rules[i];
+    return nullptr;
+}
+
 bool Config::applyJsonLivePatch(const JsonDocument& patch) {
     JsonObjectConst root = patch.as<JsonObjectConst>();
     if (root.isNull() || root.size() == 0) return false;
 
-    // The HTTP gate accepts only these three sections and their explicitly
+    // The HTTP gate accepts only these sections and their explicitly
     // live-safe scalar fields. Recheck the section envelope on Core 1 so a
     // future producer cannot turn this narrow transaction into a full config
     // replacement while an engine is active.
@@ -501,15 +509,25 @@ bool Config::applyJsonLivePatch(const JsonDocument& patch) {
             if (!liveSectionKeysValid(values, GOVERNOR_FLOAT_FIELDS)) return false;
         } else if (!strcmp(name, "dynamic_idle")) {
             if (!liveSectionKeysValid(values, IDLE_FLOAT_FIELDS)) return false;
+        } else if (!strcmp(name, "main_fuel")) {
+            if (!mainFuelMapping(values["controller_id"] | uint16_t(0))) return false;
         } else return false;
     }
 
     JsonVariantConst throttle = root["throttle"];
     JsonVariantConst governor = root["governor"];
     JsonVariantConst idle = root["dynamic_idle"];
+    if (Rule* fuel = mainFuelMapping(root["main_fuel"]["controller_id"] | uint16_t(0))) {
+        // ThrottleSlew limits how fast the output follows the new endpoints.
+        const float low = root["main_fuel"]["output_min"] | fuel->outputMin;
+        const float high = root["main_fuel"]["output_max"] | fuel->outputMax;
+        fuel->outputMin = constrain(low, 0.0f, 1.0f);
+        fuel->outputMax = constrain(high, 0.0f, 1.0f);
+    }
     if (!throttle.isNull()) readConfigFields(throttle, LIVE_THROTTLE_FLOAT_FIELDS);
     if (!governor.isNull()) readConfigFields(governor, GOVERNOR_FLOAT_FIELDS);
     if (!idle.isNull()) readConfigFields(idle, IDLE_FLOAT_FIELDS);
+    throttleIdleMaxPct = constrain(throttleIdleMaxPct, fuelPumpMinPct, 100.0f);
     return true;
 }
 

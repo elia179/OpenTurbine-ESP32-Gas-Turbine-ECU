@@ -24,7 +24,7 @@ main #tool-area,#tool-area .tool-component-grid{align-items:stretch}
 #test-editor{border-top:1px solid var(--border);margin-top:.7rem;padding-top:.7rem}
 #test-editor button{font:600 .86rem var(--font-ui)}.test-setting-help:empty{display:none}.test-setting-help:empty+.test-setting-fields{margin-top:0}#test-settings-status{font-size:.82rem;color:var(--yellow)}
 .test-setting-row+.test-setting-row{margin-top:.4rem}
-.test-confirm-row,.test-setting-row{padding:.8rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}.test-confirm-row{display:flex;align-items:center;justify-content:space-between;gap:1rem}.test-confirm-row label{display:block;cursor:pointer}.test-confirm-row b,.test-setting-name{display:block;font-size:.8rem;color:var(--text)}.test-confirm-row span,.test-setting-help{display:block;margin-top:.15rem;color:var(--dim);font-size:.8rem;line-height:1.4}.test-confirm-row input{width:22px;height:22px;accent-color:var(--accent)}.test-setting-list{display:grid;gap:.65rem}.test-setting-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-top:.6rem}.test-setting-field{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;font-weight:600;color:var(--text)}.test-setting-field:only-child{grid-column:1/-1}.test-setting-field input{width:100%;font-size:1rem;min-height:42px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.35rem .55rem;font-family:var(--font-mono)}
+.test-confirm-row,.test-setting-row{padding:.8rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}.test-confirm-row{display:flex;align-items:center;justify-content:space-between;gap:1rem}.test-confirm-row label{display:block;cursor:pointer}.test-confirm-row b,.test-setting-name{display:block;font-size:.8rem;color:var(--text)}.test-confirm-row span,.test-setting-help{display:block;margin-top:.15rem;color:var(--dim);font-size:.8rem;line-height:1.4}.test-confirm-row input{width:22px;height:22px;accent-color:var(--accent)}.test-setting-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-top:.6rem}.test-setting-field{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;font-weight:600;color:var(--text)}.test-setting-field:only-child{grid-column:1/-1}.test-setting-field input{width:100%;font-size:1rem;min-height:42px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.35rem .55rem;font-family:var(--font-mono)}
 
 /* ── OpenTurbine UI — Design System ──────────────────────────── */
 
@@ -342,6 +342,11 @@ button.primary:hover { background: color-mix(in srgb,var(--accent) 85%,#000); bo
   border-color: var(--border);
   color: var(--text-2);
 }
+#lock-warn { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; }
+#lock-warn > span { flex: 1 1 16rem; }
+#lock-warn.live { border-color: var(--accent); color: var(--text); }
+input[data-applies-live]:not(:disabled),
+[data-applies-live] :is(input, select):not(:disabled) { border-color: var(--accent); }
 .warn-banner {
   background: color-mix(in srgb, var(--yellow) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--yellow) 40%, transparent);
@@ -360,12 +365,6 @@ button.primary:hover { background: color-mix(in srgb,var(--accent) 85%,#000); bo
 }
 
 .telemetry-group { margin-bottom: 0.35rem; }
-.telemetry-group-title {
-  font-size: .8rem;
-  color: var(--dim);
-  font-family: var(--font-ui);
-  margin: 0.8rem 0 0.42rem;
-}
 .dashboard-view-controls {
   display: flex;
   justify-content: flex-end;
@@ -429,7 +428,7 @@ body.dashboard-card-editing #engine-grid .card{padding-top:2.6rem}
 [data-dashboard-detail="reduced"] .sparkline,
 [data-dashboard-detail="minimal"] .sparkline{display:none!important}
 [data-dashboard-detail="reduced"],[data-dashboard-detail="minimal"]{align-self:start}
-[data-dashboard-detail="minimal"] > :not(.label):not(.dashboard-primary-value):not(.dashboard-minimal-unit):not(.dashboard-hide-card):not(.dashboard-drag-handle):not(.dashboard-card-settings):not(.dashboard-limit-edit-links):not(.gauge-approach-warn):not(.dashboard-card-warning){display:none!important}
+[data-dashboard-detail="minimal"] > :not(.label):not(.dashboard-primary-value):not(.dashboard-minimal-unit):not(.dashboard-hide-card):not(.dashboard-drag-handle):not(.dashboard-card-settings):not(.dashboard-limit-edit-links):not(.dashboard-card-warning){display:none!important}
 [data-dashboard-detail="minimal"] > .dashboard-primary-value{display:inline-block;font-size:2rem;overflow-wrap:anywhere;max-width:100%}
 [data-dashboard-detail="minimal"] > .dashboard-minimal-unit{display:inline}
 /* Six columns support thirds, halves and full-width cards. Original grouped
@@ -504,15 +503,6 @@ section:has(> .dashboard-user-hidden:only-child){display:none!important}
   text-overflow: ellipsis;
 }
 .gauge-abs-label:empty { visibility: hidden; }
-/* Approach-to-limit warning shown under the gauge bar (sibling of the
-   abs label, not its parent — style the warn span itself). */
-.gauge-approach-warn {
-  display: block;
-  font-size: .8rem;
-  color: var(--yellow);
-  font-family: var(--font-mono);
-  margin-top: 0.2rem;
-}
 
 /* Profile mismatch — keep id selectors for JS compat */
 #profile-mismatch-banner {
@@ -1111,8 +1101,8 @@ textarea.field-error {
 }
 #tool-area > .tool-card { max-width: none; margin: 0; }
 #tool-area > .tool-divider { grid-column: 1 / -1; width: 100%; height: 0; margin: 0; border-top: 0; }
-#tool-area > #card-OTA,
-#tool-area > #card-WEB-ASSETS,
+
+
 #tool-area > #card-factory-reset,
 #tool-area > #card-dev-mode,
 #tool-area > #card-TOGGLE_BENCH_MODE,
@@ -2524,7 +2514,6 @@ main .page-title,main .cfg-workspace-title {font:700 clamp(1.45rem,2.4vw,1.9rem)
 main .page-subtitle {font-size:.87rem;line-height:1.45}
 main .cfg-label,main .param-label,main .hw-label,
 main .sensor-name,main .hw-title,main .tool-name,main .tool-name button,
-main .seq-tab,main .tab-btn,main .telemetry-group-title {}
 main .cfg-label,main .param-label,main .hw-label {color:var(--text-2);font-weight:600;font-size:.86rem}
 main .cfg-desc,main .hw-desc,main .block-desc,main .tool-desc,main .group-desc {font-size:.84rem;line-height:1.45}
 main .group-title,main .tool-name,main .tool-name button,main .hw-title,main .sensor-name {font-size:1rem;font-weight:650}
@@ -2549,7 +2538,7 @@ main .tool-name,main .tool-name button {color:var(--text)}
 main .tool-state {font:600 .8rem var(--font-ui)}
 main .tool-footer>button:not(.danger) {color:var(--accent);border-color:color-mix(in srgb,var(--accent) 42%,var(--border));background:color-mix(in srgb,var(--accent) 10%,var(--surface));min-width:5rem}
 main .tool-time:not(label) {font-size:1rem;color:var(--text);font-weight:600}
-main .telemetry-group-title {font-size:1.05rem;font-weight:650;margin:1.1rem 0 .65rem}
+
 main>.mode-row {padding:.7rem 1rem;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface-2);justify-content:space-between}
 main .telemetry-group .card .label {font:600 .9rem var(--font-ui);color:var(--text-2)}
 main .telemetry-group .card .value {font-family:var(--font-ui);font-variant-numeric:tabular-nums;letter-spacing:-.025em}
@@ -2709,7 +2698,7 @@ html[data-dashboard-accents] body[data-page="dashboard"] #engine-grid .card {bac
 #engine-grid .card .peak-val {}
 #engine-grid .card .gauge-abs-label {font: .8rem var(--font-ui)}
 #engine-grid .card .gauge-bar-wrap {height:3px;margin-top:.4rem}
-#dashboard-content .card .gauge-bar-wrap.has-limit,#engine-grid .card .gauge-bar-wrap.has-limit {height:9px}
+#engine-grid .card .gauge-bar-wrap.has-limit {height:9px}
 #engine-grid .card .label {margin-bottom:.4rem}
 #adv-act-section .label,#actuator-output-cards .label {font:600 .94rem var(--font-ui);color:var(--text)}
 #adv-act-section .card,#actuator-output-cards .card {border-radius:12px}
@@ -2872,7 +2861,7 @@ main .cfg-field-head{padding-right:2.4rem;min-height:1.5rem;align-items:center;j
 main .cfg-field:has(>.cfg-help){position:relative}
 main .cfg-help>summary{position:absolute;top:0;right:0;width:2.4rem;min-height:2.3rem;justify-content:center;overflow:hidden;font-size:0}
 main .cfg-help>summary::before{font-size:1rem;content:'ⓘ'}
-.safety-page main .protection-part-limiting:has(.protection-enable input:not(:checked)):not(:has(.search-hit,.field-changed,.inactive-editable))>.cfg-grid{display:none}
+
 .safety-page main :is(.protection-local-body,.protection-card>.cfg-grid){padding:0 0 1rem!important}
 .safety-page main .protection-dashboard-note{margin:.2rem 0 .6rem;max-width:44rem;line-height:1.5}
 .safety-page main .limit-help{margin:0;border-top:1px solid var(--border);line-height:1.5}

@@ -473,7 +473,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/telemetry') return sendJson(res, 200, state.data);
     if (req.method === 'GET' && url.pathname === '/api/status') return sendJson(res, 200, {
       ok: true, mode: state.data.mode, locked: !!state.data.config_locked,
-      dev_mode: !!state.data.dev_mode, config_apply_busy: false
+      dev_mode: !!state.data.dev_mode, live_tuning: !!state.data.live_tuning, config_apply_busy: false
     });
     if (req.method === 'GET' && url.pathname === '/api/session/status') {
       const hardware = state.hardware;
@@ -583,8 +583,15 @@ const server = http.createServer(async (req, res) => {
     if ((req.method === 'POST' || req.method === 'PATCH') && url.pathname === '/api/config') {
       const body = await bodyJson(req);
       if (req.method === 'PATCH') state.last_config_patch = clone(body);
+      const fuel = body.main_fuel;
+      if (fuel) {
+        delete body.main_fuel;
+        const rule = state.settings.rules?.find((row, i) => (row.controller_id ?? i + 1) === fuel.controller_id);
+        if (!rule) return sendJson(res, 400, {ok:false, error:'Main Fuel limits were not accepted.'});
+        Object.assign(rule, fuel);
+      }
       state.settings = req.method === 'POST' ? body : merge(state.settings, body);
-      const live = req.method === 'PATCH' && state.data.mode === 'RUNNING' && state.data.dev_mode;
+      const live = req.method === 'PATCH' && state.data.mode === 'RUNNING' && (state.data.dev_mode || state.data.live_tuning);
       return sendJson(res, 200, live
         ? { ok:true, saved:false, persist:'deferred_until_safe', applying:true, live_now:false }
         : { ok:true, saved:true, applying:true });
@@ -658,6 +665,7 @@ const server = http.createServer(async (req, res) => {
       const command = await bodyJson(req);
       if (command.cmd === 'STOP') return sendJson(res, 400, {ok:false, error:'Use /api/stop'});
       state.commands.push(command);
+      if (command.cmd === 'SET_LIVE_TUNING') state.data.live_tuning = command.iParam === 1;
       if (command.cmd === 'PRESSURE_CAL_PUMP') {
         if (command.ecu_id !== (state.data.mock_ecu_id || '0123456789ab'))
           return sendJson(res, 409, {ok:false, error:'The connected ECU changed. Reload Calibration.'});

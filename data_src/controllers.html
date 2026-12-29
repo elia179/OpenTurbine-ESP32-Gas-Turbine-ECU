@@ -175,7 +175,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
     </div>
   </div>
-  <div id="lock-warn" class="error-banner" style="display:none">Read-only while the engine is running. Stop the engine to change settings.</div>
+  <div id="lock-warn" class="error-banner" style="display:none"><span id="lock-warn-text">Read-only while the engine is active.</span></div>
 
   <section id="controller-overview" class="control-overview" style="display:none"></section>
   <div id="cfg-form"><p style="color:var(--dim);font-size:.85rem">Loading settings…</p></div>
@@ -600,12 +600,15 @@ let cfg      = {};
 let isLocked = false;
 let runtimeMode = 'STANDBY';
 let runtimeDevMode = false;
+let runtimeLiveTuning = false;
+// OT_CONTROLLERS_ONLY_BEGIN
 const LIVE_CONFIG_KEYS = new Set([
-  'th_ru','th_rd','gv_tr','gv_bd','gv_kp','gv_pk','gv_pr',
+  'th_ru','th_rd','th_mx','fi_fixed','gv_tr','gv_bd','gv_kp','gv_pk','gv_pr',
   'di_tr','di_tp','di_ru','di_rd','di_db','di_rl','di_pd','di_pl','di_mx','di_ig','di_im',
   'di_de','di_dd','di_lk','di_sb','di_fr','di_tu','di_td','di_lr','di_la',
   'di_pde','di_psb','di_pfr','di_plr'
 ]);
+// OT_CONTROLLERS_ONLY_END
 let _cfgDirty = false;
 let _controllerRulesDirty = false;
 let _controllerRulesSnap = [];
@@ -945,9 +948,53 @@ function _clearChangedBorders() {
 let _cfgSavePending = false;
 
 function showSettingsLock() {
-  document.getElementById('lock-warn').style.display = isLocked ? '' : 'none';
-  OTLockControls(document.getElementById('controller-overview'), isLocked, 'button');
+  document.getElementById('lock-warn').style.display = isLocked || runtimeLiveTuning ? '' : 'none';
+// OT_CONTROLLERS_ONLY_BEGIN
+  const running = runtimeMode === 'RUNNING', tunable = CONFIG_SURFACE === 'controllers' && !safetyPage;
+  const box = document.getElementById('lock-warn');
+  box.classList.toggle('live', runtimeLiveTuning && tunable);
+  document.getElementById('lock-warn-text').textContent = runtimeLiveTuning && tunable
+    ? 'Live tuning is on. Highlighted fuel, idle and governor values reach the running engine when you save. They are stored when the engine has stopped.'
+    : 'Read-only while the engine is active.' + (!running ? '' : tunable ? ' Fuel, idle and governor values can be tuned live.'
+      : ' Fuel, idle and governor values can be tuned live on Controllers.');
+  let button = document.getElementById('btn-live-tuning');
+  if (!button) {
+    box.insertAdjacentHTML('beforeend', '<button type="button" id="btn-live-tuning" onclick="toggleLiveTuning()"></button>');
+    button = box.lastElementChild;
+  }
+  button.hidden = !running || !tunable || runtimeDevMode;
+  button.textContent = runtimeLiveTuning ? 'Turn off' : 'Allow live tuning';
+  OTLockControls(document.getElementById('controller-overview'), isLocked || running, 'button');
+  if (runtimeLiveTuning) queueMicrotask(applyDeveloperLiveFields);
+// OT_CONTROLLERS_ONLY_END
 }
+// OT_CONTROLLERS_ONLY_BEGIN
+// Only the two fuel endpoints of a mapped Main Fuel controller changed: these
+// can be saved on their own, also while the engine runs.
+function mainFuelTuning() {
+  const rules = cfg.rules || [], without = ({output_min, output_max, ...rest}) => JSON.stringify(rest);
+  if (rules.length !== _controllerRulesSnap.length) return null;
+  const changed = rules.filter((rule, i) => JSON.stringify(rule) !== JSON.stringify(_controllerRulesSnap[i]));
+  if (changed.length !== 1) return null;
+  const rule = changed[0], before = _controllerRulesSnap[rules.indexOf(rule)];
+  const purpose = hwCfg?.channel_registry?.outputs?.find(row => row.id === rule.target)?.purpose;
+  if (purpose !== 'main_fuel' || Number(rule.kind) !== 1 || !rule.controller_id || without(rule) !== without(before)) return null;
+  return {controller_id:rule.controller_id, output_min:Number(rule.output_min ?? 0), output_max:Number(rule.output_max ?? 1)};
+}
+async function toggleLiveTuning() {
+  const on = !runtimeLiveTuning;
+  if (on && !await OTDialog.confirm(
+    'Each save reaches the running engine at once. Change one value in small steps and keep STOP within reach.\n\nShutdown limits stay active. Live tuning turns off when the engine stops.',
+    {title:'Allow live tuning?', confirmText:'Allow live tuning'})) return;
+  try {
+    const response = await fetch('/api/command', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({cmd:'SET_LIVE_TUNING', iParam:on ? 1 : 0}), signal:AbortSignal.timeout(2500)});
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.ok !== true) throw new Error(body.error || body.reason || 'HTTP ' + response.status);
+    setTimeout(pollStatusHeartbeat, 200);
+  } catch (error) { alert('Live tuning was not changed: ' + error.message); }
+}
+// OT_CONTROLLERS_ONLY_END
 function _markDirty() {
 // OT_CONTROLLERS_ONLY_BEGIN
   if (_controllerRulesDirty) _controllerRulesDirty = _controllerRuleChanges().length > 0;
@@ -2053,10 +2100,12 @@ function renderSimpleControls() {
     const accessibleLabel = outputVariable ? label.replace(/\s*\(%\)$/,'') : `${gain?label.replace('unit',gainDisplay.unit||'unit'):label}${display.unit ? ` (${display.unit})` : ''}`;
     const edited = outputVariable ? `(+this.value-${outputVariable.minimum})/${outputVariable.maximum-outputVariable.minimum}` : gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
     const inputLabel = `<span class="cfg-label">${accessibleLabel}</span>`;
+    const link=percent?(['output_min','off_value'].includes(key)?'low_variable':'high_variable'):key+'_variable';
+    const live = ['output_min','output_max'].includes(key) && Number(rule?.kind) === 1 && target?.purpose === 'main_fuel' &&
+      target.id === mainFuelId && rule.controller_id && !rule[link] ? `data-live-rule ${runtimeLiveTuning ? 'data-applies-live' : ''} ` : '';
     const inputAttrs = idleLink?.readOnly
       ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Live value when active"` : ''}`
-      : `${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
-    const link=percent?(['output_min','off_value'].includes(key)?'low_variable':'high_variable'):key+'_variable';
+      : `${live}${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
     const numeric=`<input type="number" aria-label="${esc(accessibleLabel)}" ${inputAttrs}>`;
     const pct=percent||display.unit==='%';
     const unit=gain?' % per base unit':display.unit===dispPressUnit()?' bar':display.unit===dispTempUnit()?' °C':'';
@@ -3384,6 +3433,7 @@ function hookValidation() {
 
 // ── Save validation ───────────────────────────────────────────
 // OT_CONTROLLERS_ONLY_BEGIN
+let _reviewedWarnings = '';
 async function validateBeforeSave(cfg) {
   const errors = [];
   for(const v of hwCfg.variables||[]) {
@@ -3668,10 +3718,15 @@ async function validateBeforeSave(cfg) {
     return false;
   }
   if (warns.length) {
-    return await OTDialog.confirm('Warnings:\n\n' + warns.map(w => '• ' + w).join('\n'), {
+    // Between small live tuning steps, ask again only about something new.
+    const review = warns.join('\n');
+    if (runtimeLiveTuning && review === _reviewedWarnings) return true;
+    const accepted = await OTDialog.confirm('Warnings:\n\n' + warns.map(w => '• ' + w).join('\n'), {
       title:'Review safety warnings', confirmLabel:'Save anyway', danger:true,
       links:[...oilWarnings.flatMap(w=>w.links),...OTValidationLinks(warns)]
     });
+    if (accepted) _reviewedWarnings = review;
+    return accepted;
   }
   return true;
 }
@@ -3721,7 +3776,7 @@ function collectConfigFields() {
 async function saveConfig() {
   if (_cfgSavePending) return;
   if (!_buildChanges().length) { _markDirty(); return; }
-  if (isLocked) { alert('Settings are locked - stop the engine first. Live editing requires Developer Mode to be enabled from Tools while in STANDBY.'); return; }
+  if (isLocked) { alert('Settings are locked - stop the engine first. While it runs, some values can be changed with live tuning on Controllers.'); return; }
   collectConfigFields();
 
   // Safety/controller cross-checks belong to Controllers. System has only
@@ -3901,15 +3956,21 @@ async function _performConfigSave() {
   // pressure, and could overwrite a newer edit made from another browser.
   const payload = {};
   const changedKeys = new Set(_buildChanges().map(change => change.key));
-  const runningLive = runtimeMode === 'RUNNING' && runtimeDevMode;
+// OT_CONTROLLERS_ONLY_BEGIN
+  const runningLive = runtimeLiveTuning;
+// OT_CONTROLLERS_ONLY_END
   SCHEMA.forEach(section => section.fields.forEach(field => {
     if (!changedKeys.has(field.key)) return;
+// OT_CONTROLLERS_ONLY_BEGIN
     if (runningLive && !LIVE_CONFIG_KEYS.has(field.key)) return;
+// OT_CONTROLLERS_ONLY_END
     const value = field.path.reduce((obj, key) => obj?.[key], cfg);
     if (value !== undefined) setPath(payload, field.path, value);
 
   }));
-  if (!safetyPage && _controllerRulesDirty) {
+  const fuelTuning = !safetyPage && _controllerRulesDirty ? mainFuelTuning() : null;
+  if (fuelTuning) payload.main_fuel = fuelTuning;
+  else if (!safetyPage && _controllerRulesDirty) {
     payload.rules = JSON.parse(JSON.stringify(cfg.rules || []));
     payload.controller_schema = Number(cfg.controller_schema || 1);
   }
@@ -3954,7 +4015,9 @@ async function _performConfigSave() {
       _clearDirty();
       applyView();
       hookValidation();
+// OT_CONTROLLERS_ONLY_BEGIN
       applyDeveloperLiveFields();
+// OT_CONTROLLERS_ONLY_END
       runValidation();
       if (d.reboot) {
         saveMsg.textContent = '✓ Saved — ECU rebooting…';
@@ -4081,6 +4144,7 @@ function updateLiveBadges(d) {
 
 // ── Compact telemetry integration — track locked state ──────
 let configTelemetryInstallAttempts = 0;
+let lockShown = null;
 function installConfigTelemetryExtension() {
 const _base = window.applyData;
 if (typeof _base !== 'function') {
@@ -4100,7 +4164,9 @@ window.applyData = function(d) {
   updateLiveBadges(d);
   runtimeMode = d.mode || 'STANDBY';
   runtimeDevMode = !!d.dev_mode;
-  const liveRun = runtimeMode === 'RUNNING' && runtimeDevMode;
+  const liveRun = !configLockedBy(d) && runtimeMode === 'RUNNING';
+  const liveChanged = liveRun !== runtimeLiveTuning;
+  runtimeLiveTuning = liveRun;
   const locked = configLockedBy(d);
   if (locked !== isLocked && cfg.profile_id) {
     isLocked = locked;
@@ -4144,7 +4210,10 @@ window.applyData = function(d) {
     if (titField) setCfgFieldVisibleByElement(titField, hasRegistryInput('tit'));
   }
   if (extChanged) { applyExtSectionVisibility(); applyHwConditions(); }
+// OT_CONTROLLERS_ONLY_BEGIN
   applyDeveloperLiveFields();
+// OT_CONTROLLERS_ONLY_END
+  if (liveChanged || locked !== lockShown) { lockShown = locked; showSettingsLock(); }
 
   // Lock badge
   const badge = document.getElementById('cfg-lock-badge');
@@ -4241,8 +4310,9 @@ function updateLoopDiagnostics(d) {
 }
 window.updateLoopDiagnostics = updateLoopDiagnostics;
 
+// OT_CONTROLLERS_ONLY_BEGIN
 function applyDeveloperLiveFields() {
-  const liveRun = runtimeMode === 'RUNNING' && runtimeDevMode;
+  const liveRun = runtimeLiveTuning;
   const activeMode = ['STARTUP','RUNNING','SHUTDOWN'].includes(runtimeMode);
   SCHEMA.forEach(section => section.fields.forEach(field => {
     const el = document.getElementById('cf-' + field.key);
@@ -4268,8 +4338,11 @@ function applyDeveloperLiveFields() {
       if (wrap.title === 'Applies live through the existing controller limits.') wrap.title = '';
     }
   }));
+  document.querySelectorAll('[data-live-rule]').forEach(field => field.toggleAttribute('data-applies-live', liveRun));
   _refreshDependencyEditability();
+  document.getElementById('controller-overview')._otApplyLock?.();
 }
+// OT_CONTROLLERS_ONLY_END
 
 // ── Oil throttle-map — show map-max only when enabled ────────
 function applyOilMapVisibility() {
@@ -4965,10 +5038,10 @@ function revealConfigDeepLink() {
 
 
 // The complete config remains locked in every active mode. On this page,
-// RUNNING Developer Mode exposes only the marked live-tuning fields.
+// RUNNING exposes only the marked fields, and only after live tuning is allowed.
 function configLockedBy(d) {
   return ['STARTUP','RUNNING','SHUTDOWN'].includes(d.mode)
-    ? !(d.mode === 'RUNNING' && d.dev_mode)
+    ? !(CONFIG_SURFACE === 'controllers' && d.mode === 'RUNNING' && (d.live_tuning || d.dev_mode))
     : !!(d.config_locked ?? d.locked);
 }
 

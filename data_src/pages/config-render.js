@@ -1250,10 +1250,12 @@ function renderSimpleControls() {
     const accessibleLabel = outputVariable ? label.replace(/\s*\(%\)$/,'') : `${gain?label.replace('unit',gainDisplay.unit||'unit'):label}${display.unit ? ` (${display.unit})` : ''}`;
     const edited = outputVariable ? `(+this.value-${outputVariable.minimum})/${outputVariable.maximum-outputVariable.minimum}` : gain?`+this.value*${gainDisplay.scale}/100`:percent?'+this.value/100':`controllerValueFromDisplay(+this.value,${esc(JSON.stringify(inputId||''))},${delta})`;
     const inputLabel = `<span class="cfg-label">${accessibleLabel}</span>`;
+    const link=percent?(['output_min','off_value'].includes(key)?'low_variable':'high_variable'):key+'_variable';
+    const live = ['output_min','output_max'].includes(key) && Number(rule?.kind) === 1 && target?.purpose === 'main_fuel' &&
+      target.id === mainFuelId && rule.controller_id && !rule[link] ? `data-live-rule ${runtimeLiveTuning ? 'data-applies-live' : ''} ` : '';
     const inputAttrs = idleLink?.readOnly
       ? `disabled data-active-locked="1" value="${idleLink.value}" ${idleLink.live ? `data-idle-mapping-value="${idleLink.controllerId}" placeholder="Live value when active"` : ''}`
-      : `${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
-    const link=percent?(['output_min','off_value'].includes(key)?'low_variable':'high_variable'):key+'_variable';
+      : `${live}${attrs} value="${displayed}" onchange="updateSimpleControl(${index},'${key}',${edited})"`;
     const numeric=`<input type="number" aria-label="${esc(accessibleLabel)}" ${inputAttrs}>`;
     const pct=percent||display.unit==='%';
     const unit=gain?' % per base unit':display.unit===dispPressUnit()?' bar':display.unit===dispTempUnit()?' °C':'';

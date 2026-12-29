@@ -175,7 +175,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
     </div>
   </div>
-  <div id="lock-warn" class="error-banner" style="display:none">Read-only while the engine is running. Stop the engine to change settings.</div>
+  <div id="lock-warn" class="error-banner" style="display:none"><span id="lock-warn-text">Read-only while the engine is active.</span></div>
 
   <section id="controller-overview" class="control-overview" style="display:none"></section>
   <div id="cfg-form"><p style="color:var(--dim);font-size:.85rem">Loading settings…</p></div>
@@ -251,12 +251,7 @@ let cfg      = {};
 let isLocked = false;
 let runtimeMode = 'STANDBY';
 let runtimeDevMode = false;
-const LIVE_CONFIG_KEYS = new Set([
-  'th_ru','th_rd','gv_tr','gv_bd','gv_kp','gv_pk','gv_pr',
-  'di_tr','di_tp','di_ru','di_rd','di_db','di_rl','di_pd','di_pl','di_mx','di_ig','di_im',
-  'di_de','di_dd','di_lk','di_sb','di_fr','di_tu','di_td','di_lr','di_la',
-  'di_pde','di_psb','di_pfr','di_plr'
-]);
+let runtimeLiveTuning = false;
 let _cfgDirty = false;
 let _controllerRulesDirty = false;
 let _controllerRulesSnap = [];
@@ -416,8 +411,7 @@ function _clearChangedBorders() {
 let _cfgSavePending = false;
 
 function showSettingsLock() {
-  document.getElementById('lock-warn').style.display = isLocked ? '' : 'none';
-  OTLockControls(document.getElementById('controller-overview'), isLocked, 'button');
+  document.getElementById('lock-warn').style.display = isLocked || runtimeLiveTuning ? '' : 'none';
 }
 function _markDirty() {
   _cfgDirty = _buildChanges().length > 0;
@@ -1547,7 +1541,7 @@ function collectConfigFields() {
 async function saveConfig() {
   if (_cfgSavePending) return;
   if (!_buildChanges().length) { _markDirty(); return; }
-  if (isLocked) { alert('Settings are locked - stop the engine first. Live editing requires Developer Mode to be enabled from Tools while in STANDBY.'); return; }
+  if (isLocked) { alert('Settings are locked - stop the engine first. While it runs, some values can be changed with live tuning on Controllers.'); return; }
   collectConfigFields();
 
   // Safety/controller cross-checks belong to Controllers. System has only
@@ -1711,15 +1705,15 @@ async function _performConfigSave() {
   // pressure, and could overwrite a newer edit made from another browser.
   const payload = {};
   const changedKeys = new Set(_buildChanges().map(change => change.key));
-  const runningLive = runtimeMode === 'RUNNING' && runtimeDevMode;
   SCHEMA.forEach(section => section.fields.forEach(field => {
     if (!changedKeys.has(field.key)) return;
-    if (runningLive && !LIVE_CONFIG_KEYS.has(field.key)) return;
     const value = field.path.reduce((obj, key) => obj?.[key], cfg);
     if (value !== undefined) setPath(payload, field.path, value);
 
   }));
-  if (!safetyPage && _controllerRulesDirty) {
+  const fuelTuning = !safetyPage && _controllerRulesDirty ? mainFuelTuning() : null;
+  if (fuelTuning) payload.main_fuel = fuelTuning;
+  else if (!safetyPage && _controllerRulesDirty) {
     payload.rules = JSON.parse(JSON.stringify(cfg.rules || []));
     payload.controller_schema = Number(cfg.controller_schema || 1);
   }
@@ -1764,7 +1758,6 @@ async function _performConfigSave() {
       _clearDirty();
       applyView();
       hookValidation();
-      applyDeveloperLiveFields();
       runValidation();
       if (d.reboot) {
         saveMsg.textContent = '✓ Saved — ECU rebooting…';
@@ -1891,6 +1884,7 @@ function updateLiveBadges(d) {
 
 // ── Compact telemetry integration — track locked state ──────
 let configTelemetryInstallAttempts = 0;
+let lockShown = null;
 function installConfigTelemetryExtension() {
 const _base = window.applyData;
 if (typeof _base !== 'function') {
@@ -1910,7 +1904,9 @@ window.applyData = function(d) {
   updateLiveBadges(d);
   runtimeMode = d.mode || 'STANDBY';
   runtimeDevMode = !!d.dev_mode;
-  const liveRun = runtimeMode === 'RUNNING' && runtimeDevMode;
+  const liveRun = !configLockedBy(d) && runtimeMode === 'RUNNING';
+  const liveChanged = liveRun !== runtimeLiveTuning;
+  runtimeLiveTuning = liveRun;
   const locked = configLockedBy(d);
   if (locked !== isLocked && cfg.profile_id) {
     isLocked = locked;
@@ -1954,7 +1950,7 @@ window.applyData = function(d) {
     if (titField) setCfgFieldVisibleByElement(titField, hasRegistryInput('tit'));
   }
   if (extChanged) { applyExtSectionVisibility(); applyHwConditions(); }
-  applyDeveloperLiveFields();
+  if (liveChanged || locked !== lockShown) { lockShown = locked; showSettingsLock(); }
 
   // Lock badge
   const badge = document.getElementById('cfg-lock-badge');
@@ -2495,35 +2491,6 @@ async function pollSystemTelemetry() {
 }
 
 // OT_SYSTEM_ONLY_END
-function applyDeveloperLiveFields() {
-  const liveRun = runtimeMode === 'RUNNING' && runtimeDevMode;
-  const activeMode = ['STARTUP','RUNNING','SHUTDOWN'].includes(runtimeMode);
-  SCHEMA.forEach(section => section.fields.forEach(field => {
-    const el = document.getElementById('cf-' + field.key);
-    const wrap = el?.closest('.cfg-field');
-    if (!el || !wrap) return;
-    const fieldLocked = activeMode && !(liveRun && LIVE_CONFIG_KEYS.has(field.key));
-    if (fieldLocked) {
-      el.dataset.activeLocked = '1';
-      wrap.classList.add('feature-unavailable');
-      wrap.title = runtimeMode === 'RUNNING'
-        ? 'Stop the engine to change this setting.'
-        : 'Settings are read-only during ' + runtimeMode + '.';
-    } else if (el.dataset.activeLocked) {
-      delete el.dataset.activeLocked;
-      wrap.classList.remove('feature-unavailable');
-      if (wrap.title.startsWith('Stop the engine') || wrap.title.startsWith('Settings are read-only')) wrap.title = '';
-    }
-    if (liveRun && LIVE_CONFIG_KEYS.has(field.key)) {
-      wrap.title = 'Applies live through the existing controller limits.';
-      wrap.dataset.appliesLive = '1';
-    } else if (wrap.dataset.appliesLive) {
-      delete wrap.dataset.appliesLive;
-      if (wrap.title === 'Applies live through the existing controller limits.') wrap.title = '';
-    }
-  }));
-  _refreshDependencyEditability();
-}
 
 // ── Oil throttle-map — show map-max only when enabled ────────
 function applyOilMapVisibility() {
@@ -3129,10 +3096,10 @@ function startSystemWebAssetsUpdate(input) {
 // OT_SYSTEM_ONLY_END
 
 // The complete config remains locked in every active mode. On this page,
-// RUNNING Developer Mode exposes only the marked live-tuning fields.
+// RUNNING exposes only the marked fields, and only after live tuning is allowed.
 function configLockedBy(d) {
   return ['STARTUP','RUNNING','SHUTDOWN'].includes(d.mode)
-    ? !(d.mode === 'RUNNING' && d.dev_mode)
+    ? !(CONFIG_SURFACE === 'controllers' && d.mode === 'RUNNING' && (d.live_tuning || d.dev_mode))
     : !!(d.config_locked ?? d.locked);
 }
 

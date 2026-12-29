@@ -356,6 +356,7 @@ function hookValidation() {
 
 // ── Save validation ───────────────────────────────────────────
 // OT_CONTROLLERS_ONLY_BEGIN
+let _reviewedWarnings = '';
 async function validateBeforeSave(cfg) {
   const errors = [];
   for(const v of hwCfg.variables||[]) {
@@ -640,10 +641,15 @@ async function validateBeforeSave(cfg) {
     return false;
   }
   if (warns.length) {
-    return await OTDialog.confirm('Warnings:\n\n' + warns.map(w => '• ' + w).join('\n'), {
+    // Between small live tuning steps, ask again only about something new.
+    const review = warns.join('\n');
+    if (runtimeLiveTuning && review === _reviewedWarnings) return true;
+    const accepted = await OTDialog.confirm('Warnings:\n\n' + warns.map(w => '• ' + w).join('\n'), {
       title:'Review safety warnings', confirmLabel:'Save anyway', danger:true,
       links:[...oilWarnings.flatMap(w=>w.links),...OTValidationLinks(warns)]
     });
+    if (accepted) _reviewedWarnings = review;
+    return accepted;
   }
   return true;
 }
@@ -693,7 +699,7 @@ function collectConfigFields() {
 async function saveConfig() {
   if (_cfgSavePending) return;
   if (!_buildChanges().length) { _markDirty(); return; }
-  if (isLocked) { alert('Settings are locked - stop the engine first. Live editing requires Developer Mode to be enabled from Tools while in STANDBY.'); return; }
+  if (isLocked) { alert('Settings are locked - stop the engine first. While it runs, some values can be changed with live tuning on Controllers.'); return; }
   collectConfigFields();
 
   // Safety/controller cross-checks belong to Controllers. System has only
@@ -901,15 +907,21 @@ async function _performConfigSave() {
   // pressure, and could overwrite a newer edit made from another browser.
   const payload = {};
   const changedKeys = new Set(_buildChanges().map(change => change.key));
-  const runningLive = runtimeMode === 'RUNNING' && runtimeDevMode;
+// OT_CONTROLLERS_ONLY_BEGIN
+  const runningLive = runtimeLiveTuning;
+// OT_CONTROLLERS_ONLY_END
   SCHEMA.forEach(section => section.fields.forEach(field => {
     if (!changedKeys.has(field.key)) return;
+// OT_CONTROLLERS_ONLY_BEGIN
     if (runningLive && !LIVE_CONFIG_KEYS.has(field.key)) return;
+// OT_CONTROLLERS_ONLY_END
     const value = field.path.reduce((obj, key) => obj?.[key], cfg);
     if (value !== undefined) setPath(payload, field.path, value);
 
   }));
-  if (!safetyPage && _controllerRulesDirty) {
+  const fuelTuning = !safetyPage && _controllerRulesDirty ? mainFuelTuning() : null;
+  if (fuelTuning) payload.main_fuel = fuelTuning;
+  else if (!safetyPage && _controllerRulesDirty) {
     payload.rules = JSON.parse(JSON.stringify(cfg.rules || []));
     payload.controller_schema = Number(cfg.controller_schema || 1);
   }
@@ -954,7 +966,9 @@ async function _performConfigSave() {
       _clearDirty();
       applyView();
       hookValidation();
+// OT_CONTROLLERS_ONLY_BEGIN
       applyDeveloperLiveFields();
+// OT_CONTROLLERS_ONLY_END
       runValidation();
       if (d.reboot) {
         saveMsg.textContent = '✓ Saved — ECU rebooting…';
