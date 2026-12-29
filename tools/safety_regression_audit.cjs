@@ -1733,6 +1733,13 @@ expect('abandoned large read responses cannot strand same-tab page navigation',
 expect('captive DNS answers on the network task and can never block it',
   !/#include <(DNSServer|AsyncUDP)\.h>/.test(web) && web.includes('CaptiveDns::start(activeIp)') &&
   !/xQueue|xSemaphore|malloc\(|portMAX_DELAY/.test(fs.readFileSync(path.join(root, 'src/system/web/CaptiveDns.cpp'), 'utf8')));
+const transmitGuard = read('src/system/web/ApTransmitGuard.cpp');
+expect('a Wi-Fi driver that stops sending is restarted alone, never together with the ECU',
+  web.includes('if (!_hwRebootPending) ApTransmitGuard::tick(millis());') &&
+  transmitGuard.includes('esp_wifi_stop()') && transmitGuard.includes('esp_wifi_start()') &&
+  !/esp_restart|ESP\.restart|_scheduleRestart/.test(transmitGuard) &&
+  read('platformio.ini').includes('-Wl,--wrap=esp_wifi_init') &&
+  transmitGuard.includes('bounded.dynamic_tx_buf_num = 16'));
 expect('session logging keeps usable target-aware filesystem headroom',
   sessionLogger.includes('LittleFS.totalBytes() / 8U') &&
   sessionLogger.includes('SESSION_MIN_RESERVE_BYTES = 32 * 1024') &&

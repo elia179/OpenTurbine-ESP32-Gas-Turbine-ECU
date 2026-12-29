@@ -36,7 +36,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - START is no longer refused for a moment every 10 seconds while the ECU counts its used storage.
 - Pages load faster from the ECU in standby. It no longer waits for the browser after every small piece of a page. While the engine runs, pages load at the earlier pace so that engine control keeps priority.
 - Several pages opened at once no longer make a classic ESP32 drop off Wi-Fi until it is restarted. A few page files are now sent at a time while the others wait their turn, and the ECU closes stalled connections by itself when network memory runs short.
-- The ECU no longer loses all network contact until a restart when a computer or phone sends many name lookups at once. The pages stopped loading then, although the Wi-Fi was still visible.
+- The pages no longer stop loading until a restart after heavy Wi-Fi traffic, while the Wi-Fi is still visible. The Wi-Fi driver gets less memory, so the ECU keeps more of its own. If sending still stops, the ECU restarts only its Wi-Fi and writes **Wifi restarted** to the event log.
 - An engine file with up to 16 controllers can be restored on a classic ESP32. Before, a file with more than 16 KB of settings was refused.
 - The Dashboard repeats a STOP that the ECU could not receive for up to 2.5 seconds before it reports STOP as unconfirmed. Tools and Calibration repeat an OFF command in the same way.
 - On Hardware, click Status LED, MAVLink, I2C, SPI and similar rows to edit just that device.
