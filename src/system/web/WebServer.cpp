@@ -1233,10 +1233,11 @@ static void _finishConfigUpload() {
 // file and a copied section in RAM at the same time. ArduinoJson's filtered
 // parse retains the top-level wrapper, so stage the selected object briefly,
 // release that document, then parse the object as the destination root.
+// A failed copy puts its reply in fault, which stays null for malformed input.
 static bool _stageUnifiedConfigSection(const char* section, const char* path,
-                                       const char* sourcePath = CONFIG_UPLOAD_PATH) {
+                                       const char*& fault) {
     LittleFS.remove(path);
-    File source = LittleFS.open(sourcePath, "r");
+    File source = LittleFS.open(CONFIG_UPLOAD_PATH, "r");
     if (!source) return false;
 
     // Locate a named object at depth one without building the complete selected
@@ -1298,13 +1299,22 @@ static bool _stageUnifiedConfigSection(const char* section, const char* path,
     do { next = source.read(); } while (next >= 0 && isspace(next));
     if (next != '{') { source.close(); return false; }
 
+    static constexpr const char* STORAGE_FULL =
+        "{\"error\":\"settings section rejected\",\"detail\":\"the ECU has too little free storage. Delete saved sessions on the Log page and retry\"}";
     File staged = LittleFS.open(path, "w");
-    if (!staged) { source.close(); return false; }
+    if (!staged) {
+        source.close();
+        fault = STORAGE_FULL;
+        return false;
+    }
     bool ok = staged.write(static_cast<uint8_t>('{')) == 1;
+    size_t stagedLen = 1;
     int objectDepth = 1;
     inString = false;
     escaped = false;
     while (ok && objectDepth > 0 && source.available()) {
+        // Refuse an oversized section before it fills the storage.
+        if (++stagedLen > Config::MAX_SETTINGS_BYTES) break;
         const char ch = static_cast<char>(source.read());
         ok = staged.write(static_cast<uint8_t>(ch)) == 1;
         if (inString) {
@@ -1321,25 +1331,18 @@ static bool _stageUnifiedConfigSection(const char* section, const char* path,
     }
     source.close();
     staged.close();
-    ok = ok && objectDepth == 0 && !inString;
+    const bool tooLarge = stagedLen > Config::MAX_SETTINGS_BYTES;
+    if (ok && !tooLarge) {
+        // Buffered bytes reach flash only on close, so confirm the stored size.
+        File written = LittleFS.open(path, "r");
+        ok = written && written.size() == stagedLen;
+        if (written) written.close();
+    }
+    if (tooLarge) fault = "{\"error\":\"settings section rejected\",\"detail\":\"the settings section is larger than 32 KB\"}";
+    else if (!ok) fault = STORAGE_FULL;
+    ok = ok && !tooLarge && objectDepth == 0 && !inString;
     if (!ok) LittleFS.remove(path);
     return ok;
-}
-
-static bool _loadUnifiedConfigSection(const char* section, JsonDocument& out) {
-    static constexpr const char* SECTION_PATH = "/ecu_config.section.tmp";
-    if (!_stageUnifiedConfigSection(section, SECTION_PATH)) return false;
-
-    File selected = LittleFS.open(SECTION_PATH, "r");
-    const size_t selectedLen = selected ? selected.size() : 0;
-    const bool readOk = selected && selectedLen > 0 && g_webRxStorage && selectedLen < g_webRxCapacity &&
-        selected.read(reinterpret_cast<uint8_t*>(g_webRxBuf), selectedLen) == selectedLen;
-    if (selected) selected.close();
-    LittleFS.remove(SECTION_PATH);
-    if (!readOk) return false;
-    g_webRxBuf[selectedLen] = '\0';
-    DeserializationError err = deserializeJson(out, g_webRxBuf, selectedLen);
-    return err == DeserializationError::Ok && !out.overflowed();
 }
 
 // Locate a top-level object in the authoritative unified file without copying
@@ -5982,8 +5985,10 @@ void WebServer::_setupRoutes() {
             // Keep hardware in the upload until parsed. A second copy can
             // exhaust Classic flash before the atomic replacement is written.
             size_t hardwareOffset, hardwareLength;
-            if (!_stageUnifiedConfigSection(Config::SECTION, SETTINGS_STAGE)) {
-                sendJsonReply(req, 400, "{\"error\":\"bad json or missing settings section\"}");
+            const char* stageFault = nullptr;
+            if (!_stageUnifiedConfigSection(Config::SECTION, SETTINGS_STAGE, stageFault)) {
+                sendJsonReply(req, 400, stageFault ? stageFault
+                    : "{\"error\":\"bad json or missing settings section\"}");
                 _finishConfigUpload();
                 return;
             }
@@ -6033,9 +6038,7 @@ void WebServer::_setupRoutes() {
                 new (std::nothrow) JsonDocument());
             File stagedSettings = LittleFS.open(SETTINGS_STAGE, "r");
             const size_t uploadedSettingsLen = stagedSettings ? stagedSettings.size() : 0;
-            // The parser streams this file, so only the writer's limit applies.
-            const bool settingsTooLarge = uploadedSettingsLen > Config::MAX_SETTINGS_BYTES;
-            const bool settingsRead = stagedSettings && uploadedSettingsLen > 0 && !settingsTooLarge;
+            const bool settingsRead = stagedSettings && uploadedSettingsLen > 0;
             // Parse directly from the staged file so the idle 16 KiB receive
             // workspace can be released before ArduinoJson allocates its tree.
             // Reading into that workspace first left too little contiguous heap
@@ -6067,8 +6070,7 @@ void WebServer::_setupRoutes() {
                 }
                 JsonDocument errorDoc;
                 errorDoc["error"] = "settings section rejected";
-                if (settingsTooLarge) errorDoc["detail"] = "the settings section is larger than 32 KB";
-                else if (!settingsRead) errorDoc["detail"] = "staged settings could not be read";
+                if (!settingsRead) errorDoc["detail"] = "staged settings could not be read";
                 else if (settingsError != DeserializationError::Ok) errorDoc["detail"] = settingsError.c_str();
                 else if (settingsOverflowed) errorDoc["detail"] = "settings parser ran out of memory";
                 else errorDoc["detail"] = "one or more settings values are invalid";
