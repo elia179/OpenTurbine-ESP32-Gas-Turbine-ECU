@@ -197,7 +197,9 @@ public:
         if (!strcmp(name,"Spool")) return (1u<<THROTTLE)|(1u<<STARTER)|(1u<<STARTER_ENABLE);
         if (!strcmp(name,"StarterSpin") || !strcmp(name,"SafetyHold")) return (1u<<STARTER)|(1u<<STARTER_ENABLE);
         if (!strcmp(name,"OilPrime")) return (1u<<OIL_PUMP)|(1u<<OIL_SCAVENGE);
-        if (!strcmp(name,"ABIgnite")) return (1u<<AB_PUMP)|(1u<<AB_SOL)|(1u<<IGNITER2)|(1u<<THROTTLE)|(1u<<GLOW_PLUG);
+        // The torch adds abFuelOffset on top of the main-fuel demand, so a
+        // main-fuel controller keeps its output while the afterburner lights.
+        if (!strcmp(name,"ABIgnite")) return (1u<<AB_PUMP)|(1u<<AB_SOL)|(1u<<IGNITER2);
         return 0;
     }
     static bool sequenceBlockConflict(const char* name) {

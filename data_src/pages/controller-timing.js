@@ -61,7 +61,7 @@ window.OTControllerTiming = (() => {
       for(const rule of list)if(Number(rule.deactivate_events)&(1<<event))release(rule);
       for(const rule of list)if((starts(rule)&(1<<event)))acquire(rule,tab,-1);
     };
-    const builtins={FuelPumpIdle:['main_fuel'],ModifiedIdle:['main_fuel'],Spool:['main_fuel','starter','starter_enable'],StarterSpin:['starter','starter_enable'],SafetyHold:['starter','starter_enable'],OilPrime:['oil_pump','scavenge_pump'],ABIgnite:['ab_pump','ab_valve','ab_igniter','main_fuel','glow_plug']};
+    const builtins={FuelPumpIdle:['main_fuel'],ModifiedIdle:['main_fuel'],Spool:['main_fuel','starter','starter_enable'],StarterSpin:['starter','starter_enable'],SafetyHold:['starter','starter_enable'],OilPrime:['oil_pump','scavenge_pump'],ABIgnite:['ab_pump','ab_valve','ab_igniter']};
     const protectedBlocks=new Set(['ImmediateCut','FinalStop','CooldownSpin','RPMDrop']);
     const prefix={startup:'startup',shutdown:'shutdown',afterburner:'ab','ab-shut':'ab_shut'};
     function walk(tab,until=Infinity){

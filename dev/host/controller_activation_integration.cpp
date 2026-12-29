@@ -560,6 +560,12 @@ int main() {
     assert(RulesEngine::controllerCommand(101,true));
     ed.mode=SysMode::RUNNING;RulesEngine::modeEntered(ed.mode);
     assert(!RulesEngine::lifecycleActive(0)&&RulesEngine::lifecycleActive(1));
+    // Afterburner ignition adds to main fuel; it does not take the output.
+    assert(!RulesEngine::sequenceBlockConflict("ABIgnite"));
+    assert(RulesEngine::sequenceBlockConflict("FuelPumpIdle"));
+    Config::rules[1].actuator = RulesEngine::AB_PUMP;
+    assert(RulesEngine::sequenceBlockConflict("ABIgnite"));
+    Config::rules[1].actuator = RulesEngine::THROTTLE;
     RulesEngine::evaluate();near(ed.throttleDemand,.4f);
     auto& running = Config::rules[1];
     running.kind = 1; running.sensor = RulesEngine::IDLE_INPUT;

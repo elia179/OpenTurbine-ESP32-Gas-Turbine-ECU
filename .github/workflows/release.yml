@@ -158,7 +158,8 @@ jobs:
           if ($manifest.minimum_setup_tool_version -ne $Matches[1]) { throw "Package minimum setup-tool version mismatch" }
           foreach ($name in @("OpenTurbineSetupTool.exe", "OpenTurbine_Recommended.zip", "OpenTurbine_PCB_v1.0.otpcb.json")) {
             $hash = (Get-FileHash (Join-Path "dist\release" $name) -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $name" | Set-Content -Encoding ascii (Join-Path "dist\release" "$name.sha256")
+            # LF only, so that sha256sum -c accepts the file on Linux and macOS.
+            "$hash  $name`n" | Set-Content -NoNewline -Encoding ascii (Join-Path "dist\release" "$name.sha256")
           }
 
       - name: Upload matched release bundle
