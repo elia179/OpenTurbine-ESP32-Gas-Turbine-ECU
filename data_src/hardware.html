@@ -122,7 +122,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button id="unit-temp-btn" type="button" onclick="setHardwareTempUnit(tempUnit()==='C'?'F':'C')">°C</button>
         <button id="unit-press-btn" type="button" onclick="setHardwarePressUnit(pressUnit()==='bar'?'psi':'bar')">bar</button>
       </div>
-      <div class="page-jump">
+      <div class="page-jump" data-lock-keep>
         <select id="hw-jump" aria-label="Jump to a part of Hardware" title="Go to an input, output or bus" onchange="jumpToHardware(this)"></select>
       </div>
     </div>
@@ -6278,6 +6278,9 @@ function updateSaveButton() {
   const registryInvalid = cfg ? registryInvalidChannels().length > 0 : false;
   document.getElementById('btn-save').disabled = _hwLoading || _hwSavePending || !_hwDirty || locked || hasConflict || registryInvalid;
   document.getElementById('standby-warn').style.display = locked ? '' : 'none';
+  // A short connection gap reads UNKNOWN; it must not take a field from the user.
+  if (engineMode !== 'UNKNOWN')
+    OTLockControls(document.querySelector('main'), locked, "[onclick^='addRegistryChannel'],.remove-action");
 }
 
 function ensureAbTrig() { if (!cfg.ab_trigger) cfg.ab_trigger = {}; return cfg.ab_trigger; }

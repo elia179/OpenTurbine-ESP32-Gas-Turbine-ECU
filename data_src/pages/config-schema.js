@@ -614,6 +614,10 @@ function _clearChangedBorders() {
 
 let _cfgSavePending = false;
 
+function showSettingsLock() {
+  document.getElementById('lock-warn').style.display = isLocked ? '' : 'none';
+  OTLockControls(document.getElementById('controller-overview'), isLocked, 'button');
+}
 function _markDirty() {
 // OT_CONTROLLERS_ONLY_BEGIN
   if (_controllerRulesDirty) _controllerRulesDirty = _controllerRuleChanges().length > 0;

@@ -944,16 +944,15 @@ function renderSensorView(card, key, name, value, healthy, kind, sample, referen
   drawSparkline(canvas.id,arr,'var(--accent)',range);
 }
 // Pressure minimums apply only in the engine modes chosen on Safety. RUNNING
-// (and SHUTDOWN for oil) still shows the value as advisory when not monitored.
+// still shows the value as advisory when it is not monitored there.
 function lowLimitState(key,d) {
-  const [field,advisory]={oil:['oil_running_min',['RUNNING','SHUTDOWN']],'fuel-press':['fuel_press_min',['RUNNING']],
-    batt:['batt_volt_min']}[key]||[];
+  const [field,byState]={oil:['oil_running_min',true],'fuel-press':['fuel_press_min',true],batt:['batt_volt_min']}[key]||[];
   const limit=Number(d[field]||0);
   if(!(limit>0))return null;
   const enabled=d[field+'_active']===true;
-  if(!advisory)return {limit,active:enabled};
+  if(!byState)return {limit,active:enabled};
   const active=enabled&&!!(Number(d[field+'_modes']??4)&({STARTUP:2,RUNNING:4}[d.mode]||0));
-  return active||advisory.includes(d.mode)?{limit,active}:null;
+  return active||d.mode==='RUNNING'?{limit,active}:null;
 }
 function renderAdditionalSensorViews(d,sample) {
   if (!isDashboardPage()) return;

@@ -106,6 +106,7 @@ window.applyData = function(d) {
     }
     const saveButton = document.getElementById('btn-save');
     if (saveButton) saveButton.disabled = _cfgSavePending || locked || !_cfgDirty;
+    showSettingsLock();
     runValidation();
   }
 

@@ -121,7 +121,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button id="unit-temp-btn" type="button" onclick="setHardwareTempUnit(tempUnit()==='C'?'F':'C')">°C</button>
         <button id="unit-press-btn" type="button" onclick="setHardwarePressUnit(pressUnit()==='bar'?'psi':'bar')">bar</button>
       </div>
-      <div class="page-jump">
+      <div class="page-jump" data-lock-keep>
         <select id="hw-jump" aria-label="Jump to a part of Hardware" title="Go to an input, output or bus" onchange="jumpToHardware(this)"></select>
       </div>
     </div>

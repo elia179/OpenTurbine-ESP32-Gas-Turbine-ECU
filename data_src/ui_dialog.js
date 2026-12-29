@@ -823,6 +823,20 @@
     [/Normal Running Oil Pressure.*Running Low-Pressure (?:Limit|Shutdown)/i,'/safety.html#oil-pressure-protection','Running low-pressure limit'],
     [/Governor target plus/i,'#controller-overview','N2 controller']
   ];
+  // Make a setup area read-only while the engine is active. Cards can still be
+  // opened to look at them, and controls drawn later are covered as well.
+  window.OTLockControls = (root, locked, buttons = '') => {
+    if (!root || !!root._otLock === !!locked) return;
+    const apply = () => root.querySelectorAll('input,select,textarea' + (buttons && ',' + buttons)).forEach(el => {
+      if (root._otLock) {
+        if (!el.disabled && !el.closest('[data-lock-keep]')) { el.disabled = true; el.dataset.otLocked = ''; }
+      } else if ('otLocked' in el.dataset) { el.disabled = false; delete el.dataset.otLocked; }
+    });
+    root._otLock?.disconnect();
+    root._otLock = locked ? new MutationObserver(apply) : null;
+    root._otLock?.observe(root, {childList:true, subtree:true});
+    apply();
+  };
   window.OTValidationLinks = messages => {
     const seen = new Set();
     return messages.flatMap(message => [validationRoutes.find(route => route[0].test(message)),

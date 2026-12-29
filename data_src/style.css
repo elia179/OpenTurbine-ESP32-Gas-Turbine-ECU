@@ -2278,7 +2278,8 @@ label:has(> #cfg-restore-file) { max-width:100%; }
 /* A disconnected dashboard must not leave old instruments looking live. */
 body.telemetry-stale .telemetry,
 body.telemetry-stale .gauge,
-body.telemetry-stale .sparkline {
+body.telemetry-stale .sparkline,
+body.telemetry-stale .dashboard-customizable-card :is(.value,.peak-val,.gauge-bar-wrap,.flame-bar-track,.dot,.mode-badge) {
   filter: grayscale(1);
   opacity: .48;
 }

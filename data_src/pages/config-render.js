@@ -2158,7 +2158,7 @@ function renderForm(preserveControllerOpenState = true) {
 // OT_CONTROLLERS_ONLY_END
 
   document.getElementById('btn-save').disabled = _cfgSavePending || isLocked || !_cfgDirty;
-  document.getElementById('lock-warn').style.display = isLocked ? '' : 'none';
+  showSettingsLock();
 
   // Inject live sensor badges next to relevant fields
   injectLiveBadges();

@@ -117,7 +117,7 @@ const {chromium,firefox,webkit}=require('playwright');
    for(const mode of ['STANDBY','STARTUP','RUNNING','SHUTDOWN']){assert.deepEqual(zones[mode].p1,[90,100]);assert.equal(zones[mode].batt[0],0);assert.ok(Math.abs(zones[mode].batt[1]-zones[mode].battMarker)<.01);}
    assert.equal(zones.STARTUP.oil[0],0);assert.ok(Math.abs(zones.STARTUP.oil[1]-zones.STARTUP.oilMarker)<.01);
    assert.equal(zones.STANDBY.oilMarker,null);assert.equal(zones.RUNNING.oil,null,'a minimum that is not monitored while running is advisory');
-   assert.ok(zones.RUNNING.oilMarker>0);assert.equal(zones.SHUTDOWN.oil,null);assert.equal(zones.advisory,null);
+   assert.ok(zones.RUNNING.oilMarker>0);assert.equal(zones.SHUTDOWN.oilMarker,null,'pressure falls normally while the engine stops');assert.equal(zones.advisory,null);
    assert.equal(bars.psi.position,'90%');assert.match(bars.psi.text,/PSI/);assert.equal(bars.manual,'50%');assert.equal(bars.unhealthy,'0%');assert.ok(bars.auto.hidden);assert.match(bars.auto.text,/auto/);assert.deepEqual(errors,[]);
    console.log(engine.name(),compressed?'compressed':'source',JSON.stringify(matrix),'pressure/torque colours, marker positions, advisory state, manual/auto range, unhealthy readings and mobile passed');
   }finally{await browser.close();}

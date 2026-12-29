@@ -96,6 +96,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     <small id="calibration-save-note" hidden>Save per card. Some changes restart the ECU.</small>
   </div>
 
+  <div id="calibration-active-note" class="error-banner" style="display:none">The engine is active. Stop it before you save a calibration.</div>
   <div class="sensor-row" id="thrust-cal-row" style="display:none">
     <div class="sensor-name"><span id="thrust-h-cal" class="dot"></span> Thrust</div>
     <div class="sensor-vals">
@@ -1142,6 +1143,8 @@ window.applyData = function(d) {
   if (!merged) return;
   const previousMode=live.mode;
   live = Object.assign(live || {}, merged, d);
+  document.getElementById('calibration-active-note').style.display =
+    ['STARTUP','RUNNING','SHUTDOWN'].includes(live.mode) ? '' : 'none';
   const snapshotId = d.cv === 2 ? d.s : d.snapshot_id;
   const rebooted = calibrationFrameBoot !== undefined && merged.boot_count !== undefined &&
     merged.boot_count !== calibrationFrameBoot;

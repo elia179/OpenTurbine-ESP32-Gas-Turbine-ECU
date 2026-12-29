@@ -179,6 +179,9 @@ function updateSaveButton() {
   const registryInvalid = cfg ? registryInvalidChannels().length > 0 : false;
   document.getElementById('btn-save').disabled = _hwLoading || _hwSavePending || !_hwDirty || locked || hasConflict || registryInvalid;
   document.getElementById('standby-warn').style.display = locked ? '' : 'none';
+  // A short connection gap reads UNKNOWN; it must not take a field from the user.
+  if (engineMode !== 'UNKNOWN')
+    OTLockControls(document.querySelector('main'), locked, "[onclick^='addRegistryChannel'],.remove-action");
 }
 
 function ensureAbTrig() { if (!cfg.ab_trigger) cfg.ab_trigger = {}; return cfg.ab_trigger; }

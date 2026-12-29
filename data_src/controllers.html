@@ -944,6 +944,10 @@ function _clearChangedBorders() {
 
 let _cfgSavePending = false;
 
+function showSettingsLock() {
+  document.getElementById('lock-warn').style.display = isLocked ? '' : 'none';
+  OTLockControls(document.getElementById('controller-overview'), isLocked, 'button');
+}
 function _markDirty() {
 // OT_CONTROLLERS_ONLY_BEGIN
   if (_controllerRulesDirty) _controllerRulesDirty = _controllerRuleChanges().length > 0;
@@ -2947,7 +2951,7 @@ function renderForm(preserveControllerOpenState = true) {
 // OT_CONTROLLERS_ONLY_END
 
   document.getElementById('btn-save').disabled = _cfgSavePending || isLocked || !_cfgDirty;
-  document.getElementById('lock-warn').style.display = isLocked ? '' : 'none';
+  showSettingsLock();
 
   // Inject live sensor badges next to relevant fields
   injectLiveBadges();
@@ -4112,6 +4116,7 @@ window.applyData = function(d) {
     }
     const saveButton = document.getElementById('btn-save');
     if (saveButton) saveButton.disabled = _cfgSavePending || locked || !_cfgDirty;
+    showSettingsLock();
     runValidation();
   }
 

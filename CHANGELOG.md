@@ -43,6 +43,9 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - Dashboard bars show red stripes on the side of a limit that shuts the engine down. Oil pressure, fuel pressure and battery bars now show their minimum in the same way. A yellow line marks a limit whose shutdown is off.
 - The Dashboard shows the pressure minimum only as a shutdown limit in the engine states chosen on Safety. Before, a limit monitored during startup was not shown then.
 - A failed oil temperature sensor no longer leaves an old reading on the Dashboard.
+- Oil pressure no longer turns red on the Dashboard while the engine runs down after a normal stop.
+- When the connection is lost, the last numbers and bars on the Dashboard turn grey.
+- Hardware and Controllers are read-only while the engine is active. You can still open cards to look at them. Calibration says that the engine must be stopped before you save.
 - Safety warns when a gradual fuel reduction for temperature, pressure or torque would start after the shutdown limit.
 - The Dashboard repeats a STOP that the ECU could not receive for up to 2.5 seconds before it reports STOP as unconfirmed. Tools and Calibration repeat an OFF command in the same way.
 - On Hardware, click Status LED, MAVLink, I2C, SPI and similar rows to edit just that device.
