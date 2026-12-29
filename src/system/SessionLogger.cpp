@@ -515,6 +515,7 @@ static void _openSession() {
         _errorCode = 2;
         return;
     }
+    _file.setBufferSize(512);
 
     uint32_t mask = _captureMask;
     _file.print("t_ms");

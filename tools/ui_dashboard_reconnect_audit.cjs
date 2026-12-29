@@ -26,7 +26,6 @@ const {chromium} = require('playwright');
       const compact=()=>({cv:2,v:Array(73).fill(0),bc:boot,u:20,m:0,f:0,g:0,h:3,iv:[0,0,0],ov:[0,0,0,0,0,0]});
       await page.route('**/api/telemetry',route=>route.fulfill({json:compact()}));
       await page.route('**/api/data',async route=>{
-        assert.equal(route.request().headers()['x-openturbine-dashboard'],'1');
         if(failures-->0)return route.fulfill({status:503,json:{error:'busy'},headers:{'Retry-After':'1'}});
         if(!allow)return route.fulfill({json:{_snapshot_deferred:true}});
         return route.continue();

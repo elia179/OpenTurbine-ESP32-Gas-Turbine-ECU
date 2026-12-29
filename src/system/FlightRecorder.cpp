@@ -430,8 +430,12 @@ void FlightRecorder::endRawDownload() {
 // Returns the new record count, or -1 if the copy could not be completed
 // (typically flash too full to hold the temporary copy).
 static int _copyTailLocked(int dropFirst) {
+    // Two default 4 KB file buffers left a Classic too little memory to answer
+    // a request for live values during this copy.
     File fr = LittleFS.open(FlightRecorder::PATH, "r");
+    if (fr) fr.setBufferSize(512);
     File fw = LittleFS.open("/logs/events.tmp", "w");
+    if (fw) fw.setBufferSize(512);
     if (!fr || !fw) {
         if (fr) fr.close();
         if (fw) fw.close();
@@ -580,6 +584,7 @@ static void _drainRingLocked() {
 
         File fa = LittleFS.open(FlightRecorder::PATH, "a");
         if (!fa) { s_lastError = 2; return; }   // leave queued and retry
+        fa.setBufferSize(512);
 
         // Record a marker for events dropped while the ring was full, so gaps
         // in the black box are never silent. Snapshot the counter: Core 1 may

@@ -6381,8 +6381,12 @@ void WebServer::tick() {
         if (_isStandbyLike(EngineData::instance().mode) && !_hwRebootPending &&
             !_maintenanceUploadInProgress() && !_outputsActiveForOta() &&
             _beginStorageWriteWindow()) {
-            FlightRecorder::runEviction();
-            SessionLogger::drainQueue();
+            // One log per turn. After a run both are due, and together they
+            // would keep the network waiting for more than two seconds.
+            static bool eventsTurn = false;
+            eventsTurn = !eventsTurn;
+            if (eventsTurn || !SessionLogger::hasPendingWrites()) FlightRecorder::runEviction();
+            if (!eventsTurn || !FlightRecorder::hasPendingWrites()) SessionLogger::drainQueue();
             if (Config::deferredSaveDue()) {
 #if defined(OT_PLATFORM_ESP32)
                 // Lend the idle receive workspace on Classic so a slow
