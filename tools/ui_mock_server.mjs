@@ -469,13 +469,13 @@ const server = http.createServer(async (req, res) => {
         expectedEcu !== null && expectedEcu !== (state.data.mock_ecu_id || '0123456789ab'))
       return sendJson(res, 409, {error:'The connected ECU changed. Reload before saving.'});
     if (req.method === 'GET' && url.pathname === '/api/data')
-      return sendJson(res, 200, {startup_seq_count:state.hardware.startup_seq?.length || 0, ...state.data});
+      return sendJson(res, 200, {startup_seq_count:state.hardware.startup_seq?.length || 0, ...state.data,
+        ...(state.data.mode === 'RUNNING' && (state.data.live_tuning || state.data.dev_mode) && {live_calibration:
+          (state.hardware.channel_registry?.inputs || []).filter(row => ['thrust', 'fuel_flow'].includes(row.purpose)).map(row => row.id)})});
     if (req.method === 'GET' && url.pathname === '/api/telemetry') return sendJson(res, 200, state.data);
     if (req.method === 'GET' && url.pathname === '/api/status') return sendJson(res, 200, {
       ok: true, mode: state.data.mode, locked: !!state.data.config_locked,
-      dev_mode: !!state.data.dev_mode, live_tuning: !!state.data.live_tuning, config_apply_busy: false,
-      ...(state.data.mode === 'RUNNING' && (state.data.live_tuning || state.data.dev_mode) && {live_calibration:
-        (state.hardware.channel_registry?.inputs || []).filter(row => ['thrust', 'fuel_flow'].includes(row.purpose)).map(row => row.id)})
+      dev_mode: !!state.data.dev_mode, live_tuning: !!state.data.live_tuning, config_apply_busy: false
     });
     if (req.method === 'GET' && url.pathname === '/api/session/status') {
       const hardware = state.hardware;

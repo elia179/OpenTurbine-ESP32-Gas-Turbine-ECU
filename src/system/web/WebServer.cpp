@@ -2260,7 +2260,12 @@ static void _startWiFi() {
     const IPAddress apIP(192, 168, 4, 1);
     const IPAddress apGateway(192, 168, 4, 1);
     const IPAddress apSubnet(255, 255, 255, 0);
-    WiFi.softAPConfig(apIP, apGateway, apSubnet);
+    // The ECU forgets its address leases at a restart, while phones and PCs
+    // often keep theirs. Giving out the same first addresses again made two
+    // devices share one, and Windows then dropped its address. Each boot uses
+    // the next block of 11 addresses (.2 to .243).
+    const uint8_t firstLease = 2 + (EngineData::instance().bootCount % 22) * 11;
+    WiFi.softAPConfig(apIP, apGateway, apSubnet, IPAddress(192, 168, 4, firstLease));
     const char* ssidFull = HardwareConfig::profileId[0] ? HardwareConfig::profileId : "OpenTurbine";
     // IEEE 802.11 SSID max is 32 bytes — clamp an over-long profile_id at
     // use only (the stored profile_id keeps its full value; the Hardware

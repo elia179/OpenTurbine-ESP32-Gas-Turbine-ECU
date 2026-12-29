@@ -1147,7 +1147,7 @@ function showRunningNote() {
   if (!on) liveCalibration = null;
   else if (!liveCalibration) {
     liveCalibration = [];
-    window.OTReadJson('/api/status').then(status => { liveCalibration = status.live_calibration || []; showRunningNote(); })
+    window.OTReadJson('/api/data').then(data => { liveCalibration = data.live_calibration || []; showRunningNote(); })
       .catch(() => { liveCalibration = null; });
   }
   const registry = cfg.hardware?.channel_registry;

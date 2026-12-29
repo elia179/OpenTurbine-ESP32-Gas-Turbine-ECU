@@ -1150,6 +1150,16 @@ expect('live tuning is opened by the user for one run and never unlocks bench or
   /static void enterRunning\(\) \{[\s\S]{0,300}ed\.liveTuning\s*=\s*false;/.test(main) &&
   (main.match(/liveTuning/g) || []).length === 2);
 const liveValues = read('src/system/LiveValues.cpp');
+{
+  // The simulator must offer status fields only where the firmware has them.
+  const web = read('src/system/web/WebServer.cpp'), mock = read('tools/ui_mock_server.mjs');
+  const from = (text, start, end) => text.slice(text.indexOf(start), text.indexOf(end, text.indexOf(start)));
+  const real = from(web, '_server.on("/api/status"', 'req->send(resp)');
+  const keys = [...from(mock, "url.pathname === '/api/status'", '});').matchAll(/\b([a-z_]+): /g)].map(match => match[1]);
+  expect('simulated status fields exist in the firmware', keys.length > 3 && keys.every(key => key === 'ok' || real.includes(`\\"${key}\\"`)));
+  expect('each boot starts a different block of Wi-Fi addresses',
+    web.includes('(EngineData::instance().bootCount % 22) * 11') && web.includes('IPAddress(192, 168, 4, firstLease)'));
+}
 expect('live controller numbers are checked completely before any of them is applied',
   liveValues.includes('const char* refused = walk(live, false);') &&
   liveValues.includes('return !refused && commit ? walk(live, true) : refused;') &&
