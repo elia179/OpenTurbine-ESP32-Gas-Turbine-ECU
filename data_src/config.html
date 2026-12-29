@@ -3968,7 +3968,8 @@ async function _performConfigSave() {
     if (value !== undefined) setPath(payload, field.path, value);
 
   }));
-  const fuelTuning = !safetyPage && _controllerRulesDirty ? mainFuelTuning() : null;
+  // A save that also changes hardware goes to another route, which needs the complete rules.
+  const fuelTuning = !safetyPage && _controllerRulesDirty && !_controllerHardwareDirty ? mainFuelTuning() : null;
   if (fuelTuning) payload.main_fuel = fuelTuning;
   else if (!safetyPage && _controllerRulesDirty) {
     payload.rules = JSON.parse(JSON.stringify(cfg.rules || []));
