@@ -2940,12 +2940,10 @@ function formatUptime(s) {
 }
 
 // ── REST helpers ──────────────────────────────────────────────
-// A busy ECU can refuse a connection. STOP and OFF are safe to repeat, START is not.
-function fetchCommand(url, options, repeatable, retries = 4) {
-  return fetch(url, options).catch(e => {
-    if (!repeatable || !retries || options.signal.aborted) throw e;
-    return new Promise(done => setTimeout(done, 250)).then(() => fetchCommand(url, options, repeatable, retries - 1));
-  });
+// STOP and OFF are safe to repeat, START is not.
+function fetchCommand(url, options, repeatable) {
+  // STOP must also work when theme.js did not load.
+  return (repeatable && window.OTRepeatCommand || fetch)(url, options);
 }
 function sendCmd(url, expectedEcu = '', failures = 0) {
   const stopLabel = url === '/api/stop' ? 'STOP' : url === '/api/ab-stop' ? 'Afterburner STOP' : '';

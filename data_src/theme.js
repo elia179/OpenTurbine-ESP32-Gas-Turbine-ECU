@@ -5,6 +5,44 @@
   var bootScript = document.currentScript;
   var KEY = 'ot_theme';
   var ONBOARD = 'ot_theme_onboarded_v1';
+  // Sends STOP or an OFF command until the ECU confirms one. A request can be
+  // refused by a busy ECU or get stuck on the way, so another one follows after
+  // half a second while the first is still open. Never use this for START.
+  window.OTRepeatCommand = function(url, options) {
+    return new Promise(function(resolve, reject) {
+      var open=[], sent=0, done=false, timer, reply;
+      function settle(finish, value) {
+        if(done)return;
+        done=true;
+        clearTimeout(timer);
+        open.forEach(function(request){request.abort();});
+        finish(value);
+      }
+      function next(delay) { clearTimeout(timer); if(sent<6)timer=setTimeout(send, delay); }
+      function send() {
+        var request=new AbortController();
+        sent++;
+        open.push(request);
+        next(500);
+        fetch(url, Object.assign({}, options, {signal:request.signal})).then(function(r) {
+          open.splice(open.indexOf(request),1);
+          // A refusal counts only when no other request can still succeed.
+          if(r.ok||!open.length)settle(resolve, r);
+          else reply=r;
+        }, function(error) {
+          open.splice(open.indexOf(request),1);
+          if(done||open.length)return;
+          if(reply)settle(resolve, reply);
+          else if(sent<6)next(250);
+          else settle(reject, error);
+        });
+      }
+      options.signal.addEventListener('abort', function() {
+        if(reply)settle(resolve, reply); else settle(reject, options.signal.reason||new Error('No answer'));
+      }, {once:true});
+      send();
+    });
+  };
   // Compare saved configuration values independently of object property order.
   window.OTConfigEqual = function equal(a,b) {
     if(a===b)return true;
@@ -513,7 +551,7 @@
     stop.setAttribute('aria-label','Stop engine');
     stop.onclick=function(){
       stop.disabled=true;
-      fetch('/api/stop',{method:'POST',signal:AbortSignal.timeout(2500)}).then(function(r){return r.ok?r.json():null;}).then(function(d){
+      window.OTRepeatCommand('/api/stop',{method:'POST',signal:AbortSignal.timeout(2500)}).then(function(r){return r.ok?r.json():null;}).then(function(d){
         if(!d||d.ok!==true)throw Error();
       }).catch(function(){
         stop.disabled=false;

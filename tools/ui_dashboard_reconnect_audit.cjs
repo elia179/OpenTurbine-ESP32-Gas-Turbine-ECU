@@ -176,6 +176,33 @@ const {chromium} = require('playwright');
         } finally { window.fetch = realFetch; window.alert = realAlert; }
       });
       assert.deepEqual(refused, {seen:{stop:3, start:1}, stop:true, start:false, afterStop:0});
+      // A request that gets stuck: STOP is sent again on another one, START is not. Late ones are dropped.
+      const stuck = await page.evaluate(async () => {
+        const realFetch = window.fetch, realAlert = window.alert;
+        const seen = {stop:0, start:0, dropped:0}, messages = [];
+        const hang = options => new Promise((resolve, reject) => options.signal.addEventListener('abort', () => {
+          seen.dropped++; reject(options.signal.reason);
+        }, {once:true}));
+        window.alert = text => messages.push(text);
+        let answer = () => new Response('{"ok":true}');
+        window.fetch = (url, options) => {
+          const path = new URL(url, location.href).pathname;
+          if (path === '/api/start') { seen.start++; return hang(options); }
+          if (path !== '/api/stop') return realFetch(url, options);
+          return ++seen.stop % 2 ? hang(options) : Promise.resolve(answer());
+        };
+        try {
+          const began = performance.now(), stop = await sendCmd('/api/stop'), took = performance.now() - began;
+          const afterStop = {...seen}, quiet = messages.length;
+          document.querySelector('.ot-nav [aria-label="Stop engine"]').onclick();
+          await new Promise(done => setTimeout(done, 900));
+          const bar = {...seen}, barQuiet = messages.length;
+          const start = await sendCmd('/api/start');
+          return {ok:stop.ok, quick:took < 1200, afterStop, quiet, bar, barQuiet, start:start.ok, starts:seen.start};
+        } finally { window.fetch = realFetch; window.alert = realAlert; }
+      });
+      assert.deepEqual(stuck, {ok:true, quick:true, afterStop:{stop:2, start:0, dropped:1}, quiet:0,
+        bar:{stop:4, start:0, dropped:2}, barQuiet:0, start:false, starts:1});
       const pendingStart = await page.evaluate(async () => {
         const originalFetch = window.fetch;
         const originalAlert = window.alert;
@@ -223,7 +250,7 @@ const {chromium} = require('playwright');
         }
       });
       assert.match(changedECU,/connected ECU changed/);
-      assert.equal(unconfirmed.attempts,1);
+      assert.ok(unconfirmed.attempts >= 4 && unconfirmed.attempts <= 6, 'STOP is repeated until the deadline');
       assert.equal(unconfirmed.reply.ok,false);
       assert.match(unconfirmed.message,/STOP unconfirmed.*physical STOP/);
       assert.deepEqual(errors,[]);

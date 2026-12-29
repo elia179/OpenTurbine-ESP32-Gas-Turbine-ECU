@@ -873,7 +873,7 @@
     "title": "EGT Rise",
     "context": "Setting · Afterburner — Flame Confirmation",
     "url": "/user-guide/#field-ab_tr",
-    "text": "Minimum selected EGT rise required to confirm ignition (EGT Rise mode). Typical: 20-50 C. Too low can false-confirm on noise/throttle changes; too high can reject a real light. Verify on a real start."
+    "text": "Minimum selected EGT rise required to confirm ignition (EGT Rise mode). Typical: 20-50 C. Too low can false-confirm on noise, torch fuel or a throttle increase; too high can reject a real light. With a throttle trigger, a flame sensor is more reliable. Verify on a real start."
   },
   {
     "title": "EGT Rise Window (ms)",
