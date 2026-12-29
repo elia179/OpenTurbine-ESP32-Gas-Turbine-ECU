@@ -29,5 +29,14 @@ int main() {
     for (int i = 0; i < 3; ++i) value = AnalogReading::smooth(90.0f, value, true, 0.6f);
     assert(value > 87.0f && value < 90.0f);
     assert(AnalogReading::smooth(-5.0f, value, false, 0.6f) == -5.0f);
+    OperatorAdc::RequestHold hold;
+    assert(!hold.update(false, false, 5));      // nothing accepted yet
+    assert(!hold.update(true, true, 1000));     // a good sample needs no hold
+    assert(hold.update(false, true, 1010));     // one bad sample
+    assert(!hold.update(true, true, 1020));
+    assert(hold.update(false, true, 1119));
+    assert(!hold.update(false, true, 1120));    // the signal stays bad
+    assert(!hold.update(false, false, 1130));
+    assert(!hold.update(true, true, 0xFFFFFFF0UL));
     std::cout << "Operator ADC endpoint health, noise, response and recovery passed\n";
 }

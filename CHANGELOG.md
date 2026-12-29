@@ -64,6 +64,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 - Replacing the complete Hardware section through the API now works when the current setup is large.
 - **Check your idle after updating.** A Main Fuel throttle controller now respects the chosen idle source while running, also when **Use idle fuel** is off. Before, a controller made on the Controllers page ignored Automatic Idle, a fixed idle or an idle input, although the page said it was used. Fuel at minimum throttle can now be higher than before. Setups with no idle source chosen are unchanged.
 - A throttle controller for Main Fuel now works in a setup with an afterburner. Before, the afterburner ignition step switched that controller off for the whole run, and fuel stayed at the pump minimum. An afterburner that is triggered by the throttle now also lights in such a setup.
+- One bad sample of the throttle or afterburner input no longer ends an afterburner that this input started. A signal that stays bad still ends it after 0.1 seconds.
 - N2 governor on main fuel no longer cuts fuel below the calibrated fuel pump minimum, which could put the flame out when N2 went over its target. Overspeed protection still cuts fuel.
 - Existing setups, names and engine files are kept. Apart from these three changes, engine control and protection work as in 2.8.0.
 

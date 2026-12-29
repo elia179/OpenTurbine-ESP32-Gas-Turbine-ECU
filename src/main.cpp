@@ -2992,11 +2992,15 @@ static void checkABTrigger() {
                 : requestValue >= fminf(1.0f, requestThreshold + halfBand));
     }
 
+    static OperatorAdc::RequestHold _abHold;
+    if (_abHold.update(requestValid, analogRequest && _abConditionedTrigger, millis()))
+        requestValid = rawRequest = true;
+
     // Analogue command thresholds retain their separate request conditioning.
     // Physical switch paths have already received the common 20 ms debounce.
     if (!analogRequest || !requestValid) {
-        // Switch requests are already debounced. Invalid analog inputs clear
-        // both states immediately and must qualify again on recovery.
+        // Switch requests are already debounced. Inputs that stay invalid
+        // clear both states and must qualify again on recovery.
         _abConditionedTrigger = rawRequest;
         _abConditioningCandidate = rawRequest;
     } else if (rawRequest != _abConditioningCandidate) {

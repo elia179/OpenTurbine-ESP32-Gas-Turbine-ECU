@@ -22,4 +22,14 @@ inline bool healthy(int raw, float low, float high) {
 inline float position(float sample, float previous, bool wasHealthy) {
     return AnalogReading::smooth(sample, previous, wasHealthy && sample > 0.0f, 0.4f);
 }
+
+// Keeps an accepted request through a single bad sample near the end of the
+// range. A signal that stays bad ends it after 100 ms.
+struct RequestHold {
+    unsigned long validMs = 0;
+    bool update(bool valid, bool accepted, unsigned long now) {
+        if (valid) validMs = now;
+        return !valid && accepted && now - validMs < 100UL;
+    }
+};
 }
