@@ -805,7 +805,7 @@
       "title": "3. Open the dashboard",
       "context": "Install OpenTurbine",
       "url": "/get-started/#3-open-the-dashboard",
-      "text": "Join the Wi-Fi network created by the board, remain connected even if Windows says the network has no internet, and open http://192.168.4.1 in a browser. Expected: the OpenTurbine dashboard loads and shows the ECU state. Wi-Fi missing or dashboard not loading? See Wi-Fi help or dashboard help ."
+      "text": "Join the Wi-Fi network created by the board. It is called OpenTurbine on a development board, openturbine-s3-20261125 on OpenTurbine PCB V2 and openturbine-s3-20261102 on PCB v1.0. Remain connected even if Windows says the network has no internet, and open http://192.168.4.1 in a browser. Expected: the OpenTurbine dashboard loads and shows the ECU state. Wi-Fi missing or dashboard not loading? See Wi-Fi help or dashboard help ."
     },
     {
       "title": "4. Continue with your own hardware",

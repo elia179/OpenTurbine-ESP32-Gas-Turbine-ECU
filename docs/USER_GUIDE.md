@@ -16,7 +16,7 @@ Configure only fitted hardware, then its controllers, calibration and sequences.
 2. Select **Find my board** and choose it in the browser's list.
 3. Choose **ESP32 development board** or your official OpenTurbine PCB revision.
 4. Confirm the erase. This deletes everything on the board, including settings and calibration. To keep a working setup, update the ECU instead.
-5. Join the board's Wi-Fi and open `http://192.168.4.1`. Fresh defaults have no Wi-Fi password until you set one.
+5. Join the Wi-Fi network that the page names and open `http://192.168.4.1`. Fresh defaults have no Wi-Fi password until you set one.
 
 The page writes the files of the official release and has the board confirm them.
 
@@ -33,7 +33,7 @@ This is the tool from release 2.7.16. It downloads the newest OpenTurbine by its
 3. Choose **Clean install / reinstall**. This USB path erases the selected board and is correct for a blank board or an intentional fresh installation on an older board. If the older board still works, first download its complete engine file from **System → Maintenance → Backup & restore**; the clean-install path cannot recover erased settings.
 4. Select the detected board. For a clean install, choose **Development board** for the normal GPIO workflow, a compatible bundled **Official OpenTurbine PCB**, or **Custom PCB profile** for a chip-specific profile supplied with a PCB design.
 5. Review the selected chip, COM port and hardware profile, then choose **Erase board and install** at the final confirmation. The tool checks the board again before erasing and reports checking, erasing and writing/verification separately.
-6. After installation, join the board's **OpenTurbine** Wi-Fi network and open `http://192.168.4.1`. Fresh defaults have no Wi-Fi password until you set one.
+6. After installation, join the board's Wi-Fi network (**OpenTurbine**, or the profile ID such as `openturbine-s3-20261125` on a PCB) and open `http://192.168.4.1`. Fresh defaults have no Wi-Fi password until you set one.
 
 For normal upgrades, choose **Update and keep my setup**. That Wi-Fi path saves a complete engine-file backup and updates firmware and web pages without resetting the existing setup. The tool checks both restarts, the firmware version, the dashboard files, and the saved engine setup against the backup. If Windows leaves the board network, reconnect when prompted. **Retry final verification** repeats the checks without uploading again.
 
@@ -378,7 +378,7 @@ This is the literal path from an unopened board to a dry-tested ECU.
 
 1. **Install the firmware.** Connect the board with a data-capable USB cable and use the browser installer or the Setup Tool's **Clean install / reinstall**. Both erase the selected board, so use them only for a blank board or an intentional fresh installation. They detect the ESP32 target; if several connected boards are listed, choose the intended board and confirm the detected target. Choose Development board, a compatible official PCB, or a chip-matched custom PCB profile as appropriate. Wait for firmware, web files, and any selected profile to finish.
 2. **Power only the ECU.** Keep every actuator/load power supply disconnected. Leave fuel and ignition energy physically isolated.
-3. **Join the ECU Wi-Fi.** A fresh default installation advertises `OpenTurbine` with no password. Join it and open `http://192.168.4.1`. If you later change the profile id, the Wi-Fi name changes with it.
+3. **Join the ECU Wi-Fi.** A fresh development-board installation advertises `OpenTurbine` with no password. A new OpenTurbine PCB uses its profile ID instead: `openturbine-s3-20261125` on PCB V2 and `openturbine-s3-20261102` on PCB v1.0. Join it and open `http://192.168.4.1`. If you later change the profile id, the Wi-Fi name changes with it.
 4. **Acknowledge the safety notice and choose a theme.** Confirm that the Dashboard loads and remains connected.
 5. **Set identity and Wi-Fi security.** In System, set a recognizable engine name and an 8–63 character AP password if the ECU should not remain open. Save, let it reboot, then reconnect using the new network name/password.
 6. **Configure one device at a time.** In Hardware, select the correct target, enable only fitted devices, choose electrical types, assign pins, and resolve every warning. Save and reboot.

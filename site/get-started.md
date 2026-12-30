@@ -33,7 +33,7 @@ Connect the board, choose it in the browser's list and confirm that it may be er
 
 ## 3. Open the dashboard
 
-Join the Wi-Fi network created by the board, remain connected even if Windows says the network has no internet, and open [`http://192.168.4.1`](http://192.168.4.1) in a browser.
+Join the Wi-Fi network created by the board. It is called `OpenTurbine` on a development board, `openturbine-s3-20261125` on OpenTurbine PCB V2 and `openturbine-s3-20261102` on PCB v1.0. Remain connected even if Windows says the network has no internet, and open [`http://192.168.4.1`](http://192.168.4.1) in a browser.
 
 <p class="expected"><strong>Expected:</strong> the OpenTurbine dashboard loads and shows the ECU state.</p>
 

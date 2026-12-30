@@ -108,7 +108,8 @@ function listBoards(choices) {
   const options = choices.map(choice => ({ ...choice, profile: null }));
   for (const { target } of choices) {
     for (const profile of release.targets[target].profiles) {
-      options.push({ target, profile, wifi: profile.name, name: `${profile.name}, revision ${profile.revision}`,
+      // A new PCB uses its profile ID as the Wi-Fi name.
+      options.push({ target, profile, wifi: profile.id, name: `${profile.name}, revision ${profile.revision}`,
         text: 'Only for this official PCB revision. Its connections are set up for you.' });
     }
   }

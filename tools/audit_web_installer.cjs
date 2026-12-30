@@ -23,8 +23,8 @@ const target = (name, chip, offset, profiles = []) => ({ chip, profiles,
   images: [image(`${name}/bootloader.bin`, offset, 512, 1), image(`${name}/firmware.bin`, 0x10000, 4096, 2)] });
 const release = { version: '9.8.7', targets: {
   esp32dev: target('esp32dev', 'ESP32', 0x1000),
-  esp32s3dev: target('esp32s3dev', 'ESP32-S3', 0, [{ name: 'OpenTurbine PCB V2', revision: '2.0', image: image('esp32s3dev/v2.bin', 0x610000, 64, 3) }]),
-  esp32s3n8r2: target('esp32s3n8r2', 'ESP32-S3', 0, [{ name: 'OpenTurbine PCB v1.0', revision: '1.0', image: image('esp32s3n8r2/v1.bin', 0x610000, 64, 4) }]),
+  esp32s3dev: target('esp32s3dev', 'ESP32-S3', 0, [{ id: 'pcb-id-2', name: 'OpenTurbine PCB V2', revision: '2.0', image: image('esp32s3dev/v2.bin', 0x610000, 64, 3) }]),
+  esp32s3n8r2: target('esp32s3n8r2', 'ESP32-S3', 0, [{ id: 'pcb-id-1', name: 'OpenTurbine PCB v1.0', revision: '1.0', image: image('esp32s3n8r2/v1.bin', 0x610000, 64, 4) }]),
 } };
 
 // Replaces the USB library. Every call is recorded in window.calls.
@@ -120,7 +120,7 @@ const server = http.createServer((req, res) => {
     await shot(page, 'choose');
     await erase(page); await screen(page, 'done');
     assert.deepEqual((await calls(page)).find(call => call.write).write, [[0, 512, 1], [0x10000, 4096, 2], [0x610000, 64, 4]]);
-    assert.equal(await page.locator('[data-wifi-name]').innerText(), 'OpenTurbine PCB v1.0');
+    assert.equal(await page.locator('[data-wifi-name]').innerText(), 'pcb-id-1');
     await shot(page, 'done');
     await page.locator('[data-again]').click(); await screen(page, 'start');
     await page.close();

@@ -69,7 +69,7 @@ def prepare(package: Path, output: Path) -> dict:
                 route = take(target, profile["file"], profile["sha256"])
                 if len(files[route]) > partition["size"]:
                     raise ValueError(f"{route} is larger than its partition")
-                profiles.append({"name": profile["name"], "revision": profile["revision"], "image": {
+                profiles.append({"id": profile["id"], "name": profile["name"], "revision": profile["revision"], "image": {
                     "address": address, "file": route, "bytes": len(files[route]),
                     "sha256": profile["sha256"].lower()}})
             result["targets"][target] = {"chip": chip, "images": images, "profiles": profiles}

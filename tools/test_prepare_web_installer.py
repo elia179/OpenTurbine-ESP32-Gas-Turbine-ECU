@@ -25,7 +25,7 @@ class PrepareWebInstallerTest(unittest.TestCase):
         profiles = []
         for name, target in (("V1", "esp32s3n8r2"), ("V2", "esp32s3dev")):
             data = name.encode()
-            profiles.append({"name": name, "revision": "1", "file": f"pcb_profiles/{name}.bin",
+            profiles.append({"id": f"id-{name}", "name": name, "revision": "1", "file": f"pcb_profiles/{name}.bin",
                              "sha256": digest(data), "firmware_target": target})
         for target, chip in CHIPS.items():
             data = target.encode()
@@ -53,6 +53,7 @@ class PrepareWebInstallerTest(unittest.TestCase):
         self.assertEqual(result["targets"]["esp32dev"]["images"][0]["address"], 0x10000)
         self.assertEqual((self.root / "site/esp32dev/firmware.bin").read_bytes(), b"esp32dev")
         names = {target: [p["name"] for p in entry["profiles"]] for target, entry in result["targets"].items()}
+        self.assertEqual(result["targets"]["esp32s3dev"]["profiles"][0]["id"], "id-V2")
         self.assertEqual(names, {"esp32dev": [], "esp32s3dev": ["V2"], "esp32s3n8r2": ["V1"]})
 
     def assert_refused(self, message, **options):
