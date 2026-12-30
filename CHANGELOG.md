@@ -10,7 +10,7 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
-## [3.0.0] — Unreleased
+## [3.0.0] — 2026-12-30
 
 - New look for every page, made for both phones and computers: one clear heading, larger text and controls, and the save controls always in the same place.
 - Simpler wording. **Main TOT** is now **TOT** by default, and each sequence step is marked **Wait**, **Delay**, **Action** or **Check**.
