@@ -29,9 +29,26 @@ If a requested download says **Not Found**, that release asset is not published.
 
 ### If Windows blocks the installer
 
-The current installer may be unsigned or may not yet have Microsoft download reputation, so Microsoft Edge, Chrome, or SmartScreen may warn about a new or uncommon application. Windows 11 Smart App Control can block unsigned or untrusted apps more strictly.
+The current installer may be unsigned or may not yet have Microsoft download reputation, so Microsoft Edge, Chrome, or SmartScreen may warn about a new or uncommon application.
 
-Only continue when you used the official OpenTurbine download link above. In SmartScreen choose **More info → Run anyway**. If a browser blocks the download, open its Downloads panel and choose to keep the file. Do not disable Windows security globally for OpenTurbine. If Smart App Control or an organization signing policy blocks the file without an override, contact the system administrator or use an approved development environment; the Setup Tool cannot override that policy.
+Only continue when you used the official OpenTurbine download link above. In SmartScreen choose **More info → Run anyway**. If a browser blocks the download, open its Downloads panel and choose to keep the file. Do not disable Windows security globally for OpenTurbine. On a work or school computer, ask the administrator.
+
+**Smart App Control** in Windows 11 is stricter. It blocks the tool with a message that an application control policy blocked the file, and it offers no **Run anyway**. Windows has no exception for a single app, and the tool is not signed yet. You can:
+
+- run the Setup Tool on another Windows computer where Smart App Control is not on, or
+- update an ECU that already runs OpenTurbine in the browser, as described below, or
+- install with PlatformIO, as described under [Linux, macOS, or manual PlatformIO installation](#linux-macos-or-manual-platformio-installation).
+
+#### Update in the browser without the Setup Tool
+
+This keeps your setup. The engine must be in STANDBY, with fuel and ignition isolated.
+
+1. On the release page, download `OpenTurbine_Recommended.zip` and extract it.
+2. Join the ECU Wi-Fi, open **System → Backup and restore** and select **Download backup**.
+3. Find the folder for your board: `esp32dev` for a classic ESP32, `esp32s3dev` for an ESP32-S3 and OpenTurbine PCB V2, `esp32s3n8r2` for an N8R2 module and OpenTurbine PCB v1.0.
+4. In **System → Manual update**, choose `firmware.bin` from that folder under **Firmware image**. Keep the power on and wait for the restart.
+5. Reload the page. Under **Web UI assets**, select all twelve `.gz` files in the `web_assets` folder together.
+6. Reload again and check the version and your setup before you use the engine.
 
 Normal installation does not require understanding checksums or file hashes. The Setup Tool automatically verifies the firmware package it downloads. Releases also include `.sha256` files for developers and users who deliberately want optional advanced verification.
 

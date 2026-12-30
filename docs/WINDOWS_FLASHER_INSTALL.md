@@ -29,10 +29,10 @@ have Microsoft download reputation.
 
 ## Smart App Control
 
-Windows 11 Smart App Control can block unsigned or untrusted apps without the
-same **Run anyway** path. The release fix is an Authenticode-signed EXE
-published from the official release page, not asking users to disable Windows
-security globally.
+Windows 11 Smart App Control blocks unsigned apps that Windows does not know, and
+it offers no **Run anyway**. The Setup Tool is not signed yet. See
+[If Windows blocks the installer](USER_GUIDE.md#if-windows-blocks-the-installer)
+for the ways that work without it. Do not disable Windows security for OpenTurbine.
 
 ## Optional advanced checksum verification
 

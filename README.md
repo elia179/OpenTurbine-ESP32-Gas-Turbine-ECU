@@ -49,7 +49,7 @@ Use one dashboard tab for the most responsive live readings, especially on
 Classic ESP32. If the dashboard reports that the ECU is busy, it retries on its
 own. Closing spare tabs can help if the message persists.
 
-If Windows warns about the Setup Tool, confirm that you used the official link above. Choose **More info → Run anyway** when Windows offers it. Do not disable Windows security or use an installer from another website. Normal installation does not require understanding or checking file hashes; [advanced verification](docs/WINDOWS_FLASHER_INSTALL.md#optional-advanced-checksum-verification) is optional.
+If Windows warns about the Setup Tool, confirm that you used the official link above. Choose **More info → Run anyway** when Windows offers it. If Windows blocks the tool without that choice, **Smart App Control** is on, and it does not allow unsigned tools. An ECU that already runs OpenTurbine can then be [updated in the browser](docs/USER_GUIDE.md#if-windows-blocks-the-installer). Do not disable Windows security or use an installer from another website. Normal installation does not require understanding or checking file hashes; [advanced verification](docs/WINDOWS_FLASHER_INSTALL.md#optional-advanced-checksum-verification) is optional.
 
 ## Supported targets
 

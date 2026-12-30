@@ -44,7 +44,7 @@ Simple controls live with the other output owners on **Controllers**. A control 
 
 ## Why does Windows warn about the Setup Tool?
 
-Use the official OpenTurbine download link and choose **More info → Run anyway** when Windows offers it. Do not disable Windows security or use an installer from another website. Normal installation does not require understanding checksums; the Setup Tool automatically verifies the firmware package it downloads.
+Use the official OpenTurbine download link and choose **More info → Run anyway** when Windows offers it. If Windows blocks the tool without that choice, **Smart App Control** is on. It does not allow unsigned tools and has no exception for a single app. Use another Windows computer, or if the ECU already runs OpenTurbine, [update it in the browser]({{ '/troubleshooting/' | relative_url }}#update-in-the-browser-without-the-setup-tool). Do not disable Windows security or use an installer from another website. Normal installation does not require understanding checksums; the Setup Tool automatically verifies the firmware package it downloads.
 
 ## Where are logs and complete instructions?
 
