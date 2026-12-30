@@ -43,10 +43,22 @@ int main() {
     assert(ask(edns) == r);
 
     // IPv6 does not exist here: no answer, one authority record.
-    const Bytes aaaa = question("www.msftconnecttest.com", 28);
+    const Bytes aaaa = question("captive.apple.com", 28);
     r = ask(aaaa);
     assert(r.size() == aaaa.size() + 34 && r[7] == 0 && r[9] == 1 && (r[3] & 15) == 0);
     assert(r[aaaa.size() + 11] == 22);
+
+    // The names of the Windows connection check do not exist, so Windows opens no browser page.
+    for (const char* name : {"www.msftconnecttest.com", "ipv6.msftconnecttest.com", "WWW.MsftConnectTest.COM",
+                             "www.msftncsi.com", "dns.msftncsi.com", "msftncsi.com"}) {
+        for (uint16_t type : {1, 28}) {
+            const Bytes check = question(name, type);
+            r = ask(check);
+            assert(r.size() == check.size() + 34 && r[7] == 0 && r[9] == 1 && (r[3] & 15) == 3);
+        }
+    }
+    for (const char* name : {"www.msn.com", "msftncsi.com.example.org", "xmsftncsi.com", "connectivitycheck.gstatic.com", "com"})
+        assert((ask(question(name, 1))[3] & 15) == 0 && ask(question(name, 1))[7] == 1);
 
     // Other operations and several questions are refused, responses ignored.
     Bytes other = a; other[2] |= 0x28;

@@ -3431,8 +3431,7 @@ void WebServer::_setupRoutes() {
         req->send(resp);
     };
     // Redirect the OS connectivity probes to the portal with a 302 + Location header.
-    // A bare 200 page leaves Windows unable to learn the portal URL, so it opens its own
-    // default (msn.com) instead. The Location points at the lightweight portal.
+    // Windows is left out on purpose: its check gets no address (CaptiveDnsReply.h).
     auto redirectToPortal = [](AsyncWebServerRequest* req) {
         auto* resp = req->beginResponse(302, "text/plain", "");
         resp->addHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/portal");
@@ -3454,10 +3453,6 @@ void WebServer::_setupRoutes() {
     _server.on("/gen_204", HTTP_GET, redirectToPortal);          // some Android builds
     _server.on("/hotspot-detect.html", HTTP_GET, answerApple);
     _server.on("/library/test/success.html", HTTP_GET, answerApple);
-    _server.on("/connecttest.txt", HTTP_GET, redirectToPortal);
-    _server.on("/ncsi.txt", HTTP_GET, redirectToPortal);
-    _server.on("/fwlink", HTTP_GET, redirectToPortal);
-    _server.on("/redirect", HTTP_GET, redirectToPortal);
     _server.on("/canonical.html", HTTP_GET, redirectToPortal);
 
     // Shared assets are versioned by the ?v= token in each HTML page. Let the

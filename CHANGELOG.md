@@ -10,6 +10,8 @@ _Note: there is no 1.2.0 release — 1.1.0 was followed directly by 1.3.0._
 
 ## [Unreleased]
 
+- Joining the ECU Wi-Fi with a Windows computer no longer opens MSN in the browser. Windows shows that the Wi-Fi has no internet, which is correct. Open `http://192.168.4.1` as before. Phones still open the ECU page by themselves.
+
 ## [3.0.0] — 2026-12-30
 
 - New look for every page, made for both phones and computers: one clear heading, larger text and controls, and the save controls always in the same place.
