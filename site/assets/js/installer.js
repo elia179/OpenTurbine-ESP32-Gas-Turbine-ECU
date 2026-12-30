@@ -45,7 +45,7 @@ function show(name) {
   if (SCREEN_STEPS[name]) step(SCREEN_STEPS[name]);
   const heading = root.querySelector(`[data-screen="${name}"] h2[tabindex]`);
   if (heading) heading.focus({ preventScroll: true });
-  if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
+  if (root.getBoundingClientRect().top < 80) root.scrollIntoView({ block: 'start' });
 }
 
 function step(current) {
