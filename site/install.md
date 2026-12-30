@@ -70,6 +70,8 @@ On Linux, your user may need permission to use serial ports. If the board is lis
 
 The page checks every file against the published release before it erases the board, writes the files over USB and then has the board confirm what was written. The files are the same as in the [official release]({{ site.data.project.releases_url }}/latest). Nothing is read from your board or sent anywhere.
 
+So far it has been tested on Windows with Edge and an ESP32-S3 board. If it does not work with your browser or board, please [tell us]({{ site.data.project.repository_url }}/issues/new?template=setup_help.yml) and include the technical details from the page.
+
 ## When to use something else
 
 - **To keep your setup:** [update the board]({{ '/get-started/' | relative_url }}#update-a-board-that-already-runs-openturbine). This page always erases it.

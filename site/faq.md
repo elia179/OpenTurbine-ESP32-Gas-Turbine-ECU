@@ -52,4 +52,4 @@ Setup Tool diagnostics are under `%LOCALAPPDATA%\OpenTurbine\SetupTool\logs`. Th
 
 ## Is OpenTurbine certified or inherently safe? Does it work on macOS/Linux?
 
-No. It is experimental and requires independently verified limits, drivers, and physical shutdown protection. The [browser installer]({{ '/install/' | relative_url }}) is made for Windows, macOS and Linux. So far it has been tested on Windows with Edge.
+No. It is experimental and requires independently verified limits, drivers, and physical shutdown protection. The [browser installer]({{ '/install/' | relative_url }}) is made for Windows, macOS and Linux. So far it has been tested on Windows with Edge and an ESP32-S3 board.
