@@ -66,7 +66,7 @@ export async function openImage(module, bytes) {
 }
 
 // Returns the new image with every file of the old image that is not part of the dashboard.
-// Run logs that no longer fit are left out, oldest first. A setup that does not fit is an error.
+// Run logs that no longer fit are left out, oldest first, and so are damaged ones. A setup that does not fit is an error.
 export async function moveSetup(module, oldBytes, newBytes) {
   const from = await openImage(module, oldBytes);
   const to = await openImage(module, newBytes);
@@ -78,8 +78,15 @@ export async function moveSetup(module, oldBytes, newBytes) {
   const kept = [];
   const left = [];
   for (const file of files) {
-    const data = from.read(file.path);
     const log = isLog(file);
+    let data;
+    try {
+      data = from.read(file.path);
+    } catch (error) {
+      if (!log) throw error; // A damaged setup must stop. A damaged run log must not hold the setup back.
+      left.push(file.path);
+      continue;
+    }
     if (log && to.free() - data.length < FREE_FOR_SETUP) { left.push(file.path); continue; }
     try {
       to.write(file.path, data);
@@ -103,13 +110,23 @@ export async function moveSetup(module, oldBytes, newBytes) {
   return { image, kept, left };
 }
 
+async function isWholeGzip(image, path) {
+  try {
+    await new Response(new Blob([image.read(path)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    return true;
+  } catch { return false; }
+}
+
 // The engine file of a board, or null when it has none.
+// damaged: an update stopped halfway. The dashboard files carry their own checksums, so a half-written one shows.
 export async function readSetup(module, bytes) {
   const image = await openImage(module, bytes);
   const files = image.list();
-  if (!files.some(({ path }) => path === '/ecu_config.json')) return { files, raw: null, config: null };
+  let damaged = false;
+  for (const { path } of files) if (isDashboardFile(path) && path.endsWith('.gz') && !await isWholeGzip(image, path)) damaged = true;
+  if (!files.some(({ path }) => path === '/ecu_config.json')) return { files, damaged, raw: null, config: null };
   const raw = image.read('/ecu_config.json');
   let config = null;
   try { config = JSON.parse(new TextDecoder().decode(raw)); } catch { /* The board reports a damaged file itself. */ }
-  return { files, raw, config };
+  return { files, damaged, raw, config };
 }

@@ -121,7 +121,7 @@ permalink: /install/
 <p>No. The page downloads the files of the <a href="{{ site.data.project.releases_url }}/latest">official release</a> and checks them. What it reads from your board stays in your browser.</p>
 </details>
 <details><summary>Where has it been tested?</summary>
-<p>On Windows with Edge, on a Classic ESP32 and an ESP32-S3. Other browsers, macOS and Linux have not had a full installation test yet. If it does not work for you, please <a href="{{ site.data.project.repository_url }}/issues/new?template=setup_help.yml">tell us</a> and include the technical details from the page.</p>
+<p>On Windows with Edge, on a Classic ESP32 and an ESP32-S3: new installations, updates that keep the setup, interrupted updates and going back to an older version. The boards had no engine or loads connected. Other browsers, macOS and Linux have not had a full installation test yet. If it does not work for you, please <a href="{{ site.data.project.repository_url }}/issues/new?template=setup_help.yml">tell us</a> and include the technical details from the page.</p>
 </details>
 <details><summary>Other ways to install or update</summary>
 <ul>

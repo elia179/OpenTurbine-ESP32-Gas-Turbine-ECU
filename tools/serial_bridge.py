@@ -14,7 +14,8 @@ import serial
 
 def main() -> None:
     name = sys.argv[1]
-    port = None
+    port = reader = None
+    stopping = threading.Event()
     lock = threading.Lock()
 
     def send(text: str) -> None:
@@ -23,7 +24,7 @@ def main() -> None:
             sys.stdout.flush()
 
     def listen(source) -> None:
-        while source.is_open:
+        while not stopping.is_set():
             try:
                 data = source.read(max(1, source.in_waiting))
             except (serial.SerialException, OSError, TypeError, AttributeError):
@@ -40,8 +41,14 @@ def main() -> None:
                 # Like the browser, opening the port must not reset the board.
                 port.dtr = port.rts = False
                 port.open()
-                threading.Thread(target=listen, args=(port,), daemon=True).start()
+                stopping.clear()
+                reader = threading.Thread(target=listen, args=(port,), daemon=True)
+                reader.start()
             elif command in "cx":
+                if reader:  # Windows refuses to open the port again while the old one is still being read.
+                    stopping.set()
+                    reader.join()
+                    reader = None
                 if port:
                     port.close()
                 if command == "x":

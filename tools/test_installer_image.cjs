@@ -61,6 +61,20 @@ const load = name => import('data:text/javascript;base64,' + fs.readFileSync(pat
     const setupRead = await readSetup(module, oldBytes);
     assert.equal(setupRead.config.hardware.profile_id, 'Test engine');
     assert.equal((await readSetup(module, empty)).raw, null);
+    // An update that stopped halfway shows in the dashboard files. The setup and whole run logs can still be moved.
+    assert.equal(setupRead.damaged, true, 'a page that is not whole gzip data counts as damage');
+    const whole = await openImage(module, empty);
+    whole.write('/index.html.gz', new Uint8Array(require('node:zlib').gzipSync('page')));
+    whole.write('/ecu_config.json', setup);
+    whole.makeDir('/logs');
+    whole.write('/logs/session_1.csv', new Uint8Array(30000).fill(9));
+    const cut = whole.bytes();
+    assert.equal((await readSetup(module, cut)).damaged, false);
+    // Only the last block of a file lists where the others are. Without it the run log cannot be read.
+    for (let at = 8192; at < cut.length; at += 4096) if (cut[at + 200] === 9 && cut[at + 4095] !== 9) cut.fill(255, at, at + 4096);
+    const rescued = await moveSetup(module, cut, releaseBytes);
+    assert.deepEqual(rescued.left, ['/logs/session_1.csv']);
+    assert.ok(same((await openImage(module, rescued.image)).read('/ecu_config.json'), setup));
     // Neither input is changed.
     assert.ok(same((await openImage(module, oldBytes)).read('/index.html.gz'), text('old page')));
 

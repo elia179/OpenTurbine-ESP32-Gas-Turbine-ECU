@@ -93,7 +93,7 @@ async function fail(error) {
   let { title, text } = error;
   if (!title && stopped && unfinished) {
     title = 'The update did not finish';
-    text = `Your setup is safe${unfinished.saved ? ': a copy is in your Downloads folder, and' : ' because'} this page still has all of it. Keep this page open. Use a short data cable directly to the computer, reconnect the board and select Try again.`;
+    text = `Your setup is safe${unfinished.saved ? ': a copy is in your Downloads folder, and' : ' because'} this page still has all of it. Keep this page open${unfinished.logs ? ', or your run logs are lost' : ''}. Use a short data cable directly to the computer, reconnect the board and select Try again.`;
   } else if (!title && stopped) {
     title = 'The installation did not finish';
     text = 'The board is empty and does not work yet, but it is not damaged. Use a short data cable directly to the computer, reconnect the board and select Try again.';
@@ -210,11 +210,15 @@ async function readInstalled() {
   board.installed = installed;
   const title = `Reading the setup of OpenTurbine ${version}`;
   working(title, 'Nothing is changed. Keep the USB cable connected.', 0, 1);
-  const data = await loader.readFlash(files.address, files.bytes, (packet, done, total) =>
-    working(title, 'Nothing is changed. Keep the USB cable connected.', Math.floor(100 * done / total), 1));
+  const began = performance.now();
+  const data = await loader.readFlash(files.address, files.bytes, (packet, done, total) => {
+    // A fast connection reads about 40 KB per second. Some computers only manage the slowest one, about 10 KB per second.
+    if (done >= 65536 && done < total) board.slow = done / (performance.now() - began) < 20;
+    working(title, `Nothing is changed. Keep the USB cable connected.${board.slow ? SLOW : ''}`, Math.floor(100 * done / total), 1);
+  });
   try {
     const setup = await readSetup(littlefs, data);
-    Object.assign(installed, { data, raw: setup.raw, config: setup.config, logs: setup.files.filter(({ path }) => /^\/logs\/session_/.test(path)).length });
+    Object.assign(installed, { data, damaged: setup.damaged, raw: setup.raw, config: setup.config, logs: setup.files.filter(({ path }) => /^\/logs\/session_/.test(path)).length });
   } catch (error) {
     log(`The saved files could not be read: ${error.message || error}`);
   }
@@ -266,14 +270,21 @@ function offer() {
   let title = 'Finish the update';
   let detail = 'Writes everything again and puts your setup back.';
   if (!resume && installed) {
+    if (installed.damaged) $('board-text').textContent += '. The last update did not finish';
     if (older(release.version, installed.version)) {
       $('board-text').textContent += `. Version ${release.version} is older and may not understand this setup, so it can only be installed fresh.`;
     } else if (!installed.data) {
-      $('board-text').textContent += '. Its saved files could not be read, so this page cannot keep them. Try a download from its System page before you start fresh.';
+      $('board-text').textContent += '. Its saved files could not be read, so this page cannot keep them. If an update was interrupted, start fresh and restore the copy in your Downloads folder. Otherwise try a download from its System page first.';
+    } else if (installed.damaged && !installed.config) {
+      $('board-text').textContent += ' and the setup on the board is damaged. Start fresh, then restore the copy in your Downloads folder on the System page.';
     } else {
       update = true;
       const again = installed.version === release.version;
       title = again ? `Reinstall ${release.version} and keep my setup` : `Update to ${release.version} and keep my setup`;
+      if (installed.damaged) {
+        $('board-text').textContent += ', so the board may not work. Your setup is still on it.';
+        title = again ? `Repair ${release.version} and keep my setup` : title;
+      }
       detail = 'Keeps your hardware, settings, calibration, sequence, Wi-Fi password and PCB profile.';
     }
   }
@@ -371,6 +382,7 @@ async function readOwnProfile() {
 // ---- Install and update --------------------------------------------------
 
 const KEEP = 'Keep the USB cable connected and this page open.';
+const SLOW = ' This connection is slow, so it takes a few minutes. Another USB port or a shorter cable can help.';
 
 const packedSize = async data => (await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()).byteLength;
 
@@ -389,7 +401,7 @@ async function write(files, stage) {
     reportProgress(index, written, size) {
       while (current < index) before += weights[current++];
       const percent = Math.min(99, Math.floor(100 * (before + weights[index] * Math.min(1, written / size)) / total));
-      working('Installing OpenTurbine', KEEP, percent, stage);
+      working('Installing OpenTurbine', board.slow ? KEEP + SLOW : KEEP, percent, stage);
     },
   });
 }
@@ -459,15 +471,15 @@ async function update() {
       throw new InstallError('Your setup could not be moved', 'This page cannot keep the setup of this board. Update it from its own System page instead. Nothing was changed on the board.');
     }
     if (installed.raw) saveCopy(installed);
-    if (moved.left.length) log(`Left out, no space: ${moved.left.join(', ')}`);
+    if (moved.left.length) log(`Left out, no space or damaged: ${moved.left.join(', ')}`);
     // The start-up choice is written last, so an interruption while the first file is written can leave the old version running.
-    job = { mac: board.mac, version: release.version, saved: Boolean(installed.raw), config: installed.config, from: installed.version, left: moved.left.length,
+    job = { mac: board.mac, version: release.version, saved: Boolean(installed.raw), config: installed.config, from: installed.version, left: moved.left.length, logs: installed.logs,
       files: [firmware, { address: files.address, data: moved.image }, boot] };
   }
   unfinished = job;
   changing = true;
   await write(job.files, 2);
-  const lost = job.left ? ` The ${plural(job.left, 'oldest run log')} did not fit and ${job.left === 1 ? 'was' : 'were'} left out.` : '';
+  const lost = job.left ? ` ${plural(job.left, 'old or damaged run log')} could not be kept.` : '';
   await finish(job.from === release.version ? 'OpenTurbine is reinstalled' : 'OpenTurbine is updated',
     `Version ${release.version} is on the board with your setup, and the board has confirmed every file.${lost}`,
     wifiName(engineName(job.config)), Boolean(job.config?.hardware?.wifi_password), true);

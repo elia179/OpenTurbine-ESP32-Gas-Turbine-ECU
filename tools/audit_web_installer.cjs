@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const { chromium } = require('playwright');
 
 const built = path.resolve(process.env.OT_BUILT_SITE || '_site');
@@ -93,7 +94,7 @@ async function usedBoard(chip, target, version, { profile, files } = {}) {
     flash.writeUInt32LE(data.length, at.profile + 12);
     Buffer.from(data).copy(flash, at.profile + 32);
   }
-  Buffer.from(files ?? await fileSystem(at.filesSize, { '/index.html.gz': 'old page', '/old.html.gz': 'gone', '/ecu_config.json': SETUP, '/logs/session_3.csv': 'run' })).copy(flash, at.files);
+  Buffer.from(files ?? await fileSystem(at.filesSize, { '/index.html.gz': zlib.gzipSync('old page'), '/old.html.gz': zlib.gzipSync('gone'), '/ecu_config.json': SETUP, '/logs/session_3.csv': 'run' })).copy(flash, at.files);
   return flash;
 }
 
@@ -327,6 +328,21 @@ const server = http.createServer((req, res) => {
       await page.locator('[data-update]').click(); await screen(page, 'done');
       const result = await images.openImage(littlefs, new Uint8Array(flash.subarray(at.files, at.files + at.filesSize)));
       assert.equal(Buffer.from(result.read('/ecu_config.json')).toString(), SETUP);
+      await page.close();
+    }
+
+    // A board whose last update stopped halfway is recognised, and repaired only when its setup is whole.
+    for (const [setup, whole] of [[SETUP, true], [SETUP.slice(0, 20), false]]) {
+      const files = await fileSystem(LAYOUT.ESP32.filesSize, { '/index.html.gz': zlib.gzipSync('half a page').subarray(0, 20), '/ecu_config.json': setup });
+      page = await open({ chip: 'ESP32', size: '4MB' }, { flash: await usedBoard('ESP32', 'esp32dev', '9.8.7', { files }) });
+      await find(page); await screen(page, 'choose');
+      assert.match(await page.locator('[data-board-text]').innerText(), whole ? /did not finish, so the board may not work/ : /setup on the board is damaged/);
+      assert.equal(await page.locator('[data-update]').isVisible(), whole);
+      if (whole) {
+        assert.match(await page.locator('[data-update-title]').innerText(), /Repair 9\.8\.7/);
+        await shot(page, 'repair');
+        await page.locator('[data-update]').click(); await screen(page, 'done');
+      }
       await page.close();
     }
 

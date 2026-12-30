@@ -121,7 +121,10 @@ const server = http.createServer((req, res) => {
       await until('done');
     } else {
       if (await page.locator('[data-ways]').isVisible()) await page.locator('[name="way"][value="fresh"]').check();
-      await page.locator('[data-boards]').getByText(verb === 'own' ? 'My own PCB' : value, { exact: true }).click();
+      const wanted = verb === 'own' ? 'My own PCB' : value;
+      const names = await page.locator('[data-boards] strong').evaluateAll(all => all.map(item => item.firstChild.textContent.trim()));
+      assert.ok(names.includes(wanted), `${wanted} is not one of: ${names.join(', ')}`);
+      await page.locator('[data-boards] label').nth(names.indexOf(wanted)).click();
       if (verb === 'own') { await page.locator('[data-own-file]').setInputFiles(value); await page.waitForTimeout(500); say(await page.locator('[data-own-result]').innerText()); }
       page.once('download', save);
       await page.locator('[data-confirm]').check();
