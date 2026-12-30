@@ -25,7 +25,9 @@ Keep fuel, ignition energy, starter power and actuator/load power physically dis
 
 <div class="cta-row"><a class="button" href="{{ '/install/' | relative_url }}">Open the browser installer</a></div>
 
-Connect the board, choose it in the browser's list and confirm that it may be erased. The installer finds out which chip it is, checks the files, writes them and has the board confirm what was written.
+Connect the board, choose it in the browser's list and choose what kind of board it is. The installer checks the files, writes them and has the board confirm what was written. If the board already runs OpenTurbine, the page offers to keep your setup.
+
+For a PCB with its own `.otpcb.json` profile, choose **My own PCB** and select the file. The page checks the profile before anything is erased.
 
 <p class="expected"><strong>Expected:</strong> the page says <strong>OpenTurbine is installed</strong>.</p>
 
@@ -53,7 +55,7 @@ Do not connect fuel or ignition energy until the independent stop and every conf
 
 ## Install with the Windows Setup Tool
 
-Use this Windows program for a PCB with its own `.otpcb.json` profile, for guided USB driver help, or if you prefer a program to a web page.
+Use this Windows program for guided USB driver help, or if you prefer a program to a web page.
 
 1. [Download `OpenTurbineSetupTool.exe` for Windows]({{ site.data.project.windows_download_url }}). This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself.
 2. Open it while the computer is connected to the internet. If Windows displays a warning, see [Windows blocks the Setup Tool]({{ '/troubleshooting/' | relative_url }}#windows-blocks-the-setup-tool). Do not disable Windows protection.
@@ -64,9 +66,10 @@ If a USB driver is missing, the tool opens the matching official CP210x/WCH vend
 
 ## Update a board that already runs OpenTurbine
 
-Both ways keep your setup. The engine must be in STANDBY, with fuel and ignition isolated.
+These ways keep your setup. The engine must be in STANDBY, with fuel and ignition isolated.
 
-- **On any computer:** [update from the ECU's own System page]({{ '/troubleshooting/' | relative_url }}#update-in-the-browser-without-the-setup-tool).
+- **With a USB cable:** open the [browser installer]({{ '/install/' | relative_url }}), find the board and choose **Update and keep my setup**. The page saves a copy of your setup to your Downloads folder first.
+- **Over Wi-Fi, also with a phone:** [update from the ECU's own System page]({{ '/troubleshooting/' | relative_url }}#update-in-the-browser-without-the-setup-tool).
 - **With the Windows Setup Tool:** choose **Update and keep my setup**. The tool saves a complete engine-file backup first. Switch to the ECU Wi-Fi when it asks. It handles both restarts and checks the installed files. If Windows leaves that network, reconnect when prompted. Keep ECU power connected throughout.
 
 <p class="expected"><strong>Expected:</strong> System shows the new version, and your hardware and settings are still there.</p>

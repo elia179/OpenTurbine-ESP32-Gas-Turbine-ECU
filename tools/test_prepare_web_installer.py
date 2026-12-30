@@ -22,6 +22,8 @@ class PrepareWebInstallerTest(unittest.TestCase):
         self.root = Path(folder.name)
         self.files = {}
         self.manifest = {"project": "OpenTurbine", "version": "1.2.3", "targets": {}}
+        for chip in ("esp32", "esp32-s3"):
+            self.files[f"pcb_profiles/targets/{chip}.json"] = json.dumps({"chip": chip, "gpio": [1, 2]}).encode()
         profiles = []
         for name, target in (("V1", "esp32s3n8r2"), ("V2", "esp32s3dev")):
             data = name.encode()
@@ -54,6 +56,8 @@ class PrepareWebInstallerTest(unittest.TestCase):
         self.assertEqual((self.root / "site/esp32dev/firmware.bin").read_bytes(), b"esp32dev")
         names = {target: [p["name"] for p in entry["profiles"]] for target, entry in result["targets"].items()}
         self.assertEqual(result["targets"]["esp32s3dev"]["profiles"][0]["id"], "id-V2")
+        self.assertEqual(result["targets"]["esp32dev"]["profile_partition"], {"address": 0x610000, "size": 65536})
+        self.assertEqual(result["pins"]["esp32-s3"]["gpio"], [1, 2])
         self.assertEqual(names, {"esp32dev": [], "esp32s3dev": ["V2"], "esp32s3n8r2": ["V1"]})
 
     def assert_refused(self, message, **options):
@@ -71,6 +75,10 @@ class PrepareWebInstallerTest(unittest.TestCase):
     def test_refuses_a_file_outside_the_package(self):
         self.manifest["targets"]["esp32dev"]["usb_flash"][0]["file"] = "../secret"
         self.assert_refused("unsafe file name")
+
+    def test_refuses_a_pin_list_for_another_chip(self):
+        self.files["pcb_profiles/targets/esp32.json"] = json.dumps({"chip": "esp32-s3"}).encode()
+        self.assert_refused("pin list of esp32")
 
     def test_refuses_an_image_for_another_chip(self):
         self.manifest["targets"]["esp32dev"]["chip"] = "ESP32-C3"

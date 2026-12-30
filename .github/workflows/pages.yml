@@ -17,6 +17,9 @@ on:
       - tools/audit_guided_builds.cjs
       - tools/prepare_web_installer.py
       - tools/audit_web_installer.cjs
+      - tools/test_installer_image.cjs
+      - tools/pcb_profile.py
+      - pcb_profiles/**
       - tools/generate_guided_build_diagrams.py
       - tools/capture_guided_build_screenshots.cjs
       - tools/guided_build_fixture.cjs
@@ -38,6 +41,9 @@ on:
       - tools/audit_guided_builds.cjs
       - tools/prepare_web_installer.py
       - tools/audit_web_installer.cjs
+      - tools/test_installer_image.cjs
+      - tools/pcb_profile.py
+      - pcb_profiles/**
       - tools/generate_guided_build_diagrams.py
       - tools/capture_guided_build_screenshots.cjs
       - tools/guided_build_fixture.cjs
@@ -102,6 +108,7 @@ jobs:
           OT_AUDIT_SHOTS: ${{ runner.temp }}/documentation-review
         run: |
           node tools/audit_guided_builds.cjs
+          node tools/test_installer_image.cjs
           node tools/audit_web_installer.cjs
       - name: Reproduce guided controller and sequence recipes
         run: node tools/audit_guided_recipes.cjs

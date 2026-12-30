@@ -32,13 +32,20 @@ def prepare(package: Path, output: Path) -> dict:
     if hashlib.sha256(package.read_bytes()).hexdigest() != expected:
         raise ValueError(f"{package.name} does not match its published checksum")
 
-    result: dict = {"version": "", "targets": {}}
+    result: dict = {"version": "", "pins": {}, "targets": {}}
     files: dict[str, bytes] = {}
     with zipfile.ZipFile(package) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         if manifest.get("project") != "OpenTurbine" or not manifest.get("version"):
             raise ValueError("this is not an OpenTurbine package")
         result["version"] = manifest["version"]
+
+        # The pin lists let the page check a person's own PCB profile.
+        for chip in sorted({name.lower() for name in CHIPS.values()}):
+            pins = json.loads(archive.read(f"pcb_profiles/targets/{chip}.json"))
+            if pins["chip"] != chip:
+                raise ValueError(f"the pin list of {chip} is for {pins['chip']}")
+            result["pins"][chip] = pins
 
         def take(target: str, name: str, sha256: str) -> str:
             route = f"{target}/{safe_name(name)}"
@@ -72,7 +79,8 @@ def prepare(package: Path, output: Path) -> dict:
                 profiles.append({"id": profile["id"], "name": profile["name"], "revision": profile["revision"], "image": {
                     "address": address, "file": route, "bytes": len(files[route]),
                     "sha256": profile["sha256"].lower()}})
-            result["targets"][target] = {"chip": chip, "images": images, "profiles": profiles}
+            result["targets"][target] = {"chip": chip, "images": images, "profiles": profiles,
+                                         "profile_partition": {"address": address, "size": partition["size"]}}
 
     for route, data in files.items():
         path = output / route

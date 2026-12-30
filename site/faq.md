@@ -19,7 +19,7 @@ Usually not. The Setup Tool rescans after installing a driver and shows when Win
 
 ## What does Clean install erase? How does Update keep my setup?
 
-The browser installer and **Clean install / reinstall** erase the selected board. **Update and keep my setup** is the normal Wi-Fi update path for a working controller; it backs up the engine file first. Keep backups private because they can contain Wi-Fi credentials.
+**Start fresh** in the browser installer and **Clean install / reinstall** in the Setup Tool erase the selected board. **Update and keep my setup** is for a working controller. The browser installer does it over USB and the Setup Tool over Wi-Fi. Both save a copy of the engine file first. Keep backups private because they can contain Wi-Fi credentials.
 
 ## Can I reuse a pre-2.0 engine file?
 

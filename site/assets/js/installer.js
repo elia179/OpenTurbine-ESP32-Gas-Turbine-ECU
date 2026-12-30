@@ -1,25 +1,35 @@
-// Installs a published OpenTurbine package over USB from the browser.
-// The steps and checks match a clean install in the Windows Setup Tool.
+// Installs or updates OpenTurbine over USB from the browser.
+// "Start fresh" matches a clean install in the Windows Setup Tool. "Update" writes the firmware and the dashboard
+// like an update over Wi-Fi: the PCB profile and the board's counters are not touched, and the setup is moved over.
+import { moveSetup, readSetup } from './installer-image.js';
+import { ProfileError, wrapProfile } from './installer-profile.js';
+
 const root = document.querySelector('#installer');
 const $ = name => root.querySelector(`[data-${name}]`);
 const MB = 1024 * 1024;
+const FLASH_NEEDED = { 'ESP32': 4 * MB, 'ESP32-S3': 8 * MB };
 const BOARDS = {
-  'ESP32': [{ target: 'esp32dev', name: 'ESP32 development board', wifi: 'OpenTurbine', flash: 4 * MB,
-    text: 'You choose the pins and connected devices in Hardware after the installation.' }],
+  'ESP32': [{ target: 'esp32dev', name: 'Classic ESP32 board', text: 'You choose the pins and devices afterwards, on the Hardware page.' }],
   'ESP32-S3': [
-    { target: 'esp32s3dev', name: 'ESP32-S3 development board', wifi: 'OpenTurbine', flash: 8 * MB,
-      text: 'For most ESP32-S3 boards. You choose the pins and connected devices in Hardware after the installation.' },
-    { target: 'esp32s3n8r2', name: 'ESP32-S3 N8R2 development board', wifi: 'OpenTurbine', flash: 8 * MB,
-      text: 'Only for a module marked N8R2 (8 MB flash and 2 MB Quad PSRAM).' }],
+    { target: 'esp32s3dev', name: 'ESP32-S3 board', tag: 'Most boards', text: 'You choose the pins and devices afterwards, on the Hardware page.' },
+    { target: 'esp32s3n8r2', name: 'ESP32-S3 N8R2 board', text: 'Only for a module marked N8R2.' }],
 };
+const TARGET_NAMES = { esp32dev: 'Classic ESP32 board', esp32s3dev: 'ESP32-S3 board', esp32s3n8r2: 'ESP32-S3 N8R2 board' };
 // USB chips on common ESP32 boards: Espressif, Silicon Labs, WCH, FTDI and Prolific.
 const USB_VENDORS = [0x303a, 0x10c4, 0x1a86, 0x0403, 0x067b];
+const PARTITIONS = 0x8000;
+const BOOT_CHOICE = 0xe000;
+const APP_START = 128 * 1024; // The version and the target are in the first part of every firmware image.
+const CHUNK = 64 * 1024;
+const SCREEN_STEPS = { start: 1, choose: 2, working: 3, done: 4 };
 
 let library;
+let littlefs;
 let release;
-let board = null; // The connected board: { port, loader, transport, chip, flash }.
+let board = null; // The connected board: { port, loader, transport, chip, flash, mac, installed }.
 let busy = false;
-let erased = false;
+let changing = false; // The board has been erased or partly written.
+let unfinished = null; // An update that stopped halfway: { mac, files, ... }. It holds the only complete copy of the setup.
 
 class InstallError extends Error {
   constructor(title, text) { super(title); this.title = title; this.text = text; }
@@ -27,19 +37,44 @@ class InstallError extends Error {
 
 const log = line => { $('log').textContent += line + '\n'; $('log-box').hidden = false; };
 const terminal = { clean() {}, writeLine: log, write: text => { if (text.trim()) log(text.trimEnd()); } };
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 function show(name) {
   for (const screen of root.querySelectorAll('[data-screen]')) screen.hidden = screen.dataset.screen !== name;
+  root.dataset.state = name;
+  if (SCREEN_STEPS[name]) step(SCREEN_STEPS[name]);
   const heading = root.querySelector(`[data-screen="${name}"] h2[tabindex]`);
   if (heading) heading.focus({ preventScroll: true });
+  if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
 }
 
-function working(title, text, percent) {
+function step(current) {
+  root.querySelectorAll('[data-steps] li').forEach((item, index) => {
+    item.classList.toggle('is-done', index + 1 < current || current === 4);
+    if (index + 1 === current) item.setAttribute('aria-current', 'step');
+    else item.removeAttribute('aria-current');
+  });
+}
+
+// stages: the list beside the ring. The current one is set with working().
+function plan(stages) {
+  $('stages').replaceChildren(...stages.map(text => Object.assign(document.createElement('li'), { textContent: text })));
+}
+
+function working(title, text, percent, stage) {
   if ($('work-title').textContent !== title) $('status').textContent = title;
   $('work-title').textContent = title;
   $('work-text').textContent = text;
-  if (percent === undefined) $('progress').removeAttribute('value');
-  else $('progress').value = percent;
+  const ring = $('ring');
+  const known = percent !== undefined;
+  ring.classList.toggle('is-waiting', !known);
+  ring.style.setProperty('--progress', known ? percent : 25);
+  if (known) ring.setAttribute('aria-valuenow', percent);
+  else ring.removeAttribute('aria-valuenow');
+  $('percent').textContent = known ? `${percent}%` : '';
+  if (stage !== undefined) [...$('stages').children].forEach((item, index) => {
+    item.className = index < stage ? 'is-done' : index === stage ? 'is-current' : '';
+  });
 }
 
 async function disconnect() {
@@ -50,17 +85,22 @@ async function disconnect() {
 
 async function fail(error) {
   log(`Stopped: ${error.message || error}`);
+  const stopped = changing;
+  changing = false;
   await disconnect();
   let { title, text } = error;
-  if (!title && erased) {
+  if (!title && stopped && unfinished) {
+    title = 'The update did not finish';
+    text = `Your setup is safe${unfinished.saved ? ': a copy is in your Downloads folder, and' : ' because'} this page still has all of it. Keep this page open. Use a short data cable directly to the computer, reconnect the board and select Try again.`;
+  } else if (!title && stopped) {
     title = 'The installation did not finish';
-    text = 'The board is erased and does not work yet, but it is not damaged. Use a short data cable directly to the computer, then try again with the same board.';
+    text = 'The board is empty and does not work yet, but it is not damaged. Use a short data cable directly to the computer, reconnect the board and select Try again.';
   } else if (!title && /open|access|denied|in use/i.test(String(error))) {
     title = 'The board could not be opened';
-    text = 'Another program may be using it. Close serial monitors, the Arduino IDE and other OpenTurbine installer windows, reconnect the board and try again. Nothing was erased.';
+    text = 'Another program may be using it. Close serial monitors, the Arduino IDE and other installer windows, reconnect the board and try again. Nothing was changed on the board.';
   } else if (!title) {
     title = 'The board did not answer';
-    text = 'Hold the BOOT button on the board, select Try again and keep holding it until the board is found. Check also that the cable is a data cable. Nothing was erased.';
+    text = 'Hold the BOOT button on the board, select Try again and keep holding it until the board is found. Check also that the cable is a data cable. Nothing was changed on the board.';
   }
   $('error-title').textContent = title;
   $('error-text').textContent = text;
@@ -74,6 +114,31 @@ async function run(task) {
   try { await task(); } catch (error) { await fail(error); } finally { busy = false; }
 }
 
+const hex = bytes => [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
+const sha256 = async data => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', data)));
+const image = (target, name) => release.targets[target].images.find(({ file }) => file.endsWith(`/${name}`));
+
+async function download(entry) {
+  const response = await fetch(root.dataset.package + entry.file);
+  if (!response.ok) throw new Error(`${entry.file}: ${response.status}`);
+  const data = new Uint8Array(await response.arrayBuffer());
+  if (data.length !== entry.bytes || await sha256(data) !== entry.sha256) throw new Error(`${entry.file} does not match its checksum`);
+  if (entry.address + data.length > board.flash) throw new Error(`${entry.file} does not fit on this board`);
+  log(`Checked ${entry.file} (${data.length} bytes)`);
+  return { address: entry.address, data };
+}
+
+async function downloadAll(entries) {
+  try {
+    return await Promise.all(entries.map(download));
+  } catch (error) {
+    log(String(error));
+    throw new InstallError('The files could not be downloaded', 'Check the internet connection, reload this page and try again. Nothing was changed on the board.');
+  }
+}
+
+// ---- Connect -------------------------------------------------------------
+
 async function connect(filters) {
   let port;
   try {
@@ -82,118 +147,339 @@ async function connect(filters) {
     if (error.name === 'NotFoundError') return; // The person closed the list.
     throw error;
   }
-  erased = false;
+  changing = false;
   $('log').textContent = '';
+  plan(['Find the board', 'Read what is on it']);
   show('working');
-  working('Finding out which board this is', 'This takes a few seconds. Nothing is being erased.');
+  step(1);
+  working('Finding your board', 'This takes a few seconds. Nothing is changed.', undefined, 0);
   const transport = new library.Transport(port);
   const loader = new library.ESPLoader({ transport, baudrate: 460800, terminal });
   board = { port, loader, transport };
   await loader.main();
   board.chip = loader.chip.CHIP_NAME;
-  const choices = BOARDS[board.chip];
-  if (!choices) throw new InstallError(`${board.chip} is not supported`, 'OpenTurbine runs on the Classic ESP32 and the ESP32-S3. Nothing was erased.');
-  if (loader.secureDownloadMode) throw new InstallError('This board is locked', 'Its chip only accepts software from its maker. Nothing was erased.');
+  const needed = FLASH_NEEDED[board.chip];
+  if (!needed) throw new InstallError(`${board.chip} is not supported`, 'OpenTurbine runs on the Classic ESP32 and the ESP32-S3. Nothing was changed on the board.');
+  if (loader.secureDownloadMode) throw new InstallError('This board is locked', 'Its chip only accepts software from its maker. Nothing was changed on the board.');
   const size = await loader.detectFlashSize();
   board.flash = size ? loader.flashSizeBytes(size) : 0;
-  if (!(board.flash > 0)) throw new InstallError('The flash memory could not be read', 'Reconnect the board and try again. Nothing was erased.');
-  const needed = choices[0].flash;
-  if (board.flash < needed) throw new InstallError('This board has too little memory', `It has ${size} flash. OpenTurbine needs at least ${needed / MB} MB on this chip. Nothing was erased.`);
-  $('found').textContent = `Found an ${board.chip} with ${size.replace('MB', ' MB')} flash.`;
-  listBoards(choices);
+  if (!(board.flash > 0)) throw new InstallError('The flash memory could not be read', 'Reconnect the board and try again. Nothing was changed on the board.');
+  if (board.flash < needed) throw new InstallError('This board has too little memory', `It has ${size} flash. OpenTurbine needs at least ${needed / MB} MB on this chip. Nothing was changed on the board.`);
+  board.size = size.replace('MB', ' MB');
+  board.mac = await loader.chip.readMac(loader);
+  board.small = (await loader.chip.getChipFeatures(loader)).includes('Embedded PSRAM 2MB');
+  if (unfinished?.mac !== board.mac) await readInstalled();
+  offer();
   show('choose');
 }
 
-function listBoards(choices) {
-  const options = choices.map(choice => ({ ...choice, profile: null }));
-  for (const { target } of choices) {
-    for (const profile of release.targets[target].profiles) {
-      // A new PCB uses its profile ID as the Wi-Fi name.
-      options.push({ target, profile, wifi: profile.id, name: `${profile.name}, revision ${profile.revision}`,
-        text: 'Only for this official PCB revision. Its connections are set up for you.' });
+const text = bytes => new TextDecoder('latin1').decode(bytes);
+
+// Finds out whether the board already runs OpenTurbine and reads its setup. Reading changes nothing.
+async function readInstalled() {
+  const { loader } = board;
+  const targets = BOARDS[board.chip].map(({ target }) => target);
+  const layout = image(targets[0], 'partitions.bin');
+  const table = await loader.readFlash(PARTITIONS, layout.bytes);
+  if (await sha256(table) !== layout.sha256) {
+    log('This board does not have the partition layout of this version');
+    board.other = table[0] === 0xaa && table[1] === 0x50;
+    return;
+  }
+  // The newer valid entry selects the firmware slot, as in the board's own start-up code.
+  const app = image(targets[0], 'firmware.bin').address;
+  const files = image(targets[0], 'littlefs.bin');
+  const { address: profileAddress } = release.targets[targets[0]].profile_partition;
+  const slotBytes = (profileAddress - app) / 2;
+  const sequence = [];
+  for (const offset of [0, 0x1000]) {
+    const data = await loader.readFlash(BOOT_CHOICE + offset, 32);
+    const view = new DataView(data.buffer, data.byteOffset);
+    const number = view.getUint32(0, true);
+    sequence.push(number !== 0xffffffff && view.getUint32(28, true) === bootCrc(number) ? number : 0);
+  }
+  const active = Math.max(...sequence) > 0 ? (Math.max(...sequence) - 1) % 2 : 0;
+  const start = text(await loader.readFlash(app + active * slotBytes, APP_START));
+  const version = /\0fw_version\0(\d+\.\d+\.\d+)[^\0]*\0/.exec(start)?.[1];
+  const target = targets.find(name => start.includes(`\0${name}\0`));
+  if (!version || !target) { log('No OpenTurbine firmware was recognised'); board.other = true; return; }
+  const installed = { version, target, profile: await readProfile(profileAddress), config: null, raw: null };
+  log(`Found OpenTurbine ${version} (${target}) in slot ${active}`);
+  board.installed = installed;
+  const title = `Reading the setup of OpenTurbine ${version}`;
+  working(title, 'Nothing is changed. Keep the USB cable connected.', 0, 1);
+  const data = await loader.readFlash(files.address, files.bytes, (packet, done, total) =>
+    working(title, 'Nothing is changed. Keep the USB cable connected.', Math.floor(100 * done / total), 1));
+  try {
+    const setup = await readSetup(littlefs, data);
+    Object.assign(installed, { data, raw: setup.raw, config: setup.config, logs: setup.files.filter(({ path }) => /^\/logs\/session_/.test(path)).length });
+  } catch (error) {
+    log(`The saved files could not be read: ${error.message || error}`);
+  }
+}
+
+function bootCrc(number) {
+  let crc = 0;
+  for (let index = 0; index < 4; index++) {
+    crc ^= (number >>> (8 * index)) & 0xff;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return ~crc >>> 0;
+}
+
+async function readProfile(address) {
+  const header = await board.loader.readFlash(address, 32);
+  const size = new DataView(header.buffer, header.byteOffset).getUint32(12, true);
+  if (text(header.slice(0, 4)) !== 'OTPB' || size > CHUNK - 32) return null;
+  try {
+    return JSON.parse(new TextDecoder().decode(await board.loader.readFlash(address + 32, size))).board;
+  } catch { return null; }
+}
+
+// ---- Choose --------------------------------------------------------------
+
+const older = (a, b) => {
+  const [x, y] = [a, b].map(version => version.split('.').map(Number));
+  const index = x.findIndex((part, at) => part !== y[at]);
+  return index >= 0 && x[index] < y[index];
+};
+// The board names its Wi-Fi after the engine, and Wi-Fi names have at most 32 bytes.
+const wifiName = profile => new TextDecoder().decode(new TextEncoder().encode(profile || 'OpenTurbine').slice(0, 32)).replace(/\uFFFD$/, '');
+const engineName = config => (typeof config?.hardware?.profile_id === 'string' ? config.hardware.profile_id : '');
+
+function offer() {
+  const { installed } = board;
+  const resume = unfinished?.mac === board.mac;
+  const setup = installed?.config ? engineName(installed.config) : '';
+  $('board-name').textContent = `${board.chip === 'ESP32' ? 'Classic ESP32' : board.chip} with ${board.size} flash`;
+  const pcb = installed?.profile?.name;
+  $('board-text').textContent = resume ? 'Its update was interrupted. Your setup is still in this page.'
+    : installed ? [`Runs OpenTurbine ${installed.version}`, pcb, setup && `Engine: ${setup}`].filter(Boolean).join(' · ')
+      : board.other ? 'Has other software, or an OpenTurbine too old for this page to update. This page cannot keep what is on it.'
+        : 'OpenTurbine is not installed on this board yet.';
+  let update = resume;
+  let title = 'Finish the update';
+  let detail = 'Writes everything again and puts your setup back.';
+  if (!resume && installed) {
+    if (older(release.version, installed.version)) {
+      $('board-text').textContent += `. This is newer than version ${release.version} on this page, so it can only be replaced by starting fresh.`;
+    } else if (!installed.data) {
+      $('board-text').textContent += '. Its saved files could not be read, so this page cannot keep them. Try a download from its System page before you start fresh.';
+    } else {
+      update = true;
+      const again = installed.version === release.version;
+      title = again ? `Reinstall ${release.version} and keep my setup` : `Update to ${release.version} and keep my setup`;
+      detail = 'Keeps your hardware, settings, calibration, sequence, Wi-Fi password and PCB profile.';
     }
   }
-  board.options = options;
-  $('boards').replaceChildren(...options.map((option, index) => {
-    const label = document.createElement('label');
-    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'board', value: index });
-    const text = document.createElement('span');
-    const name = document.createElement('strong');
-    name.textContent = option.name;
-    const detail = document.createElement('small');
-    detail.textContent = option.text;
-    text.append(name, detail);
-    label.append(input, text);
-    return label;
-  }));
-  // Choosing a wrong board is the one mistake the chip cannot reveal, so only a single choice is made in advance.
-  if (options.length === 1) $('boards').querySelector('input').checked = true;
-  $('confirm').checked = false;
+  $('update-title').textContent = title;
+  $('update-text').textContent = detail;
+  $('update-copy').hidden = resume || !installed?.raw;
+  $('update-card').hidden = !update;
+  $('fresh-text').textContent = installed || resume || board.other ? 'Erases everything on the board and installs a new, empty OpenTurbine.' : 'Installs OpenTurbine on this board.';
+  $('ways').hidden = !update;
+  $('choose-title').textContent = update ? 'What would you like to do?' : 'Which board is this?';
+  listBoards();
+  way(update ? 'update' : 'fresh');
+}
+
+function way(name) {
+  root.querySelector(`[name="way"][value="${name}"]`).checked = true;
+  $('fresh').hidden = name !== 'fresh';
+  $('install').hidden = name !== 'fresh';
+  $('update').hidden = name !== 'update';
   allowInstall();
 }
 
-const chosen = () => board?.options?.[$('boards').querySelector('input:checked')?.value];
-function allowInstall() { $('install').disabled = !(chosen() && $('confirm').checked); }
+function listBoards() {
+  const options = BOARDS[board.chip].map(choice => ({ ...choice, profile: null, wifi: 'OpenTurbine',
+    tag: choice.target === 'esp32s3n8r2' && board.small ? 'May match your module' : choice.tag }));
+  for (const { target } of BOARDS[board.chip]) {
+    for (const profile of release.targets[target].profiles) {
+      // A new PCB uses its profile ID as the Wi-Fi name.
+      options.push({ target, profile, wifi: profile.id, name: profile.name, pcb: true,
+        text: `Revision ${profile.revision}. Its connections are set up for you.` });
+    }
+  }
+  options.push({ own: true, pcb: true, name: 'My own PCB', text: 'Use a profile file that ends in .otpcb.json.' });
+  board.options = options;
+  $('boards').replaceChildren(...options.map((option, index) => {
+    const label = document.createElement('label');
+    label.className = 'installer-option';
+    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'board', value: index });
+    const picture = document.createElement('span');
+    picture.className = `installer-picture ${option.pcb ? 'is-pcb' : 'is-module'}`;
+    picture.setAttribute('aria-hidden', 'true');
+    const words = document.createElement('span');
+    const name = document.createElement('strong');
+    name.textContent = option.name;
+    if (option.tag) name.append(Object.assign(document.createElement('em'), { textContent: option.tag }));
+    const detail = document.createElement('small');
+    detail.textContent = option.text;
+    words.append(name, detail);
+    label.append(input, picture, words);
+    return label;
+  }));
+  // The chip cannot reveal which PCB it is on. Only what the board itself says is chosen in advance.
+  const same = options.findIndex(option => option.profile && option.profile.id === board.installed?.profile?.id);
+  const only = options.filter(option => !option.own).length === 1 ? 0 : -1;
+  const first = same >= 0 ? same : board.installed?.profile ? -1 : only;
+  if (first >= 0) $('boards').querySelectorAll('input')[first].checked = true;
+  $('confirm').checked = false;
+  $('own-file').value = '';
+  $('own-result').textContent = '';
+  $('own-result').className = '';
+}
 
-async function download(image) {
-  const response = await fetch(root.dataset.package + image.file);
-  if (!response.ok) throw new Error(`${image.file}: ${response.status}`);
-  const data = new Uint8Array(await response.arrayBuffer());
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-  const sha256 = [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
-  if (data.length !== image.bytes || sha256 !== image.sha256) throw new Error(`${image.file} does not match its checksum`);
-  if (image.address + data.length > board.flash) throw new Error(`${image.file} does not fit on this board`);
-  log(`Checked ${image.file} (${data.length} bytes)`);
-  return { address: image.address, data };
+const chosen = () => board?.options?.[$('boards').querySelector('input:checked')?.value];
+function allowInstall() {
+  const choice = chosen();
+  $('own').hidden = !choice?.own;
+  $('install').disabled = !(choice && (!choice.own || choice.data) && $('confirm').checked);
+}
+
+async function readOwnProfile() {
+  const choice = chosen();
+  const [file] = $('own-file').files;
+  if (!choice?.own) return;
+  Object.assign(choice, { data: null, target: null });
+  $('own-result').textContent = '';
+  if (file) {
+    try {
+      if (file.size > MB) throw new ProfileError('This file is too large for a PCB profile');
+      const chip = board.chip.toLowerCase();
+      const target = BOARDS[board.chip][0].target;
+      const { profile, warnings, data } = wrapProfile(await file.text(), release.pins[chip], release.targets[target].profile_partition.size);
+      if (chosen() !== choice) return;
+      // An official profile stays with the only image it may be installed with.
+      const official = board.options.find(option => option.profile?.id === profile.board.id);
+      Object.assign(choice, { data, target: official?.target ?? target, wifi: wifiName(profile.board.id), title: profile.board.name });
+      $('own-result').textContent = `${profile.board.name}, revision ${profile.board.revision}, is ready.${warnings.length ? ` Please check: ${warnings.join(' ')}` : ''}`;
+      $('own-result').className = warnings.length ? 'is-warning' : 'is-good';
+    } catch (error) {
+      if (!(error instanceof ProfileError)) throw error;
+      $('own-result').textContent = `This profile cannot be used. ${error.message}.`;
+      $('own-result').className = 'is-bad';
+    }
+  }
+  allowInstall();
+}
+
+// ---- Install and update --------------------------------------------------
+
+const KEEP = 'Keep the USB cable connected and this page open.';
+
+const packedSize = async data => (await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()).byteLength;
+
+// Writes the files. The board confirms the checksum of every part.
+async function write(files, stage) {
+  // Small parts keep the progress even: the file system is mostly empty and is sent much faster than the firmware.
+  const parts = files.flatMap(({ address, data }) => Array.from({ length: Math.ceil(data.length / CHUNK) }, (_, index) =>
+    ({ address: address + index * CHUNK, data: data.slice(index * CHUNK, (index + 1) * CHUNK) })));
+  const weights = [];
+  for (const part of parts) weights.push(await packedSize(part.data) + CHUNK / 16);
+  const total = weights.reduce((sum, weight) => sum + weight);
+  let before = 0;
+  let current = 0;
+  await board.loader.writeFlash({
+    fileArray: parts, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true,
+    reportProgress(index, written, size) {
+      while (current < index) before += weights[current++];
+      const percent = Math.min(99, Math.floor(100 * (before + weights[index] * Math.min(1, written / size)) / total));
+      working('Installing OpenTurbine', KEEP, percent, stage);
+    },
+  });
+}
+
+async function finish(title, words, wifi, locked, updated) {
+  working('Starting the board', 'Everything was written and checked.', 100, $('stages').children.length - 1);
+  // The board is complete at this point. A missed restart only needs its RESET button.
+  await board.loader.after('hard_reset').catch(error => log(`Restart: ${error.message || error}`));
+  await disconnect();
+  changing = false;
+  unfinished = null;
+  $('done-title').textContent = title;
+  $('done-text').textContent = words;
+  $('wifi-name').textContent = wifi;
+  $('wifi-lock').textContent = locked ? 'Your Wi-Fi password has not changed.' : 'There is no password yet.';
+  for (const item of root.querySelectorAll('[data-only]')) item.hidden = (item.dataset.only === 'update') !== updated;
+  $('status').textContent = title;
+  show('done');
 }
 
 async function install() {
   const choice = chosen();
-  if (!choice || !$('confirm').checked) return;
-  const { loader } = board;
-  const images = [...release.targets[choice.target].images];
-  if (choice.profile) images.push(choice.profile.image);
+  if ($('install').disabled) return;
+  const target = release.targets[choice.target];
+  const entries = [...target.images];
+  if (choice.profile) entries.push(choice.profile.image);
+  plan(['Check the files', 'Erase the board', 'Write and check', 'Start the board']);
   show('working');
-  working('Downloading and checking the files', 'Nothing is erased until every file is ready.');
-  let files;
-  try {
-    files = await Promise.all(images.map(download));
-  } catch (error) {
-    log(String(error));
-    throw new InstallError('The files could not be downloaded', 'Check the internet connection, reload this page and try again. Nothing was erased.');
-  }
-  const total = files.reduce((sum, file) => sum + file.data.length, 0);
-  const keep = 'Keep the USB cable connected and this page open.';
-  working('Erasing the board', `This can take a minute. ${keep}`);
-  erased = true;
-  await loader.eraseFlash();
-  await loader.writeFlash({
-    fileArray: files, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true,
-    reportProgress(index, written, size) {
-      const before = files.slice(0, index).reduce((sum, file) => sum + file.data.length, 0);
-      const percent = Math.floor(100 * (before + files[index].data.length * written / size) / total);
-      working('Writing OpenTurbine', `${percent}% written. ${keep}`, percent);
-    },
-  });
-  working('Restarting the board', 'Everything was written and checked.', 100);
-  // The board is complete at this point. A missed restart only needs its RESET button.
-  await loader.after('hard_reset').catch(error => log(`Restart: ${error.message || error}`));
-  await disconnect();
-  erased = false;
-  $('done-text').textContent = `OpenTurbine ${release.version} was written to ${choice.name} and checked.`;
-  $('wifi-name').textContent = choice.wifi;
-  $('status').textContent = 'OpenTurbine is installed';
-  show('done');
+  working('Preparing', 'Nothing is erased until every file is ready.', undefined, 0);
+  const files = await downloadAll(entries);
+  if (choice.own) files.push({ address: target.profile_partition.address, data: choice.data });
+  working('Erasing the board', KEEP, undefined, 1);
+  changing = true;
+  unfinished = null;
+  await board.loader.eraseFlash();
+  await write(files, 2);
+  await finish('OpenTurbine is installed', `Version ${release.version} is on your ${choice.title ?? choice.name}, and the board has confirmed every file.`, choice.wifi, false, false);
 }
+
+function saveCopy({ raw, config }) {
+  const name = engineName(config).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+  const time = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: `OpenTurbine_${name && !/^openturbine$/i.test(name) ? `${name}_` : ''}${time}.json` });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  log(`Saved a copy of the setup: ${link.download}`);
+}
+
+async function update() {
+  const { installed } = board;
+  let job = unfinished?.mac === board.mac ? unfinished : null;
+  if (!job && !installed?.data) return;
+  plan(['Check the files', 'Copy your setup', 'Write and check', 'Start the board']);
+  show('working');
+  working('Preparing', 'Nothing is changed until every file is ready.', undefined, 0);
+  if (!job) {
+    const names = ['firmware.bin', 'littlefs.bin', 'boot_app0.bin'];
+    const [firmware, files, boot] = await downloadAll(names.map(name => image(installed.target, name)));
+    working('Copying your setup', 'Nothing is changed until every file is ready.', undefined, 1);
+    let moved;
+    try {
+      moved = await moveSetup(littlefs, installed.data, files.data);
+    } catch (error) {
+      log(String(error.message || error));
+      throw new InstallError('Your setup could not be moved', 'This page cannot keep the setup of this board. Update it from its own System page instead. Nothing was changed on the board.');
+    }
+    if (installed.raw) saveCopy(installed);
+    if (moved.left.length) log(`Left out, no space: ${moved.left.join(', ')}`);
+    // The start-up choice is written last, so an interruption while the first file is written can leave the old version running.
+    job = { mac: board.mac, saved: Boolean(installed.raw), config: installed.config, from: installed.version, left: moved.left.length,
+      files: [firmware, { address: files.address, data: moved.image }, boot] };
+  }
+  unfinished = job;
+  changing = true;
+  await write(job.files, 2);
+  const lost = job.left ? ` The ${plural(job.left, 'oldest run log')} did not fit and ${job.left === 1 ? 'was' : 'were'} left out.` : '';
+  await finish(job.from === release.version ? 'OpenTurbine is reinstalled' : 'OpenTurbine is updated',
+    `Version ${release.version} is on the board with your setup, and the board has confirmed every file.${lost}`,
+    wifiName(engineName(job.config)), Boolean(job.config?.hardware?.wifi_password), true);
+}
+
+// ---- Page ----------------------------------------------------------------
 
 async function start() {
   if (!('serial' in navigator)) { show('unsupported'); return; }
   try {
-    const [module, response] = await Promise.all([import(root.dataset.library),
-      fetch(root.dataset.package + 'package.json', { cache: 'no-store' })]);
-    if (!response.ok) throw new Error(`package.json: ${response.status}`);
+    const [module, response, image] = await Promise.all([import(root.dataset.library),
+      fetch(root.dataset.package + 'package.json', { cache: 'no-store' }), fetch(root.dataset.littlefs)]);
+    if (!response.ok || !image.ok) throw new Error(`package.json: ${response.status}, littlefs: ${image.status}`);
     library = module;
     release = await response.json();
+    littlefs = await WebAssembly.compile(await image.arrayBuffer());
   } catch (error) {
     log(String(error));
     $('error-title').textContent = 'The installer could not be loaded';
@@ -201,7 +487,7 @@ async function start() {
     show('error');
     return;
   }
-  $('version').textContent = `Installs OpenTurbine ${release.version}`;
+  $('version').textContent = `Version ${release.version}`;
   $('version').hidden = false;
   $('connect').disabled = $('connect-any').disabled = false;
   show('start');
@@ -209,9 +495,12 @@ async function start() {
 
 $('connect').addEventListener('click', () => run(() => connect(USB_VENDORS.map(usbVendorId => ({ usbVendorId })))));
 $('connect-any').addEventListener('click', () => run(() => connect()));
+$('ways').addEventListener('change', event => way(event.target.value));
 $('boards').addEventListener('change', allowInstall);
 $('confirm').addEventListener('change', allowInstall);
+$('own-file').addEventListener('change', () => run(readOwnProfile));
 $('install').addEventListener('click', () => run(install));
+$('update').addEventListener('click', () => run(update));
 $('cancel').addEventListener('click', () => run(async () => {
   // Nothing was changed: start the software that is on the board again.
   await board?.loader.after('hard_reset').catch(() => {});
@@ -222,7 +511,7 @@ $('retry').addEventListener('click', () => (release ? show('start') : start()));
 $('again').addEventListener('click', () => show('start'));
 navigator.serial?.addEventListener('disconnect', event => {
   if (board?.port !== event.target || busy) return; // A running step reports the loss itself.
-  fail(new InstallError('The board was disconnected', 'Connect it again. Nothing was erased.'));
+  fail(new InstallError('The board was disconnected', 'Connect it again and select Try again. Nothing was changed on the board.'));
 });
-window.addEventListener('beforeunload', event => { if (busy) event.preventDefault(); });
+window.addEventListener('beforeunload', event => { if (busy || unfinished) event.preventDefault(); });
 start();

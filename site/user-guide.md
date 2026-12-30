@@ -98,13 +98,12 @@ reference and follow the
 Version 2.0 intentionally changed the hardware model and several startup/safety
 settings; recommission it instead of assuming an old file is safe.
 
-1. Download the [guided Windows Setup Tool]({{ '/get-started/' | relative_url }}).
-2. Disconnect all load power. Connect exactly one intended ESP32 by USB.
-3. For a blank board choose **Clean install / reinstall**. It erases that board. For an existing working ECU, make a backup and choose **Update and keep my setup**.
-4. If the tool identifies a CP210x or WCH USB bridge without a COM port, open its matching official vendor download page, install the driver yourself, reconnect and choose **Try Again**. If a COM port exists but the board does not respond, close serial monitors and follow the BOOT/RESET instructions.
-5. For a clean USB install, choose the matching hardware profile and review **Erase board and install**. For a Wi-Fi update, confirm the initial ECU network connection once; restart and file checks then run automatically.
-6. After installation, join the Wi-Fi network created by the ECU and browse to `http://192.168.4.1`.
-7. Complete the safety acknowledgement and first-run prompts.
+1. Disconnect all load power. Connect the intended ESP32 by USB.
+2. Open the [browser installer]({{ '/install/' | relative_url }}) and select **Find my board**. You can also use the [Windows Setup Tool]({{ '/get-started/' | relative_url }}#install-with-the-windows-setup-tool).
+3. For a blank board, choose the board or PCB profile and confirm the erase. For a working ECU, choose **Update and keep my setup**.
+4. If the board is not in the list, see [board-detection help]({{ '/troubleshooting/' | relative_url }}#board-does-not-appear-as-a-com-port). If it is listed but does not respond, close serial monitors and follow the BOOT/RESET instructions.
+5. After installation, join the Wi-Fi network that the page names and browse to `http://192.168.4.1`.
+6. Complete the safety acknowledgement and first-run prompts.
 
 Use one dashboard tab for the most responsive live readings, especially on Classic ESP32. The dashboard automatically retries when the ECU is busy. Close spare tabs if the message persists.
 
