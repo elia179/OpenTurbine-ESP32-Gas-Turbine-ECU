@@ -297,19 +297,16 @@ function listBoards() {
   for (const { target } of BOARDS[board.chip]) {
     for (const profile of release.targets[target].profiles) {
       // A new PCB uses its profile ID as the Wi-Fi name.
-      options.push({ target, profile, wifi: profile.id, name: profile.name, pcb: true,
+      options.push({ target, profile, wifi: profile.id, name: profile.name,
         text: `Revision ${profile.revision}. Its connections are set up for you.` });
     }
   }
-  options.push({ own: true, pcb: true, name: 'My own PCB', text: 'Use a profile file that ends in .otpcb.json.' });
+  options.push({ own: true, name: 'My own PCB', text: 'Use a profile file that ends in .otpcb.json.' });
   board.options = options;
   $('boards').replaceChildren(...options.map((option, index) => {
     const label = document.createElement('label');
     label.className = 'installer-option';
     const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'board', value: index });
-    const picture = document.createElement('span');
-    picture.className = `installer-picture ${option.pcb ? 'is-pcb' : 'is-module'}`;
-    picture.setAttribute('aria-hidden', 'true');
     const words = document.createElement('span');
     const name = document.createElement('strong');
     name.textContent = option.name;
@@ -317,7 +314,7 @@ function listBoards() {
     const detail = document.createElement('small');
     detail.textContent = option.text;
     words.append(name, detail);
-    label.append(input, picture, words);
+    label.append(input, words);
     return label;
   }));
   // The chip cannot reveal which PCB it is on. Only what the board itself says is chosen in advance.

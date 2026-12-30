@@ -16,6 +16,7 @@
 .installer-steps li.is-done:not(:last-child)::after { background:var(--good); }
 .installer-version { flex:none; margin:0; padding:.2rem .7rem; border:1px solid var(--line); border-radius:99px; color:var(--muted); font-size:.82rem; font-weight:700; }
 .installer[data-state="unsupported"] .installer-top { display:none; }
+.installer[data-state="unsupported"] { min-height:0; }
 .installer-screen { flex:1; padding:2rem 1.6rem 1.6rem; }
 .installer h2 { margin:0 0 1rem; font-size:1.55rem; }
 .installer h2:focus { outline:none; }
@@ -31,20 +32,8 @@
 .installer-todo { margin:0; padding:0; list-style:none; counter-reset:todo; }
 .installer .installer-todo li { position:relative; margin:0 0 .85rem; padding-left:2.3rem; counter-increment:todo; }
 .installer-todo li::before { content:counter(todo); position:absolute; left:0; top:.05rem; display:grid; place-items:center; width:1.55rem; height:1.55rem; border-radius:.45rem; background:color-mix(in srgb,var(--accent) 18%,var(--surface)); color:var(--accent); font-size:.85rem; font-weight:800; }
-.installer-art svg { display:block; width:100%; fill:none; stroke:var(--muted); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
-.art-screen { fill:var(--bg); stroke:none; }
-.art-base { fill:var(--surface); }
-.art-dial { stroke:var(--line); }
-.installer-art .art-accent { stroke:var(--accent); }
-.art-cable { stroke:var(--accent); stroke-dasharray:7 9; animation:installer-flow 1.6s linear infinite; }
-.art-board rect:first-child { fill:color-mix(in srgb,#3fac72 22%,var(--surface)); stroke:var(--good); }
-.art-chip { fill:var(--bg); stroke-width:2; }
-.art-pins { stroke-width:4; stroke-dasharray:.1 8; }
-.art-led { fill:var(--accent); stroke:none; animation:installer-blink 1.6s ease-in-out infinite; }
-@keyframes installer-flow { to { stroke-dashoffset:-16; } }
-@keyframes installer-blink { 50% { opacity:.25; } }
 
-.installer-found { display:flex; align-items:center; gap:1rem; margin-bottom:1.6rem; padding:.9rem 1.1rem; border-radius:.8rem; background:color-mix(in srgb,var(--good) 13%,var(--surface)); }
+.installer-found { display:flex; align-items:center; gap:1rem; margin-bottom:1.6rem; padding:.9rem 1.1rem; border-left:3px solid var(--good); border-radius:.4rem; background:color-mix(in srgb,var(--good) 10%,var(--surface)); }
 .installer-found p { margin:0; line-height:1.45; }
 .installer-found strong,.installer-found p span { display:block; overflow-wrap:anywhere; }
 .installer-found p span { color:var(--muted); font-size:.93rem; }
@@ -62,17 +51,6 @@
 .installer-option strong { display:flex; flex-wrap:wrap; gap:.25rem .5rem; align-items:center; }
 .installer-option em { display:inline-block; padding:.08rem .5rem; border-radius:99px; background:color-mix(in srgb,var(--good) 22%,var(--surface)); font-size:.74rem; font-style:normal; font-weight:700; white-space:nowrap; }
 .installer input:is([type=radio],[type=checkbox]) { flex:none; width:1.15rem; height:1.15rem; margin:.15rem 0 0; accent-color:var(--accent); }
-.installer-picture { flex:none; width:34px; height:44px; border-radius:5px; border:2px solid var(--good); background:
-  radial-gradient(circle,var(--muted) 1.1px,transparent 1.4px) 1px 3px/5px 5px repeat-y,
-  radial-gradient(circle,var(--muted) 1.1px,transparent 1.4px) calc(100% - 1px) 3px/5px 5px repeat-y,
-  linear-gradient(var(--muted),var(--muted)) 50% 5px/14px 15px no-repeat,
-  linear-gradient(var(--accent),var(--accent)) 50% 100%/9px 5px no-repeat,
-  color-mix(in srgb,#3fac72 22%,var(--surface)); }
-.installer-picture.is-pcb { width:44px; background:
-  linear-gradient(var(--accent),var(--accent)) 50% 2px/30px 5px no-repeat,
-  linear-gradient(var(--accent),var(--accent)) 50% calc(100% - 2px)/30px 5px no-repeat,
-  linear-gradient(var(--muted),var(--muted)) 40% 50%/14px 14px no-repeat,
-  color-mix(in srgb,#3fac72 22%,var(--surface)); }
 .installer-own { margin-top:.8rem; padding:1rem; border:1px dashed var(--line); border-radius:.8rem; }
 .installer-own label { display:block; margin-bottom:.5rem; font-weight:700; }
 .installer-own input { max-width:100%; font:inherit; font-size:.92rem; }
@@ -89,6 +67,9 @@
 .installer-ring svg { grid-area:1/1; width:100%; fill:none; stroke:var(--line); stroke-width:9; transform:rotate(-90deg); }
 .installer-ring circle:last-child { stroke:var(--accent); stroke-linecap:round; stroke-dasharray:var(--progress,0) 100; transition:stroke-dasharray .35s; }
 .installer-ring.is-waiting svg { animation:installer-turn 1.3s linear infinite; }
+.installer-ring img { grid-area:1/1; width:61%; height:auto; border-radius:50%; }
+.installer-ring.is-idle { justify-self:center; }
+.installer-ring.is-idle circle:last-child { stroke:none; }
 .installer-ring strong { grid-area:1/1; font-size:2.7rem; font-variant-numeric:tabular-nums; }
 @keyframes installer-turn { to { transform:rotate(270deg); } }
 .installer-working h2 { margin-bottom:.4rem; }
@@ -100,14 +81,14 @@
 .installer-stages li.is-current::before { border-color:var(--accent); box-shadow:inset 0 0 0 4px var(--surface); background:var(--accent); }
 .installer-stages li.is-done::before { content:"✓"; border-color:var(--good); background:var(--good); color:#fff; }
 
-.installer-mark { display:grid; place-items:center; width:64px; height:64px; margin-bottom:1.1rem; border-radius:50%; background:color-mix(in srgb,var(--mark) 18%,var(--surface)); color:var(--mark); }
-.installer-mark svg { width:36px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
-.installer-mark.is-good { --mark:var(--good); animation:installer-pop .35s ease-out; }
-.installer-mark.is-bad { --mark:var(--bad); }
-.installer-mark.is-notice { --mark:var(--accent); }
-@keyframes installer-pop { from { transform:scale(.6); opacity:0; } }
+.installer-result { display:flex; align-items:center; gap:1.4rem; }
+.installer-result .installer-ring { width:104px; height:104px; }
+.installer-result p { margin:0; color:var(--muted); }
+.installer-ring.is-complete { --progress:100; }
+.installer-ring.is-complete circle:last-child { stroke:var(--good); animation:installer-close .8s ease-out; }
+.installer-ring .installer-tick { width:52%; stroke:var(--good); stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; transform:none; }
+@keyframes installer-close { from { stroke-dasharray:0 100; } }
 .installer-done h2 { margin-bottom:.4rem; }
-.installer-done > p { margin-top:0; color:var(--muted); }
 .installer-wifi { margin:1.3rem 0; padding:1rem 1.2rem; border-radius:.8rem; background:color-mix(in srgb,var(--good) 13%,var(--surface)); }
 .installer-wifi > span,.installer-wifi small { display:block; color:var(--muted); font-size:.9rem; }
 .installer-wifi strong { display:block; font-size:1.6rem; line-height:1.35; overflow-wrap:anywhere; }
@@ -123,9 +104,9 @@
 .installer-help details > :last-child { margin-bottom:1.2rem; }
 
 @media (min-width:641px) { .installer-working { flex-direction:row; align-items:center; } .installer-working > div:last-child { width:22rem; } }
-@media (max-width:760px) { .installer-start { grid-template-columns:minmax(0,1fr); } .installer-art { display:none; } }
+@media (max-width:760px) { .installer-start { grid-template-columns:minmax(0,1fr); } .installer-start .installer-ring { display:none; } }
 @media (max-width:640px) {
-  .installer { min-height:430px; }
+  .installer:not([data-state="unsupported"]) { min-height:430px; }
   .installer-top { flex-wrap:wrap; gap:.6rem; padding:.9rem 1rem; }
   .installer-steps { flex-basis:100%; }
   .installer .installer-steps li:not([aria-current]) span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
@@ -135,7 +116,9 @@
   .installer-ways,.installer-options { grid-template-columns:minmax(0,1fr); }
   .installer-actions .button { width:100%; }
   .installer-working { align-items:center; justify-content:flex-start; gap:1.5rem; }
-  .installer-ring { width:170px; height:170px; }
+  .installer-working .installer-ring { width:170px; height:170px; }
+  .installer-result { gap:1rem; }
+  .installer-result .installer-ring { width:76px; height:76px; }
   .installer-log { padding:0 1rem .8rem; }
 }
 @media (prefers-reduced-motion:reduce) { .installer *,.installer *::before { animation-duration:0s!important; transition:none!important; } .installer-ring.is-waiting svg { animation:none; } }
