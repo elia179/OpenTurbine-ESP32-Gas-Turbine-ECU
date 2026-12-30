@@ -59,7 +59,7 @@ If Windows blocks the Setup Tool, use the browser installer or see the [User Gui
 | Classic ESP32 with at least 4 MB flash | Supported |
 | ESP32-S3 DevKitC-1-compatible board with at least 8 MB flash | Supported; the universal image runs on 8 MB and 16 MB modules without requiring PSRAM |
 | Windows Setup Tool | Supported |
-| Browser installer on Windows, macOS and Linux | Supported; tested on Windows |
+| Browser installer on Windows, macOS and Linux | Supported; tested on Windows with Edge |
 | Manual source build | Advanced/developer path |
 | Certified use | Not certified |
 
