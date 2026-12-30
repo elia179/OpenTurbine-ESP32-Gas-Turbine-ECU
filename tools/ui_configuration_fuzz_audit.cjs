@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const port = 11920 + Math.floor(Math.random() * 300);
 const base = `http://127.0.0.1:${port}`;
 const routes = [
-  'index.html', 'hardware.html', 'config.html', 'calibration.html',
+  'index.html', 'hardware.html', 'controllers.html', 'safety.html', 'system.html', 'calibration.html',
   'sequence.html', 'log.html', 'tools.html'
 ];
 
@@ -179,7 +179,8 @@ function selected(registry, direction, purpose) {
       await page.setViewportSize(seed % 3 === 0 ? {width:390,height:844} : {width:1440,height:960});
       for (const route of routes) {
         await page.goto(`${base}/${route}#fuzz-${seed}`, {waitUntil:'domcontentloaded'});
-        await page.waitForTimeout(80);
+        await page.locator('html.ot-theme-ready').waitFor({state:'attached', timeout:5000});
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const audit = await page.evaluate(() => {
           const visibleText = document.body?.innerText || '';
           const ids = Array.from(document.querySelectorAll('[id]')).map(element => element.id).filter(Boolean);

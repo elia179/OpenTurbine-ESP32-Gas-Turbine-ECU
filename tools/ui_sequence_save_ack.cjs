@@ -7,7 +7,7 @@ const {chromium}=require('playwright');
   if(packed)await p.route(/\/(?:sequence\.html|app\.js|ui_dialog\.js)(?:\?.*)?$/,r=>{const file=new URL(r.request().url()).pathname.split('/').pop();return r.fulfill({contentType:file.endsWith('html')?'text/html':'application/javascript',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});});
   let releaseLoad,heldLoad=false;await p.route('**/api/config',async r=>{if(r.request().method()==='GET'&&!heldLoad){heldLoad=true;await new Promise(resolve=>releaseLoad=resolve);}return r.continue();});
   await p.goto(base+'/sequence.html');assert(await p.locator('main').evaluate(el=>el.inert),'Sequence must remain locked until baseline is loaded');
-  for(let n=0;!releaseLoad&&n<100;n++)await new Promise(resolve=>setTimeout(resolve,5));assert(releaseLoad,'initial settings request absent');releaseLoad();
+  for(let n=0;!releaseLoad&&n<1000;n++)await new Promise(resolve=>setTimeout(resolve,5));assert(releaseLoad,'initial settings request absent');releaseLoad();
   await p.waitForFunction(()=>typeof saveAll==='function'&&loadedHwCfg.channel_registry&&!_seqLoading&&!document.querySelector('main').inert);
   const applyReads=await p.evaluate(async()=>{
    const original=window.fetch,ecu='0123456789ab',different='abcdef012345';

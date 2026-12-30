@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),{gunzipSync}=require('node:zlib');
 const {chromium,firefox,webkit}=require('playwright');
+const {isBrowserNotice}=require('./save_controls_helper.cjs');
 const {guidedFixture}=require('./guided_build_fixture.cjs');
 (async()=>{
  globalThis.OT_UI_SIM_PORT=15600+Math.floor(Math.random()*100);await import('./ui_mock_server.mjs');
@@ -8,7 +9,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
   const browser=await engine.launch({headless:true});
   try{for(const gzip of [false,true]){
    const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[];
-   page.on('pageerror',e=>errors.push(e.message));
+   page.on('pageerror',e=>{if(!isBrowserNotice(engine.name(),e.message,base))errors.push(e.message);});
    await page.addInitScript(()=>{for(const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1','ot_gs_dismissed'])localStorage.setItem(key,'1');localStorage.setItem('ot_units',JSON.stringify({temp:'C',press:'bar'}));});
    if(gzip)await page.route(/\/(controllers\.html|app\.js|style\.css|theme\.js)(?:\?.*)?$/,async r=>{
     const file=new URL(r.request().url()).pathname.split('/').pop();await r.fulfill({status:200,contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});
@@ -29,7 +30,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    state.hardware.oil_loops[0].target_bar=4.512345;
    await page.request.post(base+'/api/ecu_config',{data:state});
    await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false,dev_mode:false}});
-   await page.goto(base+'/controllers.html');await page.locator('[data-controller-id="46"]').waitFor({state:'attached'});
+   globalThis.OT_UI_PACKAGED_ASSETS=gzip;await page.goto(base+'/safety.html');await page.locator('[data-controller-id="46"]').waitFor({state:'attached'});
    await page.evaluate(()=>document.querySelectorAll('details').forEach(el=>el.open=true));
    assert.equal(await page.locator('[data-group="safety"] #cf-pb_min').count(),1);
    assert.equal(await page.locator('#throttle #cf-pb_min').count(),0);
@@ -42,6 +43,8 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
     assert.equal(await page.evaluate(()=>_buildChanges().length),0,JSON.stringify(await page.evaluate(()=>_buildChanges())));
     assert.deepEqual(await page.evaluate(()=>{collectConfigFields();return {cfg:JSON.stringify(cfg),loops:JSON.stringify(hwCfg.oil_loops)};}),original,'display precision must not overwrite saved values');
    }
+   await page.evaluate(()=>{setConfigPressUnit('psi');setConfigTempUnit('F');document.querySelectorAll('details').forEach(el=>el.open=true);});
+   await page.goto(base+'/controllers.html');await page.locator('[data-controller-id="46"]').waitFor({state:'attached'});
    await page.evaluate(()=>{setConfigPressUnit('psi');setConfigTempUnit('F');document.querySelectorAll('details').forEach(el=>el.open=true);});
    const oil=page.locator('[data-group="oil-loop-oil_pump"]');
    assert.ok(Math.abs(Number(await oil.getByLabel('Pressure target (PSI)',{exact:true}).inputValue())-4.512345*14.5038)<.001);
@@ -66,6 +69,8 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    await page.evaluate(()=>{setConfigPressUnit('bar');setConfigTempUnit('C');});
    assert.equal(await page.evaluate(()=>cfg.safety.p1_trip_bar),4.567891);
    if(gzip)await page.route(/\/system\.html(?:\?.*)?$/,r=>r.fulfill({status:200,contentType:'text/html',body:gunzipSync(fs.readFileSync('data/system.html.gz'))}));
+   // Let WebKit drain telemetry before the deliberate hard navigation.
+   await page.evaluate(async()=>{stopGlobalTelemetry();if(!await waitForGlobalTelemetryIdle(4000))throw Error('Telemetry still active');});
    await page.goto(base+'/system.html');await page.locator('#ota-file').waitFor({state:'attached'});
    await page.evaluate(()=>{
     const picker=document.getElementById('ota-file'),files=new DataTransfer();files.items.add(new File(['picker-test'],'picker-test.bin'));picker.files=files.files;window.unitTestPicker=picker;

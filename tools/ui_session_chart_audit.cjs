@@ -101,14 +101,14 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
       const empty=route=>route.fulfill({status:200,contentType:'application/x-ndjson',body:''});
       await page.route('**/api/log/raw',empty);
       const emptyReady=page.waitForEvent('download');
-      await page.getByRole('button',{name:'Event NDJSON',exact:true}).click();
+      await page.getByRole('button',{name:'Download full log',exact:true}).click();
       const emptyFile=await emptyReady;
       assert.equal(emptyFile.suggestedFilename(),'event_log.ndjson');
       assert.equal(fs.readFileSync(await emptyFile.path()).length,0,'Empty logs remain valid downloadable files');
       await page.unroute('**/api/log/raw',empty);
       const rejection=async route=>route.fulfill({status:423,contentType:'application/json',body:JSON.stringify({error:'Raw log download requires STANDBY with standby logging disabled'})});
       await page.route('**/api/log/raw',rejection);
-      await page.getByRole('button',{name:'Event NDJSON',exact:true}).click();
+      await page.getByRole('button',{name:'Download full log',exact:true}).click();
       await page.locator('#ot-dialog-message').waitFor({state:'visible'});
       assert.match(await page.locator('#ot-dialog-message').textContent(), /STANDBY or FAULT.*Session Data/);
       await page.getByRole('button',{name:'OK',exact:true}).click();await page.unroute('**/api/log/raw',rejection);
@@ -142,7 +142,8 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
         return CHART_COLS.filter(([header])=>_sessionHeaders.includes(header)).map(([header,cb,label,,convert])=>({header,visible:getComputedStyle(document.getElementById(label)).display!=='none',scaled:convert(header==='shaft_power_w'?2500:5)}));
       });
       assert.deepEqual(metrics.map(m=>m.header).sort(),['p1_bar','p2_bar','torque_nm','shaft_power_w','thrust_n','starter_pct'].sort());
-      assert.ok(metrics.every(m=>m.visible));assert.equal(metrics.find(m=>m.header==='shaft_power_w').scaled,2.5);
+      assert.ok(metrics.every(m=>m.visible));
+      assert.ok(await page.evaluate(()=>CHART_COLS.every(([hdr,id])=>document.getElementById(id).checked===_sessionHeaders.includes(hdr))));assert.equal(metrics.find(m=>m.header==='shaft_power_w').scaled,2.5);
       assert.deepEqual(await page.evaluate(()=>[_sessionHeaders[0],_sessionRows[0].at(-1)]),['t_ms','30']);
       assert.deepEqual(await page.evaluate(()=>_sessionRows.slice(1).map(row=>row.slice(3,5))),[['0','0'],['','']]);
       const timing=await page.evaluate(()=>{
@@ -199,10 +200,13 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
           labels:[...document.querySelectorAll('#session-extra-chart-controls label')].map(el=>el.textContent)};
       });
       assert.equal(sensors.visible,true);
-      assert.deepEqual(sensors.scaled,[0.1,100,10000,100,1000,1000,100,100,100]);
+      assert.deepEqual(sensors.scaled,Array(9).fill(100));
       assert.ok(sensors.labels.includes(' Load Nm'));assert.ok(sensors.labels.includes(' Load N'));
-      assert.ok(sensors.labels.includes(' Bench relay current A ×10'));
-      await page.locator('#chart-cb-extra-2').check();
+      assert.ok(sensors.labels.includes(' Bench relay current A'));
+      assert.ok(await page.evaluate(()=>_sessionExtraChartCols.every(([,id])=>document.getElementById(id).checked)));
+      await page.locator('#chart-cb-extra-2').uncheck();
+      await page.evaluate(()=>redrawChart());
+      assert.equal(await page.locator('#chart-cb-extra-2').isChecked(), false);
       const selected=await page.evaluate(()=>{
         renderSessionCsvPreview(sensorCsv);
         _unitPrefs.temp='F';redrawChart();

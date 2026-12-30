@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {gunzipSync}=require('node:zlib');
 const {chromium,firefox,webkit}=require('playwright');
+const {isBrowserNotice}=require('./save_controls_helper.cjs');
 (async()=>{
  globalThis.OT_UI_SIM_PORT=15600+Math.floor(Math.random()*70);await import('./ui_mock_server.mjs');
  const base=`http://127.0.0.1:${globalThis.OT_UI_SIM_PORT}`;
@@ -43,13 +44,13 @@ const {chromium,firefox,webkit}=require('playwright');
     await page.close();
    }
    for(const gzip of [false,true])for(const surface of ['system','controllers']){
-   const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+   const p=await browser.newPage(),errors=[];p.on('pageerror',e=>{if(!isBrowserNotice(name,e.message,base))errors.push(e.message);});
    await p.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(k,'1');});
    if(gzip)await p.route(/\/(system\.html|controllers\.html|app\.js|style\.css|theme\.js|ui_dialog\.js)(?:\?.*)?$/,async r=>{
     const file=new URL(r.request().url()).pathname.split('/').pop();await r.fulfill({status:200,contentType:file.endsWith('.html')?'text/html':file.endsWith('.js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});
    });
    await p.request.post(base+'/__sim/scenario/full');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false,dev_mode:false}});await p.goto(base+'/'+surface+'.html');
-   const key=surface==='system'?'tm_lh':'tot_limit',id='cf-'+key;
+   const key=surface==='system'?'tm_lh':'th_ru',id='cf-'+key;
    await p.waitForFunction(id=>typeof cfg!=='undefined'&&document.getElementById(id)&&typeof OTSaveConfigPatch==='function'&&runtimeMode==='STANDBY'&&!isLocked,id);
    await p.waitForFunction(()=>!_statusHeartbeatInFlight);
    await p.evaluate(async()=>{
@@ -92,6 +93,13 @@ const {chromium,firefox,webkit}=require('playwright');
      await pollSystemTelemetry();
     });
     await p.waitForFunction(()=>window._lastSystemData?.loop_hz===137);
+    const loopState=hz=>p.evaluate(value=>{
+     updateLoopDiagnostics({loop_hz:value});
+     return [document.getElementById('loop-diag-state').textContent,document.getElementById('loop-diag-note').hidden];
+    },hz);
+    const target=await p.evaluate(()=>Number(_fieldSnap['cf-tm_lh']));
+    assert.deepEqual(await loopState(target*.95),['Keeps up',true]);
+    assert.deepEqual(await loopState(target*.8),['Below target',false]);
     await p.unroute(diagnostics);
    }
    await p.route('**/api/status',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({max_alloc_heap:40000})}));
@@ -149,7 +157,7 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.match(wrongBoot,/restarted before apply was confirmed/);
    if (surface==='system') await p.setViewportSize({width:1280,height:720});
    // A mixed save must carry both edits in one request and keep the draft on a false acknowledgement.
-   await p.evaluate(surface=>{if(surface==='system'){setSystemHardware('profile_id','Pending test');}else{hwCfg.safety.overtemp=!hwCfg.safety.overtemp;_controllerHardwareDirty=true;_markDirty();}},surface);
+   await p.evaluate(surface=>{if(surface==='system'){setSystemHardware('profile_id','Pending test');}else{hwCfg.controllers.dynamic_idle=!hwCfg.controllers.dynamic_idle;_controllerHardwareDirty=true;_markDirty();}},surface);
    await start(value+15);
    const mixed=await captured(hardware,1),body=mixed.request().postDataJSON();
    assert.equal(new URL(mixed.request().url()).searchParams.get('source'),surface);
@@ -158,8 +166,9 @@ const {chromium,firefox,webkit}=require('playwright');
     assert.equal(body.profile_id,'Pending test');
     assert.equal(body._settings_patch.telemetry.control_loop_hz,value+15);
    }else{
-    assert.equal(typeof body.safety.overtemp,'boolean');
-    assert.equal(body._settings_patch.engine.tot_limit,value+15);
+    assert.equal(body.safety,undefined);
+    assert.equal(typeof body.controllers.dynamic_idle,'boolean');
+    assert.equal(body._settings_patch.throttle.ramp_up_ms,value+15);
    }
    await mixed.fulfill({status:200,contentType:'application/json',body:'{}'});await p.evaluate(()=>__save);
    assert.ok(await p.evaluate(()=>_cfgDirty));assert.equal(writes.length,4);assert.match(await p.locator('#save-msg').textContent(),/unconfirmed/i);

@@ -27,7 +27,8 @@ function sequenceParamLabel(param) {
     : key.startsWith('final_check_n1') ? 'n1_rpm' : key.startsWith('final_check_n2') ? 'n2_rpm'
     : key.startsWith('final_check_flame') ? 'flame' : key.startsWith('final_check_oil') ? 'oil_press' : '';
   const name=key.startsWith('final_check_egt') ? sequenceTemperatureLabel() : sensor ? sequenceSensorLabel(sensor) : '';
-  return name ? `${name} — ${param.label}` : param.label;
+  if (!name || key === 'final_check_oil_use_shared_min') return param.label;
+  return key.endsWith('_enabled') ? name : `${name} ${param.label}`;
 }
 
 function sequenceBlockLabel(bname, tab, idx) {
@@ -100,7 +101,7 @@ function sequenceOutputSummary(tab, idx) {
   const meta = sideActionMeta(action);
   if (!meta) return '';
   const value = actionDisplayValue(action, action.value);
-  const command = variableName(action.value_variable)||(meta.variable ? String(value) : meta.mode === 'pct' ? value+'%' : value ? 'ON' : 'OFF');
+  const command = variableName(action.value_variable)||(meta.variable ? String(value) : meta.mode === 'pct' ? value+'%' : sequenceActionValue(meta,value));
   if(action.ramp_variable)return command+' in '+variableName(action.ramp_variable)+' s';
   const ramp = meta.key === 'starter' && action.transition_ms > 0;
   return ramp ? command+' in '+seqRound(action.transition_ms/1000)+' s' : command;
@@ -114,6 +115,37 @@ function startupWaitChoice(name,tab,idx) {
   return {optional, action:action==='fault'||(optional&&action==='continue')?action:'abort'};
 }
 
+// One line on the step card: what ends the step.
+function stepCondition(bname, idx, tab) {
+  const def = BLOCKS[bname] || customBlocks[bname];
+  const hw = flattenHw();
+  const inputWait = bname === 'WaitForInput' || bname === 'WaitForInputOff'
+    ? (ensureWaitInputSlots(tab), hwCfg[waitInputSeqKey(tab)][idx]) : null;
+  const linked=hwCfg[waitInputSeqKey(tab)]?.[idx]?.param_variables?.map(variableName).filter(Boolean);
+  return linked?.length?linked.join(' · '):bname === 'SetOutput' ? sequenceOutputSummary(tab, idx) : bname === 'TimedDelay'
+    ? `Wait ${variableName(hwCfg[waitInputSeqKey(tab)]?.[idx]?.time_variable)||seqRound(timedDelayValue(tab, idx) / 1000)} s`
+    : inputWait ? `Until ${sequenceDigitalInputLabel(Number(inputWait.channel))} ${bname === 'WaitForInputOff' ? 'inactive' : inputWait.active ? 'active' : 'inactive'}`
+    : (def ? (def.condition ? def.condition(hw) : null) : null);
+}
+
+// What happens when that never comes, and after how long.
+function stepTimeoutPill(bname, idx, tab) {
+  const def = BLOCKS[bname] || customBlocks[bname];
+  const action = bname === 'OilPrime' && !sensorEnabled('oil_press') ? null
+    : bname === 'WaitTOTCool' ? (tab === 'startup' ? 'abort' : 'continue')
+    : startupWaitChoice(bname,tab,idx)?.action || def?.timeout_action;
+  const kind = {fault:['fault','Fault','the ECU shuts down with a fault'],abort:['abort','Abort','the start is stopped'],
+    continue:['cont','Continue','the sequence goes on to the next step']}[action];
+  if (!kind) return '';
+  const wait = hwCfg[waitInputSeqKey(tab)]?.[idx];
+  const param = def?.params?.find(p => /timeout/.test(p.key) && p.unit === 'ms');
+  const source = bname.startsWith('WaitForInput') ? wait?.time_variable
+    : wait?.param_variables?.[(stepSources[bname] || '').split(' ').indexOf(param?.key)];
+  const ms = bname.startsWith('WaitForInput') ? wait?.timeout_ms : param && (paramVals[bname+'.'+param.key] ?? param.def);
+  const after = source || !(Number(ms) >= 0) ? 'on timeout' : `after ${seqRound(Number(ms) / 1000)} s`;
+  return `<span class="timeout-pill ${kind[0]}" title="If this step is not done in time, ${kind[2]}.">${kind[1]} ${after}</span>`;
+}
+
 function buildCard(bname, idx, tab) {
   const def = BLOCKS[bname] || customBlocks[bname];
   const card = document.createElement('div');
@@ -123,50 +155,38 @@ function buildCard(bname, idx, tab) {
   card.dataset.block = bname;
   card.dataset.idx   = idx;
   card.dataset.tab   = tab;
+  markSequenceCard(card);
 
-  // Build condition text for WHILE blocks
-  const hw = flattenHw();
-  const inputWait = bname === 'WaitForInput' || bname === 'WaitForInputOff'
-    ? (ensureWaitInputSlots(tab), hwCfg[waitInputSeqKey(tab)][idx]) : null;
-  const linked=hwCfg[waitInputSeqKey(tab)]?.[idx]?.param_variables?.map(variableName).filter(Boolean);
-  const condText = linked?.length?linked.join(' · '):bname === 'SetOutput' ? sequenceOutputSummary(tab, idx) : bname === 'TimedDelay'
-    ? `Wait ${variableName(hwCfg[waitInputSeqKey(tab)]?.[idx]?.time_variable)||seqRound(timedDelayValue(tab, idx) / 1000)} s`
-    : inputWait ? `Until ${sequenceDigitalInputLabel(Number(inputWait.channel))} ${bname === 'WaitForInputOff' ? 'inactive' : inputWait.active ? 'active' : 'inactive'}`
-    : (def ? (def.condition ? def.condition(hw) : null) : null);
+  const condText = stepCondition(bname, idx, tab);
+  const toPill = stepTimeoutPill(bname, idx, tab);
 
-  // Timeout badge
-  const timeoutAction = startupWaitChoice(bname,tab,idx)?.action || def?.timeout_action;
-  let toPill = '';
-  if (timeoutAction === 'fault')    toPill = `<span class="timeout-pill fault" title="If the maximum wait expires, the sequencer reports a fault.">Timeout: fault</span>`;
-  else if (timeoutAction === 'abort')   toPill = `<span class="timeout-pill abort" title="If the maximum wait expires, this sequence aborts.">Timeout: abort</span>`;
-  else if (timeoutAction === 'continue')toPill = `<span class="timeout-pill cont" title="If the maximum wait expires, continue to the next block.">Timeout: continue</span>`;
-  // A timed hold completing normally (for example AB stabilization) is not a timeout failure.
-  if (bname === 'OilPrime' && !sensorEnabled('oil_press')) toPill = '';
-  if (bname === 'WaitTOTCool') toPill = tab === 'startup'
-    ? `<span class="timeout-pill abort" title="A hot or unhealthy temperature reading aborts startup after the maximum wait.">Timeout: abort</span>`
-    : `<span class="timeout-pill cont" title="Shutdown continues after the maximum wait, even without a cool reading.">Timeout: continue</span>`;
-
-  const kindLabel = {while:'UNTIL', wait:'TIMED', action:'ACTION', check:'CHECK'}[def?.type] || def?.type;
-  const badgeClass = def?.badgeClass;
-  const badge = def ? `<span class="block-badge ${esc(badgeClass)}">${esc(String(kindLabel).toUpperCase())}</span>` : '';
+  const kindLabel = _typeLabel[def?.type] || def?.type;
+  const badgeClass = def?.type === 'wait' ? 'badge-delay' : def?.badgeClass;
+  const badge = def ? `<span class="block-badge ${esc(badgeClass)}">${esc(kindLabel)}</span>` : '';
   const condHtml = condText ? `<span class="block-cond">${esc(condText)}</span>` : '';
   card.innerHTML = `
   <div class="block-header" title="${esc(def?.desc || 'Sequence block')}" onclick="toggleParams(this)">
+    <button type="button" class="blk-btn drag-handle" onclick="event.stopPropagation()" title="Drag to reorder; arrow keys also work" aria-label="Drag to reorder block; use up and down arrow keys"><span class="drag-grip" aria-hidden="true"></span></button>
+    <span class="step-index">${String(idx+1).padStart(2,'0')}</span>
     ${badge}
-    <span class="block-name">${esc(sequenceBlockLabel(bname, tab, idx))}</span>
+    <button type="button" class="block-name" aria-expanded="false">${esc(sequenceBlockLabel(bname, tab, idx))}</button>
     ${condHtml}
     ${toPill}
     ${bname === 'SetOutput' ? '<span class="timeout-pill abort" data-starter-ramp-warning hidden>Starter ramp overlap</span>' : ''}
     ${hardwareMissing ? `<span class="block-hardware-pill">${def ? 'Missing hardware' : 'Unknown block'}</span>` : ''}
-    <div class="block-actions" onclick="event.stopPropagation()">
-      <button type="button" class="blk-btn drag-handle" title="Drag to reorder; arrow keys also work" aria-label="Drag to reorder block; use up and down arrow keys"><span class="drag-grip" aria-hidden="true"></span></button>
-      ${customBlocks[bname] ? `<button class="blk-btn" onclick="editCustomBlock('${bname}','${tab}')">Edit</button>` : ''}
-      <button type="button" class="blk-btn bip-btn" aria-label="Explain ${esc(sequenceBlockLabel(bname, tab, idx))}" aria-expanded="false" title="Explain this block" onclick="showBlockInfo('${bname}',this)">?</button>
-      <button class="blk-btn del" title="Remove this sequence block" aria-label="Remove this sequence block" onclick="removeBlock('${tab}',${idx})">Remove</button>
-    </div>
   </div>
-  <div class="block-info-panel" hidden></div>
-  ${buildParamsHtml(bname, idx, tab)}`;
+  ${buildParamsHtml(bname, idx, tab)}
+  <div class="block-actions">
+      ${customBlocks[bname] ? `<button class="blk-btn" onclick="editCustomBlock('${bname}','${tab}')">Edit</button>` : ''}
+      <button type="button" class="blk-btn bip-btn" aria-label="Explain ${esc(sequenceBlockLabel(bname, tab, idx))}" aria-expanded="false" title="Explain this block" onclick="showBlockInfo('${bname}',this)">Info</button>
+      <button class="blk-btn del" title="Remove this sequence block" aria-label="Remove this sequence block" onclick="removeBlock('${tab}',${idx})">Remove</button>
+  </div>
+  <div class="block-info-panel" hidden></div>`;
+  const addActions = card.querySelector('.side-actions-compact');
+  if (addActions) {
+    card.querySelector('.block-actions').prepend(...addActions.children);
+    addActions.remove();
+  }
 
   const ref=window.OTControllerTiming?.parse(bname);
   const controller=ref?(cfg.rules||[]).find(r=>Number(r.controller_id)===ref.id):null;
@@ -228,7 +248,7 @@ function buildSideActionsHtml(tab, idx) {
   const compact = (hwCfg[actionKey(tab, 'enter')]?.[idx]?.length || 0) <= primaryActions &&
     !hwCfg[actionKey(tab, 'exit')]?.[idx]?.length;
   if (compact) {
-    return `<div class="side-actions" style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.55rem">
+    return `<div class="side-actions-compact">
       ${addButton('enter', '+ Start action')}
       ${addButton('exit', '+ End action')}
     </div>`;
@@ -251,8 +271,7 @@ function buildSideActionsHtml(tab, idx) {
         : selectedMeta.mode === 'pct'
         ? `<div style="display:flex;align-items:center;gap:.35rem"><input class="param-input" style="flex:1" type="number" min="${selectedMeta.variable?.minimum??0}" max="${selectedMeta.variable?.maximum??100}" step="${selectedMeta.variable?'any':1}" value="${val}" aria-label="${selectedMeta.variable?'Variable value':'Output demand from 0 to 100 percent'}" oninput="updateSideAction('${tab}',${idx},'${phase}',${ai},null,this.value)"><span class="param-label" >${esc(selectedMeta.variable ? '' : '%')}</span></div>`
         : `<select class="param-input" onchange="updateSideAction('${tab}',${idx},'${phase}',${ai},null,this.value)">
-             <option value="1" ${val ? 'selected' : ''}>ON</option>
-             <option value="0" ${!val ? 'selected' : ''}>OFF</option>
+             ${[1,0].map(on=>`<option value="${on}" ${!!on===!!val?'selected':''}>${sequenceActionValue(selectedMeta,on)}</option>`).join('')}
            </select>`;
       return `<div class="param-field">
         <span class="param-label">Also set</span>
@@ -363,7 +382,7 @@ function _buildHwWarningHtml(def) {
       const bg  = isError ? 'rgba(220,50,50,.1)'  : 'rgba(255,180,0,.08)';
       const bdr = isError ? 'rgba(220,50,50,.55)' : 'rgba(255,180,0,.45)';
       const col = isError ? '#f06060'             : '#ffc840';
-      return `<div style="font-size:.7rem;color:${col};background:${bg};border:1px solid ${bdr};border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">${w.msg}</div>`;
+      return `<div style="font-size:.8rem;color:${col};background:${bg};border:1px solid ${bdr};border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">${w.msg}</div>`;
     })
     .join('');
 }
@@ -458,7 +477,7 @@ function wetGlowTimingWarning(bname, idx, tab, targetId) {
   if (waitMs >= delayMs) return '';
   const delayS = (delayMs / 1000).toFixed(delayMs % 1000 ? 1 : 0);
   const waitS = (waitMs / 1000).toFixed(waitMs % 1000 ? 1 : 0);
-  return `<span class="param-desc" style="display:block;font-size:.65rem;color:var(--yellow);line-height:1.35;margin-top:.22rem">Wet-glow pilot-fuel delay starts when this plug is turned on (${delayS} s), but the next fuel or confirmation step is about ${waitS} s away. Add a Timed Delay after this On command if pilot fuel must be flowing first.</span>`;
+  return `<span class="param-desc" style="color:var(--yellow)">Wet-glow pilot-fuel delay starts when this plug is turned on (${delayS} s), but the next fuel or confirmation step is about ${waitS} s away. Add a Timed Delay after this On command if pilot fuel must be flowing first.</span>`;
 }
 
 function buildDeviceTargetHtml(bname, idx, tab) {
@@ -490,7 +509,7 @@ function buildDeviceTargetHtml(bname, idx, tab) {
   return `<div class="param-field" style="margin-bottom:.55rem">
     <span class="param-label">Output device</span>
     <select class="param-input" onchange="setDeviceTarget('${tab}',${idx},this.value)">${missing}${choose}${opts}</select>
-    <span class="param-desc" style="display:block;font-size:.65rem;color:${target && !exists ? '#f06060' : 'var(--dim)'};line-height:1.35;margin-top:.18rem">${esc(deviceTargetInfo(target))}</span>
+    <span class="param-desc"${target && !exists ? ' style="color:#f06060"' : ''}>${esc(deviceTargetInfo(target))}</span>
     ${wetWarn}
   </div>`;
 }
@@ -509,9 +528,9 @@ function setDeviceTarget(tab, idx, value) {
 function buildParamsHtml(bname, idx, tab) {
   const def = BLOCKS[bname] || customBlocks[bname];
   const unavailableHtml = !def
-    ? `<div style="font-size:.7rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block is not supported by the current firmware. Remove it before saving.</div>`
+    ? `<div style="font-size:.8rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block is not supported by the current firmware. Remove it before saving.</div>`
     : def.visibleIf && !def.visibleIf(hwCfg)
-      ? `<div style="font-size:.7rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block cannot run with the current Hardware inventory. Restore its required device or remove this block before saving.</div>`
+      ? `<div style="font-size:.8rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block cannot run with the current Hardware inventory. Restore its required device or remove this block before saving.</div>`
       : '';
   const choice = startupWaitChoice(bname,tab,idx);
   const picker = choice ? `<label class="param-field"><span class="param-label">On timeout</span>
@@ -525,7 +544,7 @@ function buildParamsHtml(bname, idx, tab) {
         fault:'Startup stops and fault shutdown begins. The fault stays latched until acknowledged.',
         continue:choice ? 'End actions run and startup continues without the input signal.' : 'The block runs its steps and startup continues even if the condition was not met.'})[choice?.action || def.timeout_action || 'abort'] : '';
   const warningHtml = unavailableHtml + _buildHwWarningHtml(def) +
-    (outcome ? '<div class="block-desc"><strong>On timeout</strong> · '+outcome+'</div>' : '');
+    (outcome ? '<div class="block-desc" data-help><strong>On timeout</strong> · '+outcome+'</div>' : '');
   const resolvedHtml = bname === 'SafetyHold' ? '' :
     `<div class="resolved-block-actions">${buildResolvedActionsHtml(bname,idx,tab)}</div>`;
   const sideHtml = resolvedHtml + buildSideActionsHtml(tab, idx);
@@ -550,13 +569,13 @@ function buildParamsHtml(bname, idx, tab) {
   }
   const hasSharedParams = !!def?.params?.some(p => p.configKey && !(bname === 'TimedDelay' && p.key === 'timed_delay_ms'));
   const sharedNoteHtml = hasSharedParams
-    ? `<div style="font-size:.65rem;color:var(--dim);line-height:1.35;margin:.35rem 0 .55rem">Typed settings are shared across matching blocks. Variable selections, timed delays and output devices apply to this card only.</div>`
+    ? `<div class="block-desc">${(hwCfg[seqKey(tab)] || []).filter(name => name === bname).length > 1 ? '<strong style="color:var(--text-2)">Shared with the other steps of this type.</strong> ' : ''}Typed settings are shared across matching blocks. Variable selections, timed delays and output devices apply to this card only.</div>`
     : '';
   if (!def || def.params.length === 0) {
     const settingsLinks = def?.settingsInControllers ? BLOCK_INFO[bname]?.links : null;
     const noParams = settingsLinks?.length
       ? `<div class="bip-links">${settingsLinks.map(({url,label})=>`<a class="bip-link" href="${esc(url)}">${esc(label)}</a>`).join('')}</div>`
-      : '<em style="font-size:.72rem;color:var(--dim)">No configurable parameters.</em>';
+      : '<em style="font-size:.8rem;color:var(--dim)">Nothing to set for this step.</em>';
     return `<div class="block-params"><div class="block-desc">${esc(def?.desc ?? '')}</div>${warningHtml}${ignitionHtml}${noParams}${sideHtml}</div>`;
   }
   const renderInput = p => {
@@ -583,40 +602,40 @@ function buildParamsHtml(bname, idx, tab) {
       const opts = (p.options || []).map(o =>
         `<option value="${o.v}" ${val == o.v ? 'selected' : ''}>${o.l}</option>`
       ).join('');
-      const selDescHtml = p.desc ? `<span class="param-desc" style="display:block;font-size:.65rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">${p.desc}</span>` : '';
+      const selDescHtml = p.desc ? `<span class="param-desc">${p.desc}</span>` : '';
       return `<div class="param-field" id="pf-${tab}-${idx}-${bname}-${p.key}" data-bname="${bname}" data-pkey="${p.key}"${hiddenStyle}>
         <span class="param-label">${esc(sequenceParamLabel(p))}</span>
         ${selDescHtml}<select class="param-input" id="p-${tab}-${idx}-${bname}-${p.key}"
           onchange="onParamChangeSelect('${bname}','${p.key}','${p.configKey??''}',this.value)">${opts}</select>
       </div>`;
     }
-    const descHtml = p.desc ? `<span class="param-desc" style="display:block;font-size:.65rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">${p.desc}</span>` : '';
+    const descHtml = p.desc ? `<span class="param-desc">${p.desc}</span>` : '';
     const displayVal = seqDisplayValue(p, val);
     const unitLabel = seqUnitLabel(p);
     return `<div class="param-field" id="pf-${tab}-${idx}-${bname}-${p.key}" data-bname="${bname}" data-pkey="${p.key}"${hiddenStyle}>
-      <span class="param-label">${esc(sequenceParamLabel(p))}${unitLabel ? ` <span class="param-unit">(${unitLabel})</span>` : ''}</span>
+      <span class="param-label">${esc(p.optional ? p.label : sequenceParamLabel(p))}${unitLabel ? ` <span class="param-unit">(${unitLabel})</span>` : ''}</span>
       ${descHtml}<input class="param-input" type="number" id="p-${tab}-${idx}-${bname}-${p.key}"
         min="${seqDisplayAttr(p, p.min)}" max="${seqDisplayAttr(p, p.max)}" step="${seqDisplayStep(p)}" value="${displayVal}"
-        ${p.optional ? 'placeholder="No limit" title="Leave blank for no limit"' : ''}
+        ${p.optional ? `placeholder="No limit" title="Leave blank for no limit" aria-label="${esc(sequenceParamLabel(p))}"` : ''}
         oninput="if (!this.validity.badInput) onParamChange('${bname}','${p.key}','${p.configKey??''}',this.value,'${tab}',${idx})">
     </div>`;
   };
   const oilLimit = ['Spool','SafetyHold'].includes(bname) && sensorEnabled('oil_press')
-    ? `<div class="bip-links"><a class="bip-link" data-shared-oil-limit href="/controllers.html#cf-oil_rm">Shared Oil Low-Pressure Limit · ${seqRound(cfg?.oil?.running_min ?? 2.8)} bar</a></div>`
+    ? `<div class="bip-links"><a class="bip-link" data-shared-oil-limit href="/safety.html#cf-oil_rm">Shared minimum · ${seqRound(cfg?.oil?.running_min ?? 2.8)} bar</a></div>`
     : '';
   if (bname === 'SafetyHold') {
     const timerParams = def.params.filter(p => p.key.startsWith('safety_hold_'));
     const exitParams = def.params.filter(p => p.key.startsWith('safety_turn_off_') && p.visibleIf(hwCfg));
-    const grid = params => `<div class="param-grid seq-final-check-grid">${params.map(renderInput).join('')}</div>`;
+    const grid = (params,row='') => `<div class="param-grid seq-final-check-grid"${row}>${params.map(renderInput).join('')}</div>`;
     const group = (title, content) => `<div style="margin-bottom:.8rem"><div class="param-label" style="margin-bottom:.35rem">${title}</div>${content}</div>`;
     return `<div class="block-params">
       <div class="block-desc">${esc(def.desc)}</div>${warningHtml}
-      ${group('Sensor checks', `<p class="block-desc" data-final-check-status aria-live="polite">${finalCheckSelectionText()}</p>
+      ${group('Every checked reading must pass', `<p class="block-desc" data-final-check-status aria-live="polite">${finalCheckSelectionText()}</p>
         <p class="block-desc">Limits include the entered values. Leave a limit blank to leave that side open.</p>
-        ${finalCheckParameterGroups().map(grid).join('')}
+        ${finalCheckParameterGroups().map(params => grid(params,' data-check-row')).join('')}
         ${oilLimit ? `<div class="seq-final-oil-reference" ${finalCheckUsesSharedOilLimit() ? '' : 'hidden'}>${oilLimit}</div>` : ''}`)}
       ${group('Timing', `<p class="block-desc">All selected checks must pass together for the stable time. A failed check restarts that timer. The overall timeout keeps counting from when this card begins and triggers a fault if it expires.</p>${grid(timerParams)}`)}
-      ${exitParams.length ? group('Optional output actions on exit', grid(exitParams)) : ''}
+      ${exitParams.length ? group('When the checks pass', grid(exitParams)) : ''}
       ${sideHtml}
     </div>`;
   }
@@ -686,7 +705,7 @@ function buildSetOutputHtml(tab, idx) {
     ? `<input class="param-input" type="text" value="Unavailable until an output is selected" disabled>`
     : meta.mode === 'pct'
     ? `<div style="display:flex;align-items:center;gap:.35rem"><input class="param-input" type="number" min="${meta.variable?.minimum??0}" max="${meta.variable?.maximum??100}" step="${meta.variable?'any':1}" value="${display}" aria-label="${meta.variable?'Variable value':'Output demand in percent'}" oninput="updateSetOutput('${tab}',${idx},null,this.value)"><span class="param-unit">${esc(meta.variable?'':'%')}</span></div>`
-    : `<select class="param-input" aria-label="Output command" onchange="updateSetOutput('${tab}',${idx},null,this.value)"><option value="1" ${display?'selected':''}>ON</option><option value="0" ${!display?'selected':''}>OFF</option></select>`;
+    : `<select class="param-input" aria-label="Output command" onchange="updateSetOutput('${tab}',${idx},null,this.value)">${[1,0].map(on=>`<option value="${on}" ${!!on===!!display?'selected':''}>${sequenceActionValue(meta,on)}</option>`).join('')}</select>`;
   const starterTransition = meta?.key === 'starter' && meta.mode === 'pct'
     ? `<div class="param-field" title="Time to reach the new starter demand. Set 0 for an immediate change."><span class="param-label">Speed change time <span class="param-unit">(s)</span></span>
         <input class="param-input" type="number" min="0" max="60" step="0.1" value="${Math.max(0, Number(row.transition_ms) || 0) / 1000}"
@@ -734,7 +753,18 @@ function updateSetOutput(tab, idx, newTarget, newValue, newTransitionSeconds = n
 
 function toggleParams(header) {
   const panel = header.closest('.block-card')?.querySelector('.block-params');
-  if (panel) panel.classList.toggle('open');
+  if (panel) setBlockOpen(panel,!panel.classList.contains('open'));
+}
+
+function setBlockOpen(panel,open=true) {
+  if (!panel) return;
+  panel.classList.toggle('open',open);
+  const card=panel.closest('.block-card');
+  card.querySelector('.block-name').setAttribute('aria-expanded',String(open));
+  if(!open){
+    card.querySelector('.block-info-panel').hidden=true;
+    card.querySelector('.bip-btn').setAttribute('aria-expanded','false');
+  }
 }
 
 function onParamChange(bname, pkey, configKey, rawVal, tab, idx) {
@@ -771,6 +801,12 @@ function refreshParamVisibility(bname) {
   document.querySelectorAll('.block-card .resolved-block-actions').forEach(holder=>{
     const card=holder.closest('.block-card');
     holder.innerHTML=buildResolvedActionsHtml(card.dataset.block,Number(card.dataset.idx),card.dataset.tab);
+  });
+  document.querySelectorAll(`.block-card[data-block="${bname}"]`).forEach(card => {
+    const args = [bname, Number(card.dataset.idx), card.dataset.tab];
+    const summary = card.querySelector('.block-cond'), pill = card.querySelector('.block-header .timeout-pill:not([data-starter-ramp-warning])');
+    if (summary) summary.textContent = stepCondition(...args);
+    if (pill) pill.outerHTML = stepTimeoutPill(...args);
   });
   Object.keys(SEQ_ACTION_KEYS).forEach(refreshStarterRampPreviews);
   if (bname === 'SafetyHold') {
@@ -923,10 +959,21 @@ function openBlockPicker(tab) {
     const title = document.createElement('strong');
     title.textContent = option.textContent.replace(/^\[[^\]]+\]\s*/, '');
     const detail = document.createElement('small');
-    const kind = option.textContent.match(/^\[([^\]]+)\]/)?.[1] || 'BLOCK';
-    detail.textContent = `${kind} — ${def.desc || 'Add this block to the sequence.'}`;
-    button.append(title, detail);
-    button.addEventListener('click', () => { closeBlockPicker(); addBlock(tab, value); });
+    const kind = document.createElement('small');
+    kind.className = 'block-picker-kind';
+    kind.textContent = option.textContent.match(/^\[([^\]]+)\]/)?.[1] || '';
+    detail.textContent = value.includes('::') ? 'Set this output and move straight on.' : (def.desc || '').split(/(?<=\.) /)[0];
+    button.append(title, kind, detail);
+    button.addEventListener('click', () => {
+      closeBlockPicker();
+      const index = hwCfg[seqKey(tab)]?.length || 0;
+      addBlock(tab, value);
+      const card = document.querySelector(`#list-${tab} .block-card[data-idx="${index}"]`);
+      if (!card) return;
+      setBlockOpen(card.querySelector('.block-params'));
+      card.querySelector('.block-name').focus({preventScroll:true});
+      card.scrollIntoView({block:'start'});
+    });
     if (customBlocks[bname]) {
       const row = document.createElement('div');
       row.className = 'block-picker-custom';
@@ -944,7 +991,7 @@ function openBlockPicker(tab) {
   list.querySelector('button')?.focus();
 }
 
-const _typeLabel = {while:'UNTIL', action:'ACTION', wait:'TIMED', check:'CHECK'};
+const _typeLabel = {while:'Wait', wait:'Delay', action:'Action', check:'Check'};
 
 function populateAddSelects() {
   const lists = {startup: STARTUP_BLOCKS, shutdown: SHUTDOWN_BLOCKS, afterburner: AFTERBURNER_BLOCKS, 'ab-shut': AB_SHUT_BLOCKS};
@@ -959,7 +1006,7 @@ function populateAddSelects() {
         getEnabledActuators().filter(meta => !meta.component).forEach(meta => {
           const o = document.createElement('option');
           o.value = `SetOutput::${meta.target}`;
-          o.text = `[ACTION] Set ${meta.label}`;
+          o.text = `[Action] Set ${meta.label}`;
           sel.appendChild(o);
         });
         return;
@@ -977,24 +1024,10 @@ function populateAddSelects() {
     });
     Object.entries(customBlocks).forEach(([k, def]) => {
       const o = document.createElement('option');
-      o.value = k; o.text = '[CUSTOM] ' + def.label;
+      o.value = k; o.text = '[Custom] ' + def.label;
       sel.appendChild(o);
     });
   });
-}
-
-function updateBlockPreview(tab) {
-  const sel   = document.getElementById('add-' + tab + '-sel');
-  const prev  = document.getElementById('preview-' + tab);
-  if (!prev) return;
-  const bname = sel?.value?.split('::')[0];
-  const def   = bname ? (BLOCKS[bname] || customBlocks[bname]) : null;
-  if (!bname || !def) { prev.innerHTML = ''; return; }
-  const typeMap = {while:'UNTIL - waits for a condition', action:'ACTION - completes after commanding an output', wait:'TIMED - waits for a set duration', check:'CHECK - verifies a condition before proceeding'};
-  const typeStr = typeMap[def.type] ?? def.type.toUpperCase();
-  const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  prev.innerHTML = `<strong style="color:var(--text)">${esc(typeStr)}</strong> &nbsp;*&nbsp; ${esc(def.desc ?? '')}`;
 }
 
 // ------ Custom block dialog ------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -1385,7 +1418,7 @@ function _renderStepRows() {
         <span class="cblk-step-badge" style="background:rgba(0,240,160,0.1);color:var(--green);border:1px solid rgba(0,240,160,0.3)">DELAY</span>
         <input type="number" min="10" max="600000" step="50" value="${step.val??500}"
           oninput="updateStepVal(${i},+this.value)" placeholder="ms" aria-label="Delay (ms)">
-        <span style="font-size:.7rem;color:var(--dim);align-self:center">ms</span>
+        <span style="font-size:.8rem;color:var(--dim);align-self:center">ms</span>
         <button class="cblk-rm-btn" aria-label="Remove step ${i+1}" onclick="removeStep(${i})">×</button>`;
     } else {
       const act = acts.find(a => step.target ? a.target === step.target : a.key === step.act);
@@ -1403,7 +1436,7 @@ function _renderStepRows() {
            </select>`
         : `<input type="number" min="${act?.variable?.minimum??0}" max="${act?.variable?.maximum??100}" step="${act?.variable?'any':5}" value="${act?.variable?actionDisplayValue({target:act.target},(step.val??50)/100):step.val??50}"
              oninput="updateStepVal(${i},+this.value)" placeholder="${esc(act?.variable?'':'%')}" aria-label="Output value">
-           <span style="font-size:.7rem;color:var(--dim);align-self:center">${esc(act?.variable?'':'%')}</span>`;
+           <span style="font-size:.8rem;color:var(--dim);align-self:center">${esc(act?.variable?'':'%')}</span>`;
       row.innerHTML = `
         <button type="button" class="step-grip"></button>
         <span class="cblk-step-badge" style="background:rgba(56,200,255,0.1);color:var(--blue);border:1px solid rgba(56,200,255,0.3)">SET</span>
@@ -1609,7 +1642,7 @@ function _validateSequence(blocks) {
     const fuelIdx   = blocks.indexOf('FuelOpen');
     const startIdx  = blocks.indexOf('StarterSpin');
     if (fuelIdx < startIdx) {
-      warnings.push('Main Fuel Shutoff opens before Set Starter. Check airflow before admitting fuel.');
+      warnings.push('Main Fuel Shutoff opens before Spin Up Starter. Check airflow before admitting fuel.');
     }
   }
   return warnings;

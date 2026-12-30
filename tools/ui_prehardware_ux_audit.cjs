@@ -1,5 +1,6 @@
+const {clickConfigFilter} = require('./save_controls_helper.cjs');
 const webRevision = require('./web_revision.cjs');
-const {clickSaveControls}=require('./save_controls_helper.cjs');
+const { clickSaveControls, waitForEditorBaseline }=require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,7 +27,13 @@ async function reset(page) {
 async function goto(page, route, selector = 'body') {
   await page.goto(`${base}/${route}`);
   await page.waitForSelector(selector, { state: 'attached' });
+  await page.locator('html.ot-theme-ready').waitFor({ state: 'attached' });
   await page.waitForTimeout(150);
+  if(route.startsWith('calibration.html')) await page.waitForFunction(() => typeof cfg !== 'undefined' && !!cfg?.hardware && calibrationConnected());
+  if(/^(controllers|safety|system)\.html/.test(route)) await waitForEditorBaseline(page, 'controllers');
+  if(route.startsWith('sequence.html')) await page.waitForFunction(() => typeof _seqLoading !== 'undefined' && !_seqLoading);
+  if(route.startsWith('hardware.html')) await page.waitForFunction(() => typeof _hwLoading !== 'undefined' && !_hwLoading);
+  if(route==='calibration.html' && await page.locator('#calibration-jump-wrap button').isVisible()) await page.locator('#calibration-jump-wrap button').click();
 }
 
 async function text(page, selector) {
@@ -115,6 +122,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await page.locator('#theme-firstrun button.primary').click();
     await page.waitForSelector('#getting-started-banner');
     const gs = await text(page, '#getting-started-banner');
+    assert.equal(await page.locator('#getting-started-banner details').evaluate(el => el.open), true, 'A first-time user sees the steps');
     assert.match(gs, /Commissioning checklist/i);
     assert.match(gs, /Hardware/i);
     assert.match(gs, /safety limits/i);
@@ -130,6 +138,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await page.reload();
     await page.waitForSelector('#getting-started-banner');
     assert.match(await text(page, '#gs-progress'), /2 of 5 setup activities recorded/i);
+    assert.equal(await page.locator('#getting-started-banner details').evaluate(el => el.open), false, 'The guide stays small once setup has begun');
     assert.match(await text(page, '[data-setup-step="hardware"] .gs-step-state'), /Hardware saved/i);
     assert.match(await text(page, '[data-setup-step="tools"] .gs-step-state'), /Actuator test command accepted/i);
     await page.evaluate(() => {
@@ -200,8 +209,9 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     results.push('bus-dependent cards open as drafts before wiring is configured; incomplete setup cannot be saved');
 
     await reset(page);
+    await patchData(page, {mode:'STANDBY', config_locked:false});
     await goto(page, 'hardware.html', '#hardware-profile-section');
-    assert.match(await text(page, '#save-msg'), /Loaded|Converted/i);
+    await page.waitForFunction(() => /Loaded|Converted/i.test(document.getElementById('save-msg').textContent));
     assert.equal(await page.locator('#btn-save').isDisabled(), true);
     assert.equal(await page.locator('#btn-discard').isDisabled(), true);
     const migratedInputs = await text(page, '#registry-inputs');
@@ -252,7 +262,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
 
     await goto(page, 'calibration.html', '#calibration-jump');
     const calibrationTargets = await page.locator('#calibration-jump option').allTextContents();
-    for (const expected of ['Minimum Reliable Fuel-Metering Output', 'Oil Pressure', 'Flame', 'Throttle Input', 'Battery'])
+    for (const expected of ['Minimum reliable output', 'Oil Pressure', 'Flame', 'Throttle Input', 'Battery'])
       assert.ok(calibrationTargets.some(label => label.includes(expected)), `calibration jump list should include ${expected}`);
     assert.equal(await page.locator('.calibration-workspace').locator('#calibration-jump, #unit-temp-btn, #unit-press-btn').count(), 3);
     await page.locator('#calibration-jump').selectOption('oil-press-cal-row');
@@ -296,11 +306,11 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
       if (inputAddChoices[label]?.disabled) assert.match(inputAddChoices[label]?.detail || '', /capacity full/i);
     }
     assert.match(inputAddChoices['N2 speed']?.description || '', /power-turbine|propeller shaft/i);
-    assert.match(inputAddChoices['TOT / EGT']?.description || '', /MAX31855.*default/i);
-    assert.match(inputAddChoices['TIT']?.description || '', /MAX31855.*default/i);
+    assert.match(inputAddChoices['TOT / EGT']?.description || '', /exhaust.*temperature.*hot-start/i);
+    assert.match(inputAddChoices['TIT']?.description || '', /turbine-inlet temperature/i);
     assert.match(inputAddChoices['AB flame']?.description || '', /afterburner.*flame/i);
-    assert.match(inputAddChoices['General flow']?.description || '', /repeatable user-named flow measurement/i);
-    assert.match(inputAddChoices['General current']?.description || '', /not tied to an output/i);
+    assert.match(inputAddChoices['General flow']?.description || '', /any other flow.*you name it/i);
+    assert.match(inputAddChoices['General current']?.description || '', /no shutdown by itself/i);
     assert.equal(inputAddChoices['Main oil-pump flow'], undefined, 'main oil flow belongs inside the oil-pump card');
     assert.equal(inputAddChoices['Scavenge-pump flow'], undefined, 'scavenge flow belongs inside the scavenge-pump card');
     await page.locator('#registry-add-modal button[onclick="closeRegistryAddDialog()"]' ).click();
@@ -332,7 +342,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await oilPumpEdit.click();
     assert.equal(await oilPumpEdit.getAttribute('aria-expanded'), 'false');
     await oilPumpEdit.click();
-    assert.match((await oilPumpCard.textContent()).trim(), /Flow sensing & monitoring.*Main oil-pump flow sensor.*Pulses \/ litre.*Minimum flow.*Safety & Limits.*Oil Pressure Safety/is);
+    assert.match((await oilPumpCard.textContent()).trim(), /Flow sensing & monitoring.*Main oil-pump flow sensor.*Pulses \/ litre.*Minimum flow.*Safety → Oil pressure/is);
     assert.match((await oilPumpCard.textContent()).trim(), /Current sensing.*Calibration page/is);
     assert.equal(await oilPumpCard.locator(`a[href="/controllers.html?v=${webRevision}#cf-oil_mm"]`).count(), 1);
     assert.equal(await oilPumpCard.locator(`a[href="/controllers.html?v=${webRevision}#cf-so_en"]`).count(), 1);
@@ -419,9 +429,9 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
       main: registryCurrentUsers('input', 'flame_main'),
       afterburner: registryCurrentUsers('input', 'ab_flame_main')
     }));
-    assert.equal(flameUsers.main.some(label => /Confirm Afterburner Flame/i.test(label)), false,
+    assert.equal(flameUsers.main.some(label => /Wait for Afterburner Flame/i.test(label)), false,
       'main combustor flame sensor must not claim to confirm afterburner flame');
-    assert.equal(flameUsers.afterburner.some(label => /Confirm Afterburner Flame/i.test(label)), true,
+    assert.equal(flameUsers.afterburner.some(label => /Wait for Afterburner Flame/i.test(label)), true,
       'dedicated AB flame sensor should identify its afterburner flame-confirmation dependency');
     results.push('main and afterburner flame cards identify the correct sequencer consumers');
 
@@ -666,14 +676,17 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     const editRestColor = await mainFuelEdit.evaluate(el => getComputedStyle(el).color);
     const removeRestColor = await mainFuelRemove.evaluate(el => getComputedStyle(el).color);
     assert.equal(removeRestColor, editRestColor);
+    assert.equal(await mainFuelRemove.isVisible(),false);
+    await mainFuelEdit.click();
     await mainFuelRemove.hover();
     await page.waitForTimeout(180);
     assert.notEqual(await mainFuelRemove.evaluate(el => getComputedStyle(el).color), removeRestColor);
     const actionRowsAligned = await page.locator('#registry-outputs .registry-card-actions').evaluateAll(groups => groups.every(group => {
-      const tops = Array.from(group.querySelectorAll('button')).map(item => Math.round(item.getBoundingClientRect().top));
+      const tops = Array.from(group.querySelectorAll('button')).filter(item=>item.getClientRects().length).map(item => Math.round(item.getBoundingClientRect().top));
       return !tops.length || Math.max(...tops) - Math.min(...tops) <= 2;
     }));
     assert.equal(actionRowsAligned, true);
+    await mainFuelCard.locator('[data-card-edit]').click();
     assert.equal(await page.getByText('Advanced stable ID', { exact: true }).count(), 0);
     const installedOutputCards = page.locator('#registry-outputs .registry-card');
     const hardwareFieldsWithoutHelp = [];
@@ -1050,8 +1063,8 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await reset(page);
     await patchData(page, { mode:'STANDBY', config_locked:false });
 
-    await goto(page, 'config.html', '#cf-rpm_limit');
-    await page.locator('#btn-view-expert').click();
+    await goto(page, 'safety.html', '#cf-rpm_limit');
+    await clickConfigFilter(page, '#btn-view-expert');
     await page.locator('#cf-rpm_limit').evaluate(el => {
       let parent = el.parentElement;
       while (parent) { if (parent.tagName === 'DETAILS') parent.open = true; parent = parent.parentElement; }
@@ -1087,6 +1100,15 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
       checkPinConflicts();
     });
     assert.equal(await page.locator('#pin-conflict-banner a[href="#hardware-outputs-panel"]').filter({hasText:/First pump|Second pump/}).count(), 2);
+    assert(await page.evaluate(()=>{
+      renderRegistryInventory();checkPinConflicts();
+      const links=[...document.querySelectorAll('#pin-conflict-banner a')].filter(a=>/First pump|Second pump/.test(a.textContent));
+      const marked=links.length===2&&links.every(a=>document.getElementById(a.hash.slice(1))?.dataset.pinConflict==='17');
+      // GPIO 17 may also be claimed by an input. Unassign both test outputs.
+      cfg.channel_registry.outputs.forEach(c=>c.pin=-1);
+      checkPinConflicts();
+      return marked&&links.every(a=>!document.getElementById(a.hash.slice(1))?.hasAttribute('data-pin-conflict'));
+    }));
     results.push('pin conflicts name the exact GPIO and devices, and block save');
 
     await reset(page);
@@ -1257,8 +1279,8 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await patchHardware(page, { channel_registry: registryAbHardware.channel_registry });
     await goto(page, 'sequence.html', '#save-btn');
     assert.equal((await page.evaluate(() => getEnabledSensors().filter(row => row.key === 'ab_input').length)), 1);
-    await goto(page, 'controllers.html', '#rc-pwm-section');
-    await page.locator('#btn-view-expert').click();
+    await goto(page, 'safety.html', '#rc-pwm-section');
+    await clickConfigFilter(page, '#btn-view-expert');
     // Controller groups deliberately start collapsed for page navigation. Open
     // the owning group before asserting viewport visibility of this configured
     // section; its filter state is independent of the disclosure state.
@@ -1349,7 +1371,7 @@ async function assertNoSevereLayoutIssues(page, route, viewport) {
     await reset(page);
     await goto(page, 'tools.html', '#tool-area');
     assert.match(await text(page, '#lock-warn'), /Stop engine/i);
-    assert.match(await text(page, '#state-OIL_PRIME'), /Locked.*RUNNING/i);
+    await page.locator('#state-OIL_PRIME').filter({ hasText: /^Locked$/ }).waitFor();
     assert.equal(await page.locator('#btn-OIL_PRIME').isDisabled(), true);
     results.push('running-engine tool cards say they are locked instead of contradicting disabled controls with Ready');
 

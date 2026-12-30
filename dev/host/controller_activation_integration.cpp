@@ -11,6 +11,7 @@ using std::min;
 #include "../../src/engine/sequencer/SequenceEngine.h"
 #include "../../src/engine/sequencer/blocks/ABFlameConfirm.h"
 #include "../../src/engine/sequencer/blocks/StarterSpin.h"
+#include "../../src/engine/sequencer/blocks/ABCheckReady.h"
 
 // Minimal storage/bindings; all demand and lifecycle logic below is production code.
 EngineData& EngineData::instance() { static EngineData ed; return ed; }
@@ -560,6 +561,24 @@ int main() {
     assert(RulesEngine::controllerCommand(101,true));
     ed.mode=SysMode::RUNNING;RulesEngine::modeEntered(ed.mode);
     assert(!RulesEngine::lifecycleActive(0)&&RulesEngine::lifecycleActive(1));
+    // Afterburner ignition adds to main fuel; it does not take the output.
+    assert(!RulesEngine::sequenceBlockConflict("ABIgnite"));
+    assert(RulesEngine::sequenceBlockConflict("FuelPumpIdle"));
+    {
+        // A throttle-triggered afterburner may light while that controller owns main fuel.
+        ABCheckReady ready;
+        ready.minN1 = 0; ready.minThrottle = .8f;
+        const float fuel = ed.throttleDemand;
+        ed.throttleDemand = 0;
+        assert(ready.tick() == BlockResult::Complete);
+        Config::rules[1].actuator = RulesEngine::AB_PUMP;
+        assert(ready.tick() == BlockResult::Abort);
+        ed.throttleDemand = .9f;
+        assert(ready.tick() == BlockResult::Complete);
+        ed.throttleDemand = fuel;
+    }
+    assert(RulesEngine::sequenceBlockConflict("ABIgnite"));
+    Config::rules[1].actuator = RulesEngine::THROTTLE;
     RulesEngine::evaluate();near(ed.throttleDemand,.4f);
     auto& running = Config::rules[1];
     running.kind = 1; running.sensor = RulesEngine::IDLE_INPUT;
@@ -583,6 +602,26 @@ int main() {
     ed.idleInputValid = false; RulesEngine::evaluate(); near(ed.throttleDemand,.05f);
     assert(ed.mainFuelMappingMinimum < 0);
     ed.idleInputValid = true; ed.idleInputRaw = 4095;
+    // Without the idle link, a chosen idle source is still the Running floor.
+    running.useIdleAsMappingMinimum = false; ed.idleInputRaw = 0;
+    ed.dynamicIdleFloorDemand = .25f; RulesEngine::evaluate(); near(ed.throttleDemand,.25f);
+    ed.idleInputRaw = 4095; RulesEngine::evaluate(); near(ed.throttleDemand,.8f);
+    ed.idleInputValid = false; RulesEngine::evaluate(); near(ed.throttleDemand,.05f);
+    ed.idleInputValid = true; ed.idleInputRaw = 0;
+    ed.dynamicIdleFloorDemand = 0; RulesEngine::evaluate(); near(ed.throttleDemand,.1f);
+    // A file that only retains the startup idle keeps its fuel map.
+    Config::fuelIdleMode = 0; ed.sequencerIdleDemand = .4f;
+    const bool idleFitted = HardwareConfig::hasIdleInput, idleAutomatic = HardwareConfig::hasDynamicIdle;
+    HardwareConfig::hasIdleInput = HardwareConfig::hasDynamicIdle = false;
+    HardwareConfig::hasN1Rpm = ed.n1Healthy = true; ed.n1Rpm = 0; // N1 stands in as the mapped input.
+    running.sensor = RulesEngine::N1_RPM;
+    RulesEngine::evaluate(); near(ed.throttleDemand,.1f);
+    Config::fuelIdleMode = 2; Config::fuelIdleFixedPct = 40;
+    RulesEngine::evaluate(); near(ed.throttleDemand,.4f);
+    running.sensor = RulesEngine::IDLE_INPUT;
+    HardwareConfig::hasIdleInput = idleFitted; HardwareConfig::hasDynamicIdle = idleAutomatic;
+    Config::fuelIdleMode = 4; ed.sequencerIdleDemand = 0;
+    running.useIdleAsMappingMinimum = true; ed.idleInputRaw = 4095;
     HardwareConfig::hasN1Rpm = ed.n1Healthy = ed.dynamicIdleEnabled = true;
     Config::fuelPumpMinPct = 20;
     DynamicIdle automaticIdle;

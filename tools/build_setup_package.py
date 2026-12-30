@@ -75,7 +75,7 @@ COMMON_FLASH = [
     ("0x10000", "firmware.bin"),
 ]
 PACKAGE_SCHEMA = 5
-SETUP_TOOL_VERSION = "0.8.0"
+SETUP_TOOL_VERSION = "0.9.0"
 MINIMUM_SETUP_TOOL_VERSION = "0.8.0"
 ESPTOOL_VERSION = "5.3.0"
 # Deliberate installer catalogue: historical profiles remain test fixtures, not choices.

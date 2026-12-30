@@ -23,7 +23,7 @@ async function installPublicExample(page) {
   const keepInput = new Set(['n1_main', 'tot_main', 'oil_pressure_main', 'oil_temperature', 'battery_voltage', 'operator_throttle']);
   const keepOutput = new Set(['main_fuel', 'starter', 'oil_pump', 'fuel_shutoff', 'igniter', 'cooling_fan']);
 
-  hardware.profile_id = 'public-single-shaft-example';
+  hardware.profile_id = 'Example turbine';
   hardware.profile_desc = 'Example single-shaft turbine';
   hardware.spi = { enabled: true, clk_pin: 18, miso_pin: 19, mosi_pin: -1 };
   hardware.i2c = { enabled: false, sda_pin: -1, scl_pin: -1, interrupt_pin: -1, frequency_hz: 400000 };
@@ -33,6 +33,7 @@ async function installPublicExample(page) {
   const outputPins = { main_fuel: 21, starter: 22, oil_pump: 23, fuel_shutoff: 25, igniter: 26, cooling_fan: 27 };
   hardware.channel_registry.inputs.forEach(channel => {
     channel.pin = inputPins[channel.id];
+    if (channel.id === 'tot_main') channel.name = 'TOT';
     if (channel.id === 'oil_temperature') Object.assign(channel, { temp_interface: 4, ntc_beta: 3950, ntc_r0: 10000, ntc_r_fixed: 10000 });
     if (channel.id === 'battery_voltage') channel.analog_divider = 4.7;
   });
@@ -79,7 +80,7 @@ async function installPublicExample(page) {
   Object.assign(settings.oil, { startup_pressure: 1.8, startup_min_bar: 1.2, running_min: 1.4, map_min: 2.0, map_max: 3.0, use_throttle_map: true, adjust_scale: 0.08, min_pct: 18, failsafe_delay_ms: 500, failsafe_pct: 55 });
   Object.assign(settings.throttle, { ramp_up_ms: 1800, ramp_down_ms: 700, fuel_pump_min_pct: 12, idle_max_pct: 28, expo: 0.7 });
   Object.assign(settings.dynamic_idle, { source: 0, target_rpm: 58000, deadband_rpm: 400, rpm_limit: 68000, i_gain: 0.08, i_max: 0.12 });
-  Object.assign(settings.sequence.startup, { pre_ign_rpm: 8000, starter_demand: 0.5, starter_timeout_ms: 12000, temp_confirm_target: 120, temp_confirm_timeout: 7000, rpm_target: 50000, rpm_timeout_ms: 18000, safety_hold_ms: 3000, final_check_rpm: 48000 });
+  Object.assign(settings.sequence.startup, { pre_ign_rpm: 8000, starter_demand: 50, starter_timeout_ms: 12000, temp_confirm_target: 120, temp_confirm_timeout: 7000, rpm_target: 50000, rpm_timeout_ms: 18000, safety_hold_ms: 3000, final_check_rpm: 48000 });
   Object.assign(settings.sequence.shutdown, { rpm_drop_threshold: 8000, rpm_drop_timeout_ms: 20000, cooldown_timeout_ms: 60000, cooldown_use_starter: true, cooldown_use_oil: true, cooldown_starter_pct: 10, cooldown_oil_pct: 30 });
   Object.assign(settings.safety, { check_interval_ms: 20, flameout_shutdown_ms: 1200, flameout_egt_below_c: 300, flameout_egt_fall_rate_c_s: 50, oil_temp_limit_c: 110, batt_volt_min_v: 10.8 });
   settings.relight.enabled = false;
@@ -98,7 +99,7 @@ async function installPublicExample(page) {
 async function setRunState(page, patch = {}) {
   await page.request.post(`${base}/__sim/scenario/full`);
   await page.request.post(`${base}/__sim/data`, { data: {
-    mode: 'RUNNING', fw_version: firmwareVersion, uptime_s: 847, last_event: 'RUNNING',
+    mode: 'RUNNING', profile_id: 'Example turbine', fw_version: firmwareVersion, uptime_s: 847, last_event: 'RUNNING',
     n1: 58200, n2: 0, n1_rpm_accel: 120, n2_rpm_accel: 0, tot: 592, oil: 2.35, oil_temp: 74, batt_voltage: 12.4,
     throttle_demand: 0.36, throttle_input_us: 1360, throttle_input_norm: 0.36, rc_throttle_norm: 0.36,
     throttle_command_owner:'Main Fuel',oil_command_owner:'Oil Pump',throttle_feedback_inhibited:false,min_oil:2.1,
@@ -148,10 +149,19 @@ async function prepare(page) {
 async function capture(page, route, file, selector, scrollToSelector = false) {
   await page.goto(`${base}/${route}`);
   await page.waitForSelector(selector);
+  if (route === 'tools.html') await page.waitForSelector('.tool-edit:enabled');
   // Dashboard gauges animate from zero. Capture only after their displayed
   // width has caught up with the already-updated numeric value.
   await page.waitForTimeout(450);
-  if (route === 'index.html') await page.waitForTimeout(2100);
+  if (route === 'index.html') {
+    // The trends keep one sample a second. Give them a believable run to draw.
+    for (let i = 0; i < 24; i++) {
+      const wave = Math.sin((i - 23) / 3), drift = Math.sin((i - 23) / 5);
+      await setRunState(page, { n1: 58200 + Math.round(900 * wave), tot: 592 + Math.round(9 * drift),
+        oil: 2.35 + 0.08 * wave, oil_temp: 74 + 0.8 * drift, batt_voltage: 12.4 + 0.1 * drift });
+      await page.waitForTimeout(1000);
+    }
+  }
   if (scrollToSelector) {
     await page.locator(selector).scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, -72));
@@ -171,14 +181,22 @@ async function capture(page, route, file, selector, scrollToSelector = false) {
     // The dashboard itself is 920 px wide; avoid blank margins in its preview.
     await page.setViewportSize({width:1000,height:936});
     await capture(page, 'index.html', 'hero-dashboard.png', '#n1-card');
-    await page.locator('#oil-card').screenshot({path:path.join(output,'guided-builds','dashboard-oil-trend.png')});
-    await page.setViewportSize({width:1800,height:1050});
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'en-US' });
+    await prepare(phone);
+    await capture(phone, 'index.html', 'phone-dashboard.png', '#n1-card');
+    // Page previews use an ordinary small-window layout at a higher density, so
+    // that the text stays readable when the site shows them side by side.
+    const preview = await browser.newPage({ viewport: { width: 960, height: 560 }, deviceScaleFactor: 1.875, locale: 'en-US' });
+    await prepare(preview);
     await setRunState(page, { mode: 'STANDBY', last_event: 'STANDBY', uptime_s: 0, n1: 0, tot: 24, oil: 0, oil_raw: 500, oil_temp: 24, throttle_demand: 0, throttle_input_us: 1000, throttle_input_norm: 0, rc_throttle_norm: 0, idle_input_type: 'none', idle_input_us: 0, oil_pct: 0, flame: false });
-    await capture(page, 'hardware.html', 'hardware-page.png', '#hardware-inputs-panel', true);
-    await capture(page, 'controllers.html', 'controllers-page.png', '.cfg-workspace-card');
-    await capture(page, 'system.html', 'system-page.png', '.cfg-workspace-card');
-    await capture(page, 'calibration.html', 'calibration-page.png', '#throttle-cal-row');
-    await capture(page, 'sequence.html', 'sequence-page.png', '#list-startup');
+    await capture(preview, 'hardware.html', 'hardware-page.png', '#hardware-inputs-panel');
+    await capture(preview, 'controllers.html', 'controllers-page.png', '.cfg-workspace-card');
+    await capture(preview, 'safety.html', 'safety-page.png', '[data-protection="n1"]');
+    await capture(phone, 'safety.html', 'phone-safety.png', '[data-protection="n1"]');
+    await capture(preview, 'calibration.html', 'calibration-page.png', '#throttle-cal-row');
+    await capture(preview, 'sequence.html', 'sequence-page.png', '#list-startup .block-card');
+    await page.setViewportSize({ width: 1800, height: 1050 });
+    await page.goto(`${base}/sequence.html`);
     const finalChecks = page.locator('#list-startup [data-block="SafetyHold"]');
     await finalChecks.locator('.block-header').click();
     await finalChecks.locator('[data-pkey="final_check_egt_enabled"] input').check();
@@ -189,11 +207,11 @@ async function capture(page, route, file, selector, scrollToSelector = false) {
       style:'#sequence-save-bar, .ot-save-handle { visibility: hidden !important; }'
     });
     await setRunState(page, { mode: 'STANDBY', last_event: 'STANDBY', uptime_s: 0, n1: 0, tot: 24, oil: 0, oil_raw: 500, oil_temp: 24, throttle_demand: 0, throttle_input_us: 1000, throttle_input_norm: 0, rc_throttle_norm: 0, idle_input_type: 'none', idle_input_us: 0, oil_pct: 0, flame: false });
-    await capture(page, 'tools.html', 'tools-page.png', '#tool-area');
+    await capture(preview, 'tools.html', 'tools-page.png', '#tool-area');
     const heroData = fs.readFileSync(path.join(output, 'hero-dashboard.png')).toString('base64');
     const logoData = fs.readFileSync(path.join(output, 'openturbine-logo.png')).toString('base64');
     const social = await browser.newPage({ viewport: { width: 1280, height: 640 }, deviceScaleFactor: 1 });
-    await social.setContent(`<!doctype html><style>body{margin:0;background:#0c1218;color:#eef4f8;font:700 48px Arial,sans-serif;overflow:hidden}.copy{position:absolute;z-index:1;left:48px;top:82px;width:470px}.identity{display:flex;align-items:center;gap:24px}.logo{width:92px;height:92px;border-radius:50%}.copy p{font-size:26px;line-height:1.35;color:#c8d3dd;font-weight:400}.rule{width:88px;height:7px;background:#ff6a00;margin:28px 0 24px}.shot{position:absolute;right:36px;top:60px;width:660px;max-height:520px;object-fit:contain;object-position:top right;border:2px solid #354553;border-radius:18px;box-shadow:0 30px 80px #000}</style><div class="copy"><div class="identity"><img class="logo" src="data:image/png;base64,${logoData}"><span>OpenTurbine</span></div><div class="rule"></div><p>Open-source turbine ECU for ESP32</p></div><img class="shot" src="data:image/png;base64,${heroData}"></html>`);
+    await social.setContent(`<!doctype html><style>body{margin:0;background:#0c1218;color:#eef4f8;font:700 48px Arial,sans-serif;overflow:hidden}.copy{position:absolute;z-index:1;left:48px;top:82px;width:470px}.identity{display:flex;align-items:center;gap:24px}.logo{width:92px;height:92px;border-radius:50%}.copy p{font-size:26px;line-height:1.35;color:#c8d3dd;font-weight:400}.rule{width:88px;height:7px;background:#ff6a00;margin:28px 0 24px}.shot{position:absolute;right:36px;top:60px;height:520px;border:2px solid #354553;border-radius:18px;box-shadow:0 30px 80px #000}</style><div class="copy"><div class="identity"><img class="logo" src="data:image/png;base64,${logoData}"><span>OpenTurbine</span></div><div class="rule"></div><p>Open-source turbine ECU for ESP32</p></div><img class="shot" src="data:image/png;base64,${heroData}"></html>`);
     await social.screenshot({ path: path.join(output, 'social-preview.png'), type: 'png' });
   } finally {
     await browser.close();

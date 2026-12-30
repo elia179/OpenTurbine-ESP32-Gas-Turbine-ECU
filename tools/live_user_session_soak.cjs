@@ -282,12 +282,16 @@ async function json(response, label) {
     let response;
     if (page.url().startsWith(base)) {
       const pathname = new URL(base + route).pathname;
-      const link = page.locator(`nav a[href="${pathname}"]`).first();
+      // After a save, let the page finish reconnecting and stamping the menu URLs.
+      await page.locator('#reboot-overlay').waitFor({state:'hidden',timeout:45000});
+      await page.locator('nav.ot-nav').waitFor({timeout:30000});
+      const link = page.locator(`nav a[href="${pathname}"], nav a[href^="${pathname}?"]`).first();
+      if (!await link.isVisible() && await page.locator('.ot-more').isVisible()) await page.locator('.ot-more').click();
       if (await link.count()) {
         try {
           [response] = await Promise.all([
             page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }),
-            link.click()
+            link.click({timeout:15000})
           ]);
         } catch (error) {
           const state = await page.evaluate(() => ({
@@ -295,6 +299,7 @@ async function json(response, label) {
             ready: document.readyState,
             cursor: document.documentElement.style.cursor,
             connection: document.getElementById('conn-label')?.textContent || '',
+            dialog: document.querySelector('[role=dialog]:not([hidden])')?.innerText?.slice(0,200),
             navHref: [...document.querySelectorAll('nav a')].map(a => a.href)
           })).catch(e => ({ pageStateError: e.message }));
           throw new Error(`${route} navigation timeout; page state=${JSON.stringify(state)}; ${error.message}`);
@@ -449,6 +454,13 @@ async function json(response, label) {
     await navigate('/calibration.html');
     const controls = page.locator('button:not([disabled]), summary');
     assert.ok(await controls.count() > 2, 'Calibration page has no usable controls');
+  }
+
+  async function exerciseSafety() {
+    await navigate('/safety.html');
+    await page.locator('[data-group="safety"][open]').waitFor({timeout:30000});
+    assert.equal(await page.locator('#controller-overview').isVisible(),false);
+    assert.match(await page.locator('#btn-save').textContent(),/safety/i);
   }
 
   async function exerciseSystem() {
@@ -673,7 +685,7 @@ async function json(response, label) {
     acceptExpectedRebootDisconnects(engineRestoreFailureIndex, 'engine-file restore', engineRestoreConsoleIndex);
     // Setup and intentional reconnects must not consume the browsing interval.
     deadline = Date.now() + durationSec * 1000 + 45000;
-    const actions = [exerciseDashboard, exerciseHardware, exerciseSystem, exerciseCalibration, exerciseSequence, exerciseLog, exerciseTools];
+    const actions = [exerciseDashboard, exerciseHardware, exerciseSystem, exerciseCalibration, exerciseSafety, exerciseSequence, exerciseLog, exerciseTools];
     let round = 0;
     while (Date.now() < deadline - 45000) {
       round++;

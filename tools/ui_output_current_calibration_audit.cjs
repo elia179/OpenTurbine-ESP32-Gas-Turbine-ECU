@@ -70,7 +70,8 @@ const {chromium} = require('playwright');
       assert.deepEqual(loaded.channel_registry.outputs.find(channel=>channel.id===output.id),{...output,...changes});
       const currentSource = '@'+output.id;
       await page.goto(base+'/sequence.html');
-      await page.waitForFunction(id => hwCfg?.channel_registry?.outputs?.some(row => row.id === id),output.id);
+      await page.waitForFunction(id => !document.querySelector('main').inert &&
+        hwCfg?.channel_registry?.outputs?.some(row => row.id === id),output.id);
       await page.evaluate(id => _buildCondSensorSelect(id),currentSource);
       const sensor = page.locator('#cblk-cond-sensor');
       assert.equal(await sensor.inputValue(),currentSource,'a saved current condition resolves the exact output ID');
@@ -100,7 +101,7 @@ const {chromium} = require('playwright');
       },currentSource);
       assert.deepEqual(unavailable,{id:currentSource,text:'Missing input: '+currentSource});
       await page.goto(base+'/controllers.html');
-      await page.waitForFunction(id => simpleControlInputs().some(row => row.id === id),currentSource);
+      await page.waitForFunction(id => typeof hwCfg !== 'undefined' && hwCfg?.channel_registry && simpleControlInputs().some(row => row.id === id),currentSource);
       assert.deepEqual(await page.evaluate(id=>controllerInputDisplay(id),currentSource),{scale:1,unit:'A'});
       assert.equal(await page.evaluate(()=>simpleControlInputs().some(row=>row.id==='@test_unassigned')),false);
       assert.equal(await page.evaluate(()=>_resolveControllerChannelId('@missing',simpleControlInputs(),'input',80)),'@missing');

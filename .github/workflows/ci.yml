@@ -1,45 +1,29 @@
 name: Required safety gate
 
+# A pull request is checked once per update. Pushes are checked on main only, so
+# a branch with an open pull request does not run everything twice. Start it by
+# hand (Run workflow) for a branch without a pull request.
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer update replaces the run of the previous one. Runs on main always finish.
+concurrency:
+  group: safety-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The jobs below are the parts of tools/run_release_checks.py. Run that script
+# without options to repeat the whole gate on one computer.
 jobs:
-  native-behavior:
-    name: Native control and MAVLink behavior
+  logic:
+    name: Engine logic and safety rules
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: "3.13"
-      - run: python -m pip install platformio==6.1.19 pymavlink==2.4.50
-      - run: python -m pip install -r tools/requirements-web.txt
-      - run: python tools/run_native_behavior_tests.py
-      - run: python tools/test_mavlink_interop.py
-      - run: python -m unittest tools/test_mavlink_console.py
-
-  setup-tool-windows-tests:
-    name: Windows setup-tool behavior
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: tools/setup_tool
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version-file: tools/setup_tool/go.mod
-          cache-dependency-path: tools/setup_tool/go.mod
-      - run: go test ./...
-
-  required-safety-gate:
-    name: Required safety gate
-    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -53,11 +37,92 @@ jobs:
         with:
           go-version-file: tools/setup_tool/go.mod
           cache-dependency-path: tools/setup_tool/go.mod
-      - run: python -m pip install platformio==6.1.19 pymavlink==2.4.50
+      - run: python -m pip install platformio==6.1.19 pymavlink==2.4.50 -r tools/requirements-web.txt
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Test engine control, protections, sensors and tools
+        run: python tools/run_release_checks.py --part logic
+      - name: Require generated assets to be committed
+        run: git diff --exit-code -- data site/_includes/generated-config-fields.html
+
+  pages:
+    name: Web pages (${{ matrix.shard }} of 6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
       - run: python -m pip install -r tools/requirements-web.txt
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
-      - name: Run canonical OpenTurbine release checks
-        run: python tools/run_release_checks.py
-      - name: Require generated assets to be committed
-        run: git diff --exit-code -- data site/_includes/generated-config-fields.html
+      - name: Use every page in Chromium, Firefox and WebKit
+        run: python tools/run_release_checks.py --part pages --shard ${{ matrix.shard }}/6
+
+  firmware:
+    name: Firmware builds and size limits
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: python -m pip install platformio==6.1.19 -r tools/requirements-web.txt
+      - run: npm ci
+      - name: Build ESP32, ESP32-S3 and ESP32-S3 N8R2, check memory and storage
+        run: python tools/run_release_checks.py --part firmware
+
+  setup-tool:
+    name: Setup Tool on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/setup_tool
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: tools/setup_tool/go.mod
+          cache-dependency-path: tools/setup_tool/go.mod
+      - run: go test ./...
+
+  required-safety-gate:
+    name: Required safety gate
+    if: always()
+    needs: [logic, pages, firmware, setup-tool]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every part to pass
+        env:
+          LOGIC: ${{ needs.logic.result }}
+          PAGES: ${{ needs.pages.result }}
+          FIRMWARE: ${{ needs.firmware.result }}
+          SETUP_TOOL: ${{ needs.setup-tool.result }}
+        run: |
+          {
+            echo "| Part | Result |"
+            echo "| --- | --- |"
+            echo "| Engine logic and safety rules | $LOGIC |"
+            echo "| Web pages | $PAGES |"
+            echo "| Firmware builds and size limits | $FIRMWARE |"
+            echo "| Setup Tool on Windows | $SETUP_TOOL |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for result in "$LOGIC" "$PAGES" "$FIRMWARE" "$SETUP_TOOL"; do
+            [ "$result" = success ] || { echo "::error::A part of the safety gate did not pass."; exit 1; }
+          done

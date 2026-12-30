@@ -8,12 +8,12 @@ const {chromium,firefox,webkit}=require('playwright');
    const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.addInitScript(()=>{for(const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1'])localStorage.setItem(k,'1');});
    globalThis.OT_UI_PACKAGED_ASSETS=gzip;
-   await p.request.post(base+'/__sim/reset');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});await p.goto(base+'/controllers.html');await p.waitForFunction(()=>document.querySelector('#cf-sf_p1t'));
+   await p.request.post(base+'/__sim/reset');await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',dev_mode:false,stop_switch_active:false,extra_cooldown_active:false}});await p.goto(base+'/safety.html');await p.waitForFunction(()=>document.querySelector('#cf-sf_p1t'));
    await p.evaluate(()=>openProtection('egt'));
    for(const width of [1280,800,390]){
     await p.setViewportSize({width,height:960});
     for(const key of ['egt','p1','p2','torque']){
-     await p.locator(`.protection-nav button[onclick="openProtection('${key}')"]`).click();
+     await p.locator('#cfg-jump').selectOption({label:await p.locator(`[data-protection="${key}"] .protection-card-title`).textContent()});
      await p.waitForFunction(key=>{
       const card=document.querySelector(`[data-protection="${key}"]`),top=card.getBoundingClientRect().top;
       let end=0;for(const e of document.querySelectorAll('body>nav,.cfg-workspace')){const s=getComputedStyle(e);if(['sticky','fixed'].includes(s.position))end=Math.max(end,(parseFloat(s.top)||0)+e.getBoundingClientRect().height);}
@@ -32,14 +32,15 @@ const {chromium,firefox,webkit}=require('playwright');
    for(const theme of ['carbon','ember','slate','midnight','contrast','daylight']){
     await p.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
     for(const kind of ['startup','trip','limiting']){
-     const styles=await p.locator(`[data-protection="egt"] .protection-part-${kind}`).evaluateAll(es=>es.map(e=>{const s=getComputedStyle(e),b=getComputedStyle(e,'::before');return {width:s.borderTopWidth,strip:b.backgroundColor,expected:s.borderTopColor};}));
-     assert.ok(styles.length);for(const css of styles){assert.equal(css.width,'3px');assert.equal(css.strip,css.expected);}
+     // Every part is a plain group: one thin divider, and a switch that shows its state.
+     const parts=await p.locator(`[data-protection="egt"] .protection-part-${kind}`).evaluateAll(es=>es.map(e=>{const s=getComputedStyle(e);return {width:s.borderTopWidth,side:s.borderLeftWidth,divider:s.borderTopColor,surface:getComputedStyle(document.body).backgroundColor};}));
+     assert.ok(parts.length);for(const part of parts){assert.equal(part.width,'1px');assert.equal(part.side,'0px');assert.notEqual(part.divider,part.surface);}
     }
    }
    await p.emulateMedia({forcedColors:'active'});
-   const forced=await p.locator('.protection-part-startup').first().evaluate(e=>{const s=getComputedStyle(e,'::before');return {supported:CSS.supports('forced-color-adjust','none'),adjust:s.forcedColorAdjust,height:s.height,color:s.backgroundColor};});
-   if(forced.supported)assert.equal(forced.adjust,'none');assert.equal(forced.height,'3px');assert.notEqual(forced.color,'rgba(0, 0, 0, 0)');
-   assert.deepEqual(errors,[]);console.log(engine.name(),gzip?'gzip':'source','shortcut heading visibility at 3 widths, six themes, contrast accents, live trip status and units passed');
+   const switches=await p.locator('[data-protection="egt"] .protection-enable input').evaluateAll(es=>es.map(e=>({forced:matchMedia('(forced-colors:active)').matches,look:getComputedStyle(e).appearance})));
+   assert.ok(switches.length>=4);for(const s of switches)if(s.forced)assert.equal(s.look,'auto','High contrast must use the system checkbox');
+   assert.deepEqual(errors,[]);console.log(engine.name(),gzip?'gzip':'source','jump list heading visibility at 3 widths, six themes, high-contrast switches, live trip status and units passed');
   }finally{await browser.close();}
  }
 })().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)});

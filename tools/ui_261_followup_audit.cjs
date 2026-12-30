@@ -45,10 +45,9 @@ const {waitForEditorBaseline}=require('./save_controls_helper.cjs');
   assert.equal(ledState.config.enabled,true);assert.equal(ledState.config.active_h,false);
   assert.ok(JSON.stringify(ledState.rows).includes('Fault LED'),'Fault LED edits appear in save recap');
   await p.evaluate(()=>{_hwDirty=false;});
-  for(const route of ['hardware','controllers','system','sequence']){
+  for(const route of ['hardware','safety','system','sequence']){
    await p.goto(base+'/'+route+'.html');await waitForEditorBaseline(p,route);
-   if(route==='controllers'){
-    await p.locator('[data-group="safety"] > summary').click();
+   if(route==='safety'){
     await p.locator('[data-protection="egt"] > summary').click();
    }
    // Make a real edit: status polling may correctly remove a fabricated dirty
@@ -56,7 +55,7 @@ const {waitForEditorBaseline}=require('./save_controls_helper.cjs');
    await p.evaluate(route=>{
     if(route==='hardware'){cfg.profile_desc=String(cfg.profile_desc||'')+' test';dirty();}
     else if(route==='system')setSystemHardware('profile_desc',String(hwCfg.profile_desc||'')+' test');
-    else if(route==='controllers'){const field=document.getElementById('cf-tot_limit');field.value=Number(field.value)+1;field.dispatchEvent(new Event('input',{bubbles:true}));_markDirty();}
+    else if(route==='safety'){const field=document.getElementById('cf-tot_limit');field.value=Number(field.value)+1;field.dispatchEvent(new Event('input',{bubbles:true}));_markDirty();}
     else {hwCfg.startup_delay_ms=[...(hwCfg.startup_delay_ms||[]),151];markSequenceDirty();}
     document.activeElement.blur();scrollTo(0,0);
    },route);await p.waitForTimeout(850);

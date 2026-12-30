@@ -65,6 +65,7 @@ const fs=require('node:fs'),{gunzipSync}=require('node:zlib');
     const controllerCard=page.locator('#list-startup .block-card').filter({hasText:'Activate “Startup fuel <pot>”'});
     await controllerCard.waitFor();
     assert.equal(await page.locator('#controller-pending-blocks').isVisible(),false);
+    await controllerCard.locator('.block-name').click();
     await controllerCard.getByRole('button',{name:'Remove this sequence block',exact:true}).click();
     assert.equal(await controllerCard.count(),0);
     assert.equal(await page.locator('[data-controller-key="ControllerOn_42"]').count(),1);

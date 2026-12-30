@@ -49,7 +49,7 @@ An enabled ADC input with no sensor or divider attached floats: its value and tr
 
 **For a live engine bus:** do not carry this bare divider into starter, alternator, ignition or switched-pump wiring. Load dump, inductive spikes, reverse polarity, ground offset and pin back-power require a properly rated protected measurement front end. Size that interface for maximum voltage and credible faults, not the battery label. Reuse the software steps and verified scale only after checking that interface.
 
-Decide whether this is monitoring only or an enabled low-supply protection. On **Controllers → Shutdown & Protection → Auxiliary Protection → Low supply voltage**, choose the actual threshold, confirmation time and enable state only after measurement is proven. There is no universal low-voltage trip suitable for every battery chemistry and oil/cooling arrangement.
+Decide whether this is monitoring only or an enabled low-supply protection. On **Safety → Fuel supply and power → Low supply voltage**, choose the actual threshold, confirmation time and enable state only after measurement is proven. There is no universal low-voltage trip suitable for every battery chemistry and oil/cooling arrangement.
 
 <h2 id="current">Measure current</h2>
 

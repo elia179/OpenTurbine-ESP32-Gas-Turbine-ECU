@@ -1,322 +1,242 @@
 {
   "automatic-idle-configured": {
-    "width": 1257,
-    "height": 1296
+    "width": 738,
+    "height": 1380
   },
   "automatic-idle-off": {
-    "width": 1257,
-    "height": 518
+    "width": 738,
+    "height": 539
   },
   "automotive-thermistor-curve": {
-    "width": 1197,
-    "height": 957
+    "width": 735,
+    "height": 1686
   },
   "automotive-thermistor-settings": {
-    "width": 1248,
-    "height": 936
+    "width": 786,
+    "height": 1617
   },
   "battery-configured": {
-    "width": 1248,
-    "height": 893
-  },
-  "bench-fuel-zero-configured": {
-    "width": 872,
-    "height": 888
+    "width": 786,
+    "height": 1343
   },
   "brightness-configured": {
-    "width": 1248,
-    "height": 875
+    "width": 786,
+    "height": 1299
   },
   "combustor-configured": {
-    "width": 1248,
-    "height": 918
+    "width": 786,
+    "height": 1365
   },
   "controller-block-placement": {
-    "width": 1308,
-    "height": 326
+    "width": 1698,
+    "height": 294
   },
   "controller-create": {
-    "width": 1308,
-    "height": 332
+    "width": 786,
+    "height": 342
   },
   "controller-mapping": {
-    "width": 1308,
-    "height": 1845
+    "width": 786,
+    "height": 2576
   },
   "controller-new": {
-    "width": 1308,
-    "height": 1266
+    "width": 786,
+    "height": 1809
   },
   "controller-save": {
     "width": 900,
-    "height": 357
+    "height": 360
   },
   "controller-states": {
-    "width": 1257,
-    "height": 362
-  },
-  "controller-warnings": {
-    "width": 1440,
-    "height": 1250
-  },
-  "controllers-overview": {
-    "width": 1440,
-    "height": 1250
+    "width": 738,
+    "height": 533
   },
   "cover-configured": {
-    "width": 1248,
-    "height": 566
+    "width": 786,
+    "height": 1001
   },
   "current-configured": {
-    "width": 1197,
-    "height": 473
-  },
-  "dashboard-n1-advisory": {
-    "width": 430,
-    "height": 217
-  },
-  "dashboard-oil-trend": {
-    "width": 282,
-    "height": 218
+    "width": 735,
+    "height": 869
   },
   "dashboard-pressure-limit": {
-    "width": 645,
-    "height": 266
-  },
-  "dashboard-temperature-advisory": {
-    "width": 430,
-    "height": 217
+    "width": 552,
+    "height": 327
   },
   "engine-backup-restore": {
-    "width": 798,
-    "height": 270
+    "width": 786,
+    "height": 524
   },
   "fan-configured": {
-    "width": 1248,
-    "height": 1469
+    "width": 786,
+    "height": 2280
   },
   "fan-hysteresis": {
-    "width": 1308,
-    "height": 1884
-  },
-  "fixed-running-idle": {
-    "width": 838,
-    "height": 345
+    "width": 786,
+    "height": 2645
   },
   "fuel-configured": {
-    "width": 1248,
-    "height": 1296
+    "width": 786,
+    "height": 2109
   },
   "fuel-minimum-calibration": {
-    "width": 1308,
-    "height": 456
+    "width": 834,
+    "height": 732
   },
   "i2c-configured": {
-    "width": 1248,
-    "height": 579
-  },
-  "idle-input-auto": {
-    "width": 838,
-    "height": 523
-  },
-  "idle-input-selected": {
-    "width": 838,
-    "height": 654
+    "width": 1647,
+    "height": 597
   },
   "igniter-configured": {
-    "width": 1248,
-    "height": 1413
-  },
-  "level-1-hardware": {
-    "width": 1308,
-    "height": 1167
-  },
-  "level-2-hardware": {
-    "width": 1308,
-    "height": 1329
-  },
-  "level-3-hardware": {
-    "width": 1308,
-    "height": 1479
+    "width": 786,
+    "height": 1943
   },
   "light-configured": {
-    "width": 1248,
-    "height": 1208
+    "width": 786,
+    "height": 1974
   },
   "main-fuel-controller": {
-    "width": 1308,
-    "height": 1844
+    "width": 786,
+    "height": 2631
   },
   "manual-tests": {
     "width": 1698,
-    "height": 1100
+    "height": 1416
   },
   "mavlink-monitoring": {
-    "width": 1197,
-    "height": 1068
+    "width": 786,
+    "height": 1818
   },
   "mavlink-receiver": {
-    "width": 1197,
-    "height": 1395
+    "width": 786,
+    "height": 2334
   },
   "n1-configured": {
-    "width": 1248,
-    "height": 669
+    "width": 786,
+    "height": 1100
   },
   "n1-warnings-configured": {
-    "width": 1236,
-    "height": 1652
+    "width": 1647,
+    "height": 1068
   },
   "n2-configured": {
-    "width": 1248,
-    "height": 656
+    "width": 786,
+    "height": 1077
   },
   "n2-governor": {
-    "width": 1308,
-    "height": 1611
+    "width": 786,
+    "height": 2742
   },
   "n2-protection": {
-    "width": 1236,
-    "height": 1265
+    "width": 1647,
+    "height": 744
   },
   "oil-circuit-protection": {
-    "width": 1236,
-    "height": 626
+    "width": 1647,
+    "height": 411
   },
   "oil-feedback-settings": {
-    "width": 1257,
-    "height": 1400
+    "width": 738,
+    "height": 2460
   },
   "oil-feedback": {
-    "width": 1308,
-    "height": 308
-  },
-  "oil-pressure-protection": {
-    "width": 1239,
-    "height": 534
+    "width": 786,
+    "height": 287
   },
   "oil-pump-configured": {
-    "width": 1248,
-    "height": 1737
+    "width": 786,
+    "height": 2675
   },
   "oil-switch-protection": {
-    "width": 826,
-    "height": 400
+    "width": 1647,
+    "height": 417
   },
   "oil-temperature-configured": {
-    "width": 1248,
-    "height": 774
+    "width": 786,
+    "height": 1259
   },
   "phase-torque-calibration": {
-    "width": 1248,
-    "height": 356
+    "width": 777,
+    "height": 419
   },
   "pressure-calibration": {
-    "width": 1308,
-    "height": 573
+    "width": 834,
+    "height": 957
   },
   "pressure-configured": {
-    "width": 1248,
-    "height": 918
+    "width": 786,
+    "height": 1365
   },
   "pressure-protection": {
-    "width": 1236,
-    "height": 1331
-  },
-  "protection-overview": {
-    "width": 1440,
-    "height": 1250
-  },
-  "sequence-bench-fuel-action": {
-    "width": 872,
-    "height": 381
-  },
-  "sequence-bench-shutdown": {
-    "width": 872,
-    "height": 525
-  },
-  "sequence-bench-startup": {
-    "width": 872,
-    "height": 812
+    "width": 1647,
+    "height": 801
   },
   "sequence-engine-shutdown": {
-    "width": 1308,
-    "height": 825
+    "width": 1698,
+    "height": 795
   },
   "sequence-engine-startup": {
-    "width": 1308,
-    "height": 1373
-  },
-  "sequence-feedback-wait": {
-    "width": 1440,
-    "height": 1250
-  },
-  "sequence-output": {
-    "width": 1440,
-    "height": 1250
-  },
-  "sequence-picker": {
-    "width": 1440,
-    "height": 1250
+    "width": 1698,
+    "height": 1278
   },
   "shutoff-configured": {
-    "width": 1248,
-    "height": 1029
+    "width": 786,
+    "height": 1569
   },
   "spi-configured": {
-    "width": 1248,
-    "height": 260
+    "width": 1647,
+    "height": 342
   },
   "start-configured": {
-    "width": 1248,
-    "height": 473
+    "width": 786,
+    "height": 663
   },
   "starter-configured": {
-    "width": 1248,
-    "height": 1230
+    "width": 786,
+    "height": 1769
   },
   "startup-temperature-protection": {
-    "width": 1200,
-    "height": 885
+    "width": 1647,
+    "height": 459
   },
   "stop-configured": {
-    "width": 1248,
-    "height": 474
+    "width": 786,
+    "height": 663
   },
   "switch-fault-controller": {
-    "width": 1308,
-    "height": 1530
+    "width": 786,
+    "height": 2010
   },
   "temperature-warnings-configured": {
-    "width": 1236,
-    "height": 2840
+    "width": 1647,
+    "height": 1740
   },
   "throttle-calibration": {
-    "width": 1308,
-    "height": 458
+    "width": 834,
+    "height": 405
   },
   "throttle-configured": {
-    "width": 1248,
-    "height": 906
+    "width": 786,
+    "height": 1338
   },
   "thrust-calibration": {
-    "width": 1308,
-    "height": 494
+    "width": 834,
+    "height": 711
   },
   "thrust-configured": {
-    "width": 1248,
-    "height": 1178
+    "width": 786,
+    "height": 1800
   },
   "tool-settings": {
-    "width": 1260,
-    "height": 1350
+    "width": 1698,
+    "height": 429
   },
   "torque-configured": {
-    "width": 1248,
-    "height": 1613
+    "width": 786,
+    "height": 2490
   },
   "tot-configured": {
-    "width": 1248,
-    "height": 672
+    "width": 786,
+    "height": 1131
   }
 }

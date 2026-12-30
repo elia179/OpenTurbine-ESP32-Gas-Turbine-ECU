@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),{gunzipSync}=require('node:zlib');
 const {chromium,firefox,webkit}=require('playwright');
+const {isBrowserNotice}=require('./save_controls_helper.cjs');
 const {guidedFixture}=require('./guided_build_fixture.cjs');
 (async()=>{
  globalThis.OT_UI_SIM_PORT=14975;await import('./ui_mock_server.mjs');
@@ -9,7 +10,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
  for(const engine of [chromium,firefox,webkit])for(const packed of [false,true]){
   const browser=await engine.launch();try{
    const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
-   page.on('pageerror',e=>errors.push(e.message));
+   page.on('pageerror',e=>{if(!isBrowserNotice(engine.name(),e.message,base))errors.push(e.message);});
    await page.addInitScript(()=>{for(const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1','ot_gs_dismissed'])localStorage.setItem(key,'1');});
    if(packed)await page.route(/\/(controllers\.html|sequence\.html|app\.js|theme\.js|ui_dialog\.js|style\.css)(?:\?.*)?$/,r=>{
     const name=new URL(r.request().url()).pathname.slice(1);
@@ -60,17 +61,19 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
       if(captures.some(row=>row.error))throw Error(label+': unrelated save error '+text);
       if(/running pressure target/.test(text)!==!!count)throw Error(label+': save dialog disagrees '+text);
       if(label.includes('disabled loops')&&/General oil pressure protection/.test(text))throw Error(label+': dormant general threshold warning');
-      if(count){const links=captures.flatMap(row=>row.options.links||[]);for(const w of warnings)if(!links.some(row=>row.url==='/controllers.html#oil-loop-controller-'+w.index)||!links.some(row=>row.url==='/controllers.html#oil-loop-protection-'+w.index))throw Error(label+': missing exact links');}
+      if(count){const links=captures.flatMap(row=>row.options.links||[]);for(const w of warnings)if(!links.some(row=>row.url==='/controllers.html#oil-loop-controller-'+w.index)||!links.some(row=>row.url==='/safety.html#oil-loop-protection-'+w.index))throw Error(label+': missing exact links');}
      }
     }finally{OTDialog.alert=originalAlert;OTDialog.confirm=originalConfirm;cfg=originalCfg;hwCfg=originalHw;renderForm(true);}
     return cases.length;
    });
+   await page.goto(base+'/safety.html');
+   await page.locator('#oil-loop-protection-0').waitFor({state:'attached'});
    // A real dialog link must preserve the current editor draft and reveal a
    // filtered, collapsed destination without a full page reload.
    await page.evaluate(()=>{
     const field=document.getElementById('cf-tot_limit');field.value=Number(field.value)+5;field.dispatchEvent(new Event('input',{bubbles:true}));_markDirty();
     setConfigSearch('nothing matches this search');
-    OTDialog.alert('Review oil protection',{links:[{url:'/controllers.html#oil-loop-protection-0',label:'Open affected pump protection'}]});
+    OTDialog.alert('Review oil protection',{links:[{url:'/safety.html#oil-loop-protection-0',label:'Open affected pump protection'}]});
    });
    await page.locator('#ot-dialog-links button').click();
    await page.waitForFunction(()=>document.querySelector('#oil-loop-protection-0.deep-link-target'));
@@ -81,7 +84,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    await page.locator('#ot-dialog-links button').click();
    await page.locator('#ot-dialog-cancel').waitFor({state:'visible'});
    await page.locator('#ot-dialog-cancel').click();
-   assert.ok(page.url().includes('/controllers.html'),'cross-page dialog link retains the unsaved-change guard');
+   assert.ok(page.url().includes('/safety.html'),'cross-page dialog link retains the unsaved-change guard');
    assert.ok(await page.evaluate(()=>_cfgDirty));
    await page.evaluate(()=>{setConfigSearch('hidden by another search');OTDialog.alert('Review temperature',{links:[{target:'#cf-tot_limit',label:'Open temperature limit'}]});});
    await page.locator('#ot-dialog-links button').click();

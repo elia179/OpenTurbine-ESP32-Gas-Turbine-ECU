@@ -53,6 +53,7 @@ async function pageSweep(page, viewport) {
   for (const [route, selector] of pages) {
     await page.goto(`${base}/${route}`);
     await page.waitForSelector(selector, { state: 'attached' });
+    await page.locator('html.ot-theme-ready').waitFor({ state: 'attached' });
     await page.waitForTimeout(250);
     const metrics = await page.evaluate(() => ({
       title: document.title,
@@ -249,7 +250,8 @@ function enumNames(source, marker) {
       await patchHardware(page, profilePatch);
       await page.goto(`${base}/hardware.html`);
       await page.waitForSelector('#hardware-profile-section', { state: 'attached' });
-      await page.waitForFunction(expected => typeof cfg !== 'undefined' && cfg?.platform === expected,
+      await page.waitForFunction(expected => typeof cfg !== 'undefined' && cfg?.platform === expected &&
+        !_hwLoading && !document.querySelector('main').inert,
         profilePatch.platform || current.platform, { timeout: 5000 });
       await profile.checks();
     }
@@ -331,7 +333,7 @@ function enumNames(source, marker) {
     assert.match(mainSource, /configuredIgnitionOutputAvailable\(Config::relightOutputId, relightTarget\)/);
     assert.match(mainSource, /selected relight ignition output is not configured in Hardware/);
     assert.match(mainSource, /N2 overspeed safety is enabled but the hard N2 RPM limit is 0/);
-    assert.match(mainSource, /N2 gradual pullback starts or reaches full authority at\/above the hard N2 shutdown limit/);
+    assert.match(mainSource, /N2 gradual pullback starts or reaches its full effect at or above the hard N2 shutdown limit/);
     assert.match(mainSource, /Governor target plus no-correction band reaches the hard N2 shutdown limit/);
     assert.match(mainSource, /N2-based idle target is at\/above the hard N2 shutdown limit/);
     assert.match(mainSource, /Cluster N2 warning is at\/above the hard N2 shutdown limit/);
@@ -350,7 +352,7 @@ function enumNames(source, marker) {
       /Stored engine file has no settings object[^\n]*\n[\s\S]*?ed\.configStorageFault = true;\s*profileMatch = false;\s*return;/,
       'an incomplete stored file must inhibit START and remain available for recovery');
     assert.match(configSourceCpp, /return fmaxf\(relightMinRpm, minRpm\)/);
-    assert.match(mainSource, /Relight timeout is 0 - the ECU will use its hardcoded 30 second maximum", false/);
+    assert.match(mainSource, /Relight timeout is 0 - the ECU then stops trying after 30 seconds", false/);
     assert.match(mainSource, /START blocked: actuator tool active/);
     assert.match(mainSource, /Cannot start: an actuator test or prime tool is still active/);
     assert.match(mainSource, /auto checkAbActuatorBlockHardware = \[\&\]\(const char\* nm\)/);
@@ -404,7 +406,7 @@ function enumNames(source, marker) {
     assert.match(webSource, /doc\["has_igniter2_current"\]\s+=\s+HardwareConfig::hasIgniter2 && HardwareConfig::hasIgniter2CurrentSensor/);
     assert.match(webSource, /doc\["has_oil_pump_current"\]\s+=\s+HardwareConfig::hasOilPump && HardwareConfig::hasOilPumpCurrentSensor/);
     assert.match(webSource, /doc\["uptime_s"\]\s+=\s+ed\.uptimeMs \/ 1000;\s*doc\["boot_count"\]\s+=\s+ed\.bootCount/);
-    assert.match(webSource, /doc\["config_storage_fault"\]\s+=\s+ed\.configStorageFault/);
+    assert.match(webSource, /\{"config_storage_fault", &EngineData::configStorageFault\}/);
     assert.match(webSource, /RecentEventLog::seekTail\(f,/);
     assert.match(fs.readFileSync('src/system/RecentEventLog.h','utf8'), /readBytesUntil\('\\n',line,capacity-1\)/);
     assert.match(webSource, /JsonDocument doc;[\s\S]*char lineBuf\[640\];[\s\S]*deserializeJson\(doc, lineBuf\)/);
@@ -458,6 +460,8 @@ function enumNames(source, marker) {
 
     await page.goto(`${base}/generate_204`);
     await page.waitForSelector('#n1-card', { state: 'attached' });
+    // The card is static HTML; app.js arrives after it.
+    await page.waitForFunction(() => typeof startTelemetryBoot === 'function');
     await page.evaluate(() => startTelemetryBoot());
     await page.waitForFunction(() => _restFallbackTimer !== null, null, {
       timeout: 3000

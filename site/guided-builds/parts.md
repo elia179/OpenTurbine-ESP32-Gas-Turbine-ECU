@@ -45,7 +45,7 @@ The guides and screenshots use a **Classic ESP32-WROOM-32 development board with
 | Start / Stop | 13 / 14 |
 | N1 Speed | 27 |
 | SPI SCK / MISO | 18 / 19 |
-| Main TOT chip select | 23 |
+| TOT chip select | 23 |
 | Throttle Input, ADC1 | 34 |
 | Oil Pressure, ADC1 | 35 |
 | Starter ESC command | 32 |

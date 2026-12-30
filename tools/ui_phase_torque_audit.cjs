@@ -23,8 +23,9 @@ function installedBrowser() {
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.request.post(`${base}/__sim/data`, {data:{mode:'STANDBY',config_locked:false}});
     await page.goto(`${base}/hardware.html`);
-    await page.waitForFunction(() => typeof updateRegistryChannel === 'function' && !!cfg);
+    await page.waitForFunction(() => typeof updateRegistryChannel === 'function' && !_hwLoading && !!cfg);
     const result = await page.evaluate(() => {
       const r = registryRoot();
       r.inputs = [{id:'torque_main',name:'Torque',purpose:'torque',role:'torque',driver:1,
@@ -173,7 +174,7 @@ function installedBrowser() {
     const selectable = {id:'torque_shaft_speed',name:'Torque Shaft Speed',purpose:'shaft_speed',
       role:'speed',driver:2,installed:true,pin:34,pulses_per_unit:1,mirror_of:'torque_main'};
     await page.goto(`${base}/controllers.html`);
-    await page.waitForFunction(() => typeof simpleControlInputs === 'function');
+    await page.waitForFunction(() => typeof simpleControlInputs === 'function' && !!hwCfg?.channel_registry);
     const controllerInputs = await page.evaluate(input => {
       hwCfg.channel_registry = {inputs:[input],outputs:[]};
       return simpleControlInputs().map(row => row.id);
@@ -192,7 +193,7 @@ function installedBrowser() {
       {custom:['torque_main'],named:[]}
     ]);
     await page.goto(`${base}/sequence.html`);
-    await page.waitForFunction(() => typeof getEnabledSensors === 'function');
+    await page.waitForFunction(() => typeof getEnabledSensors === 'function' && !_seqLoading);
     const sequenceInputs = await page.evaluate(input => {
       hwCfg.channel_registry = {inputs:[input],outputs:[]};
       return getEnabledSensors().map(row => row.source || row.key);
@@ -213,7 +214,7 @@ function installedBrowser() {
       {fitted:[],choices:[]}
     ]);
     await page.goto(`${base}/`);
-    await page.waitForFunction(() => typeof applyData === 'function');
+    await page.waitForFunction(() => typeof applyData === 'function' && _dashboardSnapshotReady);
     const dashboard = await page.evaluate(() => {
       applyData({has_torque:true,torque:42.5,torque_healthy:true,turbo_power_w:13352,
         registry_inputs:[

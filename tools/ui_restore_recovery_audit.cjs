@@ -237,6 +237,7 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
         await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY',[role+'_input_type']:'adc',[role+'_input_raw']:1000}});
         await page.goto(base+'/calibration.html');
         await page.waitForFunction(role=>calibrationConnected()&&live[role+'_input_raw']===1000&&live[role+'_input_type']==='adc',role);
+        await page.locator('#calibration-jump').selectOption(role+'-cal-row');
         const captured=async ([value,maximum])=>{
           await page.waitForFunction(role=>!_operatorCaptureBusy[role],role);
           const actual=await page.evaluate(({role,maximum})=>
@@ -262,6 +263,7 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
         await page.locator('#ot-dialog-confirm').click();
         await page.unroute('**/api/telemetry',pausedTelemetry);
         await page.waitForResponse(r=>r.url().endsWith('/api/telemetry')&&r.ok());
+        await page.waitForFunction(()=>calibrationConnected());
         await page.locator('#btn-'+prefix+'-cap-max').click();await captured([3000,true]);
 
         if (role==='throttle') {
@@ -275,6 +277,7 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
           await page.locator('#ot-dialog-confirm').click();
           await page.unroute('**/api/telemetry',repeated);
           await page.waitForResponse(r=>r.url().endsWith('/api/telemetry')&&r.ok());
+          await page.waitForFunction(()=>calibrationSnapshotId!==42&&calibrationConnected());
           await page.locator('#btn-th-cap-max').click();await captured([3000,true]);
 
           const nextBoot=await page.evaluate(()=>live.boot_count+1);

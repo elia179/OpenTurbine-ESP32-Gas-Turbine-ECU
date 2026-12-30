@@ -27,6 +27,7 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.deepEqual(await p.evaluate(()=>hwCfg.startup_seq),['TimedDelay','ControllerOn_42','TimedDelay']);
    assert.deepEqual(await p.evaluate(()=>hwCfg.startup_delay_ms),[1111,0,2222]);assert.deepEqual(await p.evaluate(()=>hwCfg.startup_device_target),['keep-A','','keep-B']);
    await p.evaluate(()=>{hwCfg.startup_delay_ms[1]=4321;hwCfg.startup_enter_actions[1]=[{target:registryOutputPurpose('glow_plug').id,act:0,value:.25}];});
+   await p.locator('#list-startup [data-block="ControllerOn_42"]').locator('.block-name').click();
    await p.locator('#list-startup [data-block="ControllerOn_42"]').getByRole('button',{name:'Remove this sequence block',exact:true}).click();
    assert.equal(await on.count(),1);
    const blocked=await p.evaluate(async()=>{
@@ -46,6 +47,7 @@ const {chromium,firefox,webkit}=require('playwright');
    // Keyboard placement and cross-sequence relocation.
    await on.focus();await on.press('Enter');await p.locator('#list-shutdown [data-controller-drop="0"]').focus();await p.keyboard.press('Enter');
    assert.deepEqual(await p.evaluate(()=>hwCfg.shutdown_seq),['ControllerOn_42','ControllerOff_42']);assert.equal(await p.evaluate(()=>hwCfg.shutdown_delay_ms[0]),4321);assert.equal(await p.evaluate(()=>hwCfg.shutdown_enter_actions[0][0].target),await p.evaluate(()=>registryOutputPurpose('glow_plug').id));assert.equal(await p.locator('#controller-pending-blocks').isVisible(),false);
+   await p.locator('#list-shutdown [data-block="ControllerOn_42"]').locator('.block-name').click();
    await p.locator('#list-shutdown [data-block="ControllerOn_42"]').getByRole('button',{name:'Remove this sequence block',exact:true}).click();await p.getByRole('button',{name:'Startup',exact:true}).first().click();await on.click();await p.locator('#list-startup [data-controller-drop="0"]').click();
    assert.equal(await p.evaluate(()=>hwCfg.startup_seq[0]),'ControllerOn_42');
    assert.equal(await p.locator('#add-startup-sel option[value="ControllerOn_42"]').count(),0);
@@ -98,7 +100,7 @@ const {chromium,firefox,webkit}=require('playwright');
     select(0,'continue');select(2,'fault');
     return cards().map(c=>{const el=c.querySelector('[data-wait-action]');return [el.value,el.options.length,c.querySelector('.timeout-pill').textContent]});
    });
-   assert.deepEqual(choices,[['continue',3,'Timeout: continue'],['abort',3,'Timeout: abort'],['fault',2,'Timeout: fault'],['abort',2,'Timeout: abort']]);
+   assert.deepEqual(choices,[['continue',3,'Continue after 3 s'],['abort',3,'Abort after 3 s'],['fault',2,'Fault after 5 s'],['abort',2,'Abort after 4 s']]);
    console.log(engine.name(),gzip?'gzip':'source','mouse/touch/keyboard placement, cancellation, relocation, metadata preservation, missing-block save lock, duplicate guard and command-only recap passed');
   }finally{await browser.close();}
  }

@@ -22,7 +22,7 @@ if (button && nav) {
     if (event.key === 'Escape' && nav.classList.contains('open')) { closeMenu(); button.focus(); }
   });
   window.addEventListener('resize', () => {
-    if (window.innerWidth > 1400) closeMenu();
+    if (window.innerWidth > 1040) closeMenu();
   });
 }
 
@@ -35,6 +35,12 @@ document.querySelectorAll('.document table').forEach(table => {
   table.querySelectorAll('tbody tr').forEach(row => {
     [...row.children].forEach((cell, index) => {
       if (headings[index]) cell.dataset.label = headings[index];
+      // One box for the content, so that bold text or a link stays in its line.
+      if (cell.childNodes.length > 1) {
+        const content = document.createElement('div');
+        content.append(...cell.childNodes);
+        cell.append(content);
+      }
     });
   });
 });

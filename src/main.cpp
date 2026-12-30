@@ -1301,13 +1301,13 @@ static void validateSequences(bool report) {
 
         if (strcmp(nm, "StarterSpin") == 0) {
             if (!hw.hasN1Rpm)
-                addIssue(nm, "Needs N1 RPM sensor - will hang for full timeout then fault", true);
+                addIssue(nm, "Needs an N1 speed sensor. Without it, startup waits until the time runs out, then stops with a fault", true);
             if (!hw.hasStarter)
-                addIssue(nm, "No starter actuator configured - block will run with no physical effect", false);
+                addIssue(nm, "No starter actuator configured - this step moves nothing", false);
         }
         else if (strcmp(nm, "Spool") == 0) {
             if (!hw.hasN1Rpm)
-                addIssue(nm, "Needs N1 RPM sensor - will hang for full timeout then fault", true);
+                addIssue(nm, "Needs an N1 speed sensor. Without it, startup waits until the time runs out, then stops with a fault", true);
         }
         else if (strcmp(nm, "SafetyHold") == 0) {
             const bool anyFinalCheck = Config::safetyHoldCheckN1 || Config::safetyHoldCheckN2 ||
@@ -1317,7 +1317,7 @@ static void validateSequences(bool report) {
                 addIssue(nm, "No Final Startup Check is enabled - choose at least one installed sensor", true);
             if (Config::safetyHoldMs <= 0 || Config::safetyHoldTimeoutMs <= 0 ||
                 Config::safetyHoldTimeoutMs < Config::safetyHoldMs)
-                addIssue(nm, "Final-check stability and timeout must be finite and nonzero", true);
+                addIssue(nm, "The final check needs a stable time and a timeout above 0", true);
             if (Config::safetyHoldCheckN1 && !hw.hasN1Rpm) addIssue(nm, "N1 check is enabled but N1 is not configured", true);
             if (Config::safetyHoldCheckN2 && !hw.hasN2Rpm) addIssue(nm, "N2 check is enabled but N2 is not configured", true);
             if (Config::safetyHoldCheckP1 && !hw.hasP1) addIssue(nm, "P1 check is enabled but P1 pressure is not configured", true);
@@ -1334,22 +1334,22 @@ static void validateSequences(bool report) {
             if (!hw.hasFlame)
                 // ERROR (not warning): without a flame sensor this block always aborts startup.
                 // Bench mode bypasses the error gate so testing still works.
-                addIssue(nm, "No flame sensor fitted - FlameConfirm will always abort startup. "
-                             "Replace with TempConfirm (EGT sensor) or TimedDelay, "
+                addIssue(nm, "No flame sensor is fitted, so this step always stops startup. "
+                             "Use temperature confirmation or a timed delay instead, "
                              "or enable Bench Mode to test without sensors.", true);
         }
         else if (strcmp(nm, "TempConfirm") == 0) {
             if (Config::effectiveEgtSource() == 0)
                 // ERROR: TempConfirm without a selected EGT sensor always aborts.
-                addIssue(nm, "No TOT/TIT sensor fitted - TempConfirm will always abort startup. "
-                             "Replace with FlameConfirm (flame sensor) or TimedDelay, "
+                addIssue(nm, "No TOT/TIT sensor is fitted, so this step always stops startup. "
+                             "Use flame confirmation or a timed delay instead, "
                              "or enable Bench Mode to test without sensors.", true);
         }
         else if (strcmp(nm, "OilPrime") == 0) {
             if (Config::startupOilArmTimeoutMs <= 0)
-                addIssue(nm, "OilPrime dwell/timeout must be finite and nonzero", true);
+                addIssue(nm, "Oil prime needs a hold time and a timeout above 0", true);
             if (!hw.hasOilPump)
-                addIssue(nm, "No oil pump actuator configured - block will run for timeout with no physical effect", false);
+                addIssue(nm, "No oil pump actuator configured - this step waits until its time runs out and moves nothing", false);
             // (OilPrime drives the pump directly at a fixed % when the oil control loop is
             //  off, so it still builds pressure without the loop — no warning needed.)
         }
@@ -1384,25 +1384,25 @@ static void validateSequences(bool report) {
         else if (strcmp(nm, "WaitForInput") == 0 || strcmp(nm, "WaitForInputOff") == 0) {
             const auto* wait = static_cast<WaitForInput*>(_startupBlocks[i]);
             if (wait->timeoutMs < 500)
-                addIssue(nm, "Sequencer input waits require a finite nonzero timeout", true);
+                addIssue(nm, "Waiting for an input needs a timeout above 0", true);
             if (wait->channelIdx < 0 || wait->channelIdx >= HardwareConfig::MAX_DI ||
                 hw.diCh[wait->channelIdx].pin < 0)
                 addIssue(nm, "No switch assigned to the selected DI channel - startup cannot continue", true);
         }
         else if (strcmp(nm, "BleedOpen") == 0 || strcmp(nm, "BleedClose") == 0) {
             if (!hw.hasBleedValve)
-                addIssue(nm, "No bleed valve configured - block will complete with no effect", false);
+                addIssue(nm, "No bleed valve configured - this step does nothing", false);
         }
         else if (strcmp(nm, "FuelPump2Set") == 0 || strcmp(nm, "FuelPumpRamp") == 0 ||
                  strcmp(nm, "FuelPump2On") == 0 || strcmp(nm, "FuelPump2Off") == 0) {
             if (!hw.hasFuelPump2)
-                addIssue(nm, "No secondary fuel pump configured - block will complete with no effect", false);
+                addIssue(nm, "No secondary fuel pump configured - this step does nothing", false);
         }
         else if (strcmp(nm, "GovernorHold") == 0) {
             if (!hw.hasN2Rpm)
-                addIssue(nm, "No N2 RPM sensor - GovernorHold will time out with no feedback", false);
+                addIssue(nm, "No N2 speed sensor is fitted. This step waits until its time runs out", false);
             else if (Config::governorTargetRpm <= 0.0f)
-                addIssue(nm, "Governor target RPM is 0 - GovernorHold will wait until timeout", false);
+                addIssue(nm, "The governor target speed is 0. This step waits until its time runs out", false);
         }
     }
 
@@ -1559,12 +1559,12 @@ static void validateSequences(bool report) {
         const char* nm = _shutdownBlocks[i]->name();
         checkCommonBlockHardware(nm);
         if (strcmp(nm, "RPMDrop") == 0 && !hw.hasN1Rpm)
-            addIssue(nm, "No N1 RPM sensor - will wait for full timeout then proceed", false);
+            addIssue(nm, "No N1 speed sensor is fitted. This step waits until its time runs out, then continues", false);
         if (strcmp(nm, "RPMDrop") == 0 && Config::shutdownRpmDropTimeoutMs <= 0)
-            addIssue(nm, "RPMDrop requires a finite nonzero timeout; remove the block if unused", true);
+            addIssue(nm, "Waiting for the rotor to slow needs a timeout above 0. Remove the step if it is not used", true);
         else if (strcmp(nm, "CooldownSpin") == 0) {
             if (Config::shutdownCooldownTimeoutMs <= 0)
-                addIssue(nm, "CooldownSpin requires a finite nonzero timeout; remove the block if unused", true);
+                addIssue(nm, "Cooldown needs a timeout above 0. Remove the step if it is not used", true);
             const bool coolUsesStarter = hw.hasStarter && Config::cooldownUseStarter;
             const bool coolUsesOil = hw.hasOilPump && Config::cooldownUseOilPump;
             const bool coolUsesScavenge = hw.hasOilScavengePump && Config::cooldownUseScavengePump;
@@ -1579,10 +1579,10 @@ static void validateSequences(bool report) {
                 hw.diCh[wait->channelIdx].pin < 0)
                 addIssue(nm, "No switch assigned to the selected DI channel - shutdown cannot finish", true);
             if (wait->timeoutMs < 500)
-                addIssue(nm, "Sequencer input waits require a finite nonzero timeout", true);
+                addIssue(nm, "Waiting for an input needs a timeout above 0", true);
         }
         if (strcmp(nm, "FinalStop") == 0 && Config::shutdownFinalStopTimeoutMs <= 0)
-            addIssue(nm, "FinalStop requires a finite nonzero timeout; remove the block if unused", true);
+            addIssue(nm, "Final stop needs a timeout above 0. Remove the step if it is not used", true);
     }
 
     // ── Check AB ignition blocks ──────────────────────────────
@@ -1665,7 +1665,7 @@ static void validateSequences(bool report) {
                 if (strcmp(_abIgnBlocks[i]->name(), "ABIgnite") == 0 && abIgniteIndex < 0) abIgniteIndex = i;
             }
             if (!hasFlameConfirm)
-                addIssue("ABFlameConfirm", "Add ABFlameConfirm; select sensor, EGT-rise or timed assumption in Afterburner.", true);
+                addIssue("ABFlameConfirm", "Add the afterburner flame check, then choose sensor, EGT rise or timed under Afterburner.", true);
             if (!hasStabilize)
                 addIssue("ABStabilize", "AB enters Running without a stabilization hold after flame confirmation.", false);
             if (hw.hasAbPump && g_blkABIgnite.useTorch && abIgniteIndex >= 0 &&
@@ -1706,7 +1706,7 @@ static void validateSequences(bool report) {
             if (Config::pullbackN2Enabled &&
                 ((Config::pullbackN2SoftRpm > 0.0f && Config::pullbackN2SoftRpm >= Config::n2RpmLimit) ||
                  (Config::pullbackN2HardRpm > 0.0f && Config::pullbackN2HardRpm >= Config::n2RpmLimit)))
-                addIssue("N2 Pullback", "N2 gradual pullback starts or reaches full authority at/above the hard N2 shutdown limit", false);
+                addIssue("N2 Pullback", "N2 gradual pullback starts or reaches its full effect at or above the hard N2 shutdown limit", false);
             if (hw.hasGovernor && Config::governorTargetRpm > 0.0f &&
                 Config::governorTargetRpm + Config::governorBandRpm >= Config::n2RpmLimit)
                 addIssue("N2 Governor", "Governor target plus no-correction band reaches the hard N2 shutdown limit", false);
@@ -1774,7 +1774,7 @@ static void validateSequences(bool report) {
         if (!hw.hasTot && !hw.hasTit)
             addIssue("Hot Start", "Hot-start safety is enabled but no TOT or TIT sensor is configured", true);
         else if (Config::preStartEgtLimitC <= 0.0f)
-            addIssue("Hot Start", "Pre-start EGT limit is 0 - the hot-engine START interlock is disabled", false);
+            addIssue("Hot Start", "Pre-start EGT limit is 0 - START is not blocked while the engine is hot", false);
     }
     if (hw.hasGovernor) {
         if (Config::governorTargetRpm <= 0.0f)
@@ -1856,7 +1856,7 @@ static void validateSequences(bool report) {
         if (Config::relightMinRpm < Config::minRpm)
             addIssue("AutoRelight", "Relight uses the higher Minimum Running N1 threshold.", false);
         if (Config::relightTimeoutMs == 0)
-            addIssue("AutoRelight", "Relight timeout is 0 - the ECU will use its hardcoded 30 second maximum", false);
+            addIssue("AutoRelight", "Relight timeout is 0 - the ECU then stops trying after 30 seconds", false);
     }
 
     if (report && ed.seqIssueCount == 0)
@@ -1866,7 +1866,7 @@ static void validateSequences(bool report) {
 // Forward declarations for helpers that call mode-transition functions
 // defined later in this file.
 static void enterStandby();
-static void enterShutdown();
+static void enterShutdown(const char* by, const char* name = nullptr);
 static void enterFaultShutdown();
 static void handleCommand(const OTPacket& pkt);
 
@@ -2493,7 +2493,7 @@ static void checkGeneralDI() {
             } else {
                 strncpy(ed.lastEvent, "Emergency stop - DI channel", sizeof(ed.lastEvent) - 1);
                 Serial.printf("[DI] ch%d estop role triggered\n", i);
-                enterShutdown();
+                enterShutdown("input", hw.diCh[i].label);
             }
             continue;
         }
@@ -2571,7 +2571,7 @@ static void checkGeneralDI() {
             const bool estop = !strcmp(role, "estop");
             if (estop && !unavailableTrip) {
                 strncpy(ed.lastEvent, "Emergency stop - registry input", sizeof(ed.lastEvent) - 1);
-                enterShutdown();
+                enterShutdown("input", channel.name[0] ? channel.name : channel.id);
             } else {
                 const char* code = unavailableTrip ? "I2C_INTERLOCK_LOST" :
                     !strcmp(role, "low_oil_switch") ? "LOW_OIL" :
@@ -2992,11 +2992,16 @@ static void checkABTrigger() {
                 : requestValue >= fminf(1.0f, requestThreshold + halfBand));
     }
 
+    static OperatorAdc::RequestHold _abHold;
+    // The throttle input already keeps its last good position.
+    if (_abHold.update(requestValid, hw.abTriggerSource == 3 && _abConditionedTrigger, millis()))
+        requestValid = rawRequest = true;
+
     // Analogue command thresholds retain their separate request conditioning.
     // Physical switch paths have already received the common 20 ms debounce.
     if (!analogRequest || !requestValid) {
-        // Switch requests are already debounced. Invalid analog inputs clear
-        // both states immediately and must qualify again on recovery.
+        // Switch requests are already debounced. Inputs that stay invalid
+        // clear both states and must qualify again on recovery.
         _abConditionedTrigger = rawRequest;
         _abConditioningCandidate = rawRequest;
     } else if (rawRequest != _abConditioningCandidate) {
@@ -3156,6 +3161,7 @@ static void checkCooldownSkip() {
 static void enterRunning() {
     auto& ed = EngineData::instance();
     clearWetGlowSequenceComponents();
+    ed.liveTuning         = false;  // each run has to be opened for tuning again
     ed.mode               = SysMode::RUNNING;
     RulesEngine::modeEntered(ed.mode);
     ed.thermallyLoaded    = true;
@@ -3189,7 +3195,7 @@ static void enterRunning() {
     OT_DEBUG_PRINTLN("[OT] RUNNING");
 }
 
-static void enterShutdown() {
+static void enterShutdown(const char* by, const char* name) {
     auto& ed = EngineData::instance();
     if (ed.mode == SysMode::SHUTDOWN) return;  // already shutting down
     ed.mode = SysMode::SHUTDOWN;
@@ -3206,7 +3212,7 @@ static void enterShutdown() {
     ed.igniterOn           = false;
     if (HardwareConfig::hasAfterburner) enterABShutdown();
     strncpy(ed.lastEvent, "Normal shutdown commanded", sizeof(ed.lastEvent) - 1);
-    FlightRecorder::logNormalShutdown();
+    FlightRecorder::logNormalShutdown(by, name);
     if (_shutdownCount == 0) {
         // A zero-block sequence never completes and never calls back — the
         // ECU would sit in SHUTDOWN forever with outputs untouched (fuel
@@ -3558,8 +3564,7 @@ static void continueABArming() {
             setABReason("WAITING FOR EGT TO COOL");
             return;
         }
-        if (g_blkABCheckReady.minThrottle > 0.0f &&
-            ed.throttleDemand < g_blkABCheckReady.minThrottle) {
+        if (g_blkABCheckReady.throttleTooLow(ed)) {
             setABReason("WAITING FOR MINIMUM THROTTLE");
             return;
         }
@@ -3698,9 +3703,6 @@ static void handleCommand(const OTPacket& pkt) {
 
     auto mayEnergizeOutput = [](OTCommand cmd) {
         switch (cmd) {
-            case OTCommand::SET_OIL_DEMAND:
-            case OTCommand::SET_OIL_PCT:
-            case OTCommand::SET_THROTTLE_PCT:
             case OTCommand::FUEL_PRIME:
             case OTCommand::OIL_PRIME:
             case OTCommand::IGN_TEST:
@@ -3726,10 +3728,11 @@ static void handleCommand(const OTPacket& pkt) {
                 return false;
         }
     };
+    // Turning an output off is never blocked.
     const bool energizing = pkt.cmd == OTCommand::EXTRA_COOLDOWN
-        ? pkt.iParam > 0 : pkt.cmd == OTCommand::SET_THROTTLE_PCT
+        ? pkt.iParam > 0 : (pkt.cmd == OTCommand::SET_THROTTLE_PCT || pkt.cmd == OTCommand::SET_OIL_PCT)
         ? (pkt.fParam != 0.0f ? pkt.fParam : float(pkt.iParam)) > 0.0f
-        : (pkt.cmd == OTCommand::SET_OIL_CAL_PCT || pkt.cmd == OTCommand::PRESSURE_CAL_PUMP || pkt.cmd == OTCommand::SERVO_CAL_PULSE)
+        : (pkt.cmd == OTCommand::SET_OIL_DEMAND || pkt.cmd == OTCommand::SET_OIL_CAL_PCT || pkt.cmd == OTCommand::PRESSURE_CAL_PUMP || pkt.cmd == OTCommand::SERVO_CAL_PULSE)
             ? pkt.fParam > 0.0f : mayEnergizeOutput(pkt.cmd);
     if (energizing &&
         (!Config::profileMatch || ed.configLocked || ed.configStorageFault)) {
@@ -4087,7 +4090,7 @@ static void handleCommand(const OTPacket& pkt) {
                     Config::incStartAttemptCount(); // guarded RMW
                     Config::requestRuntimeStatsSave();
                 }
-                FlightRecorder::logStartAttempt();
+                FlightRecorder::logStartAttempt(commandSource(pkt));
                 SessionLogger::startSession();  // request a new session CSV on the web task
                 g_sequencer.startSequence(_startupBlocks, _startupCount,
                                           HardwareConfig::startupEnterActions,
@@ -4107,11 +4110,12 @@ static void handleCommand(const OTPacket& pkt) {
         case OTCommand::STOP:
             remoteExecuted=true;
             if (ed.mode == SysMode::RUNNING || ed.mode == SysMode::STARTUP) {
-                enterShutdown();
+                enterShutdown(commandSource(pkt));
             } else if (ed.mode == SysMode::SHUTDOWN) {
+                // An automatic repeat must not end starter cooling.
+                if (pkt.iParam) break;
                 cutCombustionAndStarterNow();
                 if (HardwareConfig::hasAfterburner) enterABShutdown();
-                // Already shutting down — do nothing
             } else if (standbyLike) {
                 // STOP is also the immediate escape from any timed/manual
                 // maintenance output. This includes FAULT, where tools remain
@@ -4156,6 +4160,10 @@ static void handleCommand(const OTPacket& pkt) {
                 }
                 OT_DEBUG_PRINTF("[OT] Dev mode %s\n", ed.devMode ? "ENABLED" : "disabled");
             }
+            break;
+
+        case OTCommand::SET_LIVE_TUNING:
+            ed.liveTuning = ed.mode == SysMode::RUNNING && pkt.iParam != 0;
             break;
 
         case OTCommand::TOGGLE_BENCH_MODE:
@@ -4625,7 +4633,9 @@ static void checkStopSwitch() {
                 sizeof(ed.lastEvent) - 1);
     }
     if (_debounced && !_wasDebounced) {
-        handleCommand({OTCommand::STOP});
+        OTPacket stop{OTCommand::STOP};
+        stop.switchInput = true;
+        handleCommand(stop);
         strncpy(ed.lastEvent, "Stop switch activated", sizeof(ed.lastEvent) - 1);
     }
     _wasDebounced = _debounced;
@@ -4699,7 +4709,9 @@ static void checkStartSwitch(bool stopHandled) {
         // Only send START command in STANDBY — in RUNNING the hold logic below handles it.
         // FAULT: push anyway so handleCommand reports the block reason on the dashboard.
         if (ed.mode == SysMode::STANDBY || ed.mode == SysMode::FAULT) {
-            CommandQueue::push({ OTCommand::START });
+            OTPacket start{OTCommand::START};
+            start.switchInput = true;
+            CommandQueue::push(start);
         }
     }
 
@@ -4943,8 +4955,8 @@ void setup() {
     g_sequencer.setCallbacks(sequenceComplete, enterAbortStandby, sequenceFaulted);
     g_abSequencer.setCallbacks(abSequenceDone, abSequenceAbort, abSequenceFault);
     g_abSequencer.setAfterburnerContext(true);
-    g_safety.begin(enterShutdown, enterFaultShutdown);
-    RulesEngine::begin(enterShutdown, [](const char* code) {
+    g_safety.begin(enterFaultShutdown);
+    RulesEngine::begin([](const char* controller) { enterShutdown("controller", controller); }, [](const char* code) {
         g_safety.setExternalFault(code);
         enterFaultShutdown();
     });
@@ -5050,7 +5062,8 @@ void loop() {
         const uint32_t candidateGeneration = ConfigApplyGate::pendingGeneration();
         bool candidateApplied = !hasCandidate || (candidateParsed &&
             (standbyPatch ? (configMode == SysMode::STANDBY || configMode == SysMode::FAULT) &&
-                            Config::applyStandbySettingsPatch(candidate)
+                            (Config::applyStandbySettingsPatch(candidate) ||
+                             Config::applyJsonLivePatch(candidate))
              : livePatchCandidate
                 ? Config::applyJsonLivePatch(candidate)
                 : Config::applyJsonRuntimeOnly(candidate, liveApply)));
@@ -5093,6 +5106,8 @@ void loop() {
             Serial.println("[OT] ERROR: config publish failed");
         } else if (standbyPatch) {
             // Recorders and bench test commands read these settings directly.
+            // Tuning values are copied here and again by the next START.
+            Hardware::applyLiveControllerTuning();
         } else if (configMode == SysMode::STANDBY || configMode == SysMode::FAULT) {
             if (livePatchCandidate) Config::requestSave();
             if (rebuildSequence) {

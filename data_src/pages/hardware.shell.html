@@ -4,21 +4,75 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101012">
-<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}</style>
+<style data-ot-loading>
+html { background:#101012; color:#f5f5f7 }
+html[data-theme=ember] { background:#14100e }
+html[data-theme=slate] { background:#0e1519 }
+html[data-theme=midnight] { background:#0d1020 }
+html[data-theme=contrast] { background:#000 }
+html[data-theme=daylight] { background:#f4f3f0; color:#1b1917 }
+html:not(.ot-theme-ready) body { visibility:hidden }
+html:not(.ot-theme-ready)::before {
+  content:"Loading…";
+  position:fixed;
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  font:600 .94rem system-ui,sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.ot-theme-ready)::before { animation:otLoading 1s ease-in-out infinite alternate }
+  @keyframes otLoading { to { opacity:.55 } }
+}
+@media (scripting:none) { html:not(.ot-theme-ready)::before { content:"Enable JavaScript to use the ECU interface." } }
+</style>
 <title>OpenTurbine — Hardware</title>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.text=c;document.head.appendChild(s);},{once:true});</script>
+/* OT_BOOT */
+// Inlined by build_web_sources.py. Keep the first request behind the HTML
+// transfer, including when a browser preloads ordinary script tags.
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.inert = true;
+  window.OTReadAsset = async url => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 450));
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(8000)});
+        if (response.ok) {
+          const text = await response.text();
+          if (text) return text;
+        }
+      } catch {}
+    }
+    throw Error(url);
+  };
+  try {
+    const s = document.createElement('script');
+    s.setAttribute('data-ot-version','20261127a');
+
+    s.text = await OTReadAsset('/theme.js?v=20261127a');
+    document.head.appendChild(s);
+    if (!window.OTBoot) throw Error('Theme unavailable');
+    await OTBoot;
+  } catch {
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.replaceChildren(document.querySelector('nav'));
+    document.body.insertAdjacentHTML('beforeend', '<p role="alert">Could not load the ECU interface. Check the connection.</p><button onclick="location.reload()">Reload interface</button>');
+  } finally {
+    document.body.inert = false;
+  }
+}, {once:true});
+/* OT_END */</script>
 </head>
 <body>
 <nav>
-  <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
-  <a href="/hardware.html" class="active" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
-  <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
-  <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
-  <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
-  <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
+  <a href="/" title="State, START and STOP, live readings">Dashboard</a>
+  <a href="/hardware.html" class="active" title="Sensors, outputs and wiring">Hardware</a>
+  <a href="/controllers.html" title="What drives each output">Controllers</a>
+  <a href="/calibration.html" title="Match readings to the real engine">Calibration</a>
+  <a href="/sequence.html" title="Startup and shutdown steps">Sequence</a>
+  <a href="/log.html" title="Past runs, faults and graphs">Log</a>
+  <a href="/tools.html" title="Test outputs while the engine is stopped">Tools</a>
+  <a href="/system.html" title="Wi-Fi, appearance, backup and updates">System</a>
   <span id="conn" class="conn-dot loading"></span><span id="conn-label" class="conn-label" aria-live="polite">Loading…</span>
 </nav>
 
@@ -58,55 +112,55 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 <main inert>
   <div class="page-heading">
     <div class="page-heading-main">
-      <h1 class="page-title">Hardware Configuration</h1>
-      <p class="page-subtitle">Define what is physically fitted, its wiring, interfaces, and electrical limits. Calibrate live signals on <a href="/calibration.html" style="color:var(--accent)">Calibration</a>, choose output behavior in <a href="/controllers.html" style="color:var(--accent)">Controllers</a>, and review transitions in <a href="/sequence.html" style="color:var(--accent)">Sequence</a>.</p>
+      <h1 class="page-title">Hardware</h1>
+      <span id="hw-profile-badge">—</span>
     </div>
-    <div class="page-heading-actions">
-      <span id="hw-profile-badge" style="font-size:.72rem;padding:.15rem .6rem;border-radius:4px;background:var(--surface);border:1px solid var(--border);color:var(--dim)">—</span>
-      <div style="display:flex;align-items:center;gap:.35rem;font-size:.7rem;color:var(--dim)">
-      Units:
-      <button id="unit-temp-btn" type="button" onclick="setHardwareTempUnit(tempUnit()==='C'?'F':'C')"
-        style="font-size:.7rem;padding:.15rem .55rem;border-radius:4px;border:1px solid var(--border);background:var(--surface);color:var(--dim);cursor:pointer;font-family:inherit;min-height:34px">&deg;C</button>
-      <button id="unit-press-btn" type="button" onclick="setHardwarePressUnit(pressUnit()==='bar'?'psi':'bar')"
-        style="font-size:.7rem;padding:.15rem .55rem;border-radius:4px;border:1px solid var(--border);background:var(--surface);color:var(--dim);cursor:pointer;font-family:inherit;min-height:34px">bar</button>
+    <div class="page-heading-actions hw-profile">
+      <div class="unit-controls" role="group" aria-label="Display units">
+        <span>Units</span>
+        <button id="unit-temp-btn" type="button" onclick="setHardwareTempUnit(tempUnit()==='C'?'F':'C')">°C</button>
+        <button id="unit-press-btn" type="button" onclick="setHardwarePressUnit(pressUnit()==='bar'?'psi':'bar')">bar</button>
+      </div>
+      <div class="page-jump" data-lock-keep>
+        <select id="hw-jump" aria-label="Jump to a part of Hardware" title="Go to an input, output or bus" onchange="jumpToHardware(this)"></select>
       </div>
     </div>
   </div>
-  <div id="standby-warn" class="error-banner" style="display:none">⚠ Hardware changes require STANDBY or FAULT. <a data-ot-warning-link href="/index.html" style="color:inherit">Review engine state on Dashboard &rarr;</a></div>
+  <div id="standby-warn" class="error-banner" style="display:none">Read-only while the engine is running. Stop the engine to change hardware. Fuel, idle and governor values can be tuned live on <a href="/controllers.html">Controllers</a>.</div>
   <div id="pin-conflict-banner" class="error-banner" style="display:none;margin-bottom:.75rem"></div>
 
   <!-- ── Features ─────────────────────────────────────── -->
+  <div class="hardware-pair hw-rows">
   <div class="hw-section" id="hardware-inputs-panel">
-    <div class="hw-title">Inputs</div>
-    <div class="hw-desc" style="margin-bottom:.6rem">Sensors, switches and operator inputs physically wired to this ECU.</div>
+    <div class="hw-title">Inputs<button type="button" onclick="addRegistryChannel('input')">+ Add input</button></div>
+    <div class="hw-desc" style="margin-bottom:.6rem">Sensors and switches wired to this ECU.</div>
     <div class="warning-banner" id="required-controls-note" style="margin-bottom:.65rem">
       <strong>Physical controls:</strong> assign a Stop switch before saving Hardware. Assign a Start switch if you use one. Dashboard STOP is also available.
       <a data-ot-warning-link href="#builtin-inputs" style="color:inherit">Review Start and Stop inputs &rarr;</a>
     </div>
-    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.65rem"><button type="button" onclick="addRegistryChannel('input')">+ Add input</button></div>
+
     <div id="builtin-inputs"></div>
     <div id="registry-inputs"></div>
   </div>
 
   <div class="hw-section" id="hardware-outputs-panel">
-    <div class="hw-title">Outputs</div>
-    <div class="hw-desc" style="margin-bottom:.6rem">Actuators and writable outputs. PWM and servo drivers keep proportional 0-100% demand.</div>
-    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.65rem"><button type="button" onclick="addRegistryChannel('output')">+ Add output</button></div>
+    <div class="hw-title">Outputs<button type="button" onclick="addRegistryChannel('output')">+ Add output</button></div>
+    <div class="hw-desc" style="margin-bottom:.6rem">Pumps, valves, ignition and other devices this ECU drives.</div>
+
     <div id="registry-outputs"></div>
     <div id="registry-bindings" class="registry-bindings-panel"></div>
   </div>
 
-  <div class="hw-section" id="hardware-comms-panel">
-    <div class="hw-title">Communications and indicators</div>
-    <div class="hw-desc" style="margin-bottom:.6rem">Installed external communication links and local indication devices.</div>
-    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.65rem"><button id="btn-edit-comms" type="button" onclick="toggleWorkflowEditor('comms')">Edit devices</button></div>
+  </div>
+  <div class="hw-section hw-rows" id="hardware-comms-panel">
+    <div class="hw-title">Communications and indicators<button id="btn-edit-comms" type="button" onclick="toggleWorkflowEditor('comms')">Edit devices</button></div>
+    <div class="hw-desc" style="margin-bottom:.6rem">External links and status lights.</div>
     <div id="hardware-comms-summary"></div>
   </div>
 
-  <div class="hw-section" id="hardware-buses-panel">
-    <div class="hw-title">Shared sensor buses</div>
-    <div class="hw-desc" style="margin-bottom:.6rem">I2C and SPI wiring shared by sensor and expansion cards. Open Edit buses only when fitting or changing bus devices.</div>
-    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.65rem"><button id="btn-edit-buses" type="button" onclick="toggleWorkflowEditor('buses')">Edit buses</button></div>
+  <div class="hw-section hw-rows" id="hardware-buses-panel">
+    <div class="hw-title">Shared sensor buses<button id="btn-edit-buses" type="button" onclick="toggleWorkflowEditor('buses')">Edit buses</button></div>
+    <div class="hw-desc" style="margin-bottom:.6rem">I2C and SPI wiring shared by several sensors. Change it only when fitting a bus device.</div>
     <div id="hardware-buses-summary"></div>
     <div id="hardware-buses-editor" style="display:none">
     <details class="control-setup-guide" id="supported-bus-devices" style="margin-bottom:.65rem">
@@ -172,6 +226,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   </div>
 
   <!-- ── Save bar ──────────────────────────────────────── -->
+      <p class="page-subtitle">Set up wiring here. Use <a href="/calibration.html" style="color:var(--accent)">Calibration</a> for sensors, <a href="/controllers.html" style="color:var(--accent)">Controllers</a> for control and <a href="/sequence.html" style="color:var(--accent)">Sequence</a> for startup.</p>
   <div class="save-bar">
     <button id="btn-discard" onclick="resetDefaults()" disabled>Discard</button>
     <span class="save-msg" id="save-msg" role="status">Loading hardware config…</span>

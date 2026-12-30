@@ -13,7 +13,7 @@
 <text x="170.0" y="157" class="" text-anchor="middle">N1 speed</text>
 <polyline points="310,151 360,151" class="net" stroke="#74dcb7"/>
 <rect x="30" y="190" width="280" height="52" rx="10" fill="#1c2b38" stroke="#566a7c" stroke-width="2"/>
-<text x="170.0" y="222" class="" text-anchor="middle">Main TOT</text>
+<text x="170.0" y="222" class="" text-anchor="middle">TOT</text>
 <polyline points="310,216 360,216" class="net" stroke="#74dcb7"/>
 <rect x="30" y="255" width="280" height="52" rx="10" fill="#1c2b38" stroke="#566a7c" stroke-width="2"/>
 <text x="170.0" y="287" class="" text-anchor="middle">Throttle input</text>

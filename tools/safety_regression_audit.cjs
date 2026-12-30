@@ -501,7 +501,7 @@ expect('running afterburner flame loss has an AB-only configurable delay',
   main.includes('shutting down afterburner only') &&
   configHtml.includes('Running Flame-Loss Delay'));
 expect('custom afterburner ignition requires explicit confirmation',
-  main.includes('Add ABFlameConfirm; select sensor, EGT-rise or timed assumption in Afterburner.') &&
+  main.includes('Add the afterburner flame check, then choose sensor, EGT rise or timed under Afterburner.') &&
   main.includes('[AB] Ignition sequence rejected: %s'));
 expect('afterburner checks confirmed feedback through every remaining light-up card',
   main.includes('checkABLightupFeedback();\n    g_abSequencer.tick();') &&
@@ -610,7 +610,7 @@ expect('full restore can retry a busy gate before accepting any upload data',
     const start = web.indexOf('// POST /api/ecu_config');
     const admission = web.slice(start, web.indexOf('_openConfigUpload(req, total, true)', start));
     return !admission.includes('ConfigApplyGate::busy()') &&
-      admission.includes('if (!_beginIdleMaintenanceWriteWindow())') &&
+      admission.includes('if (SessionLogger::hasPendingWrites() || !_beginIdleMaintenanceWriteWindow())') &&
       admission.includes('retry the restore shortly') && admission.includes('retryable');
   })());
 expect('Classic full restore streams the exact validated settings and borrows fixed web workspaces safely',
@@ -693,7 +693,7 @@ expect('core output-current telemetry mirrors the exact sample used by protectio
 expect('NTC divider orientation reaches the resistance calculation',
   ntc.includes('_cal.fixedPullup') && hardware.includes('hw.ntcFixedPullup'));
 expect('sequencer uses turbine startup terminology',
-  sequenceHtml.includes("label:'Set Starter'") && !sequenceHtml.includes("label:'Crank Engine'"));
+  sequenceHtml.includes("label:'Spin Up Starter'") && !sequenceHtml.includes("label:'Crank Engine'"));
 expect('ordinary Set Starter cards persist and execute a bounded per-command transition',
   sequenceRules.includes('Speed change time') &&
   sequenceRules.includes('row.transition_ms') &&
@@ -720,7 +720,7 @@ expect('sequence save drains its local status request before claiming Classic ma
   sequenceHtml.includes('OTWaitForPageTelemetryIdle') &&
   sequenceHtml.includes('Live sequence status did not become idle'));
 expect('hardware dependency warnings use the same turbine block names',
-  hardwareHtml.includes("StarterSpin:'Set Starter'") && !hardwareHtml.includes("StarterSpin:'Crank Engine'"));
+  hardwareHtml.includes("StarterSpin:'Spin Up Starter'") && !hardwareHtml.includes("StarterSpin:'Crank Engine'"));
 expect('underspeed has an independent switch and retains its reference',
   configCpp.includes('if (!isfinite(minRpm) || minRpm < 0.0f)') &&
   configHtml.includes("key:'sf_us_en'") && configCpp.includes('underspeed_enabled'));
@@ -763,11 +763,12 @@ expect('flash-backed asset responses lease LittleFS against concurrent writes',
   web.includes('class LeasedAssetResponse final : public AsyncAbstractResponse') &&
   web.includes('++s_activeAssetResponses') &&
   web.includes('if (s_activeAssetResponses) --s_activeAssetResponses') &&
-  web.includes('new (std::nothrow) LeasedAssetResponse(source, path, contentType)') &&
-  web.includes("File source = LittleFS.open(path, \"r\")") &&
+  web.includes('new (std::nothrow) LeasedAssetResponse(path, contentType)') &&
+  web.includes('File file = LittleFS.open(path, "r");') &&
+  web.includes('_source = _openAsset(_path);') &&
   web.includes('~LeasedAssetResponse() override { _releaseSource(); }') &&
   web.includes('if (_source.position() == _contentLength) _releaseSource();') &&
-  web.includes('return !_leaseHeld || (bool)_source;') &&
+  web.includes('bool _sourceValid() const override { return _valid; }') &&
   web.includes('_releaseAssetResponseLease();') &&
   web.includes('s_storageWriteActive = true') &&
   backgroundStorage.includes('_endStorageWriteWindow();'));
@@ -831,11 +832,40 @@ expect('fixed-length streams drain their final pending chunk before graceful clo
   pioHook.includes('patch_async_webserver_final_stream_flush') &&
   pioHook.includes('Do not enter RESPONSE_END here') &&
   pioHook.includes('next ACK drains'));
+expect('page streaming keeps two segments in flight, or one while the engine is active or heap is short',
+  pioHook.includes('patch_async_webserver_paced_streaming(env)') &&
+  pioHook.includes('size_t const unacked = _in_flight + payloadlen;') &&
+  pioHook.includes('unacked >= 2 * ASYNC_RESPONCE_BUFF_SIZE') &&
+  pioHook.includes('(unacked >= ASYNC_RESPONCE_BUFF_SIZE && openTurbinePacePages())') &&
+  web.includes('if (!_isStandbyLike(EngineData::instance().mode)) return true;') &&
+  web.includes('return freeHeap < 16384 || (freeHeap < 24576 && _activeAssetResponses() > 2);'));
+expect('a Classic short of network memory frees it without allocating',
+  (() => { const r = web.slice(web.indexOf('static void _closeQuietestHttpConnection('), web.indexOf('void WebServer::tick() {'));
+    return r.includes('LOCK_TCPIP_CORE();') && r.includes('UNLOCK_TCPIP_CORE();') && r.includes('tcp_abort(quietest);') &&
+      r.includes('_maintenanceUploadInProgress() || ConfigApplyGate::busy()') && r.includes('_lendIdleWebRx();') &&
+      !/malloc|new |String/.test(r); })() &&
+  web.includes('_rescueNetworkMemory(millis());') &&
+  web.includes('if (s_openAssetFiles == 0) return true;') && web.includes('if (!_assetTurnAvailable()) return RESPONSE_TRY_AGAIN;') &&
+  pioHook.includes('A poll without new data must not count as a transmission'));
+expect('a connection that ends while memory is short always releases its request',
+  pioHook.includes('patch_asynctcp_keep_final_events(env)') &&
+  pioHook.includes('client->_reserved_error') &&
+  pioHook.includes('patch_async_webserver_finished_timeout(env)') &&
+  pioHook.includes('CONFIG_LWIP_TCP_SND_BUF_DEFAULT - lwip_space') &&
+  web.includes('minimumData = 10240, minimumDataBlock = 3072;'));
+expect('a large current hardware section never blocks replacing it',
+  !web.includes('Current hardware section is too large to stage safely') &&
+  web.includes('const bool restored = rollbackReady && HardwareConfig::fromJson('));
+expect('counting used flash never holds the START gate',
+  web.indexOf('LittleFS.usedBytes()') > web.indexOf('Config::flushPendingRuntimeStats();') &&
+  !web.slice(web.indexOf('ConfigApplyGate::tryBeginBackgroundStorage()'), web.indexOf('LittleFS.usedBytes()')).includes('refreshFsStats') &&
+  /ConfigApplyGate::release\(\);\n    \}\n    \/\/ Counting used blocks/.test(web));
 expect('HTTP accept rejects low-memory requests without throwing through firmware',
   pioHook.includes('new (std::nothrow) AsyncWebServerRequest') &&
   pioHook.includes('#include <new>') &&
-  pioHook.includes('ESP.getFreeHeap() < 16384') &&
-  pioHook.includes('ESP.getMaxAllocHeap() < 4096'));
+  pioHook.includes('if (heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 3072 ||') &&
+  pioHook.includes('heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 768) {') &&
+  pioHook.includes('minimumHeap = 3072, minimumBlock = 768;'));
 expect('top-level HTTP response allocation fails closed instead of terminating on fragmented heap',
   pioHook.includes('patch_async_webserver_responses') &&
   pioHook.includes('new (std::nothrow) AsyncBasicResponse'));
@@ -1037,6 +1067,12 @@ expect('configuration warnings describe actual startup and cooldown ordering',
   configHtml.includes('Number(loop.low_pressure_response ?? 2)>0') &&
   configHtml.includes("hasStartupWarningStep('StarterSpin') && hasStartupWarningStep('Spool')") &&
   sequenceHtml.includes('Cooldown may complete immediately while the turbine is still hot'));
+expect('switching the oil pump off is never treated as an energizing command',
+  /pkt\.cmd == OTCommand::SET_THROTTLE_PCT \|\| pkt\.cmd == OTCommand::SET_OIL_PCT\)/.test(read('src/main.cpp')) &&
+  !/case OTCommand::SET_OIL_PCT:\s*case OTCommand::(?:SET_THROTTLE_PCT|FUEL_PRIME):\s*(?:case OTCommand::\w+:\s*)*return true/.test(read('src/main.cpp')) &&
+  /case OTCommand::SET_OIL_PCT:\s*case OTCommand::SET_THROTTLE_PCT:\s*return \(pkt\.fParam/.test(read('src/system/web/WebServer.cpp')));
+expect('output commands are refused, not silently dropped, while the ECU is saving',
+  /energizing && _isStandbyLike\(ed\.mode\) && ConfigApplyGate::busy\(\)\)\s*return "ECU is saving\./.test(read('src/system/web/WebServer.cpp')));
 expect('custom controllers disclose single ownership and safety authority',
   configHtml.includes('Only one active controller per output') &&
   configHtml.includes('It is always released in FAULT, and STOP/shutdown safety remains authoritative'));
@@ -1059,9 +1095,9 @@ expect('normal-shutdown rules are threshold-only, omit idle modes, and call the 
   configCpp.includes('return HardwareConfig::outputActuatorForId(id)') && hwConfig.includes('case 13: return "request_shutdown"') &&
   configCpp.includes('(rule["mode_mask"].as<uint8_t>() & ~0x06u) != 0') &&
   rulesEngine.includes('case REQUEST_SHUTDOWN:') &&
-  rulesEngine.includes('if (dem >= 0.5f && _shutdownCb) _shutdownCb();'));
+  rulesEngine.includes('if (dem >= 0.5f && _shutdownCb) _shutdownCb(ruleName);'));
 expect('built-in auxiliary requests remain authoritative beside optional user controllers',
-  configHtml.includes('Built-in turbine subsystems') &&
+  configHtml.includes('Engine functions') &&
   configHtml.includes('They do not prevent a separate normal output controller') &&
   rulesEngine.includes('_usesAdditiveSubsystemAuthority') &&
   rulesEngine.includes('demand = max(demand, baseDemand)'));
@@ -1069,10 +1105,10 @@ expect('starter-enable output resolves as a supported custom on-off target',
   hwConfig.includes('starter_enable_main') && configCpp.includes('return HardwareConfig::outputActuatorForId(id)') &&
   configCpp.includes('case 6:  return HardwareConfig::hasStarterEn'));
 expect('oil-loop editor separates binary and proportional hardware semantics',
-  hardwareHtml.includes('On/off oil-pressure control') &&
-  hardwareHtml.includes('Minimum pump output (%)') &&
-  hardwareHtml.includes('Effective core-fuel demand') &&
-  hardwareHtml.includes('N1 shaft speed') && hardwareHtml.includes('N2 shaft speed'));
+  configHtml.includes("binary?'On/off pressure regulation':'Variable pressure regulation'") &&
+  configHtml.includes("binary?'':number('min_demand','Minimum pump command'") &&
+  configHtml.includes('>Main fuel demand</option>') &&
+  configHtml.includes('(N1 speed)</option>') && configHtml.includes('(N2 speed)</option>'));
 expect('multiple oil systems use explicit pressure and pump bindings',
   channelRegistry.includes('strcmp(purpose, "oil_pressure") && isCoreManagedInputPurpose') &&
   channelRegistry.includes('if (d == Output) return false;') &&
@@ -1106,8 +1142,47 @@ expect('FinalStop waits for every selected fitted shaft or the configured timeou
 expect('Developer Mode keeps the full config locked and opens only the RUNNING PATCH window',
   configCpp.includes('return active;') &&
   web.includes('liveWindowBeforeGate') && web.includes('liveWindowAfterGate') &&
-  web.includes('patchEdBeforeGate.mode == SysMode::RUNNING && patchEdBeforeGate.devMode') &&
-  web.includes('!EngineData::instance().devMode ||'));
+  web.includes('return ed.mode == SysMode::RUNNING && (ed.devMode || ed.liveTuning);') &&
+  web.includes('_liveTuningOpen(patchEdBeforeGate)') && web.includes('_liveTuningOpen(patchEdAfterGate)') &&
+  web.includes('(!_liveTuningOpen(EngineData::instance()) ||'));
+expect('live tuning is opened by the user for one run and never unlocks bench or safety bypass',
+  main.includes('ed.liveTuning = ed.mode == SysMode::RUNNING && pkt.iParam != 0;') &&
+  /static void enterRunning\(\) \{[\s\S]{0,300}ed\.liveTuning\s*=\s*false;/.test(main) &&
+  (main.match(/liveTuning/g) || []).length === 2);
+const liveValues = read('src/system/LiveValues.cpp');
+{
+  // The simulator must offer status fields only where the firmware has them.
+  const web = read('src/system/web/WebServer.cpp'), mock = read('tools/ui_mock_server.mjs');
+  const from = (text, start, end) => text.slice(text.indexOf(start), text.indexOf(end, text.indexOf(start)));
+  const real = from(web, '_server.on("/api/status"', 'req->send(resp)');
+  const keys = [...from(mock, "url.pathname === '/api/status'", '});').matchAll(/\b([a-z_]+): /g)].map(match => match[1]);
+  expect('simulated status fields exist in the firmware', keys.length > 3 && keys.every(key => key === 'ok' || real.includes(`\\"${key}\\"`)));
+  expect('each boot starts a different block of Wi-Fi addresses',
+    web.includes('(EngineData::instance().bootCount % 22) * 11') && web.includes('IPAddress(192, 168, 4, firstLease)'));
+}
+expect('live controller numbers are checked completely before any of them is applied',
+  liveValues.includes('const char* refused = walk(live, false);') &&
+  liveValues.includes('return !refused && commit ? walk(live, true) : refused;') &&
+  configSerialize.includes('if (LiveValues::apply(values, false)) return false;'));
+expect('live tuning cannot reverse a controller or change one that stops the engine',
+  liveValues.includes('active->actuator == RulesEngine::REQUEST_SHUTDOWN || active->actuator == RulesEngine::REQUEST_FAULT') &&
+  ['inputMin, next.inputMax', 'targetInputMin, next.targetInputMax', 'targetLow, next.targetHigh', 'outputMin, next.outputMax']
+    .every(ends => liveValues.includes('next.' + ends)));
+expect('a live oil target stays above the low-pressure limit',
+  liveValues.includes('next.targetCentiBar <= next.lowPressureCentiBar') &&
+  liveValues.includes('next.targetHighCentiBar <= next.lowPressureCentiBar'));
+expect('a fuel ceiling cannot change in Reduced-Power Mode while the engine runs',
+  web.includes('if (activePatch && EngineData::instance().limpMode &&') &&
+  web.includes(`(!patch["throttle"]["idle_max_pct"].isNull() || !patch["limp_mode"].isNull())`));
+expect('live calibration refuses every sensor that the engine control uses',
+  liveValues.includes('if (const char* blocked = LiveValues::calibrationBlocked(*found)) return blocked;') &&
+  ['torqueForProtectionOrControl()', 'p1ForProtectionOrControl()', 'p2ForProtectionOrControl()', 'safetyFuelPressLow',
+    'c.currentMaxAmps > 0.0f', 'registry.ownsCoreOutput(c)', 'uses(rule.sensor)', 'uses(rule.targetSensor)', 'uses(block.sensor)']
+    .every(use => liveValues.includes(use)) &&
+  !/"(oil_pressure|n1_speed|n2_speed|tot|tit|flame|throttle|idle|battery_voltage|oil_temperature)"/.test(liveValues));
+expect('live values never write flash while the engine runs',
+  !/LittleFS|save\(|persist/.test(liveValues.replaceAll('requestSave(', '')) &&
+  configCpp.includes('bool ok = save(s_saveHardware);'));
 expect('active Developer Mode accepts only narrow atomic controller tuning',
   web.includes('_runtimeTuningPatchAllowed') &&
   web.includes('only fields marked Applies live may be changed') &&
@@ -1130,8 +1205,9 @@ expect('boot settings load applies the filtered tree without a duplicate JSON ar
 expect('thermistor calibration explains the configured divider orientation',
   calibrationHtml.includes('ntc-divider-note') && calibrationHtml.includes('ntc_pullup: registryOil.ntc_pullup'));
 expect('reduced-power cap discloses automatic safety-feedback activation',
-  configHtml.includes('automatically because feedback used by an enabled protection/controller becomes unhealthy') &&
-  toolsHtml.includes('feedback required by an enabled safety protection or shaft controller is lost'));
+  configHtml.includes('by the ECU after it loses a sensor that an enabled protection or controller needs') &&
+  configHtml.includes('A high value also allows high fuel with that sensor lost') &&
+  toolsHtml.includes('turns this on by itself if it loses a sensor that an enabled protection or shaft controller needs'));
 expect('afterburner-only save warnings require fitted afterburner hardware',
   configHtml.includes("hasActualAfterburnerHardware() &&") &&
   configHtml.includes("Number(gv(cfg, 'afterburner', 'flame_mode')) === 2"));
@@ -1154,9 +1230,9 @@ expect('TX and Classic RX are reserved before Wi-Fi; S3 RX is allocated only for
   web.includes('using WebRxBuffer = char[16384]') &&
   web.includes('using WebTxBuffer = char[16384]') &&
   web.includes('using WebTxBuffer = char[12288]') &&
-  (web.match(/heap_caps_malloc\(sizeof\(WebRxBuffer\)/g) || []).length === 2 &&
+  web.includes('static WebRxBuffer* _allocateWebRxStorage(size_t bytes = sizeof(WebRxBuffer))') &&
+  !web.includes('heap_caps_malloc(sizeof(WebRxBuffer)') &&
   web.includes('class ClassicRxWorkspaceLoan') &&
-  web.includes('static WebRxBuffer* _allocateWebRxStorage()') &&
   web.includes('g_webRxStorage = _allocateWebRxStorage()') &&
   web.includes('#if !defined(OT_PLATFORM_ESP32S3)\n    g_webRxStorage = _allocateWebRxStorage();\n#endif') &&
   web.includes('if (!g_webTxStorage\n#if !defined(OT_PLATFORM_ESP32S3)\n        || !g_webRxStorage') &&
@@ -1304,14 +1380,16 @@ expect('oil calibration owns a bounded output independent of the manual oil comm
   !calibrationHtml.includes("cmd:'SET_OIL_PCT'") &&
   calibrationHtml.includes('if (!_oilDutyPending) send()'));
 expect('paired input-card calibration and settings are committed together',
-  calibrationHtml.includes("OTSaveHardwarePatch(hardwarePatch, 'calibration', configPatch, expectedEcu, expectedBoot)") &&
+  calibrationHtml.includes("saveChannelCalibration(hardwarePatch, 'calibration', configPatch, expectedEcu, expectedBoot)") &&
   web.includes('Config::saveStagedJsonCandidate(stagedSettingsLen, true)') &&
   web.includes('combined settings validation rollback'));
 expect('calibration writes require the ECU whose setup was loaded',
   calibrationHtml.includes('hardware.ecu !== settings.ecu') &&
   calibrationHtml.includes('calibrationEcuChanged = true;') &&
   calibrationHtml.includes('OTSaveConfigPatch(patch, expectedEcu, expectedBoot)') &&
-  calibrationHtml.includes("OTSaveHardwarePatch(patch, '', null, expectedEcu, expectedBoot)") &&
+  calibrationHtml.includes("saveChannelCalibration(patch, '', null, expectedEcu, expectedBoot)") &&
+  calibrationHtml.includes('OTSaveHardwarePatch(patch, source, settings, ecu, boot)') &&
+  calibrationHtml.includes('OTSaveConfigPatch({live:{calibration}}, ecu, boot)') &&
   ['/api/config", HTTP_PATCH', '/api/hardware", HTTP_PATCH', '/api/ecu_config", HTTP_POST'].every(route => {
     const handler = web.indexOf(route);
     return handler >= 0 && web.slice(handler, handler + 450).includes('if (_rejectWrongConfigEcu(req, index)) return;');
@@ -1693,15 +1771,56 @@ expect('abandoned large read responses cannot strand same-tab page navigation',
   web.includes('A new same-tab read must supersede that response') &&
   web.includes('const bool uploadInProgress = g_webRxOwner && !g_webRxResponseLease &&') &&
   web.includes('g_webRxOwner = req;'));
+expect('captive DNS answers on the network task and can never block it',
+  !/#include <(DNSServer|AsyncUDP)\.h>/.test(web) && web.includes('CaptiveDns::start(activeIp)') &&
+  !/xQueue|xSemaphore|malloc\(|portMAX_DELAY/.test(fs.readFileSync(path.join(root, 'src/system/web/CaptiveDns.cpp'), 'utf8')));
+const keptHeaders = read('tools/pio_s3_dynconfig.py').split('retain_needed = """')[1].split('"""')[0];
+expect('every request header that the firmware reads survives the header filter',
+  [...web.matchAll(/(?:hasHeader|req->header|getHeader)\("([^"]+)"/g)].every(([, name]) => keptHeaders.includes(`"${name}"`)));
+expect('the iPhone sign-in window gets the portal page, only its background check gets Success',
+  web.includes("if (!isAppleProbe(req)) s_portalSeen =") && web.includes('shift < 32 && isAppleProbe(req)') &&
+  read('src/system/web/PortalPage.h').length < 4096);
+const transmitGuard = read('src/system/web/ApTransmitGuard.cpp');
+expect('a Wi-Fi driver that stops sending is restarted alone, never together with the ECU',
+  web.includes('if (!_hwRebootPending) ApTransmitGuard::tick(millis());') &&
+  transmitGuard.includes('esp_wifi_stop()') && transmitGuard.includes('esp_wifi_start()') &&
+  !/esp_restart|ESP\.restart|_scheduleRestart/.test(transmitGuard) &&
+  read('platformio.ini').includes('-Wl,--wrap=esp_wifi_init') &&
+  transmitGuard.includes('bounded.dynamic_tx_buf_num = 16'));
 expect('session logging keeps usable target-aware filesystem headroom',
   sessionLogger.includes('LittleFS.totalBytes() / 8U') &&
   sessionLogger.includes('SESSION_MIN_RESERVE_BYTES = 32 * 1024') &&
   sessionLogger.includes('SESSION_MAX_RESERVE_BYTES = 150 * 1024') &&
-  sessionLogger.includes('SESSION_MAX_RESERVE_BYTES = 64 * 1024') &&
+  sessionLogger.includes('SESSION_MAX_RESERVE_BYTES = EventLogSpace::SAVE_HEADROOM_BYTES + 4 * 1024') &&
+  /if \(_freeCheckDue \|\| nowMs - _lastFreeCheckMs >= SESSION_FREE_CHECK_MS\)[\s\S]*?_evictOldSessions\(\);[\s\S]*?_lastFreeCheckMs = millis\(\);\s*}\s*if \(_lowSpaceDropActive\)/.test(sessionLogger) &&
   flightRecorder.includes('millis() - lastFailedDrainMs < 5000U') &&
   sessionLogger.includes('return min(SESSION_MAX_RESERVE_BYTES') &&
-  flightRecorder.includes('const size_t reserveBytes = SessionLogger::reserveBytes();') &&
-  flightRecorder.includes('freeBytes < reserveBytes + RING_SLOT_LEN'));
+  flightRecorder.includes('const size_t reserveBytes = EventLogSpace::eventReserve(SessionLogger::reserveBytes(), limitBytes);') &&
+  flightRecorder.includes('EventLogSpace::canAppend(freeBytes, reserveBytes, logBytes, RING_SLOT_LEN)') &&
+  flightRecorder.includes('EventLogSpace::shouldCompact('));
+expect('a lost Classic transfer buffer never blocks ordinary saves until a restart',
+  web.includes('candidateCapacity = max(needed, size_t(1024));') &&
+  web.includes('if (g_webRxLen + len < g_webRxCapacity)') &&
+  web.includes('if (g_webRxCapacity < sizeof(WebRxBuffer))') &&
+  /!_maintenanceUploadInProgress\(\) &&\s*!ConfigApplyGate::busy\(\)\) \{\s*lastRxRestore = now;\s*if \(_activeAssetResponses\(\) == 0\) _restoreIdleWebRx\(\);/.test(web) &&
+  !web.includes('ECU needs more free memory to restore this engine file') &&
+  !web.includes('web RX workspace recovery'));
+expect('a Classic settings save builds the merge in its own workspace and never saves a partial one',
+  (() => { const h = web.slice(web.indexOf('_server.on("/api/config", HTTP_PATCH'), web.indexOf('_server.on("/api/theme"'));
+    const merge = h.indexOf('_mergeJsonObject(');
+    return h.includes('JsonWorkspaceAllocator settingsWorkspace(g_webTxBuf, sizeof(g_webTxBuf)') &&
+      h.includes('_freeDataHeap() >= bytes + 6144') && !h.includes('serializeJson(patch, g_webTxBuf') &&
+      h.indexOf('if (current.overflowed()) {', merge) > merge &&
+      h.indexOf('if (current.overflowed()) {', merge) < h.indexOf('Config::validateJson(current)'); })() &&
+  web.includes('if (ConfigApplyGate::busy()) return false;'));
+expect('data-memory limits do not count Classic instruction RAM',
+  web.includes('_freeDataHeap() < minimumData || _largestDataBlock() < minimumDataBlock') &&
+  !/if \(ESP\.getFreeHeap\(\) < (8192|16384|24576)/.test(web) &&
+  configCpp.includes('heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 4096'));
+expect('commands never wait for the transfer buffer that a save borrows',
+  (() => { const h = web.slice(web.indexOf('_server.on("/api/command", HTTP_POST'), web.indexOf('_server.on("/api/session/all"'));
+    return h.includes('_collectCommandBody(req, data, len, index, total)') && !h.includes('_appendWebRx') && !h.includes('g_webRxBuf') &&
+      !h.includes('g_webTxBuf'); })());
 expect('idle event snapshots honor the disabled toggle in both STANDBY and FAULT and omit absent channels',
   flightRecorder.includes('ed.mode == SysMode::STANDBY || ed.mode == SysMode::FAULT') &&
   flightRecorder.includes('if (idleMode && !Config::logStandby) return;') &&
@@ -1832,6 +1951,13 @@ expect('operator input health uses the tested endpoint-window policy',
   hardware.includes('const bool operatorPot = ChannelRegistry::isOperatorPosition(c)') &&
   hardware.includes('OperatorAdc::healthy(raw, c.minValue, c.maxValue)') &&
   hardware.includes('OperatorAdc::position(value, ed.registryInputValue[i], ed.registryInputHealthy[i])'));
+expect('an automatic STOP repeat is marked and cannot end starter cooling in SHUTDOWN',
+  web.includes('OTCommand::STOP, 0.0f, req->hasParam("repeat")') &&
+  /ed\.mode == SysMode::SHUTDOWN\) \{\s*(?:\/\/[^\n]*\s*)*if \(pkt\.iParam\) break;\s*cutCombustionAndStarterNow\(\)/.test(main) &&
+  fs.readFileSync(path.join(root, 'data_src', 'theme.js'), 'utf8').includes("sent>1&&url==='/api/stop'?url+'?repeat=1':url"));
+expect('one rejected operator sample keeps the last good position on GPIO and I2C inputs',
+  /operatorPot && !healthy &&\s*OperatorAdc::keepLast\(ed\.registryInputHealthy\[i\], now, ed\.registryInputSampleMs\[i\]\)\) continue;/.test(hardware) &&
+  fs.readFileSync(path.join(root, 'src/hal/i2c/I2CDeviceManager.h'), 'utf8').includes('!OperatorAdc::keepLast(_valid[i], millis(), _sampleMs[i])'));
 expect('low-temperature ADC smoothing uses valid sample history and leaves raw counts available',
   hardware.includes('if (ChannelRegistry::isSlowAnalogTemperature(c))') &&
   hardware.includes('else if (g_registryInputFlags[i] & REG_INPUT_SLOW_ANALOG_TEMPERATURE)') &&

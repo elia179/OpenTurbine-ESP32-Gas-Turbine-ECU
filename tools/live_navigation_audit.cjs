@@ -19,7 +19,7 @@ function installedBrowser() {
   const screenshotDir = process.argv[4] || path.join(os.tmpdir(), 'openturbine-live-audit');
   fs.mkdirSync(screenshotDir, { recursive: true });
   const dwellMs = Number(process.argv[5] || 1000);
-  const pages = ['/', '/hardware.html', '/controllers.html', '/system.html', '/calibration.html', '/sequence.html', '/log.html', '/tools.html'];
+  const pages = ['/', '/hardware.html', '/controllers.html', '/safety.html', '/system.html', '/calibration.html', '/sequence.html', '/log.html', '/tools.html'];
   const failures = [];
   const recoveredApiFailures = [];
   const browser = await chromium.launch({ headless: true, ...(installedBrowser() ? { executablePath: installedBrowser() } : {}) });
@@ -49,6 +49,7 @@ function installedBrowser() {
     const target = new URL(url);
     if (page.url().startsWith(base)) {
       const link = page.locator(`nav a[href="${target.pathname}"]`).first();
+      if (!await link.isVisible() && await page.locator('.ot-more').isVisible()) await page.locator('.ot-more').click();
       if (await link.count()) {
         const [response] = await Promise.all([
           page.waitForNavigation(options),
@@ -182,6 +183,9 @@ function installedBrowser() {
   await page.screenshot({ path: path.join(screenshotDir, 'dashboard-compact-inputs.png'), fullPage: true });
 
   await navigate(`${base}/controllers.html`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#controller-overview');
+  await page.screenshot({path:path.join(screenshotDir,'controllers-mobile.png'),fullPage:true});
+  await navigate(`${base}/safety.html`, {waitUntil:'domcontentloaded'});
   await page.waitForSelector('#cf-sf_p1t', { state: 'attached' });
   await page.evaluate(() => {
     document.querySelectorAll('.config-group').forEach(group => { group.open = true; });
@@ -194,7 +198,7 @@ function installedBrowser() {
   for (const key of ['pb_p1s', 'pb_p1h', 'pb_p2s', 'pb_p2h']) {
     assert.match(await page.locator(`#cf-${key}`).evaluate(el => el.closest('.cfg-field').querySelector('.cfg-label').textContent), /bar|PSI|kPa/);
   }
-  await page.screenshot({ path: path.join(screenshotDir, 'controllers-mobile.png'), fullPage: true });
+  await page.screenshot({ path: path.join(screenshotDir, 'safety-mobile.png'), fullPage: true });
 
   await navigate(`${base}/log.html`, { waitUntil: 'domcontentloaded' });
   await page.locator('#tab-session').click();

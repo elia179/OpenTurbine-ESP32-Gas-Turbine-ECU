@@ -8,7 +8,9 @@ on:
       - docs/**
       - README.md
       - data_src/config.html
-      - data_src/pages/config-schema.js
+      - data_src/pages/**
+      - data_src/*.js
+      - data_src/*.css
       - tools/generate_documentation_index.py
       - tools/generate_site_config_reference.cjs
       - tools/validate_public_content.py
@@ -17,6 +19,7 @@ on:
       - tools/capture_guided_build_screenshots.cjs
       - tools/guided_build_fixture.cjs
       - tools/audit_guided_recipes.cjs
+      - package-lock.json
       - .github/workflows/pages.yml
   pull_request:
     paths:
@@ -24,7 +27,9 @@ on:
       - docs/**
       - README.md
       - data_src/config.html
-      - data_src/pages/config-schema.js
+      - data_src/pages/**
+      - data_src/*.js
+      - data_src/*.css
       - tools/generate_documentation_index.py
       - tools/generate_site_config_reference.cjs
       - tools/validate_public_content.py
@@ -33,6 +38,7 @@ on:
       - tools/capture_guided_build_screenshots.cjs
       - tools/guided_build_fixture.cjs
       - tools/audit_guided_recipes.cjs
+      - package-lock.json
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -41,12 +47,15 @@ permissions:
   pages: write
   id-token: write
 
+# A pull request must never cancel the public site while it is being deployed.
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: pages-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    name: Build and check the public site
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -97,6 +106,8 @@ jobs:
         with:
           path: ./_site
   deploy:
+    name: Publish the public site
+    timeout-minutes: 15
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     environment:
       name: github-pages

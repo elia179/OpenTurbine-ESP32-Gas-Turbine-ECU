@@ -5,42 +5,98 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101012">
 <title>OpenTurbine — Calibration</title>
-<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}</style>
+<style data-ot-loading>
+html { background:#101012; color:#f5f5f7 }
+html[data-theme=ember] { background:#14100e }
+html[data-theme=slate] { background:#0e1519 }
+html[data-theme=midnight] { background:#0d1020 }
+html[data-theme=contrast] { background:#000 }
+html[data-theme=daylight] { background:#f4f3f0; color:#1b1917 }
+html:not(.ot-theme-ready) body { visibility:hidden }
+html:not(.ot-theme-ready)::before {
+  content:"Loading…";
+  position:fixed;
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  font:600 .94rem system-ui,sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.ot-theme-ready)::before { animation:otLoading 1s ease-in-out infinite alternate }
+  @keyframes otLoading { to { opacity:.55 } }
+}
+@media (scripting:none) { html:not(.ot-theme-ready)::before { content:"Enable JavaScript to use the ECU interface." } }
+</style>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
+/* OT_BOOT */
+// Inlined by build_web_sources.py. Keep the first request behind the HTML
+// transfer, including when a browser preloads ordinary script tags.
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.inert = true;
+  window.OTReadAsset = async url => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 450));
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(8000)});
+        if (response.ok) {
+          const text = await response.text();
+          if (text) return text;
+        }
+      } catch {}
+    }
+    throw Error(url);
+  };
+  try {
+    const s = document.createElement('script');
+    s.setAttribute('data-ot-version','20261127a');
+    s.setAttribute('data-ot-app','true');
+    s.text = await OTReadAsset('/theme.js?v=20261127a');
+    document.head.appendChild(s);
+    if (!window.OTBoot) throw Error('Theme unavailable');
+    await OTBoot;
+  } catch {
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.replaceChildren(document.querySelector('nav'));
+    document.body.insertAdjacentHTML('beforeend', '<p role="alert">Could not load the ECU interface. Check the connection.</p><button onclick="location.reload()">Reload interface</button>');
+  } finally {
+    document.body.inert = false;
+  }
+}, {once:true});
+/* OT_END */</script>
 </head>
 <body>
 <nav>
-  <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
-  <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
-  <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" class="active" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
-  <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
-  <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
-  <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
+  <a href="/" title="State, START and STOP, live readings">Dashboard</a>
+  <a href="/hardware.html" title="Sensors, outputs and wiring">Hardware</a>
+  <a href="/controllers.html" title="What drives each output">Controllers</a>
+  <a href="/calibration.html" class="active" title="Match readings to the real engine">Calibration</a>
+  <a href="/sequence.html" title="Startup and shutdown steps">Sequence</a>
+  <a href="/log.html" title="Past runs, faults and graphs">Log</a>
+  <a href="/tools.html" title="Test outputs while the engine is stopped">Tools</a>
+  <a href="/system.html" title="Wi-Fi, appearance, backup and updates">System</a>
   <span id="conn" class="conn-dot loading"></span><span id="conn-label" class="conn-label" aria-live="polite">Loading…</span>
 </nav>
 <main>
   <div class="cfg-workspace-card calibration-workspace">
     <div class="calibration-workspace-head">
       <h1 class="cfg-workspace-title">Calibration</h1>
+      <span id="calibration-jump-count"></span>
       <div class="unit-controls" role="group" aria-label="Display units">
         <span>Units</span>
         <button id="unit-temp-btn" type="button" onclick="changeCalibrationUnits('temperature')">°C</button>
         <button id="unit-press-btn" type="button" onclick="changeCalibrationUnits('pressure')">bar</button>
       </div>
     </div>
-    <div id="calibration-jump-wrap" class="calibration-jump" hidden>
+    <div id="calibration-jump-wrap" class="page-jump" hidden>
       <select id="calibration-jump" aria-label="Jump to calibration" title="Jump to a fitted sensor or actuator" onchange="jumpToCalibration(this.value)">
         <option value="">Jump to calibration…</option>
       </select>
-      <span id="calibration-jump-count"></span>
+      <button type="button" onclick="document.querySelectorAll('.cal-folded').forEach(row=>foldCalibration(row,false))">Expand all</button>
     </div>
     <p id="calibration-empty" hidden>No calibration is available for the saved setup. <a href="/hardware.html">Review fitted hardware</a>.</p>
-    <small id="calibration-save-note" hidden>Save each calibration in its card. Some calibrations require an ECU restart.</small>
+    <small id="calibration-save-note" hidden>Save per card. Some changes restart the ECU.</small>
   </div>
 
+  <div id="calibration-active-note" class="error-banner" style="display:none"><span></span> <button type="button" onclick="OTToggleLiveTuning(!live.live_tuning)"></button></div>
   <div class="sensor-row" id="thrust-cal-row" style="display:none">
     <div class="sensor-name"><span id="thrust-h-cal" class="dot"></span> Thrust</div>
     <div class="sensor-vals">
@@ -52,14 +108,14 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 
   <!-- Minimum reliable main-fuel-metering output calibration -->
   <div class="sensor-row" id="fuelpump-min-cal-row" style="display:none">
-    <div class="sensor-name">Minimum Reliable Fuel-Metering Output</div>
+    <div class="sensor-name">Main fuel</div>
     <div class="wizard" id="fuelpump-min-tools">
       <div class="wizard-title">Find the lowest output that meters fuel reliably</div>
       <div class="wizard-steps">
         ⚠ In STANDBY with ignition disabled, route fuel safely back to the tank or use a dry line. Click <b>Start sweep</b>; output rises by 0.25% every 0.25 seconds. As soon as the pump turns or the valve begins metering repeatably, click <b>Metering started — stop</b>. Fine-adjust if needed, run the three-cycle restart test, then save the lowest repeatable value. Leave 0% when the metering device does not need a nonzero starting output.
       </div>
       <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.5rem 0">
-        <span style="font-size:.78rem;color:var(--dim)">Metering %</span>
+        <span style="font-size:.8rem;color:var(--dim)">Metering %</span>
         <input type="range" id="fp-min-slider" min="0" max="40" step="0.25" value="0" style="flex:1;min-width:120px" oninput="fpMinSlide()">
         <span class="sv-val" id="fp-min-live" style="min-width:3.2rem">0.0%</span>
         <button id="btn-fp-sweep" onclick="fpMinSweepStart()">Start 1%/s sweep</button>
@@ -68,9 +124,9 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.4rem">
         <button onclick="fpMinTest()" id="btn-fp-test">Test restart</button>
         <button onclick="fpMinSave()" id="btn-fp-min-save">Save this % as minimum</button>
-        <span style="font-size:.75rem;color:var(--dim)">Saved minimum: <span id="fp-min-saved">—</span>%</span>
+        <span style="font-size:.8rem;color:var(--dim)">Saved minimum: <span id="fp-min-saved">—</span>%</span>
       </div>
-      <div id="fp-min-status" style="font-size:.75rem;color:var(--yellow);min-height:1rem"></div>
+      <div id="fp-min-status" style="font-size:.8rem;color:var(--yellow);min-height:1rem"></div>
       <div id="fp-min-restart-note" class="cfg-desc" hidden>Saving a different minimum will restart the ECU.</div>
     </div>
   </div>
@@ -79,29 +135,22 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <div class="sensor-row" id="oil-press-cal-row" style="display:none">
     <div class="sensor-name"><span id="oil-h-cal" class="dot"></span> Oil Pressure</div>
     <div class="sensor-vals">
-        <div class="sv-item"><div class="sv-label">ADC pin voltage</div><div class="sv-val" id="cal-oil-raw">—</div></div>
       <div class="sv-item"><div class="sv-label">Pressure</div><div class="sv-val" id="cal-oil">—</div></div>
-      <div class="sv-item"><div class="sv-label">Status</div><div class="sv-val" id="cal-oil-h">—</div></div>
+      <div class="sv-item"><div class="sv-label">ADC pin voltage</div><div class="sv-val" id="cal-oil-raw">—</div></div>
     </div>
-    <div class="bar-track"><div class="bar-fill" id="bar-oil" style="width:0%"></div></div>
-    <div class="bar-range"><span data-pressure-label="0">0 bar</span><span data-pressure-label="6">6 bar</span></div>
-
     <div class="wizard">
-      <div class="wizard-title">Oil Pressure Calibration</div>
-
-      <label id="oil-pump-assisted-option" hidden><input type="checkbox" id="oil-pump-assisted" onchange="oilCalibrationModeChanged()"> Also calibrate the oil pump’s minimum output</label>
-      <p id="oil-cal-mode-note" hidden>Keep this page open while running the oil pump.</p>
-      <!-- Step indicator -->
-      <div id="oil-steps" style="display:flex;gap:.4rem;align-items:center;margin-bottom:.75rem">
-        <span id="oil-step-ind-1" class="step-dot active">1</span>
-        <span id="oil-step-ind-2" class="step-dot">2</span>
-        <span id="oil-step-ind-3" class="step-dot">3</span>
-      </div>
+      <label id="oil-pump-assisted-option" class="calibration-pump-toggle" hidden><input type="checkbox" id="oil-pump-assisted" onchange="oilCalibrationModeChanged()"> Also find the oil pump’s minimum output</label>
+      <p id="oil-cal-mode-note" class="wizard-steps" hidden>Keep this page open while running the oil pump.</p>
+      <ol class="cal-progress">
+        <li id="oil-step-ind-1" class="step-dot active">Release pressure</li>
+        <li id="oil-step-ind-2" class="step-dot">Add readings</li>
+        <li id="oil-step-ind-3" class="step-dot">Check and save</li>
+      </ol>
 
       <!-- Step 1: capture the ambient reference -->
       <div id="oil-step-1">
         <div class="wizard-steps">
-          Depressurise the oil line and select the sensor’s ambient reference.
+          Release all pressure from the oil line, then capture it.
         </div>
       <div class="pressure-cal-controls">
         <label>Pressure reference
@@ -112,18 +161,18 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         </label>
         <button type="button" id="btn-oil-start" onclick="oilCalStart()">Capture ambient</button>
       </div>
-        <div id="oil-zero-status" style="font-size:.75rem;color:var(--yellow);margin-top:.4rem;display:none"></div>
+        <div id="oil-zero-status" style="font-size:.8rem;color:var(--yellow);margin-top:.4rem;display:none"></div>
       </div>
 
       <!-- Step 2: Add points at different pump speeds -->
       <div id="oil-step-2" style="display:none">
         <div id="oil-pump-cal-controls" hidden>
         <div class="wizard-steps">
-          <b>2. Find the pump minimum.</b> Start the slow sweep, then tap <b>Pump started — capture minimum</b> at the first reliable movement, sound, flow, or pressure rise. The pump stops immediately and that output becomes its minimum command.
+          <b>Find the pump minimum.</b> Start the slow sweep, then tap <b>Pump started — capture minimum</b> at the first reliable movement, sound, flow, or pressure rise. The pump stops immediately and that output becomes its minimum command.
         </div>
         <!-- Pump speed control -->
         <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.5rem 0">
-          <span style="font-size:.78rem;color:var(--dim)">Pump output: <b id="cal-oil-pct">—</b></span>
+          <span style="font-size:.8rem;color:var(--dim)">Pump output: <b id="cal-oil-pct">—</b></span>
           <label for="oil-pump-pct2">Set output (%)</label>
           <input type="number" id="oil-pump-pct2" value="0" min="0" max="100" step="0.25" style="width:80px">
           <button onclick="oilSetPump()">Set pump</button>
@@ -131,28 +180,28 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           <button id="btn-oil-sweep-stop" onclick="oilMinimumFound()" disabled>Pump started — capture minimum</button>
           <button onclick="oilCalStop()" style="color:var(--dim)">Stop pump</button>
         </div>
-        <div id="oil-min-pct-status" style="font-size:.75rem;color:var(--yellow);margin-bottom:.65rem">Minimum pump output not captured yet.</div>
+        <div id="oil-min-pct-status" style="font-size:.8rem;color:var(--yellow);margin-bottom:.65rem">Minimum pump output not captured yet.</div>
         </div>
         <div class="wizard-steps">
-          Apply a known pressure. Once stable, enter the gauge reading and capture it. Capture at least two points including ambient for a straight-line fit, or four for a curved fit.
+          Apply pressure and wait until the gauge is steady. Type what it shows and capture. One reading is enough. More readings show how straight the sensor is.
         </div>
       <div class="pressure-cal-controls">
-        <label>Reference pressure (<span data-unit="press">bar</span>)
+        <label><span>Gauge reading (<span data-unit="press">bar</span>)</span>
           <input type="number" id="oil-pval" data-pressure-entry min="0" max="10" step="any" title="Pressure measured by the reference gauge.">
         </label>
-        <button type="button" onclick="captureOilPoint()">Capture point</button>
-        <label>Fit <select id="oil-fit-mode"><option value="auto">Automatic</option><option value="linear">Straight-line sensor</option><option value="cubic">Curved sensor</option></select></label>
+        <button type="button" class="primary" onclick="captureOilPoint()">Capture reading</button>
       </div>
-        <details style="margin:.55rem 0;font-size:.75rem;color:var(--dim)"><summary style="cursor:pointer">Use the sensor datasheet instead of gauge points</summary>
-          <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.5rem">
-            <label>Sensor sensitivity at the ECU ADC pin <input id="oil-mv-bar" data-pressure-entry="inverse" type="number" min="0.1" step="0.1" style="width:6rem"> mV/<span data-unit="press">bar</span></label>
+        <details class="cal-datasheet"><summary>Datasheet or curved sensor</summary>
+          <div class="pressure-cal-controls">
+            <label><span>Sensitivity at the ADC pin (mV/<span data-unit="press">bar</span>)</span><input id="oil-mv-bar" data-pressure-entry="inverse" type="number" min="0.1" step="0.1"></label>
             <button onclick="oilUseDatasheet()">Use datasheet value</button>
+    <label>Fit <select id="oil-fit-mode"><option value="auto">Automatic</option><option value="linear">Straight-line sensor</option><option value="cubic">Curved sensor</option></select></label>
           </div>
         </details>
-        <pre id="oil-pts" style="font-size:.7rem;color:var(--dim);background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:.5rem;min-height:2.5rem">Waiting for first point…</pre>
-        <div style="display:flex;gap:.5rem;margin-top:.5rem">
-          <button id="btn-oil-to-3" onclick="oilGoStep3()" disabled>Compute Fit →</button>
-          <button type="button" onclick="clearOilPoints()">Clear reference points</button>
+        <pre id="oil-pts" class="cal-points">Waiting for first point…</pre>
+        <div class="wiz-buttons">
+          <button id="btn-oil-to-3" class="primary" onclick="oilGoStep3()" disabled>Check readings</button>
+          <button type="button" onclick="clearOilPoints()">Clear readings</button>
           <button onclick="oilCalStop();oilGoStep(1);" style="color:var(--dim)">Cancel</button>
         </div>
       </div>
@@ -161,10 +210,11 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       <div id="oil-step-3" style="display:none">
         <div class="wizard-steps" id="oil-fit-summary" style="line-height:1.7">Computing…</div>
         <div style="display:flex;gap:.5rem;margin-top:.6rem">
-          <button id="btn-oil-save" onclick="saveOilCal()">Save calibration</button>
+          <button id="btn-oil-save" class="primary" onclick="saveOilCal()">Save calibration</button>
           <button onclick="oilGoStep(2)" style="color:var(--dim)">Back</button>
         </div>
       </div>
+      <div class="cal-graph" id="oil-graph"></div>
     </div>
   </div>
 
@@ -192,7 +242,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         Only disable this if your igniter is not yet installed. “Last run average” is a low-rate reference from the previous engine run; it is not used automatically as the ignition threshold.</span>
       </div>
       <div style="display:flex;align-items:center;gap:.55rem;margin:.55rem 0;flex-wrap:wrap">
-        <label style="font-size:.75rem;color:var(--dim)">Noise capture method
+        <label style="font-size:.8rem;color:var(--dim)">Noise capture method
           <select id="flame-noise-mode">
             <option value="igniter">Fire igniter while sampling (recommended)</option>
             <option value="quiet">Keep igniter off / use external flame source</option>
@@ -205,16 +255,16 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <button id="btn-flame-clear" onclick="clearFlame()" style="color:var(--dim)">Clear</button>
       </div>
       <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:.4rem;flex-wrap:wrap">
-        <span style="font-size:.75rem;color:var(--dim)">multiplier:</span>
+        <span style="font-size:.8rem;color:var(--dim)">multiplier:</span>
         <input type="number" id="flame-multiplier" value="3" min="1" max="10" step="0.5" style="width:70px"
                oninput="recomputeFlameThreshold()">
       </div>
-      <div id="flame-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="flame-status" style="font-size:.8rem;color:var(--dim)"></div>
       <div style="margin-top:.5rem;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
-        <span style="font-size:.75rem;color:var(--dim)">Or set threshold directly:</span>
-        <label style="font-size:.75rem;color:var(--dim)"><input type="number" id="flame-thr-direct" min="0" max="3300" step="0.1" style="width:90px"
+        <span style="font-size:.8rem;color:var(--dim)">Or set threshold directly:</span>
+        <label style="font-size:.8rem;color:var(--dim)"><input type="number" id="flame-thr-direct" min="0" max="3300" step="0.1" style="width:90px"
                placeholder="0–3300"> mV</label>
-        <label style="font-size:.75rem;color:var(--dim)">hysteresis
+        <label style="font-size:.8rem;color:var(--dim)">hysteresis
           <input type="number" id="flame-hyst-direct" min="0" max="1650" step="0.1" value="52" style="width:80px"> mV
         </label>
         <select id="flame-active-high" aria-label="Main flame active state"><option value="1">Flame above threshold</option><option value="0">Flame below threshold</option></select>
@@ -244,16 +294,16 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         Tune this with the afterburner off first, then confirm that a real AB flame clears the threshold.
       </div>
       <div style="margin-top:.5rem;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
-        <span style="font-size:.75rem;color:var(--dim)">Detection threshold:</span>
-        <label style="font-size:.75rem;color:var(--dim)"><input type="number" id="ab-flame-thr-direct" min="0" max="3300" step="0.1" style="width:90px"
+        <span style="font-size:.8rem;color:var(--dim)">Detection threshold:</span>
+        <label style="font-size:.8rem;color:var(--dim)"><input type="number" id="ab-flame-thr-direct" min="0" max="3300" step="0.1" style="width:90px"
                placeholder="0–3300"> mV</label>
-        <label style="font-size:.75rem;color:var(--dim)">hysteresis
+        <label style="font-size:.8rem;color:var(--dim)">hysteresis
           <input type="number" id="ab-flame-hyst-direct" min="0" max="1650" step="0.1" value="52" style="width:80px"> mV
         </label>
         <select id="ab-flame-active-high" aria-label="Afterburner flame active state"><option value="1">Flame above threshold</option><option value="0">Flame below threshold</option></select>
         <button onclick="saveAbFlameThresholdDirect()">Set threshold</button>
       </div>
-      <div id="ab-flame-status" style="font-size:.75rem;color:var(--dim);margin-top:.4rem"></div>
+      <div id="ab-flame-status" style="font-size:.8rem;color:var(--dim);margin-top:.4rem"></div>
     </div>
     <div id="ab-flame-digital-note" class="cal-note" style="display:none">Digital AB flame input uses its direct On/Off state. Set active-high or active-low on the Hardware page; no ADC threshold is needed.</div>
   </div>
@@ -265,142 +315,10 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div id="adc-switch-cal-list"></div>
   </div>
 
-  <!-- Fuel pressure sensor -->
-  <div class="sensor-row" id="fuelpress-cal-row" style="display:none">
-    <div class="sensor-name">Fuel Pressure Sensor <span id="fuelpress-h-cal" class="dot"></span></div>
-    <div class="sensor-vals">
-        <div class="sv-item"><div class="sv-label">ADC pin voltage</div><div class="sv-val" id="cal-fuelpress-raw">—</div></div>
-      <div class="sv-item"><div class="sv-label">Pressure</div><div class="sv-val" id="cal-fuelpress">—</div></div>
-      <div class="sv-item"><div class="sv-label">Cal range</div><div class="sv-val" id="cal-fuelpress-range">—</div></div>
-    </div>
-    <div class="bar-track"><div class="bar-fill" id="bar-fuelpress" style="width:0%"></div></div>
-    <div class="bar-range"><span data-pressure-label="0">0 bar</span><span id="fuelpress-bar-max" data-pressure-label="10">10 bar</span></div>
-    <div class="wizard">
-      <div class="wizard-title">Fuel Pressure Two-Point Calibration</div>
-      <div class="wizard-steps">
-        Depressurise the line and capture ambient. Then apply a known pressure, enter the gauge reading and capture the reference.
-      </div>
-      <div class="pressure-cal-controls">
-        <label>Pressure reference
-          <select id="fuelpress-zero-reference" data-pressure-reference>
-            <option value="0">Gauge (ambient = 0 bar)</option>
-            <option value="1.01325">Absolute (ambient ≈ 1.013 bar)</option>
-          </select>
-        </label>
-        <button type="button" onclick="fpCapZero()">Capture ambient</button>
-      </div>
-      <div class="pressure-cal-controls">
-        <label>Reference pressure (<span data-unit="press">bar</span>)
-          <input type="number" id="fp-ref-bar" data-pressure-entry min="0.1" max="1000" step="any" value="3" title="Pressure measured by the reference gauge.">
-        </label>
-        <button type="button" onclick="fpCapRef()">Capture reference</button>
-      </div>
-      <div id="fp-pts-status" style="font-size:.75rem;color:var(--dim);margin-bottom:.5rem"></div>
-      <div class="wiz-buttons">
-        <button onclick="fpSaveCal()" id="btn-fp-save" disabled>Save Calibration</button>
-        <button onclick="fpClearCal()" style="color:var(--dim)">Clear</button>
-      </div>
-      <div id="fp-save-status" style="font-size:.75rem;color:var(--dim);margin-top:.4rem"></div>
-    </div>
-  </div>
-
-  <!-- P1 pressure sensor — two-point calibration -->
-  <div class="sensor-row" id="p1-cal-row" style="display:none">
-    <div class="sensor-name" id="p1-cal-name">Pressure 1 Sensor</div>
-    <div class="sensor-vals">
-      <div class="sv-item"><div class="sv-label">ADC pin voltage</div><div class="sv-val" id="cal-p1-raw">—</div></div>
-      <div class="sv-item"><div class="sv-label">Pressure</div><div class="sv-val" id="cal-p1">—</div></div>
-    </div>
-    <div class="bar-track"><div class="bar-fill" id="bar-p1" style="width:0%"></div></div>
-    <div class="bar-range"><span data-pressure-label="0">0 bar</span><span id="p1-bar-max-label" data-pressure-label="10">10 bar</span></div>
-    <div class="wizard">
-      <div class="wizard-title" id="p1-cal-wizard-title">Pressure 1 Two-Point Calibration</div>
-      <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem">
-        <button style="font-size:.72rem;padding:.25rem .6rem" onclick="p12CalMode('p1','physical')" id="p1-mode-physical" class="primary">Physical capture</button>
-        <button style="font-size:.72rem;padding:.25rem .6rem" onclick="p12CalMode('p1','factory')"  id="p1-mode-factory">Factory spec (datasheet)</button>
-      </div>
-      <div class="pressure-cal-controls">
-        <label>Pressure reference
-          <select id="p1-zero-reference" data-pressure-reference>
-            <option value="0">Gauge (ambient = 0 bar)</option>
-            <option value="1.01325">Absolute (ambient ≈ 1.013 bar)</option>
-          </select>
-        </label>
-        <button type="button" id="p1-capture-ambient" onclick="p12CaptureZero('p1')">Capture ambient</button><span class="pressure-capture-status" id="p1-zero-captured"></span>
-      </div>
-      <div id="p1-mode-physical-panel">
-        <div class="wizard-steps">Depressurise the line and capture ambient. Then apply a known pressure and capture the reference.</div>
-      <div class="pressure-cal-controls">
-        <label>Reference pressure (<span data-unit="press">bar</span>)
-          <input type="number" id="p1-ref-bar" data-pressure-entry min="0.1" max="100" step="any" title="Pressure measured by the reference gauge.">
-        </label>
-        <button type="button" onclick="p12CaptureRef('p1')">Capture reference</button><span class="pressure-capture-status" id="p1-ref-captured"></span>
-      </div>
-      </div>
-      <div id="p1-mode-factory-panel" style="display:none">
-        <p class="wizard-steps">Enter voltages at the ECU ADC pin after any divider. Native ESP32 ADC pins require a divider above 3.3 V.</p>
-        <div class="pressure-cal-controls">
-          <label>Ambient voltage (V)<input type="number" id="p1-v-zero" min="0" max="3.3" step="0.01" placeholder="0.5 V" style="width:5rem;margin:0 .3rem"></label>
-          <label>Full-scale voltage (V)<input type="number" id="p1-v-max" min="0" max="3.3" step="0.01" placeholder="3.0 V" style="width:5rem;margin:0 .3rem"></label>
-          <label>Full-scale pressure (<span data-unit="press">bar</span>)<input type="number" id="p1-v-valmax" data-pressure-entry min="0.1" max="1000" step="any" style="width:6rem"></label>
-        </div>
-      </div>
-      <div class="wiz-buttons">
-        <button class="primary" id="p1-cal-save" onclick="p12Save('p1')">Save Pressure 1 Calibration</button>
-        <button onclick="p12Clear('p1')" style="color:var(--dim)">Reset to default</button>
-      </div>
-      <div id="p1-cal-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
-    </div>
-  </div>
-
-  <!-- P2 pressure sensor — two-point calibration -->
-  <div class="sensor-row" id="p2-cal-row" style="display:none">
-    <div class="sensor-name" id="p2-cal-name">Pressure 2 Sensor</div>
-    <div class="sensor-vals">
-      <div class="sv-item"><div class="sv-label">ADC pin voltage</div><div class="sv-val" id="cal-p2-raw">—</div></div>
-      <div class="sv-item"><div class="sv-label">Pressure</div><div class="sv-val" id="cal-p2">—</div></div>
-    </div>
-    <div class="bar-track"><div class="bar-fill" id="bar-p2" style="width:0%"></div></div>
-    <div class="bar-range"><span data-pressure-label="0">0 bar</span><span id="p2-bar-max-label" data-pressure-label="10">10 bar</span></div>
-    <div class="wizard">
-      <div class="wizard-title" id="p2-cal-wizard-title">Pressure 2 Two-Point Calibration</div>
-      <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem">
-        <button style="font-size:.72rem;padding:.25rem .6rem" onclick="p12CalMode('p2','physical')" id="p2-mode-physical" class="primary">Physical capture</button>
-        <button style="font-size:.72rem;padding:.25rem .6rem" onclick="p12CalMode('p2','factory')"  id="p2-mode-factory">Factory spec (datasheet)</button>
-      </div>
-      <div class="pressure-cal-controls">
-        <label>Pressure reference
-          <select id="p2-zero-reference" data-pressure-reference>
-            <option value="0">Gauge (ambient = 0 bar)</option>
-            <option value="1.01325">Absolute (ambient ≈ 1.013 bar)</option>
-          </select>
-        </label>
-        <button type="button" id="p2-capture-ambient" onclick="p12CaptureZero('p2')">Capture ambient</button><span class="pressure-capture-status" id="p2-zero-captured"></span>
-      </div>
-      <div id="p2-mode-physical-panel">
-        <div class="wizard-steps">Depressurise the line and capture ambient. Then apply a known pressure and capture the reference.</div>
-      <div class="pressure-cal-controls">
-        <label>Reference pressure (<span data-unit="press">bar</span>)
-          <input type="number" id="p2-ref-bar" data-pressure-entry min="0.1" max="100" step="any" title="Pressure measured by the reference gauge.">
-        </label>
-        <button type="button" onclick="p12CaptureRef('p2')">Capture reference</button><span class="pressure-capture-status" id="p2-ref-captured"></span>
-      </div>
-      </div>
-      <div id="p2-mode-factory-panel" style="display:none">
-        <p class="wizard-steps">Enter voltages at the ECU ADC pin after any divider. Native ESP32 ADC pins require a divider above 3.3 V.</p>
-        <div class="pressure-cal-controls">
-          <label>Ambient voltage (V)<input type="number" id="p2-v-zero" min="0" max="3.3" step="0.01" placeholder="0.5 V" style="width:5rem;margin:0 .3rem"></label>
-          <label>Full-scale voltage (V)<input type="number" id="p2-v-max" min="0" max="3.3" step="0.01" placeholder="3.0 V" style="width:5rem;margin:0 .3rem"></label>
-          <label>Full-scale pressure (<span data-unit="press">bar</span>)<input type="number" id="p2-v-valmax" data-pressure-entry min="0.1" max="1000" step="any" style="width:6rem"></label>
-        </div>
-      </div>
-      <div class="wiz-buttons">
-        <button class="primary" id="p2-cal-save" onclick="p12Save('p2')">Save Pressure 2 Calibration</button>
-        <button onclick="p12Clear('p2')" style="color:var(--dim)">Reset to default</button>
-      </div>
-      <div id="p2-cal-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
-    </div>
-  </div>
+  <!-- Two-point sensors; twoPointCards() fills these. -->
+  <div class="sensor-row" id="fuelpress-cal-row" style="display:none"></div>
+  <div class="sensor-row" id="p1-cal-row" style="display:none"></div>
+  <div class="sensor-row" id="p2-cal-row" style="display:none"></div>
 
   <!-- Idle Input -->
   <div class="sensor-row" id="idle-cal-row" style="display:none">
@@ -420,7 +338,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <button id="btn-idle-cap-max" onclick="captureIdleMax()">Capture Max</button>
         <button onclick="saveIdle()" id="btn-idle-save" disabled>Save</button>
       </div>
-      <div id="idle-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="idle-status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
   </div>
 
@@ -441,23 +359,23 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;margin:.5rem 0">
         <div>
-          <div style="font-size:.72rem;color:var(--dim);margin-bottom:.2rem">Beta coefficient</div>
+          <div style="font-size:.8rem;color:var(--dim);margin-bottom:.2rem">Beta coefficient</div>
           <input type="number" id="ntc-beta" min="1000" max="10000" step="1" placeholder="3950">
         </div>
         <div>
-          <div style="font-size:.72rem;color:var(--dim);margin-bottom:.2rem">R₀ at 25 °C (Ω)</div>
+          <div style="font-size:.8rem;color:var(--dim);margin-bottom:.2rem">R₀ at 25 °C (Ω)</div>
           <input type="number" id="ntc-r0" min="100" max="1000000" step="100" placeholder="10000">
         </div>
         <div>
-          <div style="font-size:.72rem;color:var(--dim);margin-bottom:.2rem">Pull-up R (Ω)</div>
+          <div style="font-size:.8rem;color:var(--dim);margin-bottom:.2rem">Pull-up R (Ω)</div>
           <input type="number" id="ntc-rfixed" min="100" max="1000000" step="100" placeholder="10000">
         </div>
       </div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
         <button onclick="saveNtcCal()">Save and use datasheet values</button>
       </div>
-      <div id="ntc-active-method" style="font-size:.75rem;color:var(--dim)"></div>
-      <div id="ntc-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="ntc-active-method" style="font-size:.8rem;color:var(--dim)"></div>
+      <div id="ntc-status" style="font-size:.8rem;color:var(--dim)"></div>
       <hr style="border:0;border-top:1px solid var(--border);margin:.8rem 0">
       <div class="wizard-title">Known temperature points</div>
       <div class="wizard-steps">For an NTC divider or analog sensor, capture four steady, well-spaced temperatures across the working range. Enter each reference in the selected unit, review the points, then save.</div>
@@ -469,7 +387,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <button id="btn-ntc-use-curve" onclick="useSavedNtcCurve()" hidden>Use saved curve</button>
         <button onclick="clearOilTempKnown()">Clear points</button>
       </div>
-      <div id="oilt-known-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="oilt-known-status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
     <div class="wizard" id="oiltemp-fixed-note" style="display:none">
       <div class="wizard-title">Oil Temperature Calibration</div>
@@ -496,14 +414,14 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         3. Review the calculated divider ratio and click <b>Save</b>.
       </div>
       <div style="display:flex;align-items:center;gap:.5rem;margin:.5rem 0;flex-wrap:wrap">
-        <label for="bv-known-v" style="font-size:.72rem;color:var(--dim)">Measured voltage (V)</label>
+        <label for="bv-known-v" style="font-size:.8rem;color:var(--dim)">Measured voltage (V)</label>
         <input type="number" id="bv-known-v" min="0" max="60" step="0.001" inputmode="decimal" placeholder="12.000" style="width:6rem">
       </div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
         <button onclick="captureBattVolt()" id="btn-bv-capture">Capture &amp; Compute</button>
         <button onclick="saveBattVoltDivider()" id="btn-bv-save" disabled>Save</button>
       </div>
-      <div id="bv-status" role="status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="bv-status" role="status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
   </div>
 
@@ -530,7 +448,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <button onclick="captureTorqueZero()">Capture Zero</button>
         <button onclick="saveTorqueScale()" id="btn-torque-save">Save Scale</button>
       </div>
-      <div id="torque-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="torque-status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
     <div class="wizard" id="torque-phase-wizard" style="display:none">
       <div class="wizard-title">Shaft torsion calibration (phase difference)</div>
@@ -544,7 +462,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <button onclick="savePhaseTorqueKnown()">Capture known torque</button>
         <button id="torque-phase-pending-save" style="display:none" onclick="savePendingPhaseTorqueCalibration()">Save captured calibration in STANDBY</button>
       </div>
-      <div id="torque-phase-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="torque-phase-status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
     <div id="torque-loadcell-wizard"></div>
   </div>
@@ -559,157 +477,23 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <div class="bar-track"><div class="bar-fill" id="bar-th" style="width:0%"></div></div>
     <div class="bar-range"><span id="th-lo">—</span><span id="th-hi">—</span></div>
     <div class="wizard">
-      <div class="wizard-title">Throttle Input Min / Max Calibration</div>
+      <div class="wizard-title">Capture throttle endpoints</div>
       <div class="wizard-steps" id="th-wiz-steps"></div>
       <div class="wiz-buttons" style="margin-bottom:.4rem">
         <button id="btn-th-cap-min" onclick="captureThMin()">Capture Min</button>
         <button id="btn-th-cap-max" onclick="captureThMax()">Capture Max</button>
         <button onclick="saveThrottle()" id="btn-th-save" disabled>Save</button>
       </div>
-      <div id="th-status" style="font-size:.75rem;color:var(--dim)"></div>
+      <div id="th-status" style="font-size:.8rem;color:var(--dim)"></div>
     </div>
   </div>
 
-  <!-- Fuel Flow (analog type only — pulse type needs no ADC calibration) -->
-  <div class="sensor-row" id="fuelflow-cal-row" style="display:none">
-    <div class="sensor-name">Fuel Flow Sensor (Analog)</div>
-    <div class="sensor-vals">
-      <div class="sv-item"><div class="sv-label">Flow (L/min)</div><div class="sv-val" id="cal-ff">—</div></div>
-      <div class="sv-item"><div class="sv-label">ADC pin voltage</div><div class="sv-val" id="cal-ff-raw">—</div></div>
-    </div>
-    <div class="bar-track"><div class="bar-fill" id="bar-ff" style="width:0%"></div></div>
-    <div class="bar-range"><span>0</span><span id="ff-bar-max-label">10</span></div>
-    <div class="wizard">
-      <div class="wizard-title">Fuel Flow Two-Point Calibration</div>
-      <div class="wizard-steps">
-        <b>Step 1 — Zero flow:</b> Ensure no flow through the sensor.<br>
-        <button onclick="ffCaptureZero()">Capture Zero Flow</button>
-        <span id="ff-zero-captured" style="color:var(--green);margin-left:.4rem"></span><br><br>
-        <b>Step 2 — Reference flow:</b> Set a known flow rate through the sensor.<br>
-        Known flow: <input type="number" id="ff-ref-val" min="0.01" max="1000" step="0.01" placeholder="L/min" style="width:7rem;margin:0 .3rem">
-        <button onclick="ffCaptureRef()">Capture Reference</button>
-        <span id="ff-ref-captured" style="color:var(--green);margin-left:.4rem"></span>
-      </div>
-      <div class="wiz-buttons">
-        <button class="primary" onclick="ffSave()">Save Calibration</button>
-        <button onclick="ffClear()" style="color:var(--dim)">Reset to default</button>
-      </div>
-      <div id="ff-cal-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
-    </div>
-  </div>
-
-  <!-- Glow Plug Current Sensor -->
-  <div class="sensor-row" id="glow-current-cal-row" style="display:none">
-    <div class="sensor-name">Glow Plug Current Sensor</div>
-    <div class="sensor-vals">
-      <div class="sv-item"><div class="sv-label">Current (A)</div><div class="sv-val" id="cal-glow-a">—</div></div>
-      <div class="sv-item"><div class="sv-label">ADC pin voltage</div><div class="sv-val" id="cal-glow-raw">—</div></div>
-    </div>
-    <div class="bar-track"><div class="bar-fill" id="bar-glow-cur" style="width:0%"></div></div>
-    <div class="bar-range"><span>0 A</span><span>50 A</span></div>
-    <div class="wizard">
-      <div class="wizard-title">Glow Current Two-Point Calibration</div>
-      <div class="wizard-steps">
-        <b>Step 1 — Zero:</b> Ensure no current through the sensor (glow plug off).<br>
-        <button onclick="curCaptureZero('glow')">Capture Zero</button>
-        <span id="glow-cur-zero-captured" style="color:var(--green);margin-left:.4rem"></span><br><br>
-        <b>Step 2 — Known current:</b> Apply a known current (e.g. via a shunt resistor or bench supply).<br>
-        Known current: <input type="number" id="glow-cur-ref-a" min="0.1" max="200" step="0.1" placeholder="A" style="width:5rem;margin:0 .3rem">
-        <button onclick="curCaptureRef('glow')">Capture Reference</button>
-        <span id="glow-cur-ref-captured" style="color:var(--green);margin-left:.4rem"></span>
-      </div>
-      <div class="wiz-buttons">
-        <button class="primary" onclick="curSave('glow')">Save Calibration</button>
-        <button onclick="curClear('glow')" style="color:var(--dim)">Reset to default</button>
-      </div>
-      <div id="glow-cur-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
-    </div>
-  </div>
-
-  <!-- Oil Pump Current Sensor (shown only when oil pump current sensor is fitted) -->
-  <div class="sensor-row" id="oilpump-current-cal-row" style="display:none">
-    <div class="sensor-name">Oil Pump Current Sensor</div>
-    <div class="sensor-vals">
-      <div class="sv-item"><div class="sv-label">Current (A)</div><div class="sv-val" id="cal-oilpumpcur-a">—</div></div>
-      <div class="sv-item"><div class="sv-label">ADC pin voltage</div><div class="sv-val" id="cal-oilpumpcur-raw">—</div></div>
-      <div class="sv-item"><div class="sv-label">Overcurrent</div><div class="sv-val" id="cal-oilpumpcur-oc">—</div></div>
-    </div>
-    <div class="bar-track"><div class="bar-fill" id="bar-oilpumpcur" style="width:0%"></div></div>
-    <div class="bar-range"><span>0 A</span><span>50 A</span></div>
-    <div class="wizard">
-      <div class="wizard-title">Oil Pump Current Two-Point Calibration</div>
-      <div class="wizard-steps">
-        <b>Step 1 — Zero:</b> Ensure pump is off and no current is flowing.<br>
-        <button onclick="curCaptureZero('oilpump')">Capture Zero</button>
-        <span id="oilpump-cur-zero-captured" style="color:var(--green);margin-left:.4rem"></span><br><br>
-        <b>Step 2 — Known current:</b> Run pump at a known load and enter the measured current.<br>
-        Known current: <input type="number" id="oilpump-cur-ref-a" min="0.1" max="200" step="0.1" placeholder="A" style="width:5rem;margin:0 .3rem">
-        <button onclick="curCaptureRef('oilpump')">Capture Reference</button>
-        <span id="oilpump-cur-ref-captured" style="color:var(--green);margin-left:.4rem"></span>
-      </div>
-      <div class="wiz-buttons">
-        <button class="primary" onclick="curSave('oilpump')">Save Calibration</button>
-        <button onclick="curClear('oilpump')" style="color:var(--dim)">Reset to default</button>
-      </div>
-      <div id="oilpump-cur-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
-    </div>
-  </div>
-
-  <!-- Igniter 1 Current Sensor -->
-  <div class="sensor-row" id="igniter-current-cal-row" style="display:none">
-    <div class="sensor-name">Igniter 1 Current Sensor</div>
-    <div class="sensor-vals">
-      <div class="sv-item"><div class="sv-label">Current (A)</div><div class="sv-val" id="cal-ign-a">—</div></div>
-      <div class="sv-item"><div class="sv-label">ADC pin voltage</div><div class="sv-val" id="cal-ign-raw">—</div></div>
-    </div>
-    <div class="bar-track"><div class="bar-fill" id="bar-ign-cur" style="width:0%"></div></div>
-    <div class="bar-range"><span>0 A</span><span>50 A</span></div>
-    <div class="wizard">
-      <div class="wizard-title">Igniter 1 Current Two-Point Calibration</div>
-      <div class="wizard-steps">
-        <b>Step 1 — Zero:</b> Ensure no current through the sensor (igniter off).<br>
-        <button onclick="curCaptureZero('ign')">Capture Zero</button>
-        <span id="ign-cur-zero-captured" style="color:var(--green);margin-left:.4rem"></span><br><br>
-        <b>Step 2 — Known current:</b> Apply a known current.<br>
-        Known current: <input type="number" id="ign-cur-ref-a" min="0.1" max="200" step="0.1" placeholder="A" style="width:5rem;margin:0 .3rem">
-        <button onclick="curCaptureRef('ign')">Capture Reference</button>
-        <span id="ign-cur-ref-captured" style="color:var(--green);margin-left:.4rem"></span>
-      </div>
-      <div class="wiz-buttons">
-        <button class="primary" onclick="curSave('ign')">Save Calibration</button>
-        <button onclick="curClear('ign')" style="color:var(--dim)">Reset to default</button>
-      </div>
-      <div id="ign-cur-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
-    </div>
-  </div>
-
-  <!-- Secondary Igniter Current Sensor -->
-  <div class="sensor-row" id="igniter2-current-cal-row" style="display:none">
-    <div class="sensor-name">Secondary Igniter Current Sensor</div>
-    <div class="sensor-vals">
-      <div class="sv-item"><div class="sv-label">Current (A)</div><div class="sv-val" id="cal-ign2-a">—</div></div>
-      <div class="sv-item"><div class="sv-label">ADC pin voltage</div><div class="sv-val" id="cal-ign2-raw">—</div></div>
-    </div>
-    <div class="bar-track"><div class="bar-fill" id="bar-ign2-cur" style="width:0%"></div></div>
-    <div class="bar-range"><span>0 A</span><span>50 A</span></div>
-    <div class="wizard">
-      <div class="wizard-title">Secondary Igniter Current Two-Point Calibration</div>
-      <div class="wizard-steps">
-        <b>Step 1 — Zero:</b> Ensure no current through the sensor (secondary igniter off).<br>
-        <button onclick="curCaptureZero('ign2')">Capture Zero</button>
-        <span id="ign2-cur-zero-captured" style="color:var(--green);margin-left:.4rem"></span><br><br>
-        <b>Step 2 — Known current:</b> Apply a known current.<br>
-        Known current: <input type="number" id="ign2-cur-ref-a" min="0.1" max="200" step="0.1" placeholder="A" style="width:5rem;margin:0 .3rem">
-        <button onclick="curCaptureRef('ign2')">Capture Reference</button>
-        <span id="ign2-cur-ref-captured" style="color:var(--green);margin-left:.4rem"></span>
-      </div>
-      <div class="wiz-buttons">
-        <button class="primary" onclick="curSave('ign2')">Save Calibration</button>
-        <button onclick="curClear('ign2')" style="color:var(--dim)">Reset to default</button>
-      </div>
-      <div id="ign2-cur-status" style="font-size:.75rem;color:var(--dim);margin-top:.3rem"></div>
-    </div>
-  </div>
+  <!-- Pulse flow meters are added from the fitted hardware. -->
+  <div class="sensor-row" id="fuelflow-cal-row" style="display:none"></div>
+  <div class="sensor-row" id="glow-current-cal-row" style="display:none"></div>
+  <div class="sensor-row" id="oilpump-current-cal-row" style="display:none"></div>
+  <div class="sensor-row" id="igniter-current-cal-row" style="display:none"></div>
+  <div class="sensor-row" id="igniter2-current-cal-row" style="display:none"></div>
 
 </main>
 <div id="calibration-save-feedback" class="save-feedback" role="status"></div>
@@ -729,9 +513,149 @@ let cfg = {};
 let throttleInputType = 'adc';
 let idleInputType     = 'adc';
 
-let fpRawZero = null, fpRawRef = null;
-let fpAmbientBar, fpReferenceBar;
 const _fluidCaptureBoot = {};
+
+// ── Two-point sensor cards ───────────────────────────────────
+// Every analogue sensor follows the same three steps: capture zero, capture a
+// known value, then check the line and save.
+const calStep = (title, help, body) => `<div class="cal-step"><h3>${title}</h3><p>${help}</p>${body}</div>`;
+const calControls = body => `<div class="pressure-cal-controls">${body}</div>`;
+const calCaptured = id => `<span class="pressure-capture-status" id="${id}"></span>`;
+const calValues = (label, id, raw = id + '-raw') => `<div class="sensor-vals">
+  <div class="sv-item"><div class="sv-label">${label}</div><div class="sv-val" id="${id}">—</div></div>
+  <div class="sv-item"><div class="sv-label">ADC pin voltage</div><div class="sv-val" id="${raw}">—</div></div></div>`;
+const calFinish = (graph, status, save, clear, saveId = '') => calStep('Check and save',
+  'The line shows how the ECU will turn voltage into a reading.',
+  `<div class="cal-graph" id="${graph}"></div>
+  <div class="wiz-buttons"><button class="primary"${saveId && ` id="${saveId}"`} onclick="${save}">Save calibration</button><button onclick="${clear}">Reset to default</button></div>
+  <div id="${status}" class="cal-status" role="status"></div>`);
+const pressureUnit = '<span data-unit="press">bar</span>';
+function twoPointCards() {
+  for (const [ch, name] of [['fuelpress','Fuel Pressure'],['p1','Pressure 1'],['p2','Pressure 2']]) {
+    document.getElementById(ch + '-cal-row').innerHTML = `<div class="sensor-name" id="${ch}-cal-name">${ch === 'fuelpress' ? '<span id="fuelpress-h-cal" class="dot"></span> ' : ''}${name}</div>
+      ${calValues('Pressure', 'cal-' + ch)}
+      <div class="wizard">
+        <div class="cal-method" role="group" aria-label="Calibration method">
+          <button onclick="p12CalMode('${ch}','physical')" id="${ch}-mode-physical" aria-pressed="true">Use a gauge</button>
+          <button onclick="p12CalMode('${ch}','factory')" id="${ch}-mode-factory" aria-pressed="false">Use the datasheet</button>
+        </div>
+        ${calStep(`<span id="${ch}-zero-title">Release the pressure</span>`, `<span id="${ch}-zero-help">Open the line so there is no pressure in it, then capture.</span>`, calControls(`<label>Pressure reference
+            <select id="${ch}-zero-reference" data-pressure-reference>
+              <option value="0">Gauge (ambient = 0 bar)</option>
+              <option value="1.01325">Absolute (ambient ≈ 1.013 bar)</option>
+            </select></label>
+          <button type="button" id="${ch}-capture-ambient" onclick="p12CaptureZero('${ch}')">Capture ambient</button>${calCaptured(ch + '-zero-captured')}`))}
+        <div id="${ch}-mode-physical-panel" class="cal-panel">${calStep('Apply a known pressure', 'Wait until your gauge is steady, type what it shows, then capture.', calControls(`<label><span>Gauge reading (${pressureUnit})</span>
+            <input type="number" id="${ch}-ref-bar" data-pressure-entry min="0.1" max="1000" step="any" title="Pressure measured by the reference gauge."></label>
+          <button type="button" onclick="p12CaptureRef('${ch}')">Capture reference</button>${calCaptured(ch + '-ref-captured')}`))}</div>
+        <div id="${ch}-mode-factory-panel" class="cal-panel" style="display:none">${calStep('Enter the datasheet values', 'Use the voltages at the ECU pin, after any divider. A native ESP32 pin accepts up to 3.3 V.', calControls(`
+          <label>Ambient voltage (V)<input type="number" id="${ch}-v-zero" min="0" max="3.3" step="0.01" placeholder="0.5"></label>
+          <label>Full-scale voltage (V)<input type="number" id="${ch}-v-max" min="0" max="3.3" step="0.01" placeholder="3.0"></label>
+          <label><span>Full-scale pressure (${pressureUnit})</span><input type="number" id="${ch}-v-valmax" data-pressure-entry min="0.1" max="1000" step="any"></label>`))}</div>
+        ${calFinish(ch + '-graph', ch + '-cal-status', `p12Save('${ch}')`, `p12Clear('${ch}')`, ch + '-cal-save')}
+      </div>`;
+  }
+  document.getElementById('fuelflow-cal-row').innerHTML = `<div class="sensor-name">Fuel Flow</div>
+    ${calValues('Flow (L/min)', 'cal-ff')}
+    <div class="wizard">
+      ${calStep('Stop the flow', 'Make sure nothing moves through the sensor, then capture.', calControls(`<button onclick="ffCaptureZero()">Capture zero flow</button>${calCaptured('ff-zero-captured')}`))}
+      ${calStep('Run a known flow', 'Type the flow your reference meter shows, then capture.', calControls(`<label>Known flow (L/min)
+        <input type="number" id="ff-ref-val" min="0.01" max="1000" step="0.01"></label><button onclick="ffCaptureRef()">Capture reference</button>${calCaptured('ff-ref-captured')}`))}
+      ${calFinish('ff-graph', 'ff-cal-status', 'ffSave()', 'ffClear()')}
+    </div>`;
+  for (const [row, which, name, value] of [['glow-current','glow','Glow Plug','cal-glow'],['oilpump-current','oilpump','Oil Pump','cal-oilpumpcur'],
+      ['igniter-current','ign','Igniter 1','cal-ign'],['igniter2-current','ign2','Secondary Igniter','cal-ign2']]) {
+    document.getElementById(row + '-cal-row').innerHTML = `<div class="sensor-name">${name} current</div>
+      ${calValues('Current (A)', value + '-a', value + '-raw')}
+      ${which === 'oilpump' ? '<div class="cal-note">Overcurrent: <span id="cal-oilpumpcur-oc">—</span></div>' : ''}
+      <div class="wizard">
+        ${calStep('Switch the device off', 'No current may flow through the sensor. Then capture.', calControls(`<button onclick="curCaptureZero('${which}')">Capture zero</button>${calCaptured(which + '-cur-zero-captured')}`))}
+        ${calStep('Run a known current', 'Type the current your reference meter shows, then capture.', calControls(`<label>Known current (A)
+          <input type="number" id="${which}-cur-ref-a" min="0.1" max="200" step="0.1"></label><button onclick="curCaptureRef('${which}')">Capture reference</button>${calCaptured(which + '-cur-ref-captured')}`) +
+          `<details class="cal-datasheet"><summary>Use datasheet values instead</summary>${calControls(`<label>Zero output at the ADC pin (V)<input id="${which}-cur-ds-zero" type="number" min="0" max="3.3" step="0.001" placeholder="1.65"></label>
+          <label>Sensitivity (mV/A)<input id="${which}-cur-ds-sens" type="number" min="0.01" step="0.01" placeholder="100"></label>
+          <button type="button" onclick="curSaveDatasheet('${which}')">Save datasheet values</button>`)}</details>`)}
+        ${calFinish(which + '-cur-graph', which + '-cur-status', `curSave('${which}')`, `curClear('${which}')`)}
+      </div>`;
+  }
+}
+twoPointCards();
+
+// ── Calibration graph ────────────────────────────────────────
+// The ECU joins the saved points with straight lines, and so does the graph.
+const calGraphs = [];
+function addCalGraph(host, graph) {
+  calGraphs.push({host:typeof host === 'string' ? document.getElementById(host) : host, show:value => value, ...graph});
+}
+function calLineValue(points, raw) {
+  let i = 1;
+  while (i < points.length - 1 && raw > points[i].raw) i++;
+  const a = points[i - 1], b = points[i];
+  return a.value + (raw - a.raw) * (b.value - a.value) / (b.raw - a.raw);
+}
+function calLinePoints(points) {
+  const sorted = points.filter(point => Number.isFinite(point?.raw) && Number.isFinite(point.value)).sort((a, b) => a.raw - b.raw);
+  return sorted.filter((point, i) => !i || point.raw > sorted[i - 1].raw);
+}
+function savedCalPoints(channel) {
+  if (channel?.calibration_points?.length > 1) return channel.calibration_points;
+  const slope = Number(channel?.analog_mv_per_unit), zero = Number(channel?.analog_zero_mv ?? 0);
+  return slope > 0 ? [0, 4095].map(raw => ({raw, value:(adcMv(raw, channel) - zero) / slope, derived:true})) : [];
+}
+function currentLinePoints(sensor) {
+  const zero = Number(sensor?.current_zero_v) * 1000, slope = Number(sensor?.current_mv_a);
+  return slope > 0 ? [adcRawFromMv(zero), 4095].map(raw => ({raw, value:(adcMv(raw) - zero) / slope, derived:true})) : [];
+}
+function calTicks(low, high) {
+  const rough = (high - low) / 4, power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].find(n => n * power >= rough) * power, ticks = [];
+  for (let tick = Math.ceil(low / step) * step; tick <= high + step / 1e6; tick += step) ticks.push(Number(tick.toPrecision(12)));
+  return ticks;
+}
+function drawCalGraph(graph) {
+  const {host, show} = graph;
+  if (!host?.isConnected || host.closest('.cal-folded') || !cfg.hardware) return;
+  const channel = graph.channel?.();
+  const saved = calLinePoints((graph.saved || (() => savedCalPoints(channel)))());
+  let captured = calLinePoints(graph.points());
+  if (captured.length === saved.length && captured.every((p, i) => p.raw === saved[i].raw && Math.abs(p.value - saved[i].value) < 1e-4)) captured = [];
+  const line = captured.length > 1 ? captured : saved;
+  host.hidden = line.length < 2;
+  if (host.hidden) return;
+  const dots = captured.length ? captured : saved.filter(point => !point.derived);
+  const raw = graph.raw(), live = Number.isFinite(raw);
+  const mv = value => adcMv(value, channel);
+  const shownValue = value => Number(show(value).toFixed(Math.abs(show(value)) < 10 ? 2 : 1)) + ' ' + graph.unit();
+  let x0 = Math.min(...line.map(p => p.raw), ...dots.map(p => p.raw), ...(live ? [raw] : []));
+  let x1 = Math.max(...line.map(p => p.raw), ...dots.map(p => p.raw), ...(live ? [raw] : []));
+  const pad = (x1 - x0) * .06;
+  x0 = Math.max(0, x0 - pad); x1 = Math.min(4095, x1 + pad);
+  // Three or more readings can miss a straight line. Two always fit.
+  const fit = captured.length > 2 && computeOilLinearFit(captured.map(p => ({raw:p.raw, b:p.value})));
+  const values = [...dots.map(p => p.value), calLineValue(line, x0), calLineValue(line, x1)].map(show);
+  let y0 = Math.min(0, ...values), y1 = Math.max(...values);
+  if (!(y1 > y0)) y1 = y0 + 1;
+  y1 += (y1 - y0) * .06;
+  const X = value => 42 + (value - x0) / (x1 - x0) * 288, Y = value => 148 - (show(value) - y0) / (y1 - y0) * 134;
+  const path = points => points.map((p, i) => (i ? 'L' : 'M') + X(p.raw).toFixed(1) + ' ' + Y(p.value).toFixed(1)).join('');
+  const whole = points => path([{raw:x0, value:calLineValue(points, x0)}, ...points.filter(p => p.raw > x0 && p.raw < x1), {raw:x1, value:calLineValue(points, x1)}]);
+  const other = fit ? path([x0, x1].map(r => ({raw:r, value:fit.c * r + fit.d}))) : captured.length > 1 && saved.length > 1 ? whole(saved) : '';
+  const now = live ? calLineValue(line, raw) : NaN;
+  const miss = fit ? Math.max(...captured.map(p => Math.abs(show(p.value) - show(fit.c * p.raw + fit.d)))) : 0;
+  const note = captured.length === 1 ? 'One point captured. Capture the second to see the new line.'
+    : fit ? `Largest distance from a straight line: ${Number(miss.toPrecision(2))} ${graph.unit()}.`
+    : captured.length ? 'Not saved yet.' : '';
+  const html = `<svg viewBox="0 0 340 168" role="img" aria-label="Voltage to reading. ${dots.map(p => Math.round(mv(p.raw)) + ' mV is ' + shownValue(p.value)).join(', ')}">
+    ${calTicks(y0, y1).map(t => { const y = 148 - (t - y0) / (y1 - y0) * 134; return `<path class="grid" d="M42 ${y.toFixed(1)}H330"/><text x="37" y="${(y + 3.5).toFixed(1)}" text-anchor="end">${t}</text>`; }).join('')}
+    <text x="42" y="8">${graph.unit()}</text><text x="334" y="163" text-anchor="end">mV</text>
+    ${calTicks(mv(x0), mv(x1)).filter(t => t < mv(x1) - (mv(x1) - mv(x0)) * .1).map(t => `<text x="${(42 + (t - mv(x0)) / (mv(x1) - mv(x0)) * 288).toFixed(1)}" y="163" text-anchor="middle">${t}</text>`).join('')}
+    <svg x="42" y="12" width="288" height="138" viewBox="42 12 288 138">${other && `<path class="other" d="${other}"/>`}<path class="line" d="${whole(line)}"/></svg>
+    ${dots.map(p => `<circle class="point" cx="${X(p.raw).toFixed(1)}" cy="${Y(p.value).toFixed(1)}" r="4.5"><title>${Math.round(mv(p.raw))} mV = ${shownValue(p.value)}</title></circle>`).join('')}
+    ${live ? `<circle class="now" cx="${X(raw).toFixed(1)}" cy="${Math.max(6, Math.min(148, Y(now))).toFixed(1)}" r="6"/>` : ''}</svg>
+    <p class="cal-legend"><span class="line">${captured.length > 1 ? 'New line' : 'Saved line'}</span>${other && `<span class="other">${fit ? 'Straight line' : 'Saved line'}</span>`}${live ? `<span class="now">Now ${Math.round(mv(raw))} mV = ${shownValue(now)}</span>` : ''}</p>${note && `<p>${note}</p>`}`;
+  if (graph.html !== html) host.innerHTML = graph.html = html;
+}
+function drawCalGraphs() { calGraphs.forEach(drawCalGraph); }
 
 const REGISTRY_SENSOR_PURPOSES = {
   n1_rpm:'n1_speed', n2_rpm:'n2_speed', tot:'tot', tit:'tit', oil_press:'oil_pressure',
@@ -804,6 +728,36 @@ function scheduleCalibrationJumpRefresh() {
     refreshCalibrationJump();
   });
 }
+function foldCalibration(row,fold) {
+  const title=row?.querySelector(':scope > .sensor-name');
+  if(!title)return;
+  if(fold && (pressurePumpSession || oilCalStarting || oilCalActive || _fpMinTestRunning ||
+      _oilMinSweep || _oilDutyKeepAlive || document.querySelector('[data-esc="cancel"]:enabled')))return;
+  row.classList.toggle('cal-folded',fold);
+  title.setAttribute('aria-expanded',String(!fold));
+  if(!fold)drawCalGraphs();
+}
+function calibrationGroup(id) {
+  return /^(throttle|idle|adc-switch)-cal-row$/.test(id) ? 'Operator inputs'
+    : /^(fuelpump-min-cal-row|esc-calibration)$/.test(id) ? 'Output setup'
+    : id.includes('current-cal-') ? 'Current sensors' : 'Sensors';
+}
+function groupCalibrations(){
+  const grid=document.createElement('div');
+  grid.className='cal-groups';
+  document.querySelector('.calibration-workspace').after(grid);
+  const rows=[...document.querySelectorAll('.sensor-row[id]')];
+  for(const labels of [['Operator inputs','Sensors'],['Current sensors','Output setup']]){
+    const stack=document.createElement('div');
+    grid.append(stack);
+    for(const label of labels){
+      const section=document.createElement('section'),title=document.createElement('h2');
+      title.textContent=label;
+      section.append(title,...rows.filter(row=>calibrationGroup(row.id)===label));
+      stack.append(section);
+    }
+  }
+}
 function refreshCalibrationJump() {
   const select = document.getElementById('calibration-jump');
   const wrap = document.getElementById('calibration-jump-wrap');
@@ -813,11 +767,36 @@ function refreshCalibrationJump() {
     .filter(row => row.style.display !== 'none')
     .map(row => ({
       id: row.id,
-      label: (row.querySelector('.sensor-name')?.textContent || row.id)
+      label: (row.dataset.calLabel || row.querySelector('.sensor-name')?.textContent || row.id)
         .replace(/\s+/g, ' ').trim()
     }));
-  select.replaceChildren(new Option('Jump to calibration…', ''),
-    ...rows.map(row => new Option(row.label, row.id)));
+  const keyHint={'fuelpump-min-cal-row':'Minimum reliable output','esc-calibration':'Teach the ESC its stop and full-power pulses'};
+  const groups = new Map();
+  for (const {id,label} of rows) {
+    const row=document.getElementById(id),title=row.querySelector(':scope > .sensor-name');
+    if(title && !title.onclick){
+      row.querySelector('.sv-val[id]:not([id$="-raw"])')?.closest('.sv-item')?.classList.add('cal-reading');
+      if(keyHint[id]) {
+        const name=document.createElement('span'),hint=document.createElement('small');
+        name.textContent=row.dataset.calLabel=label;
+        hint.textContent=keyHint[id];
+        name.append(hint);
+        title.replaceChildren(name);
+      }
+      title.tabIndex=0;
+      title.setAttribute('role','button');
+      title.onclick=()=>foldCalibration(row,!row.classList.contains('cal-folded'));
+      title.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();title.click();}};
+      foldCalibration(row,rows.length>1 && !row.querySelector('.deep-link-target') && !row.classList.contains('deep-link-target'));
+    }
+    const key = calibrationGroup(id);
+    if (!groups.has(key)) groups.set(key,Object.assign(document.createElement('optgroup'),{label:key}));
+    groups.get(key).append(new Option(id==='fuelpump-min-cal-row'?label+' · '+keyHint[id]:label,id));
+  }
+  document.querySelectorAll('.cal-groups section').forEach(section=>{
+    section.hidden=!groups.has(section.firstElementChild.textContent);
+  });
+  select.replaceChildren(new Option('Jump to calibration…', ''), ...groups.values());
   if (rows.some(row => row.id === current)) select.value = current;
   const count = document.getElementById('calibration-jump-count');
   if (count) count.textContent = `${rows.length} fitted calibration${rows.length === 1 ? '' : 's'}`;
@@ -829,6 +808,7 @@ function jumpToCalibration(id) {
   const target = document.getElementById(id);
   if (!target || target.style.display === 'none') return;
   document.querySelectorAll('.deep-link-target').forEach(el => el.classList.remove('deep-link-target'));
+  foldCalibration(target.closest('.sensor-row'),false);
   target.classList.add('deep-link-target');
   target.scrollIntoView({behavior:'smooth', block:'start'});
 }
@@ -838,6 +818,7 @@ function revealCalibrationDeepLink() {
   const target = document.getElementById(id);
   if (!target || target.style.display === 'none') return;
   document.querySelectorAll('.deep-link-target').forEach(el => el.classList.remove('deep-link-target'));
+  foldCalibration(target.closest('.sensor-row'),false);
   target.classList.add('deep-link-target');
   requestAnimationFrame(() => target.scrollIntoView({behavior:'smooth', block:'center'}));
 }
@@ -866,13 +847,18 @@ function refreshOilTempCalMode(sensor) {
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('ot-ready', () => {
 (async () => {
   const settings = await window.OTReadJson('/api/config', {withEcu:true});
   const hardware = await window.OTReadJson('/api/hardware', {withEcu:true});
   if (!/^[0-9a-f]{12}$/.test(settings.ecu) || hardware.ecu !== settings.ecu)
     throw new Error('Could not identify a single ECU for Calibration. Reload the page.');
   calibrationHardwareEcu = hardware.ecu;
+  // Live calibrations are stored after the stop; until then the ECU may answer with the stored ones.
+  for (const {live} of await window.OTReadJson('/api/config?changes=1').then(Array.from).catch(() => [])) {
+    const {id, direction, ...values} = live?.calibration || {};
+    Object.assign(hardware.value.channel_registry?.[direction === 'output' ? 'outputs' : 'inputs']?.find(row => row.id === id) || {}, values);
+  }
   return [settings.value, hardware.value];
 })().then(([c, hw]) => {
   cfg = c;
@@ -894,6 +880,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderNamedSensorCalibration();
   renderEscCalibration(hw);
   renderOutputCurrentCalibrations(hw);
+  groupCalibrations();
   configureAdcVoltageControls();
   renderAdcSwitchCalibration();
   function labelCalibration(row, name) {
@@ -925,7 +912,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(channels.length!==1 || !String(channels[0].name || '').trim()) continue;
     const name=channels[0].name.trim();
     const header=document.querySelector(`#${row}-cal-row .sensor-name`);
-    if(header) header.textContent=name + (row==='fuelpump-min' ? ' · Minimum Reliable Fuel-Metering Output' : ' current');
+    if(header) header.textContent=row==='fuelpump-min'?name:name+' current';
     labelCalibration(row,name);
   }
   for (const [purpose, key, fallback] of [
@@ -934,9 +921,7 @@ document.addEventListener('DOMContentLoaded', () => {
   ]) {
     const channel = registryChannelByPurpose(hw, 'inputs', purpose);
     const name = String(channel?.name || fallback).trim() || fallback;
-    setText(`${key}-cal-name`, `${name} Sensor`);
-    setText(`${key}-cal-wizard-title`, `${name} Two-Point Calibration`);
-    setText(`${key}-cal-save`, `Save ${name} Calibration`);
+    setText(`${key}-cal-name`, name);
   }
   setRowVisible('oil-press-cal-row', hwSensorEnabled(hw, 'oil_press', 'has_oil_press'));
   setRowVisible('flame-cal-row', hwSensorEnabled(hw, 'flame', 'has_flame'));
@@ -958,16 +943,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // Show fuel press cal row if fitted
   const fpRow = document.getElementById('fuelpress-cal-row');
   if (fpRow) fpRow.style.display = hwSensorEnabled(c.hardware, 'fuel_press', 'has_fuel_press') ? '' : 'none';
-  // Restore fuel press cal state
-  const fpMin = c.calibration?.fuel_press_raw_min ?? 0;
-  const fpMax = c.calibration?.fuel_press_raw_max ?? 4095;
-  const fpVal = c.calibration?.fuel_press_val_max ?? 10;
-  if (fpMin !== 0 || fpMax !== 4095) {
-    document.getElementById('fp-pts-status').textContent =
-      'Saved: zero=' + adcMvText(fpMin, 'fuel_pressure') + ', ref=' + adcMvText(fpMax, 'fuel_pressure') + ' @ ' + pressureValueLabel(fpVal);
-  }
-  setCalibrationPressureRange('fuelpress-bar-max', fpVal);
-  setText('cal-fuelpress-range', adcMvText(fpMin, 'fuel_pressure') + ' – ' + adcMvText(fpMax, 'fuel_pressure'));
   for (const [selectId, purpose] of [
     ['oil-zero-reference', 'oil_pressure'],
     ['fuelpress-zero-reference', 'fuel_pressure'],
@@ -977,8 +952,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // Show/hide P1/P2 calibration from hardware fitment, not dashboard display preference.
   const p1RowInit = document.getElementById('p1-cal-row');
   const p2RowInit = document.getElementById('p2-cal-row');
-  for (const channel of ['p1','p2'])
-    setCalibrationPressureRange(channel + '-bar-max-label', c.calibration?.[channel + '_val_max'] ?? 10);
   if (p1RowInit) p1RowInit.style.display = hwSensorEnabled(c.hardware, 'p1', 'has_p1') ? '' : 'none';
   if (p2RowInit) p2RowInit.style.display = hwSensorEnabled(c.hardware, 'p2', 'has_p2') ? '' : 'none';
 
@@ -1112,7 +1085,7 @@ function applyInputTypeLabels(d) {
     steps.innerHTML = operatorCaptureInstructions(type);
     steps.previousElementSibling.hidden = type === 'switch';
     steps.nextElementSibling.style.display = type === 'switch' ? 'none' : '';
-    document.getElementById(role+'-cal-row').style.display = type === 'none' ? 'none' : '';
+    setRowVisible(role+'-cal-row', type !== 'none');
   }
 }
 
@@ -1162,11 +1135,42 @@ function abFlameFromTelemetryOrHardware(d) {
 }
 
 // Extend the global applyData after the deferred shared bootstrap has loaded
-// app.js. The listener registered in <head> runs first at DOMContentLoaded.
+// app.js. The shared loader installs it before ot-ready.
 const calibrationFrames = new EventTarget();
 const CALIBRATION_FRAME_TIMEOUT_MS = 800;
 let calibrationSnapshotId, calibrationFrameBoot;
 let calibrationFrameAt = -Infinity;
+// While the engine runs, the ECU lists the sensors that its control does not use.
+let liveCalibration = null;
+const canCalibrateLive = id => live.mode === 'RUNNING' && !!liveCalibration?.includes(id);
+function showRunningNote() {
+  const note = document.getElementById('calibration-active-note'), [text, button] = note.children;
+  const running = live.mode === 'RUNNING', on = running && live.live_tuning === true;
+  note.style.display = ['STARTUP','RUNNING','SHUTDOWN'].includes(live.mode) ? '' : 'none';
+  button.hidden = !running || live.dev_mode === true;
+  button.textContent = on ? 'Turn off' : 'Allow live tuning';
+  if (!on) liveCalibration = null;
+  else if (!liveCalibration) {
+    liveCalibration = Object.assign([], {loading:true});
+    window.OTReadJson('/api/data').then(data => { liveCalibration = data.live_calibration || []; showRunningNote(); })
+      .catch(() => { liveCalibration = null; });
+  }
+  const registry = cfg.hardware?.channel_registry;
+  const names = [...registry?.inputs || [], ...(registry?.outputs || []).map(row => ({...row, id:'@' + row.id, name:(row.name || row.id) + ' current'}))]
+    .filter(row => canCalibrateLive(row.id)).map(row => row.name || row.id);
+  text.textContent = names.length ? 'Can be calibrated now: ' + names.join(', ') + '. Stop the engine for the others, because its control uses them.'
+    : 'Stop the engine to save a calibration.' + (on ? liveCalibration?.loading ? '' : ' Its control uses every sensor here.'
+      : running ? ' Sensors that its control does not use can be calibrated with live tuning.' : '');
+}
+async function saveChannelCalibration(patch, source, settings, ecu, boot) {
+  if (live.mode !== 'RUNNING') return window.OTSaveHardwarePatch(patch, source, settings, ecu, boot);
+  const {_capture, ...calibration} = patch.channel_registry_calibration || {};
+  if (!canCalibrateLive((calibration.direction === 'output' ? '@' : '') + calibration.id))
+    throw new Error('Stop the engine to save this calibration.');
+  const result = await window.OTSaveConfigPatch({live:{calibration}}, ecu, boot);
+  if (!result.response.ok || result.data.ok !== true) throw new Error(result.data.error || 'HTTP ' + result.response.status);
+  return result;
+}
 function installCalibrationTelemetryExtension() {
 const _base = window.applyData;
 if (typeof _base !== 'function' || _base._calibrationExtended) return;
@@ -1175,6 +1179,7 @@ window.applyData = function(d) {
   if (!merged) return;
   const previousMode=live.mode;
   live = Object.assign(live || {}, merged, d);
+  showRunningNote();
   const snapshotId = d.cv === 2 ? d.s : d.snapshot_id;
   const rebooted = calibrationFrameBoot !== undefined && merged.boot_count !== undefined &&
     merged.boot_count !== calibrationFrameBoot;
@@ -1222,10 +1227,8 @@ window.applyData = function(d) {
   if (hasFuelPress) {
     setText('cal-fuelpress-raw', adcMvText(d.fuel_press_raw, 'fuel_pressure'));
     if (d.fuel_press !== undefined) {
-      const fpValMax = cfg.calibration?.fuel_press_val_max ?? 10;
       setText('cal-fuelpress', pressureValueLabel(d.fuel_press, 2));
       setDot('fuelpress-h-cal', d.fuel_press_healthy);
-      bar('bar-fuelpress', d.fuel_press, 0, fpValMax, d.fuel_press_healthy);
     }
   }
 
@@ -1238,14 +1241,12 @@ window.applyData = function(d) {
     setText('cal-p1-raw', adcMvText(d.p1_raw, 'p1'));
     if (d.p1 !== undefined) {
       setText('cal-p1', pressureValueLabel(d.p1, 3));
-      bar('bar-p1', d.p1, 0, cfg.calibration?.p1_val_max ?? 10, true);
     }
   }
   if (hasP2) {
     setText('cal-p2-raw', adcMvText(d.p2_raw, 'p2'));
     if (d.p2 !== undefined) {
       setText('cal-p2', pressureValueLabel(d.p2, 3));
-      bar('bar-p2', d.p2, 0, cfg.calibration?.p2_val_max ?? 10, true);
     }
   }
 
@@ -1253,9 +1254,7 @@ window.applyData = function(d) {
   setText('cal-oil',     d.oil !== undefined && d.oil_healthy !== false ? pressureValueLabel(d.oil, 3) : '—');
   setText('fp-min-saved', d.fuel_pump_min_pct !== undefined ? Number(d.fuel_pump_min_pct).toFixed(1) : '—');
   setText('cal-oil-pct', d.oil_pct !== undefined ? d.oil_pct + ' %' : '—');
-  setText('cal-oil-h',   d.oil_healthy ? 'OK' : 'fault');
   setDot('oil-h-cal',    d.oil_healthy);
-  bar('bar-oil', d.oil ?? 0, 0, 6, d.oil_healthy);
 
   setText('cal-flame-raw', adcMvText(d.flame_raw, 'flame'));
   setText('cal-flame',     d.flame ? 'FLAME ●' : 'no flame');
@@ -1303,9 +1302,7 @@ window.applyData = function(d) {
   if (hasFuelFlowAnalog) {
     setText('cal-ff-raw', adcMvText(d.fuel_flow_raw, 'fuel_flow'));
     if (d.fuel_flow !== undefined) {
-      const ffValMax = cfg.calibration?.fuel_flow_val_max ?? 10;
       setText('cal-ff', flowReading(d.fuel_flow,d.fuel_flow_healthy));
-      bar('bar-ff', d.fuel_flow, 0, ffValMax, d.fuel_flow_healthy === true);
     }
   }
   if (hasAbFlame) {
@@ -1372,7 +1369,7 @@ window.applyData = function(d) {
 };
 window.applyData._calibrationExtended = true;
 }
-document.addEventListener('DOMContentLoaded', installCalibrationTelemetryExtension, { once:true });
+document.addEventListener('ot-ready', installCalibrationTelemetryExtension, { once:true });
 
 function bar(id, val, lo, hi, healthy) {
   const el = document.getElementById(id);
@@ -1540,12 +1537,7 @@ function liveFluidAdcRaw(key) {
 
 function clearFluidCaptures() {
   const message = 'The ECU restarted. Capture both points again.';
-  if (fpRawZero !== null || fpRawRef !== null) {
-    fpRawZero = fpRawRef = null;
-    document.getElementById('btn-fp-save').disabled = true;
-    setText('fp-pts-status',message);
-  }
-  for (const ch of ['p1','p2']) {
+  for (const ch of Object.keys(P12)) {
     const state = _p12State[ch];
     if (state?.zeroRaw === undefined && state?.refRaw === undefined) continue;
     delete state.zeroRaw;
@@ -1570,110 +1562,6 @@ function currentFluidCaptureBoot(key) {
   const boot = _fluidCaptureBoot[key];
   if (Number.isInteger(boot) && boot === calibrationFrameBoot) return boot;
   alert('Capture both points for the current ECU session.');
-}
-
-// ── Fuel pressure calibration wizard ─────────────────────────
-function fpCapZero() {
-  if (!pressurePumpAllowsAmbient()) return;
-  const raw = liveFluidAdcRaw('fuel_press_raw');
-  if (!Number.isFinite(raw)) {
-    fpRawZero = null;
-    document.getElementById('btn-fp-save').disabled = true;
-    setText('fp-pts-status', 'Capture failed. Capture the ambient point again.');
-    alert('No fuel pressure raw data yet');
-    return;
-  }
-  fpRawZero = raw;
-  _fluidCaptureBoot.fuel_pressure = calibrationFrameBoot;
-  fpAmbientBar = pressureReferenceValue('fuelpress-zero-reference');
-  document.getElementById('fp-pts-status').textContent =
-    'Ambient captured: ' + adcMvText(raw, 'fuel_pressure') + ' = ' + pressureValueLabel(fpAmbientBar) +
-    (fpRawRef !== null ? ' | Reference: ' + pressureValueLabel(fpReferenceBar) : ' | Now capture the reference point');
-  document.getElementById('btn-fp-save').disabled = (fpRawRef === null);
-}
-
-function fpCapRef() {
-  fpRawRef = null;
-  document.getElementById('btn-fp-save').disabled = true;
-  const raw = liveFluidAdcRaw('fuel_press_raw');
-  if (!Number.isFinite(raw)) {
-    setText('fp-pts-status', 'Capture failed. Capture the reference point again.');
-    alert('No fuel pressure raw data yet');
-    return;
-  }
-  const bar = fromDispPress(document.getElementById('fp-ref-bar').valueAsNumber);
-  const ambient = pressureReferenceValue('fuelpress-zero-reference');
-  if (!Number.isFinite(bar) || bar <= ambient || bar > 1000) {
-    setText('fp-pts-status', 'Enter a reference pressure above ambient, then capture it.');
-    return;
-  }
-  fpRawRef = raw;
-  fpReferenceBar = bar;
-  _fluidCaptureBoot.fuel_pressure = calibrationFrameBoot;
-  document.getElementById('fp-pts-status').textContent =
-    'Reference captured: ' + adcMvText(raw, 'fuel_pressure') + ' = ' + pressureValueLabel(fpReferenceBar) +
-    (fpRawZero !== null ? ' | Ambient: ' + pressureValueLabel(fpAmbientBar) : ' | Now capture the ambient point');
-  document.getElementById('btn-fp-save').disabled = (fpRawZero === null);
-}
-
-async function fpSaveCal() {
-  if (pressurePumpSession && !await stopPressurePump()) return;
-  const rawZero = fpRawZero, rawRef = fpRawRef;
-  if (rawZero === null || rawRef === null) { alert('Capture both points first'); return; }
-  const boot = currentFluidCaptureBoot('fuel_pressure');
-  if (boot === undefined) return;
-  if (rawRef <= rawZero) { alert('Reference voltage must be greater than the ambient / zero voltage'); return; }
-  if (!pressureCapturesMatch('fuelpress-zero-reference', 'fp-ref-bar', fpAmbientBar, fpReferenceBar)) return;
-  const refBar = fpReferenceBar, ambientBar = fpAmbientBar;
-  const fpScale = (adcMv(rawRef - rawZero, 'fuel_pressure')) / (refBar - ambientBar);
-  const fpZeroMv = adcMv(rawZero, 'fuel_pressure') - ambientBar * fpScale;
-  const fpRegistryPatch = registryCalibrationPatch('fuel_pressure', {
-    analog_zero_mv: fpZeroMv,
-    analog_mv_per_unit: fpScale,
-    calibration_points: [{raw:rawZero,value:ambientBar},{raw:rawRef,value:refBar}]
-  });
-  saveCalibrationPatch(fpRegistryPatch, () => {
-    const registry = registryInputForPurpose('fuel_pressure');
-    if (registry) {
-      registry.analog_zero_mv = fpZeroMv;
-      registry.analog_mv_per_unit = fpScale;
-      registry.calibration_points = [{raw:rawZero,value:ambientBar},{raw:rawRef,value:refBar}];
-    }
-  }, { calibration: {
-    fuel_press_raw_min: rawZero,
-    fuel_press_raw_max: rawRef,
-    fuel_press_val_max: refBar
-  }}, 'Fuel pressure calibration saved (' + adcMvText(rawZero, 'fuel_pressure') + '–' + adcMvText(rawRef, 'fuel_pressure') + ' = ' +
-      pressureValueLabel(ambientBar) + ' – ' + pressureValueLabel(refBar) + ')', () => {
-    if (!cfg.calibration) cfg.calibration = {};
-    cfg.calibration.fuel_press_raw_min = rawZero;
-    cfg.calibration.fuel_press_raw_max = rawRef;
-    cfg.calibration.fuel_press_val_max = refBar;
-    setText('cal-fuelpress-range', adcMvText(rawZero, 'fuel_pressure') + ' – ' + adcMvText(rawRef, 'fuel_pressure'));
-    setCalibrationPressureRange('fuelpress-bar-max', refBar);
-    document.getElementById('fp-save-status').textContent = 'Saved.';
-  }, boot);
-}
-
-function fpClearCal() {
-  const mvPerUnit = adcReferenceMv('fuel_pressure') / 10;
-  const registryPatch = registryCalibrationPatch('fuel_pressure', { analog_zero_mv: 0, analog_mv_per_unit: mvPerUnit, calibration_points: [] });
-  saveCalibrationPatch(registryPatch, () => {
-    const registry = registryInputForPurpose('fuel_pressure');
-    if (registry) { registry.analog_zero_mv = 0; registry.analog_mv_per_unit = mvPerUnit; registry.calibration_points = []; }
-  }, { calibration: { fuel_press_raw_min: 0, fuel_press_raw_max: 4095, fuel_press_val_max: 10 } },
-  'Fuel pressure calibration cleared', () => {
-    fpRawZero = null; fpRawRef = null;
-    if (!cfg.calibration) cfg.calibration = {};
-    cfg.calibration.fuel_press_raw_min = 0;
-    cfg.calibration.fuel_press_raw_max = 4095;
-    cfg.calibration.fuel_press_val_max = 10;
-    document.getElementById('fp-pts-status').textContent = 'Calibration cleared — defaults restored (0–'+adcReferenceMv('fuel_pressure')+' mV = 0–10 bar)';
-    document.getElementById('btn-fp-save').disabled = true;
-    document.getElementById('fp-save-status').textContent = '';
-    setText('cal-fuelpress-range', '0 – '+adcReferenceMv('fuel_pressure')+' mV');
-    setCalibrationPressureRange('fuelpress-bar-max', 10);
-  });
 }
 
 // ── Engine-mode guard for actuator-driving wizard steps ──────
@@ -1938,7 +1826,9 @@ function addPressurePumpControls(row, pumps, flow = false) {
     }
     settings.hidden = !mode.checked;
   };
-  row.appendChild(panel);
+  const steps = row.querySelectorAll('.cal-step');
+  if (steps.length) steps[steps.length - 1].before(panel);
+  else row.appendChild(panel);
 }
 
 function addNamedAnalogCapture(row, input, kind, analogUnit) {
@@ -1957,16 +1847,16 @@ function addNamedAnalogCapture(row, input, kind, analogUnit) {
     ? 'Enter the reference pressure with the line depressurised.' : 'Enter the first value measured by a reference instrument.';
   const referenceHelp = flow ? 'Enter the flow rate measured by a reference meter.' : pressure
     ? 'Enter the pressure measured by the reference gauge.' : 'Enter the second value measured by a reference instrument.';
-  form.innerHTML = `<div class="pressure-cal-controls">
-      <label>${baseline} (${unit}) <input type="number" step="any" title="${baselineHelp}" ${kind ? 'value="0"' : ''}${attributes}${flow ? ' readonly' : ''}></label>
+  form.innerHTML = `${calStep(baseline, baselineHelp, `<div class="pressure-cal-controls">
+      <label><span>${kind ? 'Reading' : 'First reference'} (${unit})</span> <input type="number" step="any" title="${baselineHelp}" ${kind ? 'value="0"' : ''}${attributes}${flow ? ' readonly' : ''}></label>
       <button type="button">Capture ${referenceName}</button>
-    </div>
-    <div class="pressure-cal-controls">
-      <label>${kind ? 'Reference ' + kind : 'Second reference'} (${unit}) <input type="number" step="any" title="${referenceHelp}"${attributes}></label>
+    </div>`)}
+    ${calStep(kind ? 'Known ' + kind : 'Second reference', referenceHelp, `<div class="pressure-cal-controls">
+      <label><span>${kind ? 'Reference ' + kind : 'Second reference'} (${unit})</span> <input type="number" step="any" title="${referenceHelp}"${attributes}></label>
       <button type="button">Capture reference</button>
-    </div>
-    ${input.calibration_points?.length > 2 ? '<p>Saving replaces the existing curve with these two points.</p>' : ''}
-    <div class="wiz-buttons"><button type="button" disabled>Save calibration</button></div><p role="status"></p>`;
+    </div>`)}
+    ${calStep('Check and save', input.calibration_points?.length > 2 ? 'Saving replaces the existing curve with these two points.' : 'The line shows how the ECU will turn voltage into a reading.',
+      '<div class="cal-graph"></div><div class="wiz-buttons"><button type="button" class="primary" disabled>Save calibration</button></div><p role="status" class="cal-status"></p>')}`;
   const values = form.querySelectorAll('input');
   const [ambient, reference, save] = form.querySelectorAll('button');
   const status = form.querySelector('[role=status]');
@@ -2048,6 +1938,14 @@ function addNamedAnalogCapture(row, input, kind, analogUnit) {
     }
   };
   row.appendChild(form);
+  addCalGraph(form.querySelector('.cal-graph'), {channel:() => input, points:() => points,
+    show:value => pressure ? toDispPress(value) : temperature ? toDispTemp(value) : value,
+    unit:() => flow ? 'L/min' : pressure ? dispPressUnit() : temperature ? dispTempUnit() : analogUnit,
+    raw:() => {
+      const sample = calibrationConnected() ? live.registry_inputs?.find(channel => channel.id === input.id) : null;
+      const reading = Number(input.driver) === 9 ? calibrationI2cRaw(sample) : sample?.raw;
+      return validAdcRaw(reading) ? reading : NaN;
+    }});
 }
 
 function renderEscCalibration(hw) {
@@ -2058,30 +1956,35 @@ function renderEscCalibration(hw) {
   card.className = 'sensor-row';
   card.id = 'esc-calibration';
   card.innerHTML = `<div class="sensor-name">ESC calibration</div><div class="esc-body">
+    <p class="esc-note">Send each pulse in the order your ESC manual gives, and wait for its beeps or lights before the next one.</p>
     <div class="esc-grid">
       <label>Output<select data-esc="output" title="Servo PWM output to calibrate."></select></label>
-      <label>Stop / neutral (µs)<input data-esc="stop" type="number" min="500" max="2500" title="Pulse at 0% demand."></label>
-      <label>Full forward (µs)<input data-esc="forward" type="number" min="500" max="2500" title="Pulse at 100% demand."></label>
-      <button type="button" data-esc="save">Save range</button>
-    </div>
-    <details><summary>Teach ESC endpoints</summary>
       <label>Pulse order<select data-esc="preset" title="Use the order in your ESC manual."><option value="hl">High → Low</option>
       <option value="hlm">High → Low → Mid</option><option value="mhl">Mid → High → Low</option></select></label>
-      <div data-esc="rows"></div><button type="button" data-esc="add">+ Step</button>
-      <p class="esc-note">The motor may start during calibration. Make sure it can run safely before sending a pulse.</p>
-      <div class="wiz-buttons"><button type="button" class="primary" data-esc="next" style="text-transform:none">Start teaching</button>
-      <button type="button" data-esc="cancel" disabled>End test</button></div>
-    </details><p data-esc="status" role="status"></p></div>`;
+    </div>
+    <div data-esc="rows"></div><button type="button" data-esc="add">+ Step</button>
+    <p class="esc-note esc-warn">The motor may start during calibration. Make sure it can run safely before sending a pulse.</p>
+    <div class="wiz-buttons"><button type="button" class="primary" data-esc="next">Start teaching</button>
+    <button type="button" data-esc="cancel" disabled>End test</button></div>
+    <p data-esc="status" role="status"></p>
+    <details><summary>Pulse range <span data-esc="range"></span></summary>
+      <p class="esc-note">What the ECU sends at 0% and 100%. This is the same setting as on the output’s <a href="/hardware.html#hardware-outputs-panel">Hardware card</a>.</p>
+      <div class="esc-grid">
+      <label>Stop / neutral (µs)<input data-esc="stop" type="number" min="500" max="2500" title="Pulse at 0% demand."></label>
+      <label>Full forward (µs)<input data-esc="forward" type="number" min="500" max="2500" title="Pulse at 100% demand."></label>
+      <button type="button" data-esc="save">Save range</button></div>
+    </details></div>`;
   const field = name => card.querySelector(`[data-esc="${name}"]`);
   const output = field('output'), preset = field('preset'), rows = field('rows');
   const stop = field('stop'), forward = field('forward'), next = field('next'), cancel = field('cancel');
   const status = field('status'), save = field('save');
   const labels = {h:'High',l:'Low',m:'Mid',x:'Pulse'};
   const pulseValid = value => Number.isInteger(value) && value >= 500 && value <= 2500;
-  let selected, steps, session, index = -1, busy = false, timer;
+  let selected, steps, loaded, session, index = -1, busy = false, timer;
   outputs.forEach(c => output.add(new Option(c.name || c.id, c.id)));
   function sync() {
     const running = !!session;
+    [...rows.children].forEach((row,i)=>row.classList.toggle('active',running && i===index-1));
     for (const control of [output, preset, stop, forward, field('add'), save, ...rows.querySelectorAll('input,button')])
       control.disabled = running || busy;
     if (steps.length === 1) rows.querySelector('.step-grip').disabled = true;
@@ -2092,7 +1995,7 @@ function renderEscCalibration(hw) {
   }
   function render() {
     rows.replaceChildren(...steps.map((step,i)=>{
-      const row=document.createElement('div'); row.className='esc-step';
+      const row=document.createElement('div'); row.className='esc-step'; row.dataset.step=i+1;
       row.innerHTML=`<label>${labels[step.kind]} (µs)<input type="number" min="500" max="2500" title="Pulse for this step."></label>
         <button type="button" class="step-grip"></button><button type="button" aria-label="Remove step ${i+1}">×</button>`;
       const input=row.querySelector('input');
@@ -2109,16 +2012,20 @@ function renderEscCalibration(hw) {
     const centered = preset.value.length === 3, savedStop = stop.valueAsNumber;
     const values = {h:forward.valueAsNumber,l:centered?(selected.invert?2000:1000):savedStop,m:Math.abs(savedStop-1500)<=200?savedStop:1500};
     steps = [...preset.value].map(kind=>({kind,us:values[kind]}));
+    loaded=JSON.stringify(steps);
     render();
   }
   output.onchange=()=>{
     selected=outputs.find(row=>row.id===output.value);
     stop.value=selected.invert?selected.max:selected.min;
     forward.value=selected.invert?selected.min:selected.max;
+    field('range').textContent=`${stop.value} to ${forward.value} µs`;
     preset.value=Math.abs(stop.valueAsNumber-1500)<=200?'hlm':'hl';
     loadSteps();
   };
   preset.onchange=loadSteps;
+  // Steps follow the range until the user edits them.
+  stop.onchange=forward.onchange=()=>{if(JSON.stringify(steps)===loaded)loadSteps();};
   field('add').onclick=()=>{steps.push({kind:'x',us:1500});render();};
   const send = (identity,pulse)=>postCalCommand({...identity,cmd:'SERVO_CAL_PULSE',fParam:pulse});
   async function end() {
@@ -2160,7 +2067,7 @@ function renderEscCalibration(hw) {
     const {data}=await window.OTSaveHardwarePatch({channel_registry_calibration:{direction:'servo',id:selected.id,
       min:Math.min(zero,full),max:Math.max(zero,full),invert:zero>full,_capture:{ecu_id:ecu,boot_count:boot}}},'',null,ecu,boot);
     if(data.reboot) window.OTShowRebootOverlay?.({returnPath:'/calibration.html#esc-calibration',expectedEcu:ecu});
-    else status.textContent='Saved.';
+    else {status.textContent='Saved.';field('range').textContent=`${zero} to ${full} µs`;}
   });
   output.onchange();
   document.getElementById('fuelpump-min-cal-row').after(card);
@@ -2178,11 +2085,9 @@ function renderOutputCurrentCalibrations(hw) {
     row.className = 'sensor-row';
     row.id = 'output-current-cal-' + output.id;
     row.innerHTML = `<div class="sensor-name"></div><div>Live current <strong data-output-current>—</strong></div><div class="wizard">
-      <p>Capture with no current flowing, then capture at a known current measured with a reference meter.</p>
-      <div class="wiz-buttons"><button type="button">Capture zero current</button><output>—</output></div>
-      <label>Reference current (A) <input type="number" min="0" step="any" title="Enter the current measured by the reference meter."></label>
-      <div class="wiz-buttons"><button type="button" disabled>Capture reference</button><output>—</output></div>
-      <button type="button" disabled>Save calibration</button><p role="status"></p></div>`;
+      ${calStep('Switch the device off', 'No current may flow through the sensor. Then capture.', calControls('<button type="button">Capture zero current</button><output class="pressure-capture-status">—</output>'))}
+      ${calStep('Run a known current', 'Type the current your reference meter shows, then capture.', calControls('<label>Reference current (A) <input type="number" min="0" step="any" title="Enter the current measured by the reference meter."></label><button type="button" disabled>Capture reference</button><output class="pressure-capture-status">—</output>'))}
+      ${calStep('Check and save', 'The line shows how the ECU will turn voltage into a reading.', '<div class="cal-graph"></div><div class="wiz-buttons"><button type="button" class="primary" disabled>Save calibration</button></div><p role="status" class="cal-status"></p>')}</div>`;
     row.querySelector('.sensor-name').textContent = (output.name || output.id) + ' · Current';
     const liveCurrent = row.querySelector('[data-output-current]');
     calibrationFrames.addEventListener('sample', () => {
@@ -2250,13 +2155,16 @@ function renderOutputCurrentCalibrations(hw) {
         throw new Error('Calculated sensitivity is outside the supported range. Check the reference current and capture again.');
       const patch = {channel_registry_calibration:{id:output.id, direction:'output',
         current_zero_v:+zeroV.toFixed(4), current_mv_a:+sensitivity.toFixed(4)}};
-      const {response, data} = await window.OTSaveHardwarePatch(patch, 'calibration', null, ecu, reference.boot);
+      const {response, data} = await saveChannelCalibration(patch, 'calibration', null, ecu, reference.boot);
       if (data.apply_generation) status.textContent = 'Saved — applying…';
       const applied = await window.OTConfirmConfigApply(data, ecu);
       window.OTSetup?.mark('calibration', response);
       status.textContent = `${applied ? 'Saved and applied' : window.OTSavedMessage(data)} · ${zeroV.toFixed(3)} V at zero · ${sensitivity.toFixed(2)} mV/A`;
       if (data.reboot) window.OTShowRebootOverlay?.({returnPath:'/calibration.html#' + row.id, expectedEcu:ecu});
     });
+    addCalGraph(row.querySelector('.cal-graph'), {unit:() => 'A',
+      raw:() => calibrationConnected() ? live.registry_outputs?.find(channel => channel.id === output.id)?.current_raw : NaN,
+      saved:() => currentLinePoints(output), points:() => [{raw:zero?.raw, value:0}, {raw:reference?.raw, value:reference?.amps}]});
     insertAfter.after(row);
     insertAfter = row;
   }
@@ -2396,8 +2304,8 @@ function oilGoStep(n) {
 async function postCalCommand(payload) {
   const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),8000);
   try{
-    const r=await fetch('/api/command',{method:'POST',body:JSON.stringify(payload),
-      headers:{'Content-Type':'application/json'},signal:controller.signal});
+    const r=await fetchCommand('/api/command',{method:'POST',body:JSON.stringify(payload),
+      headers:{'Content-Type':'application/json'},signal:controller.signal}, payload.fParam===0);
     const body=await r.json();
     if(!r.ok||body?.ok!==true)throw new Error(body?.error||body?.reason||'No valid ECU acknowledgement');
     return body;
@@ -3072,7 +2980,7 @@ function flameThresholdAdvisory(thr, activeHigh = true) {
 }
 function saveMainFlameCondition(thr) {
   const registry = registryInputForPurpose('flame');
-  if (!registry) { alert('No canonical main flame input is fitted.'); return; }
+  if (!registry) { alert('No main flame sensor is fitted. Add one on Hardware.'); return; }
   const maxHysteresis = Math.max(0, Math.min(2047, 2 * Math.min(thr, 4095 - thr)));
   const hysteresisMv = document.getElementById('flame-hyst-direct').valueAsNumber;
   const hysteresis = Math.max(0, Math.min(maxHysteresis,
@@ -3322,7 +3230,7 @@ function showCalibrationSaveResult(data, expectedEcu, message, applied) {
     return;
   }
   const result = data.unchanged ? 'No changes to save' : message ||
-    (applied ? 'Saved and applied' : window.OTSavedMessage(data));
+    (data.persist ? 'Applied live · saves when stopped' : applied ? 'Saved and applied' : window.OTSavedMessage(data));
   window.OTShowSaveNotice(document.getElementById('calibration-save-feedback'),
     [result, data.warn].filter(Boolean).join(' · '));
 }
@@ -3334,8 +3242,9 @@ function patchHardware(patch, onOk, canSave, expectedBoot) {
     const current = await readCalibrationConfig('/api/hardware', expectedEcu);
     if (canSave && !await canSave()) return null;
     requireCalibrationEcu();
-    if(!OTConfigPatchChanged(current,patch))return {response:{ok:true},data:{ok:true,unchanged:true}};
-    const result = await window.OTSaveHardwarePatch(patch, '', null, expectedEcu, expectedBoot);
+    // While running, the ECU may still answer with the stored values.
+    if(live.mode!=='RUNNING'&&!OTConfigPatchChanged(current,patch))return {response:{ok:true},data:{ok:true,unchanged:true}};
+    const result = await saveChannelCalibration(patch, '', null, expectedEcu, expectedBoot);
     return {...result, expectedEcu};
   };
   const request = window.OTWithTelemetryPaused ? window.OTWithTelemetryPaused(save) : save();
@@ -3358,7 +3267,7 @@ async function saveCalibrationPatch(hardwarePatch, onHardwareOk, configPatch, ms
   }
   try {
     const expectedEcu = requireCalibrationEcu();
-    const {response, data} = await window.OTSaveHardwarePatch(hardwarePatch, 'calibration', configPatch, expectedEcu, expectedBoot);
+    const {response, data} = await saveChannelCalibration(hardwarePatch, 'calibration', configPatch, expectedEcu, expectedBoot);
     const applied = await confirmCalibrationApply(data, expectedEcu);
     if (!data.unchanged) window.OTSetup?.mark('calibration', response);
     onHardwareOk?.();
@@ -3470,11 +3379,6 @@ function pressureCapturesMatch(ambientId, referenceId, capturedAmbient, captured
 function pressureValueLabel(value, digits = value === 0 ? 0 : 3) {
   return toDispPress(Number(value)).toFixed(digits) + ' ' + dispPressUnit();
 }
-function setCalibrationPressureRange(id, value) {
-  const label = document.getElementById(id);
-  label.dataset.pressureLabel = value;
-  label.textContent = pressureValueLabel(value, 1);
-}
 function refreshCalibrationPressureLabels() {
   for (const label of document.querySelectorAll('[data-pressure-label]')) {
     const value = Number(label.dataset.pressureLabel);
@@ -3521,6 +3425,7 @@ function changeCalibrationUnits(kind) {
   syncCalibrationPressureUnits();
   renderOilPts();
   if (document.getElementById('oil-step-3').style.display !== 'none') renderOilFitSummary?.();
+  drawCalGraphs();
   for (const [key, id, precision] of [['oil','cal-oil',3],['fuel_press','cal-fuelpress',2],['p1','cal-p1',3],['p2','cal-p2',3]]) {
     if (Number.isFinite(live[key]) && (key !== 'oil' || live.oil_healthy !== false))
       setText(id, pressureValueLabel(live[key], precision));
@@ -3553,7 +3458,7 @@ function adcSwitchCards() {
 }
 function adcSwitchControl(labelText, control) {
   const label = document.createElement('label');
-  label.style.cssText = 'font-size:.75rem;color:var(--dim);display:flex;gap:.35rem;align-items:center';
+  label.style.cssText = 'font-size:.8rem;color:var(--dim);display:flex;gap:.35rem;align-items:center';
   label.append(document.createTextNode(labelText + ' '), control);
   return label;
 }
@@ -3582,7 +3487,7 @@ function renderAdcSwitchCalibration() {
     polarity.append(new Option('Active above','1'), new Option('Active below','0'));
     polarity.value = c.active_high === false ? '0' : '1';
     const save = document.createElement('button'); save.textContent='Save';
-    const status = document.createElement('div'); status.dataset.adcStatus=''; status.style.cssText='font-size:.75rem;color:var(--dim);min-height:1rem';
+    const status = document.createElement('div'); status.dataset.adcStatus=''; status.style.cssText='font-size:.8rem;color:var(--dim);min-height:1rem';
     inactive.onclick = () => captureAdcSwitchState(c.id, false, inactive);
     active.onclick = () => captureAdcSwitchState(c.id, true, active);
     save.onclick = () => saveAdcSwitchCondition(c.id, box);
@@ -3691,7 +3596,7 @@ function renderOilTempKnownPoints(){
     label.textContent=`${i+1}. ${adcMvText(p.raw, 'oil_temperature')} = ${toDispTemp(p.b).toFixed(1)} ${dispTempUnit()}`;
     const remove=document.createElement('button');
     remove.type='button'; remove.textContent='Remove';
-    remove.style.cssText='font-size:.65rem;padding:.15rem .45rem';
+    remove.style.cssText='font-size:.8rem;padding:.15rem .45rem';
     remove.onclick=()=>{_oilTempKnownPts.splice(i,1);renderOilTempKnownPoints();};
     line.append(label,remove); rows.appendChild(line);
   });
@@ -3893,7 +3798,7 @@ function renderLoadCellWizard(kind, channel) {
     </div>
     <div class="wiz-buttons"><button onclick="captureLoadCellZero('${kind}')">Capture zero</button>${torque?'':`<button onclick="saveLoadCellKnown('${kind}',true)">Add intermediate load</button>`}<button onclick="saveLoadCellKnown('${kind}')">Capture known load &amp; save</button></div>
     ${torque?'':`<div class="wizard-steps">Optional: add up to four increasing loads, then capture the largest and save. ${mode==='analog'?'Saves a curve through all points.':'Fits one scale through zero using all loads.'} Capture zero again to reset.</div><div id="${kind}-loads">${loadList(state.points)}</div>`}
-    <div id="${kind}-lc-status" role="status" style="font-size:.75rem;color:var(--dim);margin-top:.4rem"></div>
+    <div id="${kind}-lc-status" role="status" style="font-size:.8rem;color:var(--dim);margin-top:.4rem"></div>
   </div>`;
 }
 function forceAdcText(kind, raw) {
@@ -4046,7 +3951,7 @@ function stagePhaseTorqueCalibration(fields) {
 function savePendingPhaseTorqueCalibration() {
   const pending = showPendingPhaseTorqueCalibration();
   if (!pending) { alert('No matching captured phase calibration is pending. Capture it again with this hardware configuration.'); return; }
-  if (live.mode !== 'STANDBY') { alert('Stop the engine and wait for STANDBY before saving captured calibration.'); return; }
+  if (live.mode !== 'STANDBY' && !canCalibrateLive(registryInputForPurpose('torque')?.id)) { alert('Stop the engine and wait for STANDBY before saving captured calibration.'); return; }
   const fields = {};
   if (Number.isFinite(pending.zero_deg)) fields.phase_zero_deg = pending.zero_deg;
   if (Number.isFinite(pending.deg_per_nm)) fields.phase_deg_per_nm = pending.deg_per_nm;
@@ -4058,10 +3963,10 @@ function savePendingPhaseTorqueCalibration() {
     if (channel) Object.assign(channel,fields);
     sessionStorage.removeItem(PHASE_TORQUE_PENDING_KEY);
     showPendingPhaseTorqueCalibration();
-    document.getElementById('torque-phase-status').textContent = 'Captured running calibration saved in STANDBY.';
+    document.getElementById('torque-phase-status').textContent = 'Captured running calibration saved.';
   });
 }
-document.addEventListener('DOMContentLoaded',showPendingPhaseTorqueCalibration,{once:true});
+document.addEventListener('ot-ready',showPendingPhaseTorqueCalibration,{once:true});
 function livePhaseTorqueDegrees() {
   if (!hasFreshCalibrationTelemetry() || live.torque_healthy !== true || !(Number(live.torque_phase_rpm) > 0) ||
       typeof live.torque_raw !== 'number' || !Number.isFinite(live.torque_raw)) return null;
@@ -4070,7 +3975,7 @@ function livePhaseTorqueDegrees() {
 function capturePhaseTorqueZero() {
   const phase = livePhaseTorqueDegrees();
   if (phase === null) { alert('Spin the shaft at verified zero torque and wait for healthy, fresh readings from both pickups. Static tooth alignment cannot be calibrated.'); return; }
-  if (live.mode === 'RUNNING') {
+  if (live.mode === 'RUNNING' && !canCalibrateLive(registryInputForPurpose('torque')?.id)) {
     if (stagePhaseTorqueCalibration({zero_deg:phase,deg_per_nm:null}))
       document.getElementById('torque-phase-status').textContent =
         `Running zero captured at ${phase.toFixed(3)} shaft degrees. Capture known torque, then save in STANDBY.`;
@@ -4107,13 +4012,13 @@ function savePhaseTorqueKnown() {
       Math.abs(sensitivity) > 180) {
     alert('The measured phase change is too small or outside the supported sensitivity. Check the pickup signals and applied torque.'); return;
   }
-  if (live.mode === 'RUNNING') {
+  if (live.mode === 'RUNNING' && !canCalibrateLive(channel?.id)) {
     if (stagePhaseTorqueCalibration({deg_per_nm:sensitivity}))
       document.getElementById('torque-phase-status').textContent =
         `Known-torque point captured: ${sensitivity.toFixed(6)} shaft degrees per Nm. Save after STANDBY.`;
     return;
   }
-  if (pending && live.mode === 'STANDBY') {
+  if (pending) {
     if (stagePhaseTorqueCalibration({deg_per_nm:sensitivity})) savePendingPhaseTorqueCalibration();
     return;
   }
@@ -4215,14 +4120,21 @@ async function patchConfig(patch, msg, onOk, expectedBoot) {
 }
 
 // ── P1/P2 two-point calibration ───────────────────────────────
-const _p12State = {};  // {p1:{zeroRaw, refRaw, refBar}, p2:{...}}
+const _p12State = {};  // {p1:{zeroRaw, refRaw, refBar}, p2:{...}, fuelpress:{...}}
+const P12 = {
+  p1:{key:'p1', purpose:'p1_pressure', name:'P1'}, p2:{key:'p2', purpose:'p2_pressure', name:'P2'},
+  fuelpress:{key:'fuel_press', purpose:'fuel_pressure', name:'Fuel pressure'}
+};
 function p12CalMode(ch, mode) {
   document.getElementById(ch + '-capture-ambient').hidden = mode !== 'physical';
   document.getElementById(ch + '-zero-captured').hidden = mode !== 'physical';
   document.getElementById(ch + '-mode-physical-panel').style.display = mode === 'physical' ? '' : 'none';
   document.getElementById(ch + '-mode-factory-panel').style.display  = mode === 'factory'  ? '' : 'none';
-  document.getElementById(ch + '-mode-physical').className = mode === 'physical' ? 'primary' : '';
-  document.getElementById(ch + '-mode-factory').className  = mode === 'factory'  ? 'primary' : '';
+  for (const option of ['physical','factory'])
+    document.getElementById(ch + '-mode-' + option).setAttribute('aria-pressed', String(option === mode));
+  setText(ch + '-zero-title', mode === 'physical' ? 'Release the pressure' : 'Choose the sensor type');
+  setText(ch + '-zero-help', mode === 'physical' ? 'Open the line so there is no pressure in it, then capture.'
+    : 'A gauge sensor reads zero in open air. An absolute sensor reads air pressure.');
   if (!_p12State[ch]) _p12State[ch] = {};
   _p12State[ch].mode = mode;
 }
@@ -4231,32 +4143,33 @@ function p12CaptureZero(ch) {
   const state = _p12State[ch] ??= {};
   delete state.zeroRaw;
   setText(ch + '-zero-captured', '—');
-  const raw = liveFluidAdcRaw(ch + '_raw');
-  if (!Number.isFinite(raw)) { alert('No live ADC-pin voltage for ' + ch.toUpperCase()); return; }
+  const raw = liveFluidAdcRaw(P12[ch].key + '_raw');
+  if (!Number.isFinite(raw)) { alert('No live ADC-pin voltage for ' + P12[ch].name); return; }
   state.zeroRaw = raw;
   _fluidCaptureBoot[ch] = calibrationFrameBoot;
   state.ambientBar = pressureReferenceValue(ch + '-zero-reference');
   document.getElementById(ch + '-zero-captured').textContent =
-    '✓ ' + adcMvText(raw, ch) + ' = ' + pressureValueLabel(state.ambientBar);
+    '✓ ' + adcMvText(raw, P12[ch].purpose) + ' = ' + pressureValueLabel(state.ambientBar);
 }
 function p12CaptureRef(ch) {
   const state = _p12State[ch] ??= {};
   delete state.refRaw;
   delete state.refBar;
   setText(ch + '-ref-captured', '—');
-  const raw = liveFluidAdcRaw(ch + '_raw');
+  const raw = liveFluidAdcRaw(P12[ch].key + '_raw');
   const bar = fromDispPress(document.getElementById(ch + '-ref-bar').valueAsNumber);
   const ambientBar = pressureReferenceValue(ch + '-zero-reference');
-  if (!Number.isFinite(raw)) { alert('No live ADC-pin voltage for ' + ch.toUpperCase()); return; }
+  if (!Number.isFinite(raw)) { alert('No live ADC-pin voltage for ' + P12[ch].name); return; }
   if (isNaN(bar) || bar <= ambientBar) {
     alert('Reference pressure must be above the selected ambient value (' + pressureValueLabel(ambientBar) + ').'); return;
   }
   state.refRaw = raw;
   state.refBar = bar;
   _fluidCaptureBoot[ch] = calibrationFrameBoot;
-  document.getElementById(ch + '-ref-captured').textContent = '✓ ' + adcMvText(raw, ch) + ' @ ' + pressureValueLabel(bar);
+  document.getElementById(ch + '-ref-captured').textContent = '✓ ' + adcMvText(raw, P12[ch].purpose) + ' @ ' + pressureValueLabel(bar);
 }
 async function p12Save(ch) {
+  const {key, purpose} = P12[ch];
   if (pressurePumpSession && !await stopPressurePump()) return;
   const st = _p12State[ch] || {};
   const mode = st.mode || 'physical';
@@ -4277,20 +4190,19 @@ async function p12Save(ch) {
     if (isNaN(vZero) || isNaN(vMax) || isNaN(valMax) || valMax <= ambientBar) {
       alert('Enter all three factory spec values'); return;
     }
-    if (vZero < 0 || vZero > adcReferenceMv(ch)/1000 || vMax < 0 || vMax > adcReferenceMv(ch)/1000) {
-      alert('Factory voltages must be between 0 and '+adcReferenceMv(ch)/1000+' V at the configured ADC pin.');
+    if (vZero < 0 || vZero > adcReferenceMv(purpose)/1000 || vMax < 0 || vMax > adcReferenceMv(purpose)/1000) {
+      alert('Factory voltages must be between 0 and '+adcReferenceMv(purpose)/1000+' V at the configured ADC pin.');
       return;
     }
-    rawMin = adcRawFromMv(vZero*1000, ch);
-    rawMax = adcRawFromMv(vMax*1000, ch);
+    rawMin = adcRawFromMv(vZero*1000, purpose);
+    rawMax = adcRawFromMv(vMax*1000, purpose);
   }
   if (rawMax <= rawMin) { alert('Reference voltage must be greater than the zero voltage'); return; }
   const configPatch = { calibration: {
-    [ch + '_raw_min']: rawMin, [ch + '_raw_max']: rawMax, [ch + '_val_max']: valMax
+    [key + '_raw_min']: rawMin, [key + '_raw_max']: rawMax, [key + '_val_max']: valMax
   }};
-  const purpose = ch === 'p1' ? 'p1_pressure' : 'p2_pressure';
-  const mvPerUnit = (adcMv(rawMax-rawMin, ch))/(valMax-ambientBar);
-  const zeroMv = adcMv(rawMin, ch)-ambientBar*mvPerUnit;
+  const mvPerUnit = (adcMv(rawMax-rawMin, purpose))/(valMax-ambientBar);
+  const zeroMv = adcMv(rawMin, purpose)-ambientBar*mvPerUnit;
   const registryPatch = registryCalibrationPatch(purpose, {
     analog_zero_mv:zeroMv,
     analog_mv_per_unit:mvPerUnit,
@@ -4303,20 +4215,19 @@ async function p12Save(ch) {
       registry.analog_mv_per_unit=mvPerUnit;
       registry.calibration_points=[{raw:rawMin,value:ambientBar},{raw:rawMax,value:valMax}];
     }
-  }, configPatch, ch.toUpperCase() + ' calibration saved — ambient=' + adcMvText(rawMin, ch) + ' (' +
-      pressureValueLabel(ambientBar) + '), ref=' + adcMvText(rawMax, ch) + ' → ' + pressureValueLabel(valMax), () => {
+  }, configPatch, P12[ch].name + ' calibration saved — ambient=' + adcMvText(rawMin, purpose) + ' (' +
+      pressureValueLabel(ambientBar) + '), ref=' + adcMvText(rawMax, purpose) + ' → ' + pressureValueLabel(valMax), () => {
     if (!cfg.calibration) cfg.calibration = {};
-    cfg.calibration[ch + '_raw_min'] = rawMin;
-    cfg.calibration[ch + '_raw_max'] = rawMax;
-    cfg.calibration[ch + '_val_max'] = valMax;
-    setCalibrationPressureRange(ch + '-bar-max-label', valMax);
+    cfg.calibration[key + '_raw_min'] = rawMin;
+    cfg.calibration[key + '_raw_max'] = rawMax;
+    cfg.calibration[key + '_val_max'] = valMax;
     document.getElementById(ch + '-cal-status').textContent =
-      '✓ Saved: ' + pressureValueLabel(ambientBar) + ' @ ' + adcMvText(rawMin, ch) + ',  ' +
-      pressureValueLabel(valMax) + ' @ ' + adcMvText(rawMax, ch);
+      '✓ Saved: ' + pressureValueLabel(ambientBar) + ' @ ' + adcMvText(rawMin, purpose) + ',  ' +
+      pressureValueLabel(valMax) + ' @ ' + adcMvText(rawMax, purpose);
   }, boot);
 }
 function p12Clear(ch) {
-  const purpose = ch === 'p1' ? 'p1_pressure' : 'p2_pressure';
+  const {key, purpose} = P12[ch];
   const mvPerUnit = adcReferenceMv(purpose) / 10;
   const registryPatch = registryCalibrationPatch(purpose, {
     analog_zero_mv:0, analog_mv_per_unit:mvPerUnit, calibration_points:[]
@@ -4324,15 +4235,15 @@ function p12Clear(ch) {
   saveCalibrationPatch(registryPatch, () => {
     const registry=registryInputForPurpose(purpose);
     if (registry) { registry.analog_zero_mv=0; registry.analog_mv_per_unit=mvPerUnit; registry.calibration_points=[]; }
-  }, { calibration: { [ch+'_raw_min']:0, [ch+'_raw_max']:4095, [ch+'_val_max']:10 } },
-  ch.toUpperCase() + ' calibration reset to defaults', () => {
+  }, { calibration: { [key+'_raw_min']:0, [key+'_raw_max']:4095, [key+'_val_max']:10 } },
+  P12[ch].name + ' calibration reset to defaults', () => {
     if (!cfg.calibration) cfg.calibration = {};
-    cfg.calibration[ch + '_raw_min'] = 0;
-    cfg.calibration[ch + '_raw_max'] = 4095;
-    cfg.calibration[ch + '_val_max'] = 10;
-    setCalibrationPressureRange(ch + '-bar-max-label', 10);
-    document.getElementById(ch + '-cal-status').textContent = 'Reset to defaults (0–'+adcReferenceMv(ch)+' mV → 0–10 bar)';
-    _p12State[ch] = {};
+    cfg.calibration[key + '_raw_min'] = 0;
+    cfg.calibration[key + '_raw_max'] = 4095;
+    cfg.calibration[key + '_val_max'] = 10;
+    document.getElementById(ch + '-cal-status').textContent = 'Reset to defaults (0–'+adcReferenceMv(purpose)+' mV → 0–10 bar)';
+    _p12State[ch] = {mode:_p12State[ch]?.mode};
+    drawCalGraphs();
   });
 }
 
@@ -4388,7 +4299,6 @@ async function ffSave() {
     cfg.calibration.fuel_flow_raw_min = zeroRaw;
     cfg.calibration.fuel_flow_raw_max = refRaw;
     cfg.calibration.fuel_flow_val_max = refVal;
-    document.getElementById('ff-bar-max-label').textContent = refVal;
     document.getElementById('ff-cal-status').textContent =
       '✓ Saved: 0 @ ' + adcMvText(zeroRaw, 'fuel_flow') + ',  ' + refVal + ' @ ' + adcMvText(refRaw, 'fuel_flow');
   }, boot);
@@ -4405,21 +4315,20 @@ function ffClear() {
     cfg.calibration.fuel_flow_raw_min = 0;
     cfg.calibration.fuel_flow_raw_max = 4095;
     cfg.calibration.fuel_flow_val_max = 10;
-    document.getElementById('ff-bar-max-label').textContent = '10';
     document.getElementById('ff-cal-status').textContent = 'Reset to defaults';
   });
 }
 
 // ── Current sensor calibration (glow + igniter) ───────────────
 const _curState = {};
+const CURRENT_ACTUATORS = {oilpump:'oil_pump', glow:'glow_plug', ign:'igniter', ign2:'igniter2'};
+const currentRawKey = which => CURRENT_ACTUATORS[which].replace('_plug', '') + '_current_raw';
 function curCaptureZero(which) {
   const state = _curState[which] ??= {};
   delete state.zeroRaw;
   delete state.zeroV;
   setText(which + '-cur-zero-captured', '—');
-  const rawKeys = { glow: 'glow_current_raw', ign: 'igniter_current_raw', ign2: 'igniter2_current_raw', oilpump: 'oil_pump_current_raw' };
-  const rawKey = rawKeys[which] || (which + '_current_raw');
-  const raw = liveAdcRaw(rawKey);
+  const raw = liveAdcRaw(currentRawKey(which));
   if (!Number.isFinite(raw)) { alert('No live ADC-pin voltage for ' + which + ' current sensor'); return; }
   state.zeroRaw = raw;
   state.zeroV = (raw / 4095.0) * 3.3;
@@ -4431,9 +4340,7 @@ function curCaptureRef(which) {
   delete state.refRaw;
   delete state.refAmps;
   setText(which + '-cur-ref-captured', '—');
-  const rawKeys = { glow: 'glow_current_raw', ign: 'igniter_current_raw', ign2: 'igniter2_current_raw', oilpump: 'oil_pump_current_raw' };
-  const rawKey = rawKeys[which] || (which + '_current_raw');
-  const raw = liveAdcRaw(rawKey);
+  const raw = liveAdcRaw(currentRawKey(which));
   const refId = which + '-cur-ref-a';
   const amps  = parseFloat(document.getElementById(refId).value);
   if (!Number.isFinite(raw)) { alert('No live ADC-pin voltage for ' + which + ' current sensor'); return; }
@@ -4455,50 +4362,17 @@ function curSave(which) {
   const zeroV   = st.zeroV;
   const deltaV  = ((st.refRaw - st.zeroRaw) / 4095.0) * 3300.0;  // mV
   const mvPerA  = deltaV / st.refAmps;
-  const statusEl = document.getElementById(which + '-cur-status');
-  // All current sensors live inside actuator objects in the hardware section.
-  if (which === 'oilpump') {
-    patchHardware({ actuators: { oil_pump: { current_zero_v: +zeroV.toFixed(4), current_mv_a: +mvPerA.toFixed(4) } } }, () => {
-      statusEl.textContent = '✓ Saved: zero=' + zeroV.toFixed(3) + ' V,  sensitivity=' + mvPerA.toFixed(2) + ' mV/A';
-    });
-  } else if (which === 'glow') {
-    // Glow current stored inside actuators.glow_plug
-    patchHardware({ actuators: { glow_plug: { current_zero_v: +zeroV.toFixed(4), current_mv_a: +mvPerA.toFixed(4) } } }, () => {
-      statusEl.textContent = '✓ Saved: zero=' + zeroV.toFixed(3) + ' V,  sensitivity=' + mvPerA.toFixed(2) + ' mV/A';
-    });
-  } else if (which === 'ign2') {
-    // secondary igniter current stored inside actuators.igniter2
-    patchHardware({ actuators: { igniter2: { current_zero_v: +zeroV.toFixed(4), current_mv_a: +mvPerA.toFixed(4) } } }, () => {
-      statusEl.textContent = '✓ Saved: zero=' + zeroV.toFixed(3) + ' V,  sensitivity=' + mvPerA.toFixed(2) + ' mV/A';
-    });
-  } else {
-    // Igniter 1 current stored inside actuators.igniter
-    patchHardware({ actuators: { igniter: { current_zero_v: +zeroV.toFixed(4), current_mv_a: +mvPerA.toFixed(4) } } }, () => {
-      statusEl.textContent = '✓ Saved: zero=' + zeroV.toFixed(3) + ' V,  sensitivity=' + mvPerA.toFixed(2) + ' mV/A';
-    });
-  }
+  saveCurrentSensor(which, +zeroV.toFixed(4), +mvPerA.toFixed(4),
+    '✓ Saved: zero=' + zeroV.toFixed(3) + ' V,  sensitivity=' + mvPerA.toFixed(2) + ' mV/A');
+}
+// All current sensors live inside actuator objects in the hardware section.
+function saveCurrentSensor(which, zeroV, mvPerA, message) {
+  patchHardware({actuators:{[CURRENT_ACTUATORS[which]]:{current_zero_v:zeroV, current_mv_a:mvPerA}}},
+    () => { document.getElementById(which + '-cur-status').textContent = message; });
 }
 function curClear(which) {
-  const statusEl = document.getElementById(which + '-cur-status');
-  if (which === 'oilpump') {
-    patchHardware({ actuators: { oil_pump: { current_zero_v: 1.65, current_mv_a: 100 } } }, () => {
-      statusEl.textContent = 'Reset to defaults (1.65 V zero, 100 mV/A)';
-    });
-  } else if (which === 'glow') {
-    patchHardware({ actuators: { glow_plug: { current_zero_v: 1.65, current_mv_a: 185 } } }, () => {
-      statusEl.textContent = 'Reset to defaults (1.65 V zero, 185 mV/A)';
-    });
-  } else if (which === 'ign2') {
-    // secondary igniter current
-    patchHardware({ actuators: { igniter2: { current_zero_v: 1.65, current_mv_a: 100 } } }, () => {
-      statusEl.textContent = 'Reset to defaults (1.65 V zero, 100 mV/A)';
-    });
-  } else {
-    // 'ign' — igniter 1
-    patchHardware({ actuators: { igniter: { current_zero_v: 1.65, current_mv_a: 100 } } }, () => {
-      statusEl.textContent = 'Reset to defaults (1.65 V zero, 100 mV/A)';
-    });
-  }
+  const sensitivity = which === 'glow' ? 185 : 100;
+  saveCurrentSensor(which, 1.65, sensitivity, `Reset to defaults (1.65 V zero, ${sensitivity} mV/A)`);
 }
 
 function curSaveDatasheet(which) {
@@ -4507,22 +4381,30 @@ function curSaveDatasheet(which) {
   if (!Number.isFinite(zeroV) || zeroV < 0 || zeroV > 3.3 || !Number.isFinite(mvPerA) || mvPerA <= 0) {
     alert('Enter a zero-output voltage from 0 to 3.3 V and a positive sensitivity in mV/A. Use values measured at the ECU ADC pin after any divider.'); return;
   }
-  const actor = {oilpump:'oil_pump', glow:'glow_plug', ign:'igniter', ign2:'igniter2'}[which];
-  patchHardware({actuators:{[actor]:{current_zero_v:zeroV,current_mv_a:mvPerA}}}, () => {
-    document.getElementById(which + '-cur-status').textContent = `Datasheet calibration saved: zero=${zeroV.toFixed(3)} V, sensitivity=${mvPerA.toFixed(2)} mV/A`;
-  });
+  saveCurrentSensor(which, zeroV, mvPerA, `Datasheet calibration saved: zero=${zeroV.toFixed(3)} V, sensitivity=${mvPerA.toFixed(2)} mV/A`);
 }
 
-function installCurrentDatasheetPanels() {
-  const labels={glow:'Glow plug',oilpump:'Oil pump',ign:'Igniter 1',ign2:'Secondary Igniter'};
-  for (const [which,label] of Object.entries(labels)) {
-    const status=document.getElementById(which+'-cur-status');
-    const wizard=status?.closest('.wizard'), buttons=wizard?.querySelector('.wiz-buttons');
-    if(!wizard||!buttons||document.getElementById(which+'-cur-ds-zero')) continue;
-    const panel=document.createElement('div'); panel.className='wizard-steps'; panel.style.marginTop='.65rem';
-    panel.innerHTML=`<b>Or use datasheet values:</b> Enter values at the ECU ADC pin. Zero output <input id="${which}-cur-ds-zero" type="number" min="0" max="3.3" step="0.001" placeholder="1.65" style="width:5rem"> V, sensitivity <input id="${which}-cur-ds-sens" type="number" min="0.01" step="0.01" placeholder="100" style="width:5rem"> mV/A <button type="button" onclick="curSaveDatasheet('${which}')">Save datasheet values</button>`;
-    wizard.insertBefore(panel,buttons);
-  }
+function installCalGraphs() {
+  const pressure = {show:value => toDispPress(value), unit:() => dispPressUnit()};
+  addCalGraph('oil-graph', {...pressure, channel:() => registryInputForPurpose('oil_pressure'),
+    raw:() => liveAdcRaw('oil_raw'), points:() => oilPts.map(p => ({raw:p.raw, value:p.b}))});
+  for (const [ch, {key, purpose}] of Object.entries(P12))
+    addCalGraph(ch + '-graph', {...pressure, channel:() => registryInputForPurpose(purpose), raw:() => liveAdcRaw(key + '_raw'),
+      points:() => {
+        const state = _p12State[ch] || {};
+        if (state.mode !== 'factory') return [{raw:state.zeroRaw, value:state.ambientBar}, {raw:state.refRaw, value:state.refBar}];
+        const field = name => document.getElementById(ch + '-v-' + name).valueAsNumber;
+        const points = [{raw:adcRawFromMv(field('zero') * 1000, purpose), value:pressureReferenceValue(ch + '-zero-reference')},
+          {raw:adcRawFromMv(field('max') * 1000, purpose), value:fromDispPress(field('valmax'))}];
+        return points.every(p => Number.isFinite(p.raw) && Number.isFinite(p.value)) ? points : [];
+      }});
+  addCalGraph('ff-graph', {unit:() => 'L/min', channel:() => registryInputForPurpose('fuel_flow'), raw:() => liveAdcRaw('fuel_flow_raw'),
+    points:() => [{raw:_ffState.zeroRaw, value:0}, {raw:_ffState.refRaw, value:_ffState.refVal}]});
+  for (const [which, actuator] of Object.entries(CURRENT_ACTUATORS))
+    addCalGraph(which + '-cur-graph', {unit:() => 'A', raw:() => liveAdcRaw(currentRawKey(which)),
+      saved:() => currentLinePoints(cfg.hardware.actuators?.[actuator]),
+      points:() => { const state = _curState[which] || {}; return [{raw:state.zeroRaw, value:0}, {raw:state.refRaw, value:state.refAmps}]; }});
+  calibrationFrames.addEventListener('sample', drawCalGraphs);
 }
 
 function installCalibrationHelp() {
@@ -4551,7 +4433,7 @@ function installCalibrationHelp() {
   }
 }
 
-installCurrentDatasheetPanels();
+installCalGraphs();
 installCalibrationHelp();
 </script>
 </body>

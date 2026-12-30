@@ -3,37 +3,37 @@
     "title": "Maximum N1 Speed",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-rpm_limit",
-    "text": "Configured N1 reference for the Dashboard bar and visual advisory. It becomes an automatic hard overspeed shutdown only when N1 overspeed safety is enabled above."
+    "text": "The ECU shuts down above this speed when the switch above is on."
   },
   {
     "title": "Maximum N2 Speed",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-n2_rpm_limit",
-    "text": "Configured N2 reference for the Dashboard bar and visual advisory, separate from gradual N2 pullback. It becomes an automatic hard shutdown only when N2 overspeed safety is enabled above."
+    "text": "The ECU shuts down above this speed when the switch above is on."
   },
   {
     "title": "Minimum Running N1 Speed",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-min_rpm",
-    "text": "Lowest N1 speed accepted after startup. Falling below it causes an underspeed shutdown. Its independent enable switch controls shutdown; keep this value when disabling it."
+    "text": "After startup, a lower N1 speed than this shuts the engine down when the switch above is on."
   },
   {
     "title": "Temperature Source for Safeties",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-eg_src",
-    "text": "Choose TOT or TIT for temperature safety checks. This source also supplies engine-temperature feedback for cooldown, fuel limiting and flame confirmation."
+    "text": "The temperature used for the limits below, and for cooldown and light-off checks."
   },
   {
     "title": "Outlet Temperature Limit (TOT)",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-tot_limit",
-    "text": "TOT Dashboard reference when TOT is the primary engine temperature. Visual advisory only until engine overtemperature safety is enabled above. 0 hides the bar."
+    "text": "The ECU shuts down above this temperature when the switch above is on. 0 removes the limit."
   },
   {
     "title": "Inlet Temperature Limit (TIT)",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-sf_tit",
-    "text": "TIT Dashboard reference when TIT is the primary engine temperature. Visual advisory only until engine overtemperature safety is enabled above. 0 hides the bar."
+    "text": "The ECU shuts down above this temperature when the switch above is on. 0 removes the limit."
   },
   {
     "title": "Enable separate startup temperature guard",
@@ -45,19 +45,19 @@
     "title": "Immediate Startup Trip",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-sf_st",
-    "text": "Fault shutdown as soon as selected TOT/TIT reaches this limit. The separate enable switch controls this threshold. Use the engine manufacturer’s starting limit."
+    "text": "Shuts down as soon as the temperature reaches this. Use the engine maker’s starting limit."
   },
   {
     "title": "Sustained Startup Temperature",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-sf_sd",
-    "text": "Fault shutdown if selected TOT/TIT stays at or above this threshold continuously for the time below. Cooling below it resets the timer. The separate enable switch controls this threshold."
+    "text": "Shuts down if the temperature stays at or above this for the time below. Cooling below it restarts the time."
   },
   {
     "title": "Allowed Time Above Threshold (ms)",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-sf_sm",
-    "text": "Continuous time permitted at or above the sustained threshold. This does not delay the immediate trip. Reset on leaving Startup or suspending safety checks."
+    "text": "How long the temperature may stay above the sustained limit. The immediate limit does not wait."
   },
   {
     "title": "Pressure 1 fault shutdown",
@@ -99,43 +99,43 @@
     "title": "P1 High-Pressure Shutdown",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-sf_p1t",
-    "text": "Stops fuel when P1 rises above this pressure for the configured confirmation time. The separate fault-shutdown switch enables this protection; disabling it preserves this limit."
+    "text": "Shuts down when P1 stays above this for the confirmation time and the switch is on."
   },
   {
     "title": "P2 High-Pressure Shutdown",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-sf_p2t",
-    "text": "Stops fuel when P2 rises above this pressure for the configured confirmation time. The separate fault-shutdown switch enables this protection; disabling it preserves this limit."
+    "text": "Shuts down when P2 stays above this for the confirmation time and the switch is on."
   },
   {
     "title": "Shaft-Torque Hard Shutdown",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-sf_tqt",
-    "text": "Stops fuel when measured shaft torque remains above this independent limit for the configured confirmation time. The separate fault-shutdown switch enables this protection; disabling it preserves this limit."
+    "text": "Shuts down when torque stays above this for the confirmation time and the switch is on."
   },
   {
     "title": "Pressure 1 Hard-Trip Confirmation (ms)",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-sf_p1d",
-    "text": "Pressure 1 must remain above its hard limit for this long before shutdown. 0 is immediate."
+    "text": "How long P1 must stay above the limit before shutdown. 0 is immediate."
   },
   {
     "title": "Pressure 2 Hard-Trip Confirmation (ms)",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-sf_p2d",
-    "text": "Pressure 2 must remain above its hard limit for this long before shutdown. 0 is immediate."
+    "text": "How long P2 must stay above the limit before shutdown. 0 is immediate."
   },
   {
     "title": "Torque Hard-Trip Confirmation (ms)",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-sf_tqd",
-    "text": "Measured shaft torque must remain above its hard limit for this long before shutdown. 0 is immediate."
+    "text": "How long torque must stay above the limit before shutdown. 0 is immediate."
   },
   {
     "title": "Temperature Warning Margin",
     "context": "Setting · Engine Protection Limits",
     "url": "/user-guide/#field-tot_safe_margin",
-    "text": "Distance below the configured primary TOT/TIT limit where temperature warnings begin. It also supplies the default start point for gradual temperature fuel limiting when that limiter is enabled."
+    "text": "Temperature warnings start this far below the limit. Fuel limiting also starts here unless you set its own start point."
   },
   {
     "title": "Increase Oil Pressure with Throttle",
@@ -189,19 +189,19 @@
     "title": "Shared Oil Low-Pressure Limit",
     "context": "Setting · Oil Pressure Safety",
     "url": "/user-guide/#field-oil_rm",
-    "text": "Sets the oil-pressure reference during acceleration and the minimum for the optional oil check in Final Startup Checks. On setups without a named oil-pressure controller it also supplies the general low-pressure protection and Dashboard advisory. Build Oil Pressure and Set Starter have their own startup thresholds."
+    "text": "The lowest oil pressure the startup steps accept while accelerating and in Final Startup Checks. Without an oil-pressure controller it is also the low-pressure shutdown limit."
   },
   {
     "title": "Monitor during",
     "context": "Setting · Oil Pressure Safety",
     "url": "/user-guide/#field-sf_oil_modes",
-    "text": "Choose when this protection monitors pressure. The general analog trip uses the running oil minimum in each selected phase. Oil Prime has its own target for advancing the sequence. The trip timer resets outside the selected phases."
+    "text": "When this protection watches the oil. Building pressure before ignition has its own target in Sequence."
   },
   {
     "title": "Fault Confirmation Time (ms)",
     "context": "Setting · Oil Pressure Safety",
     "url": "/user-guide/#field-sf_lo_d",
-    "text": "The low-pressure condition or logical oil switch ON state must remain continuously active for this long before fault shutdown. Returning to normal resets the timer. Switch contact debounce is a separate built-in 20 ms; 0 means no additional confirmation delay."
+    "text": "How long low oil must last before shutdown. Returning to normal restarts the time. 0 adds no delay."
   },
   {
     "title": "Low Oil-Flow Confirmation Delay (ms)",
@@ -255,7 +255,7 @@
     "title": "Full N1 Throttle Reduction",
     "context": "Setting · Gradual Fuel Limit Protection",
     "url": "/user-guide/#field-pb_n1h",
-    "text": "N1 speed where the gradual reduction reaches full authority. Hard shutdown protection remains separate."
+    "text": "N1 speed where the gradual reduction reaches its full effect. Hard shutdown protection remains separate."
   },
   {
     "title": "N1 Prediction Time (ms)",
@@ -285,7 +285,7 @@
     "title": "Full N2 Throttle Reduction",
     "context": "Setting · Gradual Fuel Limit Protection",
     "url": "/user-guide/#field-pb_n2h",
-    "text": "N2 speed where gradual reduction reaches full authority."
+    "text": "N2 speed where gradual reduction reaches its full effect."
   },
   {
     "title": "N2 Prediction Time (ms)",
@@ -315,7 +315,7 @@
     "title": "Full Temperature Reduction",
     "context": "Setting · Gradual Fuel Limit Protection",
     "url": "/user-guide/#field-pb_egth",
-    "text": "Temperature where gradual reduction reaches full authority."
+    "text": "Temperature where gradual reduction reaches its full effect."
   },
   {
     "title": "Temperature Prediction Time (ms)",
@@ -441,7 +441,7 @@
     "title": "Maximum Fuel Output (%)",
     "context": "Setting · Reduced-Power Mode",
     "url": "/user-guide/#field-lm_mt",
-    "text": "Shared main-fuel cap when Reduced-Power Mode is turned on from Tools or a configured switch, or automatically because feedback used by an enabled protection/controller becomes unhealthy. A high value also permits higher fuel after that safety feedback is lost."
+    "text": "The most fuel allowed in Reduced-Power Mode, whether you turn it on or the ECU does after losing a needed sensor. A high value also allows high fuel with that sensor lost."
   },
   {
     "title": "Idle Mode",
@@ -537,7 +537,7 @@
     "title": "Maximum Fuel Range Multiplier",
     "context": "Setting · Idle",
     "url": "/user-guide/#field-di_mx",
-    "text": "Allows the controller extra fuel authority above the configured maximum idle output."
+    "text": "Lets the controller add more fuel above the configured maximum idle output."
   },
   {
     "title": "Long-Term Correction Strength",
@@ -645,7 +645,7 @@
     "title": "Combustion-Loss Shutdown Delay (ms)",
     "context": "Setting · Combustion & Startup Protection",
     "url": "/user-guide/#field-sf_fo",
-    "text": "How long this independent protection source must continuously report combustion loss. When the timer expires, the ECU immediately cuts fuel and begins fault shutdown, regardless of automatic-relight settings."
+    "text": "How long combustion must be lost before the ECU cuts fuel and shuts down. Automatic relight has its own timing."
   },
   {
     "title": "How Combustion Loss Is Detected",
@@ -675,7 +675,7 @@
     "title": "Pre-Start EGT Maximum",
     "context": "Setting · Combustion & Startup Protection",
     "url": "/user-guide/#field-sf_hs",
-    "text": "Blocks START when selected EGT is already above this value. This check occurs before fuel or ignition is commanded; it does not trip on the normal ignition temperature rise. 0 disables the hot-engine start interlock."
+    "text": "START is blocked above this temperature. The normal temperature rise at ignition does not count. 0 turns the check off."
   },
   {
     "title": "Enable Automatic Relight",
@@ -744,10 +744,10 @@
     "text": "Maximum relight time after a flameout. If combustion is not restored, ignition is cut and the engine shuts down. 0 uses the hard 30-second maximum; shorter configured values win."
   },
   {
-    "title": "ECU Loop Target Hz",
+    "title": "ECU Loop Target",
     "context": "Setting · ECU Runtime",
     "url": "/user-guide/#field-tm_lh",
-    "text": "Main control-loop target frequency. Default 400 Hz. Lower values reduce CPU use; higher values improve control granularity but increase load. Recommended range: 200-500 Hz. Takes effect after a reboot."
+    "text": "Main control-loop target frequency. Default 300 Hz. Choose a value the ECU can keep up with. Live loop metrics below show that. A very high target does not make sensors or servos react faster. Recommended range: 200-500 Hz. Takes effect after a reboot."
   },
   {
     "title": "N1 Warn RPM",
@@ -873,7 +873,7 @@
     "title": "EGT Rise",
     "context": "Setting · Afterburner — Flame Confirmation",
     "url": "/user-guide/#field-ab_tr",
-    "text": "Minimum selected EGT rise required to confirm ignition (EGT Rise mode). Typical: 20-50 C. Too low can false-confirm on noise/throttle changes; too high can reject a real light. Verify on a real start."
+    "text": "Minimum selected EGT rise required to confirm ignition (EGT Rise mode). Typical: 20-50 C. Too low can false-confirm on noise, torch fuel or a throttle increase; too high can reject a real light. With a throttle trigger, a flame sensor is more reliable. Verify on a real start."
   },
   {
     "title": "EGT Rise Window (ms)",
@@ -897,7 +897,7 @@
     "title": "Pump Command Source",
     "context": "Setting · Afterburner — Running",
     "url": "/user-guide/#field-ab_pcm",
-    "text": "Choose how AB pump flow is commanded while lit. Dedicated AB Input uses the analog, RC, PWM-duty, or registry/I2C AB command configured in Hardware."
+    "text": "Choose how AB pump flow is commanded while lit. Dedicated AB Input uses the analog, RC, PWM-duty, or I2C AB command configured in Hardware."
   },
   {
     "title": "Afterburner Fuel Pump Min %",
@@ -951,7 +951,7 @@
     "title": "Oil Temp Limit",
     "context": "Setting · Auxiliary Protection",
     "url": "/user-guide/#field-sf_ot",
-    "text": "Dashboard temperature reference and visual advisory. It becomes a fault shutdown only when oil-temperature safety is enabled. 0 hides the bar."
+    "text": "Shuts down above this oil temperature when the switch is on. 0 removes the limit."
   },
   {
     "title": "Oil-Temperature Confirmation (ms)",
@@ -963,7 +963,7 @@
     "title": "Minimum Running Fuel Pressure",
     "context": "Setting · Auxiliary Protection",
     "url": "/user-guide/#field-sf_fp",
-    "text": "Visual low-pressure advisory on the Dashboard during RUNNING. It becomes a fault shutdown only when low fuel-pressure safety is enabled. 0 removes the advisory."
+    "text": "Shuts down below this fuel pressure when the switch is on. 0 removes the limit."
   },
   {
     "title": "Monitor during",
@@ -981,7 +981,7 @@
     "title": "Minimum Supply Voltage (V)",
     "context": "Setting · Auxiliary Protection",
     "url": "/user-guide/#field-sf_bv",
-    "text": "Visual low-voltage advisory on the Dashboard. It becomes an undervoltage shutdown only when battery safety is enabled. 0 removes the advisory."
+    "text": "Shuts down below this voltage when the switch is on. 0 removes the limit."
   },
   {
     "title": "Bus-Voltage Confirmation (ms)",

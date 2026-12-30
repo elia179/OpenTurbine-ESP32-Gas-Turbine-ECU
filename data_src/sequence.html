@@ -5,51 +5,100 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101012">
-<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}.controller-pending-list{display:grid;gap:.6rem;margin-top:.8rem}
-.controller-pending-card{display:flex;align-items:center;gap:.8rem;width:100%;padding:.75rem;text-align:left;white-space:normal;text-transform:none;letter-spacing:normal;cursor:grab;touch-action:none}
+<style data-ot-loading>
+html { background:#101012; color:#f5f5f7 }
+html[data-theme=ember] { background:#14100e }
+html[data-theme=slate] { background:#0e1519 }
+html[data-theme=midnight] { background:#0d1020 }
+html[data-theme=contrast] { background:#000 }
+html[data-theme=daylight] { background:#f4f3f0; color:#1b1917 }
+html:not(.ot-theme-ready) body { visibility:hidden }
+html:not(.ot-theme-ready)::before {
+  content:"Loading…";
+  position:fixed;
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  font:600 .94rem system-ui,sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.ot-theme-ready)::before { animation:otLoading 1s ease-in-out infinite alternate }
+  @keyframes otLoading { to { opacity:.55 } }
+}
+@media (scripting:none) { html:not(.ot-theme-ready)::before { content:"Enable JavaScript to use the ECU interface." } }
+</style>
+<style>.controller-pending-list{display:grid;gap:.6rem;margin-top:.8rem}
+.controller-pending-card{display:flex;align-items:center;gap:.8rem;width:100%;padding:.75rem;text-align:left;white-space:normal;cursor:grab;touch-action:none}
 .controller-pending-card strong,.controller-pending-card small{display:block;overflow-wrap:anywhere}
-.controller-pending-card small{font-size:.72rem;font-weight:400;margin-top:.25rem;color:var(--dim)}
+.controller-pending-card small{font-size:.8rem;font-weight:400;margin-top:.25rem;color:var(--dim)}
 .controller-pending-card[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
-.controller-drop-slot{min-height:30px;padding:.2rem .6rem;border:1px dashed var(--accent);color:var(--accent);background:var(--surface);font-size:.72rem;text-transform:none;letter-spacing:normal}
+.controller-drop-slot{min-height:30px;padding:.2rem .6rem;border:1px dashed var(--accent);color:var(--accent);background:var(--surface);font-size:.8rem}
 #controller-pending-blocks a,.fs-val a{color:var(--accent);text-decoration:underline;text-underline-offset:.15em}
 .controller-drop-target{border-style:solid;background:color-mix(in srgb,var(--accent) 20%,var(--surface))}
 </style>
 <title>OpenTurbine - Sequence</title>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.text=c;document.head.appendChild(s);},{once:true});</script>
+/* OT_BOOT */
+// Inlined by build_web_sources.py. Keep the first request behind the HTML
+// transfer, including when a browser preloads ordinary script tags.
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.inert = true;
+  window.OTReadAsset = async url => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 450));
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(8000)});
+        if (response.ok) {
+          const text = await response.text();
+          if (text) return text;
+        }
+      } catch {}
+    }
+    throw Error(url);
+  };
+  try {
+    const s = document.createElement('script');
+    s.setAttribute('data-ot-version','20261127a');
+
+    s.text = await OTReadAsset('/theme.js?v=20261127a');
+    document.head.appendChild(s);
+    if (!window.OTBoot) throw Error('Theme unavailable');
+    await OTBoot;
+  } catch {
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.replaceChildren(document.querySelector('nav'));
+    document.body.insertAdjacentHTML('beforeend', '<p role="alert">Could not load the ECU interface. Check the connection.</p><button onclick="location.reload()">Reload interface</button>');
+  } finally {
+    document.body.inert = false;
+  }
+}, {once:true});
+/* OT_END */</script>
 <style>
 #seq-validation-banner { margin-bottom: .6rem; }
 .seq-val-error, .seq-val-warn {
   display: block; overflow-wrap: anywhere;
   padding: .45rem .7rem; border-radius: 6px; margin-bottom: .35rem;
-  font-size: .75rem; line-height: 1.45;
+  font-size: .8rem; line-height: 1.45;
 }
 .seq-val-error { background: rgba(220,50,50,.10); border: 1px solid rgba(220,50,50,.45); color: #f06060; }
 .seq-val-warn  { background: rgba(255,180,0,.08);  border: 1px solid rgba(255,180,0,.40);  color: #ffc840; }
 .seq-val-error, .seq-val-warn { text-decoration: none; }
 .seq-val-error:hover, .seq-val-warn:hover { text-decoration: underline; }
 .seq-val-error:focus-visible, .seq-val-warn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.seq-val-note { display: block; color: var(--dim); font-size: .75rem; padding: .3rem .6rem; }
+.seq-val-note { display: block; color: var(--dim); font-size: .8rem; padding: .3rem .6rem; }
 #startup-oil-protection { margin-bottom: .6rem; }
 .seq-val-start-blocked {
   display: block; text-decoration: none;
   background: rgba(220,50,50,.13); border: 1px solid rgba(220,50,50,.6);
   color: #f06060; border-radius: 7px; padding: .5rem .8rem;
-  font-size: .78rem; font-weight: 600; margin-bottom: .5rem;
+  font-size: .8rem; font-weight: 600; margin-bottom: .5rem;
 }
 .seq-val-start-blocked:hover { text-decoration: underline; }
 .seq-val-start-blocked:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.automation-intro{display:flex;gap:1rem;align-items:flex-start;justify-content:space-between;margin-bottom:1rem}.automation-copy{max-width:720px}.automation-copy p{font-size:.76rem;color:var(--dim);margin:.25rem 0;line-height:1.55}.automation-list{display:grid;gap:.65rem}.automation-card{border:1px solid var(--border);border-radius:11px;background:var(--surface);overflow:hidden}.automation-card[open]{border-color:color-mix(in srgb,var(--accent) 38%,var(--border));box-shadow:0 8px 24px rgba(0,0,0,.16)}.automation-card>summary{display:flex;align-items:center;gap:.7rem;min-height:62px;padding:.65rem .8rem;cursor:pointer;list-style:none}.automation-card>summary::-webkit-details-marker{display:none}.automation-summary{min-width:0;flex:1}.automation-title{font-size:.82rem;font-weight:750}.automation-sentence{display:block;font-size:.7rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.automation-kind{font-size:.62rem;font-weight:750;text-transform:uppercase;letter-spacing:.05em;padding:.16rem .4rem;border-radius:999px;background:var(--surface-3);color:var(--text-2)}.automation-chevron{color:var(--dim);font-size:1rem;transition:transform .15s}.automation-card[open] .automation-chevron{transform:rotate(90deg)}.automation-body{padding:.85rem;border-top:1px solid var(--border)}.automation-topline{display:grid;grid-template-columns:minmax(150px,1fr) minmax(145px,.7fr) auto;gap:.65rem;align-items:end;margin-bottom:.8rem}.automation-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem}.automation-field{display:grid;gap:.25rem;align-content:start}.automation-field.wide{grid-column:span 2}.automation-field label,.automation-label{font-size:.62rem;color:var(--dim);font-weight:750;text-transform:uppercase;letter-spacing:.045em}.automation-tip{font-size:.62rem;text-transform:none;letter-spacing:0;color:var(--accent);text-decoration:underline dotted;text-underline-offset:2px;cursor:help}.automation-field select,.automation-field input[type="text"],.automation-field input[type="number"],.automation-topline select,.automation-topline input[type="text"]{width:100%;min-height:38px;font-size:.78rem;padding:.35rem .48rem;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);box-sizing:border-box}.automation-field option:disabled{color:var(--dim)}.automation-unit-input{display:flex;align-items:center;gap:.35rem}.automation-unit-input input{min-width:0}.automation-unit{font-size:.68rem;color:var(--dim);white-space:nowrap}.automation-states{display:flex;gap:.35rem;flex-wrap:wrap}.automation-state{display:flex;align-items:center;gap:.28rem;min-height:34px;padding:.15rem .48rem;border:1px solid var(--border);border-radius:999px;font-size:.68rem;color:var(--text-2);cursor:pointer}.automation-state:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text)}.automation-state input{margin:0}.automation-enabled{display:flex;align-items:center;gap:.4rem;min-height:38px;font-size:.72rem;color:var(--text-2)}.automation-actions{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-top:.8rem;padding-top:.65rem;border-top:1px solid var(--border)}.automation-help{font-size:.68rem;color:var(--dim)}.rule-dim{font-size:.7rem;color:var(--dim);white-space:nowrap}
-.rule-presets { display:flex; gap:.4rem; flex-wrap:wrap; margin:0 0 .75rem; }
-.rule-preset-btn { font-size:.72rem; padding:.22rem .55rem; }
-.rule-preset-unavailable {
-  opacity:.38;
-  filter:saturate(.45);
-  cursor:help;
-  border-style:dashed;
-}
-.rule-preset-unavailable:hover { border-color:var(--yellow); color:var(--yellow); }
-@media(max-width:850px){.automation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.automation-topline{grid-template-columns:1fr 1fr}.automation-enabled{grid-column:span 2}}@media(max-width:560px){.automation-intro{display:block}.rule-presets{flex-wrap:wrap;overflow-x:visible;padding-bottom:.25rem}.rule-preset-btn{flex:1 1 12rem;white-space:normal}.automation-grid,.automation-topline{grid-template-columns:minmax(0,1fr)}.automation-field.wide,.automation-enabled{grid-column:auto}.automation-card>summary{padding:.6rem}.automation-kind{display:none}.automation-body{padding:.7rem}.automation-sentence{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}}
+.automation-states{display:flex;gap:.35rem;flex-wrap:wrap}.automation-state{display:flex;align-items:center;gap:.28rem;min-height:34px;padding:.15rem .48rem;border:1px solid var(--border);border-radius:999px;font-size:.8rem;color:var(--text-2);cursor:pointer}.automation-state:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text)}.automation-state input{margin:0}
+
+
+
+
 .block-card.block-hardware-missing {
   border-color: rgba(220,50,50,.72);
   box-shadow: inset 0 0 0 1px rgba(220,50,50,.14);
@@ -57,44 +106,45 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 .block-hardware-pill {
   flex: 0 0 auto; padding: .16rem .42rem; border: 1px solid rgba(220,50,50,.72);
   border-radius: 999px; color: #ff6270; background: rgba(220,50,50,.10);
-  font-size: .62rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  font-size: .8rem; font-weight: 800;
 }
-.block-picker-list{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;overflow-x:hidden;overflow-y:auto;padding:.15rem;max-height:62vh}
+.block-picker-list{display:grid;grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr);gap:.55rem;overflow-x:hidden;overflow-y:auto;padding:.15rem;max-height:62vh}
 .block-picker-custom{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem}
-.block-picker-option{display:block;width:100%;min-width:0;max-width:100%;text-align:left;white-space:normal;overflow:hidden;overflow-wrap:anywhere;min-height:68px;padding:.65rem .75rem;text-transform:none;letter-spacing:0}
-.block-picker-option strong,.block-picker-option small{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere}
-.block-picker-option strong{font-size:.78rem;color:var(--text)}
-.block-picker-option small{margin-top:.2rem;font-size:.67rem;line-height:1.4;color:var(--dim);font-weight:400}
+.block-picker-option{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .75rem;width:100%;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:60px;padding:.65rem .75rem}
+.block-picker-option strong{font-size:.9rem;color:var(--text)}
+.block-picker-option small:last-child{grid-column:1/-1}
+.block-picker-option small{font-size:.8rem;line-height:1.4;color:var(--dim);font-weight:400}
 .controller-pending-list{display:grid;gap:.6rem;margin-top:.8rem}
-.controller-pending-card{display:flex;align-items:center;gap:.8rem;width:100%;padding:.75rem;text-align:left;white-space:normal;text-transform:none;letter-spacing:normal;cursor:grab;touch-action:none}
+.controller-pending-card{display:flex;align-items:center;gap:.8rem;width:100%;padding:.75rem;text-align:left;white-space:normal;cursor:grab;touch-action:none}
 .controller-pending-card strong,.controller-pending-card small{display:block;overflow-wrap:anywhere}
-.controller-pending-card small{font-size:.72rem;font-weight:400;margin-top:.25rem;color:var(--dim)}
+.controller-pending-card small{font-size:.8rem;font-weight:400;margin-top:.25rem;color:var(--dim)}
 .controller-pending-card[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
-.controller-drop-slot{min-height:30px;padding:.2rem .6rem;border:1px dashed var(--accent);color:var(--accent);background:var(--surface);font-size:.72rem;text-transform:none;letter-spacing:normal}
+.controller-drop-slot{min-height:30px;padding:.2rem .6rem;border:1px dashed var(--accent);color:var(--accent);background:var(--surface);font-size:.8rem}
 #controller-pending-blocks a,.fs-val a{color:var(--accent);text-decoration:underline;text-underline-offset:.15em}
 .controller-drop-target{border-style:solid;background:color-mix(in srgb,var(--accent) 20%,var(--surface))}
 </style>
 </head>
 <body>
 <nav>
-  <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
-  <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
-  <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
-  <a href="/sequence.html" class="active" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
-  <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
-  <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
-  <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
+  <a href="/" title="State, START and STOP, live readings">Dashboard</a>
+  <a href="/hardware.html" title="Sensors, outputs and wiring">Hardware</a>
+  <a href="/controllers.html" title="What drives each output">Controllers</a>
+  <a href="/calibration.html" title="Match readings to the real engine">Calibration</a>
+  <a href="/sequence.html" class="active" title="Startup and shutdown steps">Sequence</a>
+  <a href="/log.html" title="Past runs, faults and graphs">Log</a>
+  <a href="/tools.html" title="Test outputs while the engine is stopped">Tools</a>
+  <a href="/system.html" title="Wi-Fi, appearance, backup and updates">System</a>
   <span id="conn" class="conn-dot loading" title="ECU connection"></span><span id="conn-label" class="conn-label" aria-live="polite">Loading…</span>
 </nav>
 <main inert>
 <div class="page-heading">
   <div class="page-heading-main">
-    <h1 class="page-title">Sequence Editor</h1>
-    <p class="page-subtitle">Edit startup, shutdown, and afterburner transitions. Manage <a href="/controllers.html#internal-variables" target="_blank" title="Share a number between sequence steps and controllers.">internal variables</a> in Controllers.</p>
+    <h1 class="page-title">Sequence</h1>
+
   </div>
 </div>
 
+<div id="standby-warn" class="error-banner" style="display:none">The engine is active. Stop it before you save sequence changes.</div>
 <div id="seq-validation-banner"></div>
 
 <div class="seq-tabs">
@@ -102,26 +152,26 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <button class="seq-tab" aria-pressed="false" aria-controls="tab-shutdown" onclick="switchTab('shutdown')">Shutdown</button>
   <button class="seq-tab" id="tab-btn-afterburner" aria-pressed="false" aria-controls="tab-afterburner" onclick="switchTab('afterburner')">Afterburner</button>
 </div>
-<p class="seq-card-hint">Steps run from top to bottom. Select a card to see what it does and edit its settings; use the grip to reorder it.</p>
+
 
 <div id="tab-startup">
   <div id="startup-oil-protection" hidden></div>
-  <div class="block-list" id="list-startup"></div>
   <div class="add-row" style="margin-top:.75rem">
+    <span class="step-count" id="count-startup"></span>
     <select id="add-startup-sel" hidden aria-label="Startup block to add" title="Available startup blocks."></select>
     <button class="add-btn" onclick="openBlockPicker('startup')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('startup')">+ Custom block</button>
   </div>
-  <div id="preview-startup" hidden></div>
+  <div class="block-list" id="list-startup"></div>
 </div>
 <div id="tab-shutdown" style="display:none">
-  <div class="block-list" id="list-shutdown"></div>
   <div class="add-row" style="margin-top:.75rem">
+    <span class="step-count" id="count-shutdown"></span>
     <select id="add-shutdown-sel" hidden aria-label="Shutdown block to add" title="Available shutdown blocks."></select>
     <button class="add-btn" onclick="openBlockPicker('shutdown')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('shutdown')">+ Custom block</button>
   </div>
-  <div id="preview-shutdown" hidden></div>
+  <div class="block-list" id="list-shutdown"></div>
 </div>
 <div id="tab-afterburner" style="display:none">
   <div class="ab-criteria-box" style="margin-bottom:.85rem">
@@ -136,7 +186,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <div id="ab-lightup-criteria" class="ab-criteria-box" style="margin-bottom:.85rem;display:none"></div>
   <div class="tool-card" style="padding:.85rem;margin-bottom:.85rem">
     <h3 style="margin:.05rem 0 .35rem;font-size:.86rem">Entry Conditions</h3>
-    <p id="ab-entry-source-note" style="font-size:.72rem;color:var(--dim);margin:.1rem 0 .65rem;line-height:1.5"></p>
+    <p id="ab-entry-source-note" style="font-size:.8rem;color:var(--dim);margin:.1rem 0 .65rem;line-height:1.5"></p>
     <div class="param-grid">
       <div class="param-field" id="ab-edit-throttle-wrap" style="display:none">
         <span class="param-label">Throttle Trigger <span class="param-unit">(%)</span></span>
@@ -146,7 +196,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       </div>
       <div class="param-field" id="ab-edit-input-wrap" style="display:none">
         <span class="param-label">AB Input Trigger <span class="param-unit">(%)</span></span>
-        <span class="param-desc" style="display:block;font-size:.65rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">Works for ADC or servo-PWM AB input; signal type and GPIO stay in Hardware.</span>
+        <span class="param-desc">Works for ADC or servo-PWM AB input; signal type and GPIO stay in Hardware.</span>
         <input class="param-input" id="ab-edit-input-pct" type="number" min="0" max="100" step="1"
           oninput="setAbInputEntryPercent(this.value)">
       </div>
@@ -169,11 +219,11 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           oninput="setAbEntryTemp('max_tot_for_light', this.value)">
       </div>
     </div>
-    <p id="ab-entry-gate-note" style="font-size:.68rem;color:var(--dim);margin:.55rem 0 0;line-height:1.45"></p>
+    <p id="ab-entry-gate-note" style="font-size:.8rem;color:var(--dim);margin:.55rem 0 0;line-height:1.45"></p>
   </div>
 
   <!-- Fault behavior info -->
-  <div style="margin-bottom:.85rem;padding:.6rem .85rem;border:1px solid rgba(255,196,0,0.3);border-radius:7px;font-size:.75rem;color:var(--dim);line-height:1.55;background:rgba(255,196,0,0.05)">
+  <div style="margin-bottom:.85rem;padding:.6rem .85rem;border:1px solid rgba(255,196,0,0.3);border-radius:7px;font-size:.8rem;color:var(--dim);line-height:1.55;background:rgba(255,196,0,0.05)">
     <strong style="color:var(--yellow)">Fault behavior:</strong>
     If Light Up faults (ignition not confirmed), the afterburner fuel valve closes, its fuel pump stops, and the afterburner igniter turns off immediately.
     The main engine continues running normally. AB state resets - you can retry from the dashboard.
@@ -181,7 +231,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 
   <!-- Light Up section -->
   <div class="ab-section-hdr">Light Up Sequence</div>
-  <p style="font-size:.72rem;color:var(--dim);margin:.35rem 0 .65rem">
+  <p style="font-size:.8rem;color:var(--dim);margin:.35rem 0 .65rem">
     Runs when the afterburner trigger is activated. Default: check readiness &rarr; open the AB fuel valve &rarr; start the AB fuel pump &rarr; ignite &rarr; confirm flame &rarr; stabilize.
     If empty, the built-in default sequence is used.
   </p>
@@ -191,12 +241,11 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <button class="add-btn" onclick="openBlockPicker('afterburner')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('afterburner')">+ Custom block</button>
   </div>
-  <div id="preview-afterburner" hidden></div>
 
   <!-- Light Off section -->
   <div class="ab-section-hdr" style="margin-top:1.75rem">Light Off Sequence</div>
   <div id="ab-shutoff-criteria" class="ab-criteria-box" style="margin-bottom:.65rem;display:none"></div>
-  <p style="font-size:.72rem;color:var(--dim);margin:.35rem 0 .65rem">
+  <p style="font-size:.8rem;color:var(--dim);margin:.35rem 0 .65rem">
     Runs when the afterburner trigger is released. Default: stop the AB fuel pump &rarr; close the AB fuel valve &rarr; turn the AB igniter off.
   </p>
   <div class="block-list" id="list-ab-shut"></div>
@@ -205,12 +254,11 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <button class="add-btn" onclick="openBlockPicker('ab-shut')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('ab-shut')">+ Custom block</button>
   </div>
-  <div id="preview-ab-shut" hidden></div>
 </div>
 
 <div id="block-picker-dlg" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:220;align-items:center;justify-content:center;padding:1rem">
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1rem;width:min(760px,96vw);max-height:88vh;display:flex;flex-direction:column;gap:.75rem">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem"><div><h3 id="block-picker-title" style="margin:0;font-size:.95rem">Add block</h3><div style="font-size:.7rem;color:var(--dim);margin-top:.2rem">Click a block to add it to the end of this sequence.</div></div><button type="button" onclick="closeBlockPicker()" aria-label="Close block picker">Close</button></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem"><div><h3 id="block-picker-title" style="margin:0;font-size:.95rem">Add block</h3><div style="font-size:.8rem;color:var(--dim);margin-top:.2rem">Click a block to add it to the end of this sequence.</div></div><button type="button" onclick="closeBlockPicker()" aria-label="Close block picker">Close</button></div>
     <div id="block-picker-list" class="block-picker-list"></div>
   </div>
 </div>
@@ -236,14 +284,14 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <div class="cblk-field">
           <label>Type</label>
           <select id="cblk-type" onchange="updateCustomBlockTypeUI()">
-            <option value="action">ACTION - instant</option>
-            <option value="wait">WAIT - fixed timer</option>
-            <option value="while">WHILE - wait for condition</option>
+            <option value="action">Action, runs at once</option>
+            <option value="wait">Delay, fixed time</option>
+            <option value="while">Wait for a condition</option>
           </select>
         </div>
       </div>
       <div class="cblk-field">
-        <label>Description <span style="color:var(--dim);text-transform:none;letter-spacing:0">(optional)</span></label>
+        <label>Description <span style="color:var(--dim)">(optional)</span></label>
         <input id="cblk-desc" type="text" maxlength="95" placeholder="What does this block do?">
       </div>
     </div>
@@ -258,12 +306,12 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         </div>
       </div>
       <div id="cblk-outputs" style="display:flex;flex-direction:column;gap:.35rem"></div>
-      <div id="cblk-outputs-empty" style="font-size:.72rem;color:var(--dim);padding:.2rem 0">
+      <div id="cblk-outputs-empty" style="font-size:.8rem;color:var(--dim);padding:.2rem 0">
         No steps yet - add "Set actuator" to control outputs, or "Delay" to pause between actions.
       </div>
     </div>
 
-    <!-- 3: Condition (WHILE only) -->
+    <!-- 3: Condition (condition type only) -->
     <div class="cblk-section" id="cblk-cond-section" style="display:none">
       <!-- Runtime releases the block when the condition BECOMES true
            (RulesEngine::sensorConditionMet), i.e. "wait until", not "wait while". -->
@@ -283,7 +331,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           </select>
         </div>
         <div class="cblk-field" id="cblk-cond-val-field">
-          <label>Threshold <span id="cblk-cond-unit" style="color:var(--accent);text-transform:none;letter-spacing:0"></span></label>
+          <label>Threshold <span id="cblk-cond-unit" style="color:var(--accent)"></span></label>
           <input id="cblk-cond-val" type="number" value="100" step="1" oninput="updateCustomCondPreview()">
         </div>
         <div class="cblk-field" id="cblk-cond-state-field" style="display:none;grid-column:2/-1">
@@ -297,7 +345,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           <label>Stable time (ms)</label>
           <input id="cblk-stable-ms" type="number" value="0" min="0" max="600000" step="100">
         </div>
-        <label style="display:flex;align-items:center;gap:.45rem;font-size:.72rem;color:var(--text);padding-top:1.15rem">
+        <label style="display:flex;align-items:center;gap:.45rem;font-size:.8rem;color:var(--text);padding-top:1.15rem">
           <input id="cblk-relative" type="checkbox" onchange="updateCustomCondUI()"> Threshold is change from block entry
         </label>
       </div>
@@ -332,6 +380,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   </div>
 </div>
 
+<p class="page-subtitle">Manage <a href="/controllers.html#internal-variables" target="_blank" title="Share a number between sequence steps and controllers.">internal variables</a> in Controllers.</p>
 <div class="save-bar seq-save-bar" id="sequence-save-bar">
   <div class="save-status" id="save-status" role="status">Loading configuration…</div>
   <small id="seq-save-restart-note" hidden>Block-only edits can apply in STANDBY. Other saves may restart the ECU.</small>
@@ -411,7 +460,7 @@ window.OTControllerTiming = (() => {
       for(const rule of list)if(Number(rule.deactivate_events)&(1<<event))release(rule);
       for(const rule of list)if((starts(rule)&(1<<event)))acquire(rule,tab,-1);
     };
-    const builtins={FuelPumpIdle:['main_fuel'],ModifiedIdle:['main_fuel'],Spool:['main_fuel','starter','starter_enable'],StarterSpin:['starter','starter_enable'],SafetyHold:['starter','starter_enable'],OilPrime:['oil_pump','scavenge_pump'],ABIgnite:['ab_pump','ab_valve','ab_igniter','main_fuel','glow_plug']};
+    const builtins={FuelPumpIdle:['main_fuel'],ModifiedIdle:['main_fuel'],Spool:['main_fuel','starter','starter_enable'],StarterSpin:['starter','starter_enable'],SafetyHold:['starter','starter_enable'],OilPrime:['oil_pump','scavenge_pump'],ABIgnite:['ab_pump','ab_valve','ab_igniter']};
     const protectedBlocks=new Set(['ImmediateCut','FinalStop','CooldownSpin','RPMDrop']);
     const prefix={startup:'startup',shutdown:'shutdown',afterburner:'ab','ab-shut':'ab_shut'};
     function walk(tab,until=Infinity){
@@ -503,7 +552,7 @@ function applyContextTooltips(root) {
     if (d || blockHelp) el.title = l ? l + ': ' + (d || blockHelp) : (d || blockHelp);
   });
 }
-document.addEventListener('DOMContentLoaded', function () {
+document.addEventListener('ot-ready', function () {
   applyContextTooltips();
   new MutationObserver(function (recs) {
     recs.forEach(function (r) { r.addedNodes.forEach(function (n) { if (n.nodeType === 1) applyContextTooltips(n); }); });
@@ -515,7 +564,7 @@ document.addEventListener('DOMContentLoaded', function () {
 // timeout_action: 'fault'|'abort'|'continue'|null
 function finalCheckBounds(lowerKey, upperKey, label, sensor, unit, min, max, lowerDefault, lowerVisible = () => true) {
   return [[lowerKey, 'Minimum', lowerDefault], [upperKey, 'Maximum', null]].map(([key, limit, def]) => ({
-    key, label:`${limit} accepted ${label}`, type:'float', min, max, step:'any', def,
+    key, label:limit, type:'float', min, max, step:'any', def,
     ...(unit === 'temp' ? {unitType:'temp'} : {unit}),
     configKey:key, optional:true, visibleIf:sensor.visibleIf,
     showWhen:vals => !!vals['SafetyHold.' + sensor.key] && (key !== lowerKey || lowerVisible(vals))
@@ -537,6 +586,7 @@ const finalCheckSensors = Object.fromEntries([
 }));
 const anyFinalCheckSensorFitted = () => Object.values(finalCheckSensors).some(p => p.visibleIf());
 
+const sequenceRpm = v => Number(v).toLocaleString('en-US') + ' RPM';
 const BLOCKS = {
   SetOutput: {
     label:'Set Output', type:'action', badgeClass:'badge-action',
@@ -564,7 +614,7 @@ const BLOCKS = {
       {key:'oil_arm_min_bar',    label:'Minimum pressure before ignition', unit:'bar', type:'float', min:0, max:20, step:0.1, def:1.5,
         visibleIf: hw => sensorEnabled('oil_press'), configKey:'oil_arm_min_bar'},
       // ------ Without oil pressure sensor ---------------------------------------------------------------------------------------------------------------------
-      {key:'startup_oil_pct',    label:'Pump duty %',         unit:'%',  type:'float', min:0, max:100, step:5, def:80,
+      {key:'startup_oil_pct',    label:'Pump duty',           unit:'%',  type:'float', min:0, max:100, step:5, def:80,
         visibleIf: hw => (!sensorEnabled('oil_press') || !hw.controllers?.oil_loop) && actuatorHasProportionalOutput('oil_pump'),
         configKey:'startup_oil_pct',
         desc:'Direct pump demand when there is no active oil-pressure control loop. With a fitted pressure sensor, the block still waits for the minimum pressure; without one, it runs until the timer completes.'},
@@ -576,9 +626,9 @@ const BLOCKS = {
     ]
   },
   StarterSpin: {
-    label:'Set Starter', type:'while', badgeClass:'badge-while',
+    label:'Spin Up Starter', type:'while', badgeClass:'badge-while',
     visibleIf: hw => actuatorEnabled('starter') && sensorEnabled('n1_rpm'),
-    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} ≥ ${hw.pre_ign_rpm ?? 5000} rpm`,
+    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} ≥ ${sequenceRpm(hw.pre_ign_rpm ?? 5000)}`,
     timeout_action:'fault',
     desc:'Asserts the starter-enable output when fitted, then drives the starter until N1 reaches the pre-ignition target. A relay switches fully on; a proportional starter can ramp to its requested demand. The device enable delay is applied first. Normal completion preserves starter demand for the next block; timeout causes a fault shutdown and cuts the starter.',
     hwWarnings:[
@@ -589,11 +639,20 @@ const BLOCKS = {
         msg: 'Warning: No N1 RPM sensor - block cannot verify target RPM. It will run for the full timeout, then FAULT SHUTDOWN. Enable bench mode for timer-only testing.' },
     ],
     params:[
+      {key:'pre_ign_rpm',        label:'N1 target', unit:'rpm', type:'float', min:0, max:50000, step:100, def:5000, configKey:'pre_ign_rpm',
+        visibleIf: hw => sensorEnabled('n1_rpm'),
+        desc:'This block completes when N1 exceeds this speed. A target of 0 accepts healthy N1 without requiring positive speed. Starter demand carries forward, including into Running. Add a cut action if the starter should disengage before Running. Without healthy N1 feedback it runs to timeout and causes a fault shutdown.'},
       {key:'starter_demand',      label:'Starter demand',unit:'%',   type:'float', min:0,   max:100,   step:1,   def:60,    configKey:'starter_demand',
         visibleIf: hw => actuatorHasProportionalOutput('starter')},
-      {key:'ramp_pct_per_s',     label:'Starter acceleration (ramp rate)', unit:'%/s', type:'float', min:0, max:200, step:5, def:30, configKey:'ramp_pct_per_s',
+      {key:'ramp_pct_per_s',     label:'Starter ramp', unit:'%/s', type:'float', min:0, max:200, step:5, def:30, configKey:'ramp_pct_per_s',
         visibleIf: hw => actuatorHasProportionalOutput('starter'),
         desc:'Limits how quickly Starter Spin reaches its requested demand. Example: 30%/s reaches 60% in 2 seconds. Set 0 for an immediate step. STOP and FAULT always cut the starter immediately.'},
+      {key:'oil_startup_min_bar',label:'Minimum oil pressure before ignition', unit:'bar', type:'float', min:0, max:20, step:0.1, def:1.5,
+        visibleIf: hw => sensorEnabled('oil_press'), configKey:'oil_startup_min_bar',
+        desc:'Same setting as in Build Oil Pressure.'},
+      {key:'starter_timeout_ms', label:'Timeout',       unit:'ms',  type:'int',   min:1000,max:60000, step:500, def:8000,
+        configKey:'starter_timeout_ms',
+        desc:'Maximum spin time before fault shutdown. Bench Mode is the only mode where this timeout completes without verified N1 feedback.'},
       {key:'pulsed_assist_enabled', label:'Use pulsed low-speed assist', type:'bool', def:false, configKey:'pulsed_assist_enabled',
         visibleIf: hw => actuatorHasProportionalOutput('starter'),
         desc:'Optional engagement aid for Bendix-drive, splined-coupling, and similar starters. Pulses stop at the selected N1 speed, then the normal ramp takes over.'},
@@ -609,15 +668,6 @@ const BLOCKS = {
       {key:'pulsed_assist_off_ms', label:'Assist pulse OFF time', unit:'ms', type:'int', min:1, max:60000, step:10, def:250, configKey:'pulsed_assist_off_ms',
         visibleIf: hw => actuatorHasProportionalOutput('starter'),
         showWhen: vals => !!vals['StarterSpin.pulsed_assist_enabled']},
-      {key:'pre_ign_rpm',        label:'Pre-ignition N1 target', unit:'rpm', type:'float', min:0, max:50000, step:100, def:5000, configKey:'pre_ign_rpm',
-        visibleIf: hw => sensorEnabled('n1_rpm'),
-        desc:'This block completes when N1 exceeds this speed. A target of 0 accepts healthy N1 without requiring positive speed. Starter demand carries forward, including into Running. Add a cut action if the starter should disengage before Running. Without healthy N1 feedback it runs to timeout and causes a fault shutdown.'},
-      {key:'starter_timeout_ms', label:'Timeout',       unit:'ms',  type:'int',   min:1000,max:60000, step:500, def:8000,
-        configKey:'starter_timeout_ms',
-        desc:'Maximum spin time before fault shutdown. Bench Mode is the only mode where this timeout completes without verified N1 feedback.'},
-      {key:'oil_startup_min_bar',label:'Minimum oil pressure before ignition', unit:'bar', type:'float', min:0, max:20, step:0.1, def:1.5,
-        visibleIf: hw => sensorEnabled('oil_press'), configKey:'oil_startup_min_bar',
-        desc:'Shared with OilPrime arm threshold - both use the same config value.'},
     ]
   },
   FuelOpen: {
@@ -628,7 +678,7 @@ const BLOCKS = {
     params:[]
   },
   FlameConfirm: {
-    label:'Wait for Flame Signal', type:'while', badgeClass:'badge-while',
+    label:'Wait for Flame', type:'while', badgeClass:'badge-while',
     visibleIf: hw => sensorEnabled('flame'),
     condition: hw => `Until ${hw.flame_required_count ?? 3} ${sequenceSensorLabel('flame','flame')} detections`,
     timeout_action:'abort',
@@ -649,7 +699,7 @@ const BLOCKS = {
     ]
   },
   TempConfirm: {
-    label:'Wait for Temperature Threshold', type:'while', badgeClass:'badge-while',
+    label:'Wait for Temperature', type:'while', badgeClass:'badge-while',
     visibleIf: hw => sensorEnabled('tot') || sensorEnabled('tit'),
     condition: hw => `Until ${sequenceTemperatureLabel()} ≥ ${fmtSeqTemp(hw.temp_confirm_target ?? 200)}`,
     timeout_action:'abort',
@@ -660,7 +710,7 @@ const BLOCKS = {
         level: 'error' },
     ],
     params:[
-      {key:'temp_confirm_target',  label:'Target EGT', unitType:'temp', type:'float', min:0, max:1000, step:10, def:200,  configKey:'temp_confirm_target'},
+      {key:'temp_confirm_target',  label:'Target temperature', unitType:'temp', type:'float', min:0, max:1000, step:10, def:200,  configKey:'temp_confirm_target'},
       {key:'temp_confirm_timeout', label:'Timeout',   unit:'ms', type:'int',   min:1000, max:60000, step:1000, def:10000, configKey:'temp_confirm_timeout'},
     ]
   },
@@ -668,17 +718,16 @@ const BLOCKS = {
     label:'Timed Delay', type:'wait', badgeClass:'badge-wait',
     condition: hw => `Wait ${seqRound((hw.timed_delay_ms ?? 1000) / 1000)} s`,
     timeout_action:null,
-    desc:'Pauses the sequence for the configured duration. No actuator changes - all outputs remain in whatever state the previous block left them.',
+    desc:'Outputs stay at their current settings during the delay.',
     params:[
-      {key:'timed_delay_ms', label:'Delay', unit:'s', unitType:'duration_ms_as_s', type:'float', min:100, max:60000, step:100, def:1000, configKey:'timed_delay_ms',
-        desc:'How long the sequence waits while leaving every output in the state set by the preceding block.'},
+      {key:'timed_delay_ms', label:'Delay', unit:'s', unitType:'duration_ms_as_s', type:'float', min:100, max:60000, step:100, def:1000, configKey:'timed_delay_ms'},
     ]
   },
   FuelPumpIdle: {
     label:'Set Main Fuel for Idle', type:'action', badgeClass:'badge-action',
     visibleIf: hw => actuatorHasProportionalOutput('throttle'),
     condition: null, timeout_action:null,
-    desc:'Sets startup fuel from the fitted Idle Input, mapping its calibrated travel from the minimum reliable fuel output to Max%. Without an Idle Input, uses Max% as a fixed startup demand. Completes immediately. After startup, Controllers > Fuel-metering support > Idle determines the Running fuel floor, including whether the retained startup demand is used.',
+    desc:'Sets startup fuel from the fitted Idle Input, mapping its calibrated travel from the minimum reliable fuel output to Max%. Without an Idle Input, uses Max% as a fixed startup demand. Completes immediately. After startup, Controllers → Fuel-metering support → Idle determines the Running fuel floor, including whether the retained startup demand is used.',
     params:[
       {key:'fp_idle_max_pct', label:'Maximum / fixed idle metering output', unit:'%', type:'float', min:0, max:100, step:0.5, def:50, configKey:'fp_idle_max_pct',
         desc:'Upper end of the idle-input range. With no idle input fitted, this is the fixed idle demand. Nonzero values are constrained between the calibrated minimum reliable output and this idle limit.'},
@@ -696,7 +745,7 @@ const BLOCKS = {
   Spool: {
     label:'Accelerate to Idle', type:'while', badgeClass:'badge-while',
     visibleIf: hw => actuatorHasProportionalOutput('throttle') && sensorEnabled('n1_rpm'),
-    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} ≥ ${hw.rpm_target ?? 32000} rpm`,
+    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} ≥ ${sequenceRpm(hw.rpm_target ?? 32000)}`,
     timeout_action:'fault',
     desc:'Sets main fuel demand to the calibrated minimum reliable metering output and holds until N1 reaches the idle-entry target. The automatic combustion-loss trip starts in Running. Choose Startup and Running in oil protection if you need that general pressure trip during spool-up.',
     hwWarnings:[
@@ -714,7 +763,7 @@ const BLOCKS = {
   SafetyHold: {
     label:'Final Startup Checks', type:'check', badgeClass:'badge-check',
     visibleIf: anyFinalCheckSensorFitted,
-    condition: hw => `Stable for ${hw.safety_hold_ms ?? 1000} ms`,
+    condition: hw => `Until stable for ${seqRound((hw.safety_hold_ms ?? 1000) / 1000)} s`,
     timeout_action:'fault',
     desc:'Use this near the end of startup to confirm the engine is ready for Running. Select the fitted sensors that must pass before the sequence moves on.',
     hwWarnings:[
@@ -869,14 +918,14 @@ const BLOCKS = {
   },
   // ------ Shutdown blocks ---------------------------------------------------------------------------------------------------------------------------------------------------------------
   ImmediateCut: {
-    label:'Immediate Fuel and Ignition Cut', type:'action', badgeClass:'badge-action',
+    label:'Cut Fuel and Ignition', type:'action', badgeClass:'badge-action',
     condition: null, timeout_action:null,
     desc:'Immediately removes main, start, and afterburner fuel demand; closes fuel valves; and turns off ignition and starter outputs. Use as the first emergency-shutdown action.',
     params:[]
   },
   RPMDrop: {
     label:'Wait for Rotor to Slow', type:'while', badgeClass:'badge-while',
-    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} < ${hw.rpm_drop_threshold ?? 5000} rpm`,
+    condition: hw => `Until ${sequenceSensorLabel('n1_rpm','N1')} < ${sequenceRpm(hw.rpm_drop_threshold ?? 5000)}`,
     timeout_action:'continue',
     desc:'Waits for N1 to fall below the threshold RPM before proceeding to cooldown. Ensures the starter motor is not fighting against residual turbine spin. On timeout -> continues anyway. No actuator changes.',
     hwWarnings:[
@@ -909,42 +958,42 @@ const BLOCKS = {
         msg: 'Warning: Cooldown EGT target is at or above the selected engine-temperature shutdown limit. Cooldown may complete immediately while the turbine is still hot; use a verified bearing/storage-safe target.' },
     ],
     params:[
-      {key:'tot_cooldown_target',       label:'EGT target',              unitType:'temp', type:'float',min:0, max:100000, step:10, def:150, configKey:'tot_cooldown_target'},
+      {key:'tot_cooldown_target',       label:'Temperature target',              unitType:'temp', type:'float',min:0, max:100000, step:10, def:150, configKey:'tot_cooldown_target'},
       {key:'cooldown_timeout_ms',       label:'Timeout',                 unit:'ms', type:'int',  min:10000,max:600000, step:10000, def:60000, configKey:'cooldown_timeout_ms'},
-      {key:'cooldown_skip_hold_ms',     label:'Manual skip hold',        unit:'ms', type:'int',  min:500,  max:30000,  step:500,   def:1000,  configKey:'cooldown_skip_hold_ms',
-        desc:'Hold START and STOP together for this long while this card is active to continue to the next shutdown step.'},
+      {key:'cooldown_use_oil_pump',     label:'Run oil pump',                       type:'bool',                                  def:true,   configKey:'cooldown_use_oil',
+        visibleIf: hw => actuatorEnabled('oil_pump'),
+        desc:'On by default. Turn it off if oil is supplied independently or this step does not need the pump.'},
+      {key:'cooldown_oil_pressure_bar', label:'Oil pressure target',     unit:'bar',type:'float',min:0.5,  max:10,     step:0.1,   def:2.0,    configKey:'cooldown_oil_pressure_bar',
+        visibleIf: hw => actuatorEnabled('oil_pump') && sensorEnabled('oil_press'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump']},
+      {key:'cooldown_oil_pct',          label:'Oil pump start / manual duty', unit:'%',  type:'float',min:0,    max:100,    step:5,     def:30,     configKey:'cooldown_oil_pct',
+        visibleIf: hw => actuatorHasProportionalOutput('oil_pump'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump'],
+        desc:'Starting duty for pressure-regulated cooldown. Also used for fixed-duty cooldown and Tools → Extra Cooldown.'},
+      {key:'cooldown_keep_oil_on_exit', label:'Keep last oil pump command', type:'bool', def:false, configKey:'cooldown_keep_oil_on_exit',
+        visibleIf: hw => actuatorEnabled('oil_pump'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump'],
+        desc:'Carries the last command, including zero, into the next step. Pressure regulation ends here. Use a later output card for a fixed coast-down command, or Wait for Complete Stop to cut oil.'},
       {key:'cooldown_use_starter',      label:'Use starter motor',                  type:'bool',                                  def:true,   configKey:'cooldown_use_starter',
         visibleIf: hw => actuatorEnabled('starter')},
       {key:'cooldown_starter_pct',      label:'Starter speed',           unit:'%',  type:'float',min:0,    max:100,    step:5,     def:40,     configKey:'cooldown_starter_pct',
         visibleIf: hw => actuatorHasProportionalOutput('starter'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_starter']},
-      {key:'cooldown_use_oil_pump',     label:'Run oil pump',                       type:'bool',                                  def:true,   configKey:'cooldown_use_oil',
-        visibleIf: hw => actuatorEnabled('oil_pump'),
-        desc:'On by default. Turn it off if oil is supplied independently or this step does not need the pump.'},
-      {key:'cooldown_keep_oil_on_exit', label:'Keep last oil pump command', type:'bool', def:false, configKey:'cooldown_keep_oil_on_exit',
-        visibleIf: hw => actuatorEnabled('oil_pump'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump'],
-        desc:'Carries the last command, including zero, into the next step. Pressure regulation ends here. Use a later output card for a fixed coast-down command, or Wait for Complete Stop to cut oil.'},
-      {key:'cooldown_oil_pct',          label:'Oil pump start / manual duty', unit:'%',  type:'float',min:0,    max:100,    step:5,     def:30,     configKey:'cooldown_oil_pct',
-        visibleIf: hw => actuatorHasProportionalOutput('oil_pump'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump'],
-        desc:'Starting duty for pressure-regulated cooldown. Also used for fixed-duty cooldown and Tools → Extra Cooldown.'},
-      {key:'cooldown_oil_pressure_bar', label:'Oil pressure target',     unit:'bar',type:'float',min:0.5,  max:10,     step:0.1,   def:2.0,    configKey:'cooldown_oil_pressure_bar',
-        visibleIf: hw => actuatorEnabled('oil_pump') && sensorEnabled('oil_press'), showWhen: vals => !!vals['CooldownSpin.cooldown_use_oil_pump']},
       {key:'cooldown_use_scavenge',     label:'Run scavenge pump',                  type:'bool',                                  def:false,  configKey:'cooldown_use_scavenge',
         visibleIf: hw => actuatorEnabled('oil_scavenge_pump')},
+      {key:'cooldown_skip_hold_ms',     label:'Manual skip hold',        unit:'ms', type:'int',  min:500,  max:30000,  step:500,   def:1000,  configKey:'cooldown_skip_hold_ms',
+        desc:'Hold START and STOP together for this long while this card is active to continue to the next shutdown step.'},
     ]
   },
   FinalStop: {
     label:'Wait for Complete Stop', type:'while', badgeClass:'badge-while',
     condition: hw => {
       const source = hw.final_stop_speed_source ?? 0;
-      if (source === 3) return 'Timed spool-down';
+      if (source === 3) return 'Timed';
       const shafts = [
         {key:'n1_rpm', label:'N1', source:0},
         {key:'n2_rpm', label:'N2', source:1}
       ].filter(shaft => source === shaft.source || (source === 2 && sensorEnabled(shaft.key)));
       if (!shafts.length || shafts.some(shaft => !sensorEnabled(shaft.key)))
-        return 'Timed spool-down (speed feedback missing)';
+        return 'Timed, speed feedback missing';
       const labels = shafts.map(shaft => sequenceSensorLabel(shaft.key, shaft.label));
-      return `Until ${labels.join(' and ')} ≤ ${hw.rpm_zero_threshold ?? 100} rpm, or timeout`;
+      return `Until ${labels.join(' and ')} ≤ ${sequenceRpm(hw.rpm_zero_threshold ?? 100)}`;
     },
     timeout_action:'continue',
     desc:'The main oil pump cuts when the selected shaft speeds reach the stop threshold or the delay expires. If required feedback is missing or unhealthy, the card waits the full delay. A fitted scavenge pump can continue afterward.',
@@ -966,7 +1015,7 @@ const BLOCKS = {
   FuelPulse: {
     label:'Pulse Main Fuel Shutoff', type:'wait', badgeClass:'badge-wait',
     visibleIf: hw => actuatorEnabled('fuel_sol'),
-    condition: hw => `fuel ${hw.fuel_pulse_ms ?? 200}ms`,
+    condition: hw => `Fuel for ${seqRound((hw.fuel_pulse_ms ?? 200) / 1000)} s`,
     timeout_action:null,
     desc:'Opens the main fuel shutoff for a brief pulse to wet the atomiser or clear the dead-leg before ignition. Does NOT mark combustion as attempted - use before Igniter 1 Timed On as a pre-prime step. The shutoff closes after the pulse, then the block waits before completing.',
     params:[
@@ -981,7 +1030,7 @@ const BLOCKS = {
     timeout_action:null,
     desc:'Holds until selected EGT is healthy and below the target. In STARTUP, an unhealthy/hot timeout aborts the start. In SHUTDOWN, timeout permits completion so shutdown cannot hang indefinitely.',
     params:[
-      {key:'wait_tot_target',  label:'Target EGT', unitType:'temp', type:'float', min:0,    max:500,    step:10,   def:150,    configKey:'wait_tot_target'},
+      {key:'wait_tot_target',  label:'Target temperature', unitType:'temp', type:'float', min:0,    max:500,    step:10,   def:150,    configKey:'wait_tot_target'},
       {key:'wait_tot_timeout', label:'Timeout',    unit:'ms', type:'int',  min:5000, max:600000, step:5000, def:120000, configKey:'wait_tot_timeout'},
     ]
   },
@@ -995,7 +1044,7 @@ const BLOCKS = {
     ]
   },
   WaitForInput: {
-    label:'Wait for External Input', type:'while', badgeClass:'badge-while',
+    label:'Wait for Input', type:'while', badgeClass:'badge-while',
     visibleIf: hw => hw.di_channels?.some(ch => ch.pin >= 0),
     condition:null,
     timeout_action:'abort',
@@ -1008,11 +1057,11 @@ const BLOCKS = {
     params:[]
   },
   WaitForInputOff: {
-    label:'Wait for External Input to Release', type:'while', badgeClass:'badge-while',
+    label:'Wait for Input to Release', type:'while', badgeClass:'badge-while',
     visibleIf: hw => hw.di_channels?.some(ch => ch.pin >= 0),
     condition:null,
     timeout_action:'abort',
-    desc:'Older shutdown-only input-release step. Its selected channel and timeout now belong to this card; use Wait for External Input for new steps.',
+    desc:'Older shutdown-only input-release step. Its selected channel and timeout now belong to this card; use Wait for Input for new steps.',
     hwWarnings:[
       { check: hw => hw.di_channels?.some(ch => ch.pin >= 0),
         msg: 'No digital inputs configured in Hardware. This block will never receive a switch signal.',
@@ -1025,7 +1074,7 @@ const BLOCKS = {
     label:'Afterburner Fuel Pump On', type:'action', badgeClass:'badge-action',
     visibleIf: hw => actuatorEnabled('ab_pump'),
     condition: null, timeout_action:null,
-    desc:'Enables the afterburner fuel pump at the light-up demand configured under Controllers -> Afterburner.',
+    desc:'Enables the afterburner fuel pump at the light-up demand configured under Controllers → Afterburner.',
     params:[]
   },
   ABPumpOff: {
@@ -1073,12 +1122,12 @@ const BLOCKS = {
   ABIgnite: {
     label:'Ignite Afterburner', type:'wait', badgeClass:'badge-wait',
     condition: () => `Wait ${seqRound(Number(cfg?.afterburner?.torch_duration_ms ?? 400) / 1000)} s ignition`, timeout_action:null,
-    desc:'Fires the method selected under Controllers -> Afterburner Ignition: torch, afterburner igniter, or both. The block completes after the configured ignition duration.',
+    desc:'Fires the method selected under Controllers → Afterburner Ignition: torch, afterburner igniter, or both. The block completes after the configured ignition duration.',
     params:[]
   },
   ABFlameConfirm: {
-    label:'Verify Afterburner Light-up', type:'while', badgeClass:'badge-while',
-    condition: () => `Until light-up evidence · ${cfg?.afterburner?.flame_timeout_ms ?? 3000} ms overall deadline`,
+    label:'Wait for Afterburner Flame', type:'while', badgeClass:'badge-while',
+    condition: () => `Until lit, within ${seqRound((cfg?.afterburner?.flame_timeout_ms ?? 3000) / 1000)} s`,
     timeout_action:'fault',
     desc:'Uses the selected light-up evidence. The overall deadline starts at the first afterburner fuel command.',
     settingsInControllers:true,
@@ -1086,7 +1135,7 @@ const BLOCKS = {
   },
   ABStabilize: {
     label:'Stabilize Afterburner', type:'while', badgeClass:'badge-while',
-    condition: () => `Hold ${cfg?.afterburner?.stabilize_ms ?? 1000} ms${Number(cfg?.afterburner?.stabilize_max_tot) > 0 ? '; check EGT' : ''}`,
+    condition: () => `Hold ${seqRound((cfg?.afterburner?.stabilize_ms ?? 1000) / 1000)} s${Number(cfg?.afterburner?.stabilize_max_tot) > 0 ? '; check EGT' : ''}`,
     timeout_action:'complete',
     desc:'Holds after light-up and checks the optional stabilization temperature limit. Afterburner enters Running when the light-up sequence finishes.',
     settingsInControllers:true,
@@ -1113,8 +1162,8 @@ const BLOCKS = {
     condition: null, timeout_action: null,
     desc:'Ramps the secondary or auxiliary fuel-pump demand linearly from the selected start value to the end value over the configured duration. Useful for pilot-fuel staging, turboshaft pre-metering, or other staged fuel delivery.',
     params:[
-      {key:'fp2_start_pct',      label:'Start %',                     unit:'%',  type:'float', min:0,  max:100,   step:1,   def:0,    configKey:'fp2_start_pct'},
-      {key:'fp2_end_pct',        label:'End %',                       unit:'%',  type:'float', min:0,  max:100,   step:1,   def:80,   configKey:'fp2_end_pct'},
+      {key:'fp2_start_pct',      label:'Start demand',                     unit:'%',  type:'float', min:0,  max:100,   step:1,   def:0,    configKey:'fp2_start_pct'},
+      {key:'fp2_end_pct',        label:'End demand',                       unit:'%',  type:'float', min:0,  max:100,   step:1,   def:80,   configKey:'fp2_end_pct'},
       {key:'fp2_ramp_ms',        label:'Ramp duration',               unit:'ms', type:'int',   min:100,max:60000, step:100, def:3000, configKey:'fp2_ramp_ms'},
     ],
     visibleIf: hw => actuatorHasProportionalOutput('fuel_pump2'),
@@ -1124,7 +1173,7 @@ const BLOCKS = {
     condition: null, timeout_action: null,
     desc:'Sets secondary / auxiliary fuel pump demand to a fixed value immediately. Use for known set-points after a ramp or as a quick preset.',
     params:[
-      {key:'fp2_demand_pct',     label:'Demand %',                    unit:'%',  type:'float', min:0, max:100, step:1, def:0, configKey:'fp2_demand_pct'},
+      {key:'fp2_demand_pct',     label:'Demand',                    unit:'%',  type:'float', min:0, max:100, step:1, def:0, configKey:'fp2_demand_pct'},
     ],
     visibleIf: hw => actuatorHasProportionalOutput('fuel_pump2'),
   },
@@ -1284,13 +1333,13 @@ const BLOCK_INFO = {
   FlameConfirm: {
     desc: 'Waits for consecutive flame-present readings. A detector already active at entry can pass. Use a separate inactive check before fuel admission if the sequence must establish a new light-off. This step can release sequence-owned ignition on exit.',
     links: [
-      { label: 'Combustion-Loss Confirmation Time', url: '/controllers.html#safety-monitor' },
+      { label: 'Combustion-Loss Confirmation Time', url: '/safety.html#safety-monitor' },
     ]
   },
   TempConfirm: {
     desc: 'Checks an absolute EGT threshold. Use a relative condition in a custom block when you need evidence of a new temperature rise.',
     links: [
-      { label: 'Engine Temperature Source', url: '/controllers.html#engine-limits' },
+      { label: 'Engine Temperature Source', url: '/safety.html#engine-limits' },
     ]
   },
   Spool: {
@@ -1298,14 +1347,14 @@ const BLOCK_INFO = {
     links: [
       { label: 'Minimum Reliable Fuel-Metering Output', url: '/calibration.html#fuelpump-min-cal-row' },
       { label: 'Throttle Open Speed', url: '/controllers.html#throttle' },
-      { label: 'Shared Oil Low-Pressure Limit', url: '/controllers.html#cf-oil_rm' },
+      { label: 'Shared Oil Low-Pressure Limit', url: '/safety.html#cf-oil_rm' },
     ]
   },
   SafetyHold: {
     desc: 'All selected checks must pass together for the stable time. A failed check restarts that timer. The overall timeout faults startup. Oil pressure uses the shared limit. Copies share settings. Bench Mode waits for the stable time without checking sensors.',
     links: [
-      { label: 'Min RPM',         url: '/controllers.html#engine-limits' },
-      { label: 'Shared Oil Low-Pressure Limit', url: '/controllers.html#cf-oil_rm' },
+      { label: 'Min RPM',         url: '/safety.html#engine-limits' },
+      { label: 'Shared Oil Low-Pressure Limit', url: '/safety.html#cf-oil_rm' },
     ]
   },
   CooldownSpin: {
@@ -1319,7 +1368,7 @@ const BLOCK_INFO = {
   RPMDrop: {
     desc: 'Waits for N1 to fall below threshold RPM before proceeding to cooldown. Continues on timeout.',
     links: [
-      { label: 'Min RPM', url: '/controllers.html#engine-limits' },
+      { label: 'Min RPM', url: '/safety.html#engine-limits' },
     ]
   },
   ImmediateCut: {
@@ -1363,7 +1412,7 @@ const BLOCK_INFO = {
     desc: 'Hold period after AB lights. Monitors selected EGT - faults if too hot. Transitions to AB Running on exit.',
     links: [
       { label: 'Stabilize Hold', url: '/controllers.html#cf-ab_sms' },
-      { label: 'Stabilize Max EGT', url: '/controllers.html#cf-ab_smt' },
+      { label: 'Stabilize Max EGT', url: '/safety.html#cf-ab_smt' },
     ]
   },
   GovernorHold: {
@@ -1479,7 +1528,7 @@ function resolveSequenceActions(tab, sequence) {
       write(selected(),value);
     }
     if(name==='OilPrime'){
-      set('oil_pump',sensorEnabled('oil_press')&&hwCfg.controllers?.oil_loop?`Pressure control: ${source(0)||param(name,'startup_oil_demand',2.5)} bar`:source(1)||Number(param(name,'startup_oil_pct',80))/100,'during','Build oil pressure before ignition; Bench Mode or bypassed feedback uses the configured fixed pump duty');
+      set('oil_pump',sensorEnabled('oil_press')&&hwCfg.controllers?.oil_loop?`Hold ${source(0)||param(name,'startup_oil_demand',2.5)} bar`:source(1)||Number(param(name,'startup_oil_pct',80))/100,'during','In Bench Mode or without pressure feedback, the pump runs at its fixed duty instead');
       if(param(name,'oil_prime_use_scavenge',false))set('oil_scavenge_pump',1);
     }
     if(name==='StarterSpin'){set('starter',source(0)||Number(param(name,'starter_demand',60))/100,'during','Ramps to configured demand');set('starter_en',1);}
@@ -1487,7 +1536,7 @@ function resolveSequenceActions(tab, sequence) {
       const minimum=cfg?.throttle?.fuel_pump_min_pct??0;
       const maximum=cfg?.throttle?.idle_max_pct??50;
       const input=registryInputPurpose('idle')||hwCfg.sensors?.idle_input?.enabled;
-      set('throttle',(input?`${minimum}–${maximum}% (idle input)`:`${name==='ModifiedIdle'?minimum:maximum}% (fixed)`)+(name==='ModifiedIdle'?' × '+param(name,'modified_idle_multiplier',1):''),'during','Temporary startup command');
+      set('throttle',(input?`${minimum}–${maximum}% (idle input)`:`${name==='ModifiedIdle'?minimum:maximum}% (fixed)`)+(name==='ModifiedIdle'?' × '+param(name,'modified_idle_multiplier',1):''),'during','');
     }
     if(name==='Spool')set('throttle',Number(cfg?.throttle?.fuel_pump_min_pct??0)/100);
     if(name==='ImmediateCut')for(const key of ['throttle','fuel_sol','igniter','igniter2','glow_plug','starter','starter_en','fuel_pump2','ab_sol','ab_pump'])set(key,0);
@@ -1534,11 +1583,11 @@ function resolveSequenceActions(tab, sequence) {
     }
     if(name==='CooldownSpin'){
       if(param(name,'cooldown_use_starter',true)){
-        set('starter',Number(param(name,'cooldown_starter_pct',40))/100,'during','After ignition attempt or recorded heat; skipped in Bench Mode');set('starter_en',1,'during');
+        set('starter',Number(param(name,'cooldown_starter_pct',40))/100,'during','Only after an ignition attempt or heat; skipped in Bench Mode');set('starter_en',1,'during');
         set('starter',0,'exit');set('starter_en',0,'exit');
       }
       if(param(name,'cooldown_use_oil_pump',true)){
-        set('oil_pump',sensorEnabled('oil_press')?`Pressure control: ${param(name,'cooldown_oil_pressure_bar',2)} bar`:Number(param(name,'cooldown_oil_pct',30))/100,'during','After ignition attempt or recorded heat; skipped in Bench Mode');
+        set('oil_pump',sensorEnabled('oil_press')?`Hold ${param(name,'cooldown_oil_pressure_bar',2)} bar`:Number(param(name,'cooldown_oil_pct',30))/100,'during','Only after an ignition attempt or heat; skipped in Bench Mode');
         if(!param(name,'cooldown_keep_oil_on_exit',false))set('oil_pump',0,'exit');
       }
       if(param(name,'cooldown_use_scavenge',false)){
@@ -1546,8 +1595,8 @@ function resolveSequenceActions(tab, sequence) {
       }
     }
     if(name==='FinalStop'){
-      set('oil_pump',0,'during','After shaft-stop condition or timeout');
-      if(Number(param(name,'oil_scavenge_ms',0))>0)set('oil_scavenge_pump',1,'during','Configured extra scavenge period');
+      set('oil_pump',0,'exit','Before any extra scavenge time');
+      if(Number(param(name,'oil_scavenge_ms',0))>0)set('oil_scavenge_pump',1,'during','');
       set('oil_scavenge_pump',0,'exit');
     }
     side('exit');
@@ -1663,11 +1712,10 @@ function buildResolvedActionsHtml(name,index,tab) {
   const sequence=hwCfg[seqKey(tab)]||[];
   const rows=resolveSequenceActions(tab,sequence)[index]||[];
   if(!rows.length)return '';
-  const phases={entry:'On entry',during:'While this block runs',exit:'On exit'};
-  return `<div class="sequence-actions" aria-label="Commands in this block"><div class="cfg-title">Commands in this block</div>${Object.entries(phases).map(([phase,label])=>{
-    const actions=rows.filter(row=>row.phase===phase);
-    return actions.length?`<div class="sequence-action-phase">${label}</div><div class="sequence-action-grid">${actions.map(row=>`<div class="sequence-action-card"><span class="block-badge badge-action">ACTION</span><strong>${esc(row.meta.label)}</strong><span class="sequence-action-value">${esc(sequenceActionValue(row.meta,row.value))}</span>${row.note?`<small>${esc(row.note)}</small>`:''}</div>`).join('')}</div>`:'';
-  }).join('')}<p class="block-desc">Commands shown here are built into this block; they are not measured output feedback.${name==='ImmediateCut'?' Oil pumping is retained during rotor slowdown; this block does not command it OFF.':''}</p></div>`;
+  const phases={entry:'At start',during:'During step',exit:'At end'};
+  return `<div class="sequence-actions" aria-label="Outputs in this step"><div class="cfg-title">Outputs in this step</div>${Object.entries(phases).map(([phase,label])=>
+    rows.filter(row=>row.phase===phase).map(row=>`<div class="sequence-action-card"><span>${label}</span><strong>${esc(row.meta.label)}</strong><span class="sequence-action-value">${esc(sequenceActionValue(row.meta,row.value))}</span>${row.note?`<small class="param-desc">${esc(row.note)}</small>`:''}</div>`).join('')
+  ).join('')}<p class="block-desc">This step sends these commands by itself. They are commands, not measured feedback.${name==='ImmediateCut'?' Oil pumping is retained while the rotor slows down.':''}</p></div>`;
 }
 
 // Source: data_src/pages/sequence-state.js
@@ -1715,9 +1763,6 @@ function registryLabel(c, fallback) {
 }
 function hasIgnitionOutput(hw = hwCfg) {
   return !!(registryOutputPurpose('igniter') || registryOutputPurpose('ab_igniter') || registryOutputPurpose('glow_plug'));
-}
-function demandText(key, pct, label = 'on') {
-  return actuatorIsRelay(key) ? label : `${pct}%`;
 }
 
 // ── Display-unit helpers (this page does not load app.js) ────
@@ -1864,7 +1909,7 @@ function revealSequenceDeepLink() {
   if(slot){
     switchTab(slot[1]==='ab-shut'?'afterburner':slot[1]);
     const card=document.querySelector('#list-'+slot[1]+' [data-idx="'+slot[2]+'"]');
-    card?.querySelector('.block-params')?.classList.add('open');
+    setBlockOpen(card?.querySelector('.block-params'));
     card?.scrollIntoView({block:'center'});
     return;
   }
@@ -1879,7 +1924,7 @@ function revealSequenceDeepLink() {
     });
     const card = lightUp || cards[0];
     if (card) {
-      card.querySelector('.block-params')?.classList.add('open');
+      setBlockOpen(card.querySelector('.block-params'));
       card.classList.add('deep-link-target');
       requestAnimationFrame(()=>card.scrollIntoView({behavior:'smooth',block:'center'}));
       return;
@@ -1891,7 +1936,7 @@ function revealSequenceDeepLink() {
     const link = Array.from(document.querySelectorAll('#tab-startup [data-shared-oil-limit]'))
       .find(anchor => !anchor.closest('[hidden]'));
     if (link) {
-      link.closest('.block-params')?.classList.add('open');
+      setBlockOpen(link.closest('.block-params'));
       link.classList.add('deep-link-target');
       requestAnimationFrame(()=>link.scrollIntoView({behavior:'smooth',block:'center'}));
     } else showMissingSequenceLink('startup');
@@ -1904,7 +1949,7 @@ function revealSequenceDeepLink() {
     switchTab('startup');
     const field = fieldKey.map(key => document.querySelector(`#tab-startup .param-field[data-pkey="${key}"]`)).find(Boolean);
     if (field) {
-      field.closest('.block-params')?.classList.add('open');
+      setBlockOpen(field.closest('.block-params'));
       field.classList.add('deep-link-target');
       requestAnimationFrame(() => field.scrollIntoView({behavior:'smooth', block:'center'}));
       return;
@@ -2085,14 +2130,21 @@ async function loadAll() {
     syncControllerSequenceBlocks();
     migrateLegacyDeviceTargets();
     buildParamVals();
+    // Draw from the stored setup first. The live snapshot only adds the idle
+    // input reading, so a slow or missing snapshot must not hold back the page.
+    const drawSequences = () => {
+      renderStartupOilProtection();
+      render('startup', lastIdleRaw);
+      render('shutdown', lastIdleRaw);
+      render('afterburner', lastIdleRaw);
+      render('ab-shut', lastIdleRaw);
+      populateAddSelects();
+      renderPendingControllers();
+    };
+    drawSequences();
+    const drawnIdleRaw = lastIdleRaw;
     await refreshSequenceLiveData();
-    renderStartupOilProtection();
-    render('startup', lastIdleRaw);
-    render('shutdown', lastIdleRaw);
-    render('afterburner', lastIdleRaw);
-    render('ab-shut', lastIdleRaw);
-    populateAddSelects();
-    renderPendingControllers();
+    if (lastIdleRaw !== drawnIdleRaw) drawSequences();
     buildAbCriteriaHtml();
     // Show/hide afterburner tab based on hardware feature flag
     const abTabBtn = document.getElementById('tab-btn-afterburner');
@@ -2107,9 +2159,6 @@ async function loadAll() {
   }
 }
 
-async function fetchJsonWithTimeout(url, ms = 8000) {
-  return window.OTReadJson(url, {attempts:1, timeoutMs:ms});
-}
 
 // Build paramVals from the settings section using each block's configKey mapping.
 function buildParamVals() {
@@ -2269,7 +2318,7 @@ function renderStartupOilProtection() {
   if (notice.hidden) return;
   const link = document.createElement('a');
   link.className = 'seq-val-warn';
-  link.href = '/controllers.html#protection-low_oil';
+  link.href = '/safety.html#protection-low_oil';
   const conditions = [];
   if (analog) conditions.push(`Pressure below ${seqRound(limit)} bar`);
   if (switchFitted) conditions.push(analog ? 'oil-pressure switch active' : 'Oil-pressure switch active');
@@ -2283,6 +2332,8 @@ function renderStartupOilProtection() {
 function render(tab, idleRaw, openKeys = new Set()) {
   const key = seqKey(tab);
   const seq  = hwCfg[key] || [];
+  const count = document.getElementById('count-' + tab);
+  if (count) count.textContent = !seq.length ? 'No steps yet. Add them in the order they should run.' : seq.length + (seq.length === 1 ? ' step' : ' steps');
   ensureDelaySlots(tab);
   ensureIgnitionTargetSlots(tab);
   ensureDeviceTargetSlots(tab);
@@ -2293,7 +2344,7 @@ function render(tab, idleRaw, openKeys = new Set()) {
   seq.forEach((bname, idx) => {
     const card = buildCard(bname, idx, tab);
     linkStepFields(card,tab,idx,bname);
-    if (openKeys.has(`${bname}:${idx}`)) card.querySelector('.block-params')?.classList.add('open');
+    if (openKeys.has(`${bname}:${idx}`)) setBlockOpen(card.querySelector('.block-params'));
     list.appendChild(card);
   });
   window.OTVariableLinks?.(list,hwCfg.variables,true);
@@ -2400,7 +2451,7 @@ function buildFinalStateCard(tab, seq, idleRaw) {
     if(!source&&hwCfg.controllers?.dynamic_idle)source='Automatic Idle — Controllers';
     if(!source&&hwCfg.controllers?.governor&&!cfg.governor?.use_prop_pitch)source='N2 governor — Controllers';
     if(!source&&Number(cfg.controller_schema??0)===0&&(hwCfg.sensors?.throttle_input?.enabled||registryInputPurpose('throttle')))source='Operator throttle input — Controllers';
-    if(source)commands.set(fuel.target,{label:fuel.label,val:last&&!last.controller?`Sequence command: ${last.val}; ${source}`:source,href:'/controllers.html',meta:fuel});
+    if(source)commands.set(fuel.target,{label:fuel.label,val:last&&!last.controller?`${last.val}, then ${source[0].toLowerCase()+source.slice(1)}`:source,href:'/controllers.html',meta:fuel});
     else if(!last||last.controller)commands.set(fuel.target,{label:fuel.label,val:last?`${last.val}; no active controller — check Controllers`:'No active main-fuel controller — check Controllers',href:'/controllers.html',meta:fuel});
   }
   for(const row of commands.values()){
@@ -2416,7 +2467,7 @@ function buildFinalStateCard(tab, seq, idleRaw) {
   const title={startup:'Startup complete (RUNNING)',shutdown:'Shutdown complete (STANDBY)',afterburner:'Light Up complete (AB Running)','ab-shut':'Light Off complete (AB Off)'}[tab];
   const rows=[...commands.values()].map(row=>`<div class="fs-row"><span class="fs-label">${esc(row.label)}</span><span class="fs-val">${row.href?`<a href="${row.href}">${esc(row.val)}</a>`:esc(row.val)}</span></div>`).join('');
   const card=document.createElement('div');card.className='final-state-card';card.id='final-state-'+tab;
-  card.innerHTML=`<div class="fs-header">Final state after ${title}</div>${tab==='shutdown'?'<div class="hw-desc" style="padding:.55rem 1rem 0">Entering STANDBY applies the safe/off boundary; any configured Standby controllers then take over. Only sequence-commanded outputs and main fuel are listed.</div>':''}<div class="fs-grid">${rows}</div>`;
+  card.innerHTML=`<div class="fs-header">Final state after ${title}</div>${tab==='shutdown'?'<div class="hw-desc" style="padding:.55rem 1rem 0">Standby then turns every output off, unless a controller is set to run in Standby.</div>':''}<div class="fs-grid">${rows}</div>`;
   return card;
 }
 
@@ -2479,7 +2530,7 @@ function buildAbCriteriaHtml() {
   const upBox = document.getElementById('ab-lightup-criteria');
   if (upBox) {
     if (upLines.length) {
-      upBox.innerHTML = '<span style="font-size:.7rem;font-weight:600;color:var(--text);text-transform:uppercase;letter-spacing:.06em">Light-up entry conditions</span> &nbsp;-&nbsp; ' + upLines.join(' &nbsp;*&nbsp; ');
+      upBox.innerHTML = '<span style="font-size:.8rem;font-weight:600;color:var(--text)">Light-up entry conditions</span> &nbsp;-&nbsp; ' + upLines.join(' &nbsp;*&nbsp; ');
       upBox.style.display = '';
     } else {
       upBox.style.display = 'none';
@@ -2496,7 +2547,7 @@ function buildAbCriteriaHtml() {
   const offBox = document.getElementById('ab-shutoff-criteria');
   if (offBox) {
     if (offLines.length) {
-      offBox.innerHTML = '<span style="font-size:.7rem;font-weight:600;color:var(--text);text-transform:uppercase;letter-spacing:.06em">Light-off trigger</span> &nbsp;-&nbsp; ' + offLines.join(' &nbsp;*&nbsp; ');
+      offBox.innerHTML = '<span style="font-size:.8rem;font-weight:600;color:var(--text)">Light-off trigger</span> &nbsp;-&nbsp; ' + offLines.join(' &nbsp;*&nbsp; ');
       offBox.style.display = '';
     } else {
       offBox.style.display = 'none';
@@ -2591,7 +2642,8 @@ function sequenceParamLabel(param) {
     : key.startsWith('final_check_n1') ? 'n1_rpm' : key.startsWith('final_check_n2') ? 'n2_rpm'
     : key.startsWith('final_check_flame') ? 'flame' : key.startsWith('final_check_oil') ? 'oil_press' : '';
   const name=key.startsWith('final_check_egt') ? sequenceTemperatureLabel() : sensor ? sequenceSensorLabel(sensor) : '';
-  return name ? `${name} — ${param.label}` : param.label;
+  if (!name || key === 'final_check_oil_use_shared_min') return param.label;
+  return key.endsWith('_enabled') ? name : `${name} ${param.label}`;
 }
 
 function sequenceBlockLabel(bname, tab, idx) {
@@ -2664,7 +2716,7 @@ function sequenceOutputSummary(tab, idx) {
   const meta = sideActionMeta(action);
   if (!meta) return '';
   const value = actionDisplayValue(action, action.value);
-  const command = variableName(action.value_variable)||(meta.variable ? String(value) : meta.mode === 'pct' ? value+'%' : value ? 'ON' : 'OFF');
+  const command = variableName(action.value_variable)||(meta.variable ? String(value) : meta.mode === 'pct' ? value+'%' : sequenceActionValue(meta,value));
   if(action.ramp_variable)return command+' in '+variableName(action.ramp_variable)+' s';
   const ramp = meta.key === 'starter' && action.transition_ms > 0;
   return ramp ? command+' in '+seqRound(action.transition_ms/1000)+' s' : command;
@@ -2678,6 +2730,37 @@ function startupWaitChoice(name,tab,idx) {
   return {optional, action:action==='fault'||(optional&&action==='continue')?action:'abort'};
 }
 
+// One line on the step card: what ends the step.
+function stepCondition(bname, idx, tab) {
+  const def = BLOCKS[bname] || customBlocks[bname];
+  const hw = flattenHw();
+  const inputWait = bname === 'WaitForInput' || bname === 'WaitForInputOff'
+    ? (ensureWaitInputSlots(tab), hwCfg[waitInputSeqKey(tab)][idx]) : null;
+  const linked=hwCfg[waitInputSeqKey(tab)]?.[idx]?.param_variables?.map(variableName).filter(Boolean);
+  return linked?.length?linked.join(' · '):bname === 'SetOutput' ? sequenceOutputSummary(tab, idx) : bname === 'TimedDelay'
+    ? `Wait ${variableName(hwCfg[waitInputSeqKey(tab)]?.[idx]?.time_variable)||seqRound(timedDelayValue(tab, idx) / 1000)} s`
+    : inputWait ? `Until ${sequenceDigitalInputLabel(Number(inputWait.channel))} ${bname === 'WaitForInputOff' ? 'inactive' : inputWait.active ? 'active' : 'inactive'}`
+    : (def ? (def.condition ? def.condition(hw) : null) : null);
+}
+
+// What happens when that never comes, and after how long.
+function stepTimeoutPill(bname, idx, tab) {
+  const def = BLOCKS[bname] || customBlocks[bname];
+  const action = bname === 'OilPrime' && !sensorEnabled('oil_press') ? null
+    : bname === 'WaitTOTCool' ? (tab === 'startup' ? 'abort' : 'continue')
+    : startupWaitChoice(bname,tab,idx)?.action || def?.timeout_action;
+  const kind = {fault:['fault','Fault','the ECU shuts down with a fault'],abort:['abort','Abort','the start is stopped'],
+    continue:['cont','Continue','the sequence goes on to the next step']}[action];
+  if (!kind) return '';
+  const wait = hwCfg[waitInputSeqKey(tab)]?.[idx];
+  const param = def?.params?.find(p => /timeout/.test(p.key) && p.unit === 'ms');
+  const source = bname.startsWith('WaitForInput') ? wait?.time_variable
+    : wait?.param_variables?.[(stepSources[bname] || '').split(' ').indexOf(param?.key)];
+  const ms = bname.startsWith('WaitForInput') ? wait?.timeout_ms : param && (paramVals[bname+'.'+param.key] ?? param.def);
+  const after = source || !(Number(ms) >= 0) ? 'on timeout' : `after ${seqRound(Number(ms) / 1000)} s`;
+  return `<span class="timeout-pill ${kind[0]}" title="If this step is not done in time, ${kind[2]}.">${kind[1]} ${after}</span>`;
+}
+
 function buildCard(bname, idx, tab) {
   const def = BLOCKS[bname] || customBlocks[bname];
   const card = document.createElement('div');
@@ -2687,50 +2770,38 @@ function buildCard(bname, idx, tab) {
   card.dataset.block = bname;
   card.dataset.idx   = idx;
   card.dataset.tab   = tab;
+  markSequenceCard(card);
 
-  // Build condition text for WHILE blocks
-  const hw = flattenHw();
-  const inputWait = bname === 'WaitForInput' || bname === 'WaitForInputOff'
-    ? (ensureWaitInputSlots(tab), hwCfg[waitInputSeqKey(tab)][idx]) : null;
-  const linked=hwCfg[waitInputSeqKey(tab)]?.[idx]?.param_variables?.map(variableName).filter(Boolean);
-  const condText = linked?.length?linked.join(' · '):bname === 'SetOutput' ? sequenceOutputSummary(tab, idx) : bname === 'TimedDelay'
-    ? `Wait ${variableName(hwCfg[waitInputSeqKey(tab)]?.[idx]?.time_variable)||seqRound(timedDelayValue(tab, idx) / 1000)} s`
-    : inputWait ? `Until ${sequenceDigitalInputLabel(Number(inputWait.channel))} ${bname === 'WaitForInputOff' ? 'inactive' : inputWait.active ? 'active' : 'inactive'}`
-    : (def ? (def.condition ? def.condition(hw) : null) : null);
+  const condText = stepCondition(bname, idx, tab);
+  const toPill = stepTimeoutPill(bname, idx, tab);
 
-  // Timeout badge
-  const timeoutAction = startupWaitChoice(bname,tab,idx)?.action || def?.timeout_action;
-  let toPill = '';
-  if (timeoutAction === 'fault')    toPill = `<span class="timeout-pill fault" title="If the maximum wait expires, the sequencer reports a fault.">Timeout: fault</span>`;
-  else if (timeoutAction === 'abort')   toPill = `<span class="timeout-pill abort" title="If the maximum wait expires, this sequence aborts.">Timeout: abort</span>`;
-  else if (timeoutAction === 'continue')toPill = `<span class="timeout-pill cont" title="If the maximum wait expires, continue to the next block.">Timeout: continue</span>`;
-  // A timed hold completing normally (for example AB stabilization) is not a timeout failure.
-  if (bname === 'OilPrime' && !sensorEnabled('oil_press')) toPill = '';
-  if (bname === 'WaitTOTCool') toPill = tab === 'startup'
-    ? `<span class="timeout-pill abort" title="A hot or unhealthy temperature reading aborts startup after the maximum wait.">Timeout: abort</span>`
-    : `<span class="timeout-pill cont" title="Shutdown continues after the maximum wait, even without a cool reading.">Timeout: continue</span>`;
-
-  const kindLabel = {while:'UNTIL', wait:'TIMED', action:'ACTION', check:'CHECK'}[def?.type] || def?.type;
-  const badgeClass = def?.badgeClass;
-  const badge = def ? `<span class="block-badge ${esc(badgeClass)}">${esc(String(kindLabel).toUpperCase())}</span>` : '';
+  const kindLabel = _typeLabel[def?.type] || def?.type;
+  const badgeClass = def?.type === 'wait' ? 'badge-delay' : def?.badgeClass;
+  const badge = def ? `<span class="block-badge ${esc(badgeClass)}">${esc(kindLabel)}</span>` : '';
   const condHtml = condText ? `<span class="block-cond">${esc(condText)}</span>` : '';
   card.innerHTML = `
   <div class="block-header" title="${esc(def?.desc || 'Sequence block')}" onclick="toggleParams(this)">
+    <button type="button" class="blk-btn drag-handle" onclick="event.stopPropagation()" title="Drag to reorder; arrow keys also work" aria-label="Drag to reorder block; use up and down arrow keys"><span class="drag-grip" aria-hidden="true"></span></button>
+    <span class="step-index">${String(idx+1).padStart(2,'0')}</span>
     ${badge}
-    <span class="block-name">${esc(sequenceBlockLabel(bname, tab, idx))}</span>
+    <button type="button" class="block-name" aria-expanded="false">${esc(sequenceBlockLabel(bname, tab, idx))}</button>
     ${condHtml}
     ${toPill}
     ${bname === 'SetOutput' ? '<span class="timeout-pill abort" data-starter-ramp-warning hidden>Starter ramp overlap</span>' : ''}
     ${hardwareMissing ? `<span class="block-hardware-pill">${def ? 'Missing hardware' : 'Unknown block'}</span>` : ''}
-    <div class="block-actions" onclick="event.stopPropagation()">
-      <button type="button" class="blk-btn drag-handle" title="Drag to reorder; arrow keys also work" aria-label="Drag to reorder block; use up and down arrow keys"><span class="drag-grip" aria-hidden="true"></span></button>
-      ${customBlocks[bname] ? `<button class="blk-btn" onclick="editCustomBlock('${bname}','${tab}')">Edit</button>` : ''}
-      <button type="button" class="blk-btn bip-btn" aria-label="Explain ${esc(sequenceBlockLabel(bname, tab, idx))}" aria-expanded="false" title="Explain this block" onclick="showBlockInfo('${bname}',this)">?</button>
-      <button class="blk-btn del" title="Remove this sequence block" aria-label="Remove this sequence block" onclick="removeBlock('${tab}',${idx})">Remove</button>
-    </div>
   </div>
-  <div class="block-info-panel" hidden></div>
-  ${buildParamsHtml(bname, idx, tab)}`;
+  ${buildParamsHtml(bname, idx, tab)}
+  <div class="block-actions">
+      ${customBlocks[bname] ? `<button class="blk-btn" onclick="editCustomBlock('${bname}','${tab}')">Edit</button>` : ''}
+      <button type="button" class="blk-btn bip-btn" aria-label="Explain ${esc(sequenceBlockLabel(bname, tab, idx))}" aria-expanded="false" title="Explain this block" onclick="showBlockInfo('${bname}',this)">Info</button>
+      <button class="blk-btn del" title="Remove this sequence block" aria-label="Remove this sequence block" onclick="removeBlock('${tab}',${idx})">Remove</button>
+  </div>
+  <div class="block-info-panel" hidden></div>`;
+  const addActions = card.querySelector('.side-actions-compact');
+  if (addActions) {
+    card.querySelector('.block-actions').prepend(...addActions.children);
+    addActions.remove();
+  }
 
   const ref=window.OTControllerTiming?.parse(bname);
   const controller=ref?(cfg.rules||[]).find(r=>Number(r.controller_id)===ref.id):null;
@@ -2792,7 +2863,7 @@ function buildSideActionsHtml(tab, idx) {
   const compact = (hwCfg[actionKey(tab, 'enter')]?.[idx]?.length || 0) <= primaryActions &&
     !hwCfg[actionKey(tab, 'exit')]?.[idx]?.length;
   if (compact) {
-    return `<div class="side-actions" style="display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.55rem">
+    return `<div class="side-actions-compact">
       ${addButton('enter', '+ Start action')}
       ${addButton('exit', '+ End action')}
     </div>`;
@@ -2815,8 +2886,7 @@ function buildSideActionsHtml(tab, idx) {
         : selectedMeta.mode === 'pct'
         ? `<div style="display:flex;align-items:center;gap:.35rem"><input class="param-input" style="flex:1" type="number" min="${selectedMeta.variable?.minimum??0}" max="${selectedMeta.variable?.maximum??100}" step="${selectedMeta.variable?'any':1}" value="${val}" aria-label="${selectedMeta.variable?'Variable value':'Output demand from 0 to 100 percent'}" oninput="updateSideAction('${tab}',${idx},'${phase}',${ai},null,this.value)"><span class="param-label" >${esc(selectedMeta.variable ? '' : '%')}</span></div>`
         : `<select class="param-input" onchange="updateSideAction('${tab}',${idx},'${phase}',${ai},null,this.value)">
-             <option value="1" ${val ? 'selected' : ''}>ON</option>
-             <option value="0" ${!val ? 'selected' : ''}>OFF</option>
+             ${[1,0].map(on=>`<option value="${on}" ${!!on===!!val?'selected':''}>${sequenceActionValue(selectedMeta,on)}</option>`).join('')}
            </select>`;
       return `<div class="param-field">
         <span class="param-label">Also set</span>
@@ -2927,7 +2997,7 @@ function _buildHwWarningHtml(def) {
       const bg  = isError ? 'rgba(220,50,50,.1)'  : 'rgba(255,180,0,.08)';
       const bdr = isError ? 'rgba(220,50,50,.55)' : 'rgba(255,180,0,.45)';
       const col = isError ? '#f06060'             : '#ffc840';
-      return `<div style="font-size:.7rem;color:${col};background:${bg};border:1px solid ${bdr};border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">${w.msg}</div>`;
+      return `<div style="font-size:.8rem;color:${col};background:${bg};border:1px solid ${bdr};border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">${w.msg}</div>`;
     })
     .join('');
 }
@@ -3022,7 +3092,7 @@ function wetGlowTimingWarning(bname, idx, tab, targetId) {
   if (waitMs >= delayMs) return '';
   const delayS = (delayMs / 1000).toFixed(delayMs % 1000 ? 1 : 0);
   const waitS = (waitMs / 1000).toFixed(waitMs % 1000 ? 1 : 0);
-  return `<span class="param-desc" style="display:block;font-size:.65rem;color:var(--yellow);line-height:1.35;margin-top:.22rem">Wet-glow pilot-fuel delay starts when this plug is turned on (${delayS} s), but the next fuel or confirmation step is about ${waitS} s away. Add a Timed Delay after this On command if pilot fuel must be flowing first.</span>`;
+  return `<span class="param-desc" style="color:var(--yellow)">Wet-glow pilot-fuel delay starts when this plug is turned on (${delayS} s), but the next fuel or confirmation step is about ${waitS} s away. Add a Timed Delay after this On command if pilot fuel must be flowing first.</span>`;
 }
 
 function buildDeviceTargetHtml(bname, idx, tab) {
@@ -3054,7 +3124,7 @@ function buildDeviceTargetHtml(bname, idx, tab) {
   return `<div class="param-field" style="margin-bottom:.55rem">
     <span class="param-label">Output device</span>
     <select class="param-input" onchange="setDeviceTarget('${tab}',${idx},this.value)">${missing}${choose}${opts}</select>
-    <span class="param-desc" style="display:block;font-size:.65rem;color:${target && !exists ? '#f06060' : 'var(--dim)'};line-height:1.35;margin-top:.18rem">${esc(deviceTargetInfo(target))}</span>
+    <span class="param-desc"${target && !exists ? ' style="color:#f06060"' : ''}>${esc(deviceTargetInfo(target))}</span>
     ${wetWarn}
   </div>`;
 }
@@ -3073,9 +3143,9 @@ function setDeviceTarget(tab, idx, value) {
 function buildParamsHtml(bname, idx, tab) {
   const def = BLOCKS[bname] || customBlocks[bname];
   const unavailableHtml = !def
-    ? `<div style="font-size:.7rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block is not supported by the current firmware. Remove it before saving.</div>`
+    ? `<div style="font-size:.8rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block is not supported by the current firmware. Remove it before saving.</div>`
     : def.visibleIf && !def.visibleIf(hwCfg)
-      ? `<div style="font-size:.7rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block cannot run with the current Hardware inventory. Restore its required device or remove this block before saving.</div>`
+      ? `<div style="font-size:.8rem;color:#f06060;background:rgba(220,50,50,.1);border:1px solid rgba(220,50,50,.55);border-radius:5px;padding:.35rem .65rem;margin-bottom:.4rem;line-height:1.5">This block cannot run with the current Hardware inventory. Restore its required device or remove this block before saving.</div>`
       : '';
   const choice = startupWaitChoice(bname,tab,idx);
   const picker = choice ? `<label class="param-field"><span class="param-label">On timeout</span>
@@ -3089,7 +3159,7 @@ function buildParamsHtml(bname, idx, tab) {
         fault:'Startup stops and fault shutdown begins. The fault stays latched until acknowledged.',
         continue:choice ? 'End actions run and startup continues without the input signal.' : 'The block runs its steps and startup continues even if the condition was not met.'})[choice?.action || def.timeout_action || 'abort'] : '';
   const warningHtml = unavailableHtml + _buildHwWarningHtml(def) +
-    (outcome ? '<div class="block-desc"><strong>On timeout</strong> · '+outcome+'</div>' : '');
+    (outcome ? '<div class="block-desc" data-help><strong>On timeout</strong> · '+outcome+'</div>' : '');
   const resolvedHtml = bname === 'SafetyHold' ? '' :
     `<div class="resolved-block-actions">${buildResolvedActionsHtml(bname,idx,tab)}</div>`;
   const sideHtml = resolvedHtml + buildSideActionsHtml(tab, idx);
@@ -3114,13 +3184,13 @@ function buildParamsHtml(bname, idx, tab) {
   }
   const hasSharedParams = !!def?.params?.some(p => p.configKey && !(bname === 'TimedDelay' && p.key === 'timed_delay_ms'));
   const sharedNoteHtml = hasSharedParams
-    ? `<div style="font-size:.65rem;color:var(--dim);line-height:1.35;margin:.35rem 0 .55rem">Typed settings are shared across matching blocks. Variable selections, timed delays and output devices apply to this card only.</div>`
+    ? `<div class="block-desc">${(hwCfg[seqKey(tab)] || []).filter(name => name === bname).length > 1 ? '<strong style="color:var(--text-2)">Shared with the other steps of this type.</strong> ' : ''}Typed settings are shared across matching blocks. Variable selections, timed delays and output devices apply to this card only.</div>`
     : '';
   if (!def || def.params.length === 0) {
     const settingsLinks = def?.settingsInControllers ? BLOCK_INFO[bname]?.links : null;
     const noParams = settingsLinks?.length
       ? `<div class="bip-links">${settingsLinks.map(({url,label})=>`<a class="bip-link" href="${esc(url)}">${esc(label)}</a>`).join('')}</div>`
-      : '<em style="font-size:.72rem;color:var(--dim)">No configurable parameters.</em>';
+      : '<em style="font-size:.8rem;color:var(--dim)">Nothing to set for this step.</em>';
     return `<div class="block-params"><div class="block-desc">${esc(def?.desc ?? '')}</div>${warningHtml}${ignitionHtml}${noParams}${sideHtml}</div>`;
   }
   const renderInput = p => {
@@ -3147,40 +3217,40 @@ function buildParamsHtml(bname, idx, tab) {
       const opts = (p.options || []).map(o =>
         `<option value="${o.v}" ${val == o.v ? 'selected' : ''}>${o.l}</option>`
       ).join('');
-      const selDescHtml = p.desc ? `<span class="param-desc" style="display:block;font-size:.65rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">${p.desc}</span>` : '';
+      const selDescHtml = p.desc ? `<span class="param-desc">${p.desc}</span>` : '';
       return `<div class="param-field" id="pf-${tab}-${idx}-${bname}-${p.key}" data-bname="${bname}" data-pkey="${p.key}"${hiddenStyle}>
         <span class="param-label">${esc(sequenceParamLabel(p))}</span>
         ${selDescHtml}<select class="param-input" id="p-${tab}-${idx}-${bname}-${p.key}"
           onchange="onParamChangeSelect('${bname}','${p.key}','${p.configKey??''}',this.value)">${opts}</select>
       </div>`;
     }
-    const descHtml = p.desc ? `<span class="param-desc" style="display:block;font-size:.65rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">${p.desc}</span>` : '';
+    const descHtml = p.desc ? `<span class="param-desc">${p.desc}</span>` : '';
     const displayVal = seqDisplayValue(p, val);
     const unitLabel = seqUnitLabel(p);
     return `<div class="param-field" id="pf-${tab}-${idx}-${bname}-${p.key}" data-bname="${bname}" data-pkey="${p.key}"${hiddenStyle}>
-      <span class="param-label">${esc(sequenceParamLabel(p))}${unitLabel ? ` <span class="param-unit">(${unitLabel})</span>` : ''}</span>
+      <span class="param-label">${esc(p.optional ? p.label : sequenceParamLabel(p))}${unitLabel ? ` <span class="param-unit">(${unitLabel})</span>` : ''}</span>
       ${descHtml}<input class="param-input" type="number" id="p-${tab}-${idx}-${bname}-${p.key}"
         min="${seqDisplayAttr(p, p.min)}" max="${seqDisplayAttr(p, p.max)}" step="${seqDisplayStep(p)}" value="${displayVal}"
-        ${p.optional ? 'placeholder="No limit" title="Leave blank for no limit"' : ''}
+        ${p.optional ? `placeholder="No limit" title="Leave blank for no limit" aria-label="${esc(sequenceParamLabel(p))}"` : ''}
         oninput="if (!this.validity.badInput) onParamChange('${bname}','${p.key}','${p.configKey??''}',this.value,'${tab}',${idx})">
     </div>`;
   };
   const oilLimit = ['Spool','SafetyHold'].includes(bname) && sensorEnabled('oil_press')
-    ? `<div class="bip-links"><a class="bip-link" data-shared-oil-limit href="/controllers.html#cf-oil_rm">Shared Oil Low-Pressure Limit · ${seqRound(cfg?.oil?.running_min ?? 2.8)} bar</a></div>`
+    ? `<div class="bip-links"><a class="bip-link" data-shared-oil-limit href="/safety.html#cf-oil_rm">Shared minimum · ${seqRound(cfg?.oil?.running_min ?? 2.8)} bar</a></div>`
     : '';
   if (bname === 'SafetyHold') {
     const timerParams = def.params.filter(p => p.key.startsWith('safety_hold_'));
     const exitParams = def.params.filter(p => p.key.startsWith('safety_turn_off_') && p.visibleIf(hwCfg));
-    const grid = params => `<div class="param-grid seq-final-check-grid">${params.map(renderInput).join('')}</div>`;
+    const grid = (params,row='') => `<div class="param-grid seq-final-check-grid"${row}>${params.map(renderInput).join('')}</div>`;
     const group = (title, content) => `<div style="margin-bottom:.8rem"><div class="param-label" style="margin-bottom:.35rem">${title}</div>${content}</div>`;
     return `<div class="block-params">
       <div class="block-desc">${esc(def.desc)}</div>${warningHtml}
-      ${group('Sensor checks', `<p class="block-desc" data-final-check-status aria-live="polite">${finalCheckSelectionText()}</p>
+      ${group('Every checked reading must pass', `<p class="block-desc" data-final-check-status aria-live="polite">${finalCheckSelectionText()}</p>
         <p class="block-desc">Limits include the entered values. Leave a limit blank to leave that side open.</p>
-        ${finalCheckParameterGroups().map(grid).join('')}
+        ${finalCheckParameterGroups().map(params => grid(params,' data-check-row')).join('')}
         ${oilLimit ? `<div class="seq-final-oil-reference" ${finalCheckUsesSharedOilLimit() ? '' : 'hidden'}>${oilLimit}</div>` : ''}`)}
       ${group('Timing', `<p class="block-desc">All selected checks must pass together for the stable time. A failed check restarts that timer. The overall timeout keeps counting from when this card begins and triggers a fault if it expires.</p>${grid(timerParams)}`)}
-      ${exitParams.length ? group('Optional output actions on exit', grid(exitParams)) : ''}
+      ${exitParams.length ? group('When the checks pass', grid(exitParams)) : ''}
       ${sideHtml}
     </div>`;
   }
@@ -3250,7 +3320,7 @@ function buildSetOutputHtml(tab, idx) {
     ? `<input class="param-input" type="text" value="Unavailable until an output is selected" disabled>`
     : meta.mode === 'pct'
     ? `<div style="display:flex;align-items:center;gap:.35rem"><input class="param-input" type="number" min="${meta.variable?.minimum??0}" max="${meta.variable?.maximum??100}" step="${meta.variable?'any':1}" value="${display}" aria-label="${meta.variable?'Variable value':'Output demand in percent'}" oninput="updateSetOutput('${tab}',${idx},null,this.value)"><span class="param-unit">${esc(meta.variable?'':'%')}</span></div>`
-    : `<select class="param-input" aria-label="Output command" onchange="updateSetOutput('${tab}',${idx},null,this.value)"><option value="1" ${display?'selected':''}>ON</option><option value="0" ${!display?'selected':''}>OFF</option></select>`;
+    : `<select class="param-input" aria-label="Output command" onchange="updateSetOutput('${tab}',${idx},null,this.value)">${[1,0].map(on=>`<option value="${on}" ${!!on===!!display?'selected':''}>${sequenceActionValue(meta,on)}</option>`).join('')}</select>`;
   const starterTransition = meta?.key === 'starter' && meta.mode === 'pct'
     ? `<div class="param-field" title="Time to reach the new starter demand. Set 0 for an immediate change."><span class="param-label">Speed change time <span class="param-unit">(s)</span></span>
         <input class="param-input" type="number" min="0" max="60" step="0.1" value="${Math.max(0, Number(row.transition_ms) || 0) / 1000}"
@@ -3298,7 +3368,18 @@ function updateSetOutput(tab, idx, newTarget, newValue, newTransitionSeconds = n
 
 function toggleParams(header) {
   const panel = header.closest('.block-card')?.querySelector('.block-params');
-  if (panel) panel.classList.toggle('open');
+  if (panel) setBlockOpen(panel,!panel.classList.contains('open'));
+}
+
+function setBlockOpen(panel,open=true) {
+  if (!panel) return;
+  panel.classList.toggle('open',open);
+  const card=panel.closest('.block-card');
+  card.querySelector('.block-name').setAttribute('aria-expanded',String(open));
+  if(!open){
+    card.querySelector('.block-info-panel').hidden=true;
+    card.querySelector('.bip-btn').setAttribute('aria-expanded','false');
+  }
 }
 
 function onParamChange(bname, pkey, configKey, rawVal, tab, idx) {
@@ -3335,6 +3416,12 @@ function refreshParamVisibility(bname) {
   document.querySelectorAll('.block-card .resolved-block-actions').forEach(holder=>{
     const card=holder.closest('.block-card');
     holder.innerHTML=buildResolvedActionsHtml(card.dataset.block,Number(card.dataset.idx),card.dataset.tab);
+  });
+  document.querySelectorAll(`.block-card[data-block="${bname}"]`).forEach(card => {
+    const args = [bname, Number(card.dataset.idx), card.dataset.tab];
+    const summary = card.querySelector('.block-cond'), pill = card.querySelector('.block-header .timeout-pill:not([data-starter-ramp-warning])');
+    if (summary) summary.textContent = stepCondition(...args);
+    if (pill) pill.outerHTML = stepTimeoutPill(...args);
   });
   Object.keys(SEQ_ACTION_KEYS).forEach(refreshStarterRampPreviews);
   if (bname === 'SafetyHold') {
@@ -3487,10 +3574,21 @@ function openBlockPicker(tab) {
     const title = document.createElement('strong');
     title.textContent = option.textContent.replace(/^\[[^\]]+\]\s*/, '');
     const detail = document.createElement('small');
-    const kind = option.textContent.match(/^\[([^\]]+)\]/)?.[1] || 'BLOCK';
-    detail.textContent = `${kind} — ${def.desc || 'Add this block to the sequence.'}`;
-    button.append(title, detail);
-    button.addEventListener('click', () => { closeBlockPicker(); addBlock(tab, value); });
+    const kind = document.createElement('small');
+    kind.className = 'block-picker-kind';
+    kind.textContent = option.textContent.match(/^\[([^\]]+)\]/)?.[1] || '';
+    detail.textContent = value.includes('::') ? 'Set this output and move straight on.' : (def.desc || '').split(/(?<=\.) /)[0];
+    button.append(title, kind, detail);
+    button.addEventListener('click', () => {
+      closeBlockPicker();
+      const index = hwCfg[seqKey(tab)]?.length || 0;
+      addBlock(tab, value);
+      const card = document.querySelector(`#list-${tab} .block-card[data-idx="${index}"]`);
+      if (!card) return;
+      setBlockOpen(card.querySelector('.block-params'));
+      card.querySelector('.block-name').focus({preventScroll:true});
+      card.scrollIntoView({block:'start'});
+    });
     if (customBlocks[bname]) {
       const row = document.createElement('div');
       row.className = 'block-picker-custom';
@@ -3508,7 +3606,7 @@ function openBlockPicker(tab) {
   list.querySelector('button')?.focus();
 }
 
-const _typeLabel = {while:'UNTIL', action:'ACTION', wait:'TIMED', check:'CHECK'};
+const _typeLabel = {while:'Wait', wait:'Delay', action:'Action', check:'Check'};
 
 function populateAddSelects() {
   const lists = {startup: STARTUP_BLOCKS, shutdown: SHUTDOWN_BLOCKS, afterburner: AFTERBURNER_BLOCKS, 'ab-shut': AB_SHUT_BLOCKS};
@@ -3523,7 +3621,7 @@ function populateAddSelects() {
         getEnabledActuators().filter(meta => !meta.component).forEach(meta => {
           const o = document.createElement('option');
           o.value = `SetOutput::${meta.target}`;
-          o.text = `[ACTION] Set ${meta.label}`;
+          o.text = `[Action] Set ${meta.label}`;
           sel.appendChild(o);
         });
         return;
@@ -3541,24 +3639,10 @@ function populateAddSelects() {
     });
     Object.entries(customBlocks).forEach(([k, def]) => {
       const o = document.createElement('option');
-      o.value = k; o.text = '[CUSTOM] ' + def.label;
+      o.value = k; o.text = '[Custom] ' + def.label;
       sel.appendChild(o);
     });
   });
-}
-
-function updateBlockPreview(tab) {
-  const sel   = document.getElementById('add-' + tab + '-sel');
-  const prev  = document.getElementById('preview-' + tab);
-  if (!prev) return;
-  const bname = sel?.value?.split('::')[0];
-  const def   = bname ? (BLOCKS[bname] || customBlocks[bname]) : null;
-  if (!bname || !def) { prev.innerHTML = ''; return; }
-  const typeMap = {while:'UNTIL - waits for a condition', action:'ACTION - completes after commanding an output', wait:'TIMED - waits for a set duration', check:'CHECK - verifies a condition before proceeding'};
-  const typeStr = typeMap[def.type] ?? def.type.toUpperCase();
-  const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  prev.innerHTML = `<strong style="color:var(--text)">${esc(typeStr)}</strong> &nbsp;*&nbsp; ${esc(def.desc ?? '')}`;
 }
 
 // ------ Custom block dialog ------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -3949,7 +4033,7 @@ function _renderStepRows() {
         <span class="cblk-step-badge" style="background:rgba(0,240,160,0.1);color:var(--green);border:1px solid rgba(0,240,160,0.3)">DELAY</span>
         <input type="number" min="10" max="600000" step="50" value="${step.val??500}"
           oninput="updateStepVal(${i},+this.value)" placeholder="ms" aria-label="Delay (ms)">
-        <span style="font-size:.7rem;color:var(--dim);align-self:center">ms</span>
+        <span style="font-size:.8rem;color:var(--dim);align-self:center">ms</span>
         <button class="cblk-rm-btn" aria-label="Remove step ${i+1}" onclick="removeStep(${i})">×</button>`;
     } else {
       const act = acts.find(a => step.target ? a.target === step.target : a.key === step.act);
@@ -3967,7 +4051,7 @@ function _renderStepRows() {
            </select>`
         : `<input type="number" min="${act?.variable?.minimum??0}" max="${act?.variable?.maximum??100}" step="${act?.variable?'any':5}" value="${act?.variable?actionDisplayValue({target:act.target},(step.val??50)/100):step.val??50}"
              oninput="updateStepVal(${i},+this.value)" placeholder="${esc(act?.variable?'':'%')}" aria-label="Output value">
-           <span style="font-size:.7rem;color:var(--dim);align-self:center">${esc(act?.variable?'':'%')}</span>`;
+           <span style="font-size:.8rem;color:var(--dim);align-self:center">${esc(act?.variable?'':'%')}</span>`;
       row.innerHTML = `
         <button type="button" class="step-grip"></button>
         <span class="cblk-step-badge" style="background:rgba(56,200,255,0.1);color:var(--blue);border:1px solid rgba(56,200,255,0.3)">SET</span>
@@ -4173,7 +4257,7 @@ function _validateSequence(blocks) {
     const fuelIdx   = blocks.indexOf('FuelOpen');
     const startIdx  = blocks.indexOf('StarterSpin');
     if (fuelIdx < startIdx) {
-      warnings.push('Main Fuel Shutoff opens before Set Starter. Check airflow before admitting fuel.');
+      warnings.push('Main Fuel Shutoff opens before Spin Up Starter. Check airflow before admitting fuel.');
     }
   }
   return warnings;
@@ -4183,8 +4267,10 @@ function _validateSequence(blocks) {
 // ------ Compact REST polling for engine mode -------------------------------------------------------------------------------------------------------------------------------
 function updateEngineMode(mode) {
   engineMode = mode;
+  window.OTShowMode?.(mode);
   const active = (engineMode === 'STANDBY' || engineMode === 'FAULT');
   updateSequenceSaveControls();
+  document.getElementById('standby-warn').style.display = active ? 'none' : '';
   if (!active) {
     setSaveStatus(`${engineMode} — Save in STANDBY or FAULT`);
   } else {
@@ -4280,8 +4366,11 @@ function sequenceIssueDestination(issue) {
     if (/no .*sensor|no .*input/i.test(issue.msg || '')) return '/hardware.html#hardware-inputs-panel';
     if (/not configured in Hardware|no compatible fitted/i.test(issue.msg || '')) return '/hardware.html';
   }
-  if (issue.block==='Oil Safety') return '/controllers.html#oil-pressure-protection';
-  if (fields[issue.block]) return '/controllers.html#cf-' + fields[issue.block];
+  if (issue.block==='Oil Safety') return '/safety.html#oil-pressure-protection';
+  if (fields[issue.block]) {
+    const page = ['DynamicIdle','AutoRelight','Windmill Oil'].includes(issue.block) ? 'controllers' : 'safety';
+    return '/' + page + '.html#cf-' + fields[issue.block];
+  }
   if (['Governor','N2 Governor','N2 speed control'].includes(issue.block)) return '/controllers.html#controller-overview';
   if (issue.block === 'N2 Cluster Warning') return '/system.html#cf-cl_n2';
   if (['startup','shutdown'].includes(issue.block)) return '#tab-' + issue.block;
@@ -4298,6 +4387,17 @@ function sequenceIssueDestination(issue) {
   return '#step-' + tab + '-' + encodeURIComponent(issue.block);
 }
 
+const sequenceMarks=new Map();
+function markSequenceCard(card){
+  const issue=sequenceMarks.get(card.dataset.block);
+  if(issue){
+    card.dataset.issue=issue.error?'error':'warn';
+    card.setAttribute('aria-description',issue.msg);
+  }else if(card.dataset.issue){
+    delete card.dataset.issue;
+    card.removeAttribute('aria-description');
+  }
+}
 function _applySeqValidation(d) {
   const issues = [...new Map((d.seq_issues || []).map(issue =>
     [JSON.stringify([issue.block, issue.msg, !!issue.error]), issue])).values()];
@@ -4313,7 +4413,8 @@ function _applySeqValidation(d) {
       source: condition?.source || condition?.sensor
     };
   });
-  const state = JSON.stringify([blocked, issues, routes, customDetails]);
+  const ecu = window.OTConnectedEcuId?.();
+  const state = JSON.stringify([blocked, issues, routes, customDetails, ecu]);
   if (banner.dataset.state === state) return;
   banner.dataset.state = state;
   const notesOpen = banner.querySelector('details')?.open;
@@ -4322,6 +4423,8 @@ function _applySeqValidation(d) {
     ? `<a class="seq-val-start-blocked" data-ot-warning-link href="${firstError}">START blocked. Review error.</a>`
     : '<div class="seq-val-start-blocked">START blocked. Review setup.</div>';
   let notes = '';
+  const noteIds = [];
+  sequenceMarks.clear();
   for (const [index, iss] of issues.entries()) {
     const advisory = !iss.error && /^(Timed light-up|No starter action:.*manual spooling|Prop pitch uses relay|Relight uses the higher)/i.test(iss.msg || '');
     const cls = iss.error ? 'seq-val-error' : advisory ? 'seq-val-note' : 'seq-val-warn';
@@ -4345,14 +4448,36 @@ function _applySeqValidation(d) {
     const href = routes[index];
     const row = href === '#seq-validation-banner' ? `<div class="${cls}">${text}</div>`
       : `<a class="${cls}" data-ot-warning-link href="${href}">${text}</a>`;
-    if (advisory) notes += row;
+    if(!advisory && iss.block && !sequenceMarks.get(iss.block)?.error)
+      sequenceMarks.set(iss.block,{error:iss.error,msg:message});
+    if (advisory) { notes += row; noteIds.push(JSON.stringify([iss.block, message])); }
     else html += row;
   }
+  document.querySelectorAll('.block-card[data-block]').forEach(markSequenceCard);
   banner.innerHTML = html + (notes ? `<details${notesOpen ? ' open' : ''}><summary>Setup notes</summary>${notes}</details>` : '');
+  if (!notes) return;
+  const panel = banner.querySelector('details');
+  const key = 'ot_seq_notes_' + ecu;
+  let seen = [];
+  try { if (ecu) seen = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
+  const count = noteIds.filter(id => !Array.isArray(seen) || !seen.includes(id)).length;
+  const badge = document.createElement('span');
+  function markRead() {
+    if (!panel.open) return;
+    badge.remove();
+    try { if (ecu) localStorage.setItem(key, JSON.stringify(noteIds)); } catch {}
+  }
+  if (panel.open) markRead();
+  else if (count) {
+    badge.textContent = ' · ' + count + ' new';
+    badge.style.color = 'var(--accent)';
+    panel.querySelector('summary').append(badge);
+    panel.ontoggle = markRead;
+  }
 }
 
 // ------ Init ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('ot-ready', async () => {
   await loadAll();
   startSequenceTelemetryForPlatform();
 }, { once:true });

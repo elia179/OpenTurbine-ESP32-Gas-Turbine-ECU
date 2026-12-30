@@ -20,7 +20,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
       await editor.waitFor();
       assert(await editor.evaluate(el=>{
         const before=node=>!!(node.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING);
-        return before(document.querySelector('#built-in-subsystems'))&&!before(document.querySelector('[data-group="safety"]'));
+        return before(document.querySelector('#output-controllers'))&&!before(document.querySelector('#built-in-subsystems'))&&!before(document.querySelector('[data-group="safety"]'));
       }));
       await editor.locator('summary').click();
       await editor.getByRole('button',{name:'+ Add variable'}).click();

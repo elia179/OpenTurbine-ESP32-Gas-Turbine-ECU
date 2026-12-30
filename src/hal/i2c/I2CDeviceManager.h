@@ -868,8 +868,11 @@ private:
             }
         }
         if (ok) {
-            _raw[i] = raw; _valid[i] = valid;
-            _sampleMs[i] = millis(); ++_sequence[i];
+            if (valid || !ChannelRegistry::isOperatorPosition(c) ||
+                !OperatorAdc::keepLast(_valid[i], millis(), _sampleMs[i])) {
+                _raw[i] = raw; _valid[i] = valid;
+                _sampleMs[i] = millis(); ++_sequence[i];
+            }
             if (c.driver == ChannelRegistry::I2cLoadCell)
                 _nauPendingRegistryIndex = 255;
             if (c.driver == ChannelRegistry::I2cAnalog)

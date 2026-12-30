@@ -89,8 +89,8 @@ public:
     }
 
 private:
-    // Loop rate adjustScale was historically tuned against (default
-    // control_loop_hz); dt-scaling is normalised to it to keep old tunings.
+    // Loop rate adjustScale was historically tuned against (the
+    // default loop target up to 2.8.0); dt-scaling is normalised to it to keep old tunings.
     static constexpr float kNominalHz = 400.0f;
 
     float         _outputPct     = 0;

@@ -1,3 +1,4 @@
+const {openConfigFinder} = require('./save_controls_helper.cjs');
 const assert=require('node:assert/strict');
 const {chromium,firefox,webkit}=require('playwright');
 const {guidedFixture}=require('./guided_build_fixture.cjs');
@@ -27,15 +28,16 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    await page.locator('#oil-loop-protection-1').waitFor({state:'attached'});
    const sections=page.locator('details.system-category');
    assert.deepEqual(await sections.evaluateAll(rows=>rows.map(el=>[el.id,el.open])),[
-    ['output-controllers',true],['built-in-subsystems',true],['shared-settings',true]
+    ['output-controllers',true],['built-in-subsystems',true]
    ]);
-   const shared=page.locator('#shared-settings');
+   const shared=page.locator('#built-in-subsystems');
    await shared.locator(':scope > summary').click();
-   await page.locator('#shared-settings:not([open])').waitFor({timeout:4000});
+   await page.locator('#built-in-subsystems:not([open])').waitFor({timeout:4000});
    // WebKit retains geometry for descendants clipped by closed details.
    assert.ok(await shared.evaluate(el=>el.offsetHeight<=el.querySelector('summary').offsetHeight+4));
+   await openConfigFinder(page);
    await page.locator('#cfg-search').fill('oil');
-   await page.locator('#shared-settings[open]').waitFor();
+   await page.locator('#built-in-subsystems[open]').waitFor();
    await page.locator('#cfg-search').fill('');
    await page.evaluate(()=>document.querySelectorAll('.config-group').forEach(el=>el.open=false));
    for(const width of [320,1024]){
@@ -47,13 +49,14 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
      const summaries=[...document.querySelectorAll('.control-definition-card>summary,[data-group="safety"]>summary')].filter(s=>s.clientWidth);
      return summaries.map(s=>{
       const title=s.querySelector('.group-title'),arrow=s.querySelector('.group-chevron');
-      return {text:title.textContent,size:getComputedStyle(title).fontSize,right:arrow?.getBoundingClientRect().right,overflow:s.scrollWidth-s.clientWidth};
+      return {column:s.closest('#built-in-subsystems')&&innerWidth>=1000?1:0,text:title.textContent,size:getComputedStyle(title).fontSize,right:arrow?.getBoundingClientRect().right,overflow:s.scrollWidth-s.clientWidth};
      });
     });
-    assert.ok(layout.some(s=>s.text==='Internal variables')&&layout.some(s=>s.text==='Shutdown & Protection'));
+    assert.ok(layout.some(s=>s.text==='Internal variables') && !layout.some(s=>s.text==='Shutdown & Protection'));
+    if(width>=1000)assert.ok(layout.find(s=>s.column===1).right>layout[0].right+width/3);
     for(const s of layout){
      assert.equal(s.size,layout[0].size,s.text);
-     assert.ok(Math.abs(s.right-layout[0].right)<2&&s.overflow<=1,JSON.stringify(layout));
+     assert.ok(Math.abs(s.right-layout.find(row=>row.column===s.column).right)<2&&s.overflow<=1,JSON.stringify(layout));
     }
    }
    await page.evaluate(()=>document.querySelectorAll('details').forEach(el=>el.open=true));
@@ -61,6 +64,9 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    assert.equal(await controller.getByLabel('If running pressure stays low').count(),0);
    assert.equal(await controller.getByLabel('Low-pressure threshold (bar)').count(),0);
    assert.equal(await controller.getByLabel('If pressure feedback is lost').count(),1);
+   await page.goto(base+'/safety.html#oil-pressure-protection');
+   await protection.waitFor();
+   assert.equal(await page.locator('#controller-overview').isVisible(),false);
    assert.equal(await protection.getByLabel('Low-pressure threshold (bar)').count(),1);
    assert.equal(await protection.getByLabel('Pump-only time after immediate stop (s)').inputValue(),'9');
    assert.equal(await page.locator('[data-group="oil-loop-oil_pump_2"]').getByLabel('Pump-only time after immediate stop (s)').count(),1);
@@ -71,7 +77,13 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    assert.equal(await page.evaluate(()=>hwCfg.oil_loops[0].low_pressure_bar),1.7);
    assert.equal(await page.evaluate(()=>hwCfg.oil_loops[1].low_pressure_bar),first.low_pressure_bar);
    await page.evaluate(async()=>{OTDialog.confirm=async()=>true;await saveConfig();});
+   const request=page.waitForRequest(r=>r.method()==='PATCH'&&new URL(r.url()).pathname==='/api/hardware');
    await page.locator('#save-recap-confirm-btn').click();
+   const patch=(await request).postDataJSON();
+   assert.equal(patch.controllers,undefined);
+   assert.equal(patch.variables,undefined);
+   assert.equal(patch._settings_patch?.rules,undefined);
+   assert.equal(patch.oil_loops[0].low_pressure_bar,1.7);
    await page.waitForFunction(()=>!_controllerHardwareDirty&&!_cfgSavePending);
    await page.reload();await page.locator('#oil-loop-protection-1').waitFor({state:'attached'});
    assert.equal(await page.evaluate(()=>hwCfg.oil_loops[0].low_pressure_bar),1.7);

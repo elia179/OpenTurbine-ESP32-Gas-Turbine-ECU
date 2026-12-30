@@ -2,6 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {gunzipSync}=require('node:zlib');
 const {chromium,firefox,webkit}=require('playwright');
+const {isBrowserNotice}=require('./save_controls_helper.cjs');
 const healthy={mode:'STANDBY',dev_mode:false,bench_mode:false,config_storage_fault:false,config_load_warning:null,config_version_mismatch:false,profile_match:true,fault_description:'',fault_latched:false,limited_start_allowed:false,limp_override_sensor:'',surge_detected:false,startup_seq_count:4,session_dropped_rows:0,event_dropped_events:0,session_logger_healthy:true,event_recorder_healthy:true,runtime_stats_healthy:true};
 const banners=['dev-banner','empty-seq-banner','bench-banner','logging-health-banner','config-storage-banner','config-version-banner','config-load-warn-banner','profile-mismatch-banner','fault-card','limited-run-banner','surge-warn-banner'];
 (async()=>{
@@ -26,7 +27,7 @@ const banners=['dev-banner','empty-seq-banner','bench-banner','logging-health-ba
      if(!await OTWaitForTelemetryIdle(5000))throw Error('Telemetry did not drain before warning-frame inspection');
     });
    };
-   page.on('pageerror',e=>errors.push(e.message));
+   page.on('pageerror',e=>{if(!isBrowserNotice(engine,e.message,base))errors.push(e.message);});
    page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/')&&!['GET','HEAD'].includes(r.method()))writes.push(r.method()+' '+r.url());});
    if(packaged)await page.route(/\/(index\.html|app\.js|style\.css|theme\.js)(?:\?.*)?$/,async route=>{
     const name=new URL(route.request().url()).pathname.split('/').pop();
@@ -43,6 +44,21 @@ const banners=['dev-banner','empty-seq-banner','bench-banner','logging-health-ba
     await page.evaluate(d=>applyData(d),data);
    };
    await feed({});assert.equal(await slot.isVisible(),false,'Empty warnings slot must not consume normal dashboard space');
+   // Card dimensions must survive a live fault and recovery, including narrow screens.
+   const sample=await(await page.request.get(base+'/api/data')).json();
+   for(const width of [390,768,1440]){
+    await page.setViewportSize({width,height:1024});
+    const measure=ok=>page.evaluate(({ok,sample})=>{
+     applyData({...sample,mode:'RUNNING',n1:83650,tot:642,oil:2.1,n1_healthy:ok,tot_healthy:ok,oil_healthy:ok,oil_flow_warning:!ok});
+     return [...document.querySelectorAll('#n1-card,#tot-card,#oil-card')].filter(c=>c.offsetHeight).map(c=>[c.id,c.offsetWidth,c.offsetHeight]);
+    },{ok,sample});
+    const before=await measure(true);
+    assert.ok(before.length);
+    assert.deepEqual(await measure(false),before,'Warning resized a gauge at '+width);
+    assert.deepEqual(await measure(true),before,'Recovery resized a gauge at '+width);
+   }
+   await page.setViewportSize({width:768,height:1024});
+   await page.reload();await ready();await feed({});
    await page.locator('#dashboard-card-edit-btn').click();
    assert.ok(await slot.isVisible());assert.equal(await slot.locator('.dashboard-warnings-placeholder').innerText(),'Warnings appear here');
    assert.equal(await slot.locator('.dashboard-hide-card,[data-dashboard-setting]').count(),0,'Warnings must not be hidden or minimized');
@@ -106,7 +122,7 @@ const banners=['dev-banner','empty-seq-banner','bench-banner','logging-health-ba
    await slot.screenshot({path:`artifacts/v255-dashboard/${engine}-${packaged?'packaged':'source'}-warnings.png`});
    // Navigation remains functional after the banners have been moved.
    await feed({config_load_warning:'Review pressure limit'});
-   await slot.locator('#config-load-warn-banner a').click();await page.waitForURL('**/controllers.html*');
+   await slot.locator('#config-load-warn-banner a').click();await page.waitForURL('**/safety.html*');
    await page.locator('#cfg-form details').first().waitFor({state:'attached'});
    await page.goto(base+'/index.html');await ready();await feed({});
    // Old layouts retain warnings above their saved cards. Stale hidden/minimal

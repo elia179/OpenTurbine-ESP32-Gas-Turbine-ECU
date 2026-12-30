@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 
 namespace AnalogReading {
 inline float smooth(float sample, float previous, bool wasHealthy, float alpha) {
@@ -22,4 +23,20 @@ inline bool healthy(int raw, float low, float high) {
 inline float position(float sample, float previous, bool wasHealthy) {
     return AnalogReading::smooth(sample, previous, wasHealthy && sample > 0.0f, 0.4f);
 }
+
+// A single rejected sample must not dip the fuel. Keep the last good position
+// (its sample time is lastGoodMs) until the signal has been bad for 100 ms.
+inline bool keepLast(bool wasHealthy, uint32_t now, uint32_t lastGoodMs) {
+    return wasHealthy && now - lastGoodMs < 100U;
+}
+
+// Keeps an accepted request through a single bad sample near the end of the
+// range. A signal that stays bad ends it after 100 ms.
+struct RequestHold {
+    uint32_t validMs = 0;
+    bool update(bool valid, bool accepted, uint32_t now) {
+        if (valid) validMs = now;
+        return !valid && accepted && now - validMs < 100U;
+    }
+};
 }

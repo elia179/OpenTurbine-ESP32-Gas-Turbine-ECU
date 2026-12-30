@@ -1,5 +1,6 @@
 // Exercise reverted edits without saving: save state and recap must agree.
 const assert=require('node:assert/strict');
+const {isBrowserNotice}=require('./save_controls_helper.cjs');
 const {chromium,firefox,webkit}=require('playwright');
 const fs=require('node:fs'),{gunzipSync}=require('node:zlib');
 const {guidedFixture}=require('./guided_build_fixture.cjs');
@@ -12,7 +13,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
  for(const engine of [chromium,firefox,webkit]){
  const browser=await engine.launch();
  try{
-  const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  const p=await browser.newPage(),errors=[];p.on('pageerror',e=>{if(!isBrowserNotice(engine.name(),e.message,'http://127.0.0.1:14941'))errors.push(e.message);});
   if(process.env.OT_UI_PACKAGED==='1')await p.route(/\/(system\.html|controllers\.html|hardware\.html|sequence\.html|calibration\.html|theme\.js|app\.js|style\.css)(?:\?.*)?$/,r=>{
    const n=new URL(r.request().url()).pathname.slice(1);
    return r.fulfill({status:200,contentType:n.endsWith('html')?'text/html':n.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+n+'.gz'))});
@@ -36,12 +37,13 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    setSystemHardware('mavlink.allow_commands',true);setSystemHardware('mavlink.allow_commands',false);
    if(_cfgDirty||_buildChanges().length)throw Error('legacy omitted disabled default retained dirty');
   });
-  await p.goto('http://127.0.0.1:14941/controllers.html');await p.locator('[data-group="safety"]').waitFor();
+  await p.goto('http://127.0.0.1:14941/controllers.html');await p.locator('#controller-overview').waitFor();
   await p.waitForFunction(()=>Object.keys(_fieldSnap).length>20);
   await p.waitForFunction(()=>!isLocked);
   const fields=await p.evaluate(()=>{
    let count=0;
    for(const el of document.querySelectorAll('input[id^="cf-"],select[id^="cf-"]')){
+    if(el.closest('[data-group="safety"]'))continue;
     if(!(el.id in _fieldSnap)||['cf-fi_input','cf-fi_low','cf-fi_high'].includes(el.id))continue;
     const before=el.type==='checkbox'?el.checked:el.value;
     if(el.type==='checkbox')el.checked=!before;
@@ -52,8 +54,8 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
     if(el.type==='checkbox')el.checked=before;else el.value=before;
     _markDirty();if(_cfgDirty||_buildChanges().length)throw Error(el.id+' remained dirty after reverting');count++;
    }
-   const section=Object.keys(hwCfg.safety||{})[0];
-   if(section){const before=hwCfg.safety[section];_controllerHardwareDirty=true;hwCfg.safety[section]=!before;_markDirty();hwCfg.safety[section]=before;_markDirty();if(_cfgDirty)throw Error('safety retained dirty state');}
+   const section=Object.keys(hwCfg.controllers||{})[0];
+   if(section){const before=hwCfg.controllers[section];_controllerHardwareDirty=true;hwCfg.controllers[section]=!before;_markDirty();hwCfg.controllers[section]=before;_markDirty();if(_cfgDirty)throw Error('safety retained dirty state');}
    const rule=cfg.rules[0];if(!rule)throw Error('missing fixture controller');
    const name=rule.name;rule.name+=' edited';_controllerRulesDirty=true;_markDirty();if(!_cfgDirty)throw Error('controller edit missed');
    rule.name=name;_controllerRulesDirty=true;_markDirty();if(_cfgDirty)throw Error('controller revert retained dirty');
@@ -76,6 +78,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    if(_hwDirty)throw Error('legacy hardware enable default retained dirty');
   });
   await p.goto('http://127.0.0.1:14941/sequence.html');await p.locator('#list-startup .block-card').first().waitFor();
+  await p.waitForFunction(()=>!document.querySelector('main').inert);
   await p.evaluate(()=>{
    const before=hwCfg.startup_delay_ms[0];
    hwCfg.startup_delay_ms[0]=Number(before||0)+1000;markSequenceDirty();if(!_seqDirty)throw Error('sequence edit not detected');

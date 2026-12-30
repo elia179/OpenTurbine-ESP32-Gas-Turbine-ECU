@@ -4,51 +4,100 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101012">
-<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}.controller-pending-list{display:grid;gap:.6rem;margin-top:.8rem}
-.controller-pending-card{display:flex;align-items:center;gap:.8rem;width:100%;padding:.75rem;text-align:left;white-space:normal;text-transform:none;letter-spacing:normal;cursor:grab;touch-action:none}
+<style data-ot-loading>
+html { background:#101012; color:#f5f5f7 }
+html[data-theme=ember] { background:#14100e }
+html[data-theme=slate] { background:#0e1519 }
+html[data-theme=midnight] { background:#0d1020 }
+html[data-theme=contrast] { background:#000 }
+html[data-theme=daylight] { background:#f4f3f0; color:#1b1917 }
+html:not(.ot-theme-ready) body { visibility:hidden }
+html:not(.ot-theme-ready)::before {
+  content:"Loading…";
+  position:fixed;
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  font:600 .94rem system-ui,sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.ot-theme-ready)::before { animation:otLoading 1s ease-in-out infinite alternate }
+  @keyframes otLoading { to { opacity:.55 } }
+}
+@media (scripting:none) { html:not(.ot-theme-ready)::before { content:"Enable JavaScript to use the ECU interface." } }
+</style>
+<style>.controller-pending-list{display:grid;gap:.6rem;margin-top:.8rem}
+.controller-pending-card{display:flex;align-items:center;gap:.8rem;width:100%;padding:.75rem;text-align:left;white-space:normal;cursor:grab;touch-action:none}
 .controller-pending-card strong,.controller-pending-card small{display:block;overflow-wrap:anywhere}
-.controller-pending-card small{font-size:.72rem;font-weight:400;margin-top:.25rem;color:var(--dim)}
+.controller-pending-card small{font-size:.8rem;font-weight:400;margin-top:.25rem;color:var(--dim)}
 .controller-pending-card[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
-.controller-drop-slot{min-height:30px;padding:.2rem .6rem;border:1px dashed var(--accent);color:var(--accent);background:var(--surface);font-size:.72rem;text-transform:none;letter-spacing:normal}
+.controller-drop-slot{min-height:30px;padding:.2rem .6rem;border:1px dashed var(--accent);color:var(--accent);background:var(--surface);font-size:.8rem}
 #controller-pending-blocks a,.fs-val a{color:var(--accent);text-decoration:underline;text-underline-offset:.15em}
 .controller-drop-target{border-style:solid;background:color-mix(in srgb,var(--accent) 20%,var(--surface))}
 </style>
 <title>OpenTurbine - Sequence</title>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.text=c;document.head.appendChild(s);},{once:true});</script>
+/* OT_BOOT */
+// Inlined by build_web_sources.py. Keep the first request behind the HTML
+// transfer, including when a browser preloads ordinary script tags.
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.inert = true;
+  window.OTReadAsset = async url => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 450));
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(8000)});
+        if (response.ok) {
+          const text = await response.text();
+          if (text) return text;
+        }
+      } catch {}
+    }
+    throw Error(url);
+  };
+  try {
+    const s = document.createElement('script');
+    s.setAttribute('data-ot-version','20261127a');
+
+    s.text = await OTReadAsset('/theme.js?v=20261127a');
+    document.head.appendChild(s);
+    if (!window.OTBoot) throw Error('Theme unavailable');
+    await OTBoot;
+  } catch {
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.replaceChildren(document.querySelector('nav'));
+    document.body.insertAdjacentHTML('beforeend', '<p role="alert">Could not load the ECU interface. Check the connection.</p><button onclick="location.reload()">Reload interface</button>');
+  } finally {
+    document.body.inert = false;
+  }
+}, {once:true});
+/* OT_END */</script>
 <style>
 #seq-validation-banner { margin-bottom: .6rem; }
 .seq-val-error, .seq-val-warn {
   display: block; overflow-wrap: anywhere;
   padding: .45rem .7rem; border-radius: 6px; margin-bottom: .35rem;
-  font-size: .75rem; line-height: 1.45;
+  font-size: .8rem; line-height: 1.45;
 }
 .seq-val-error { background: rgba(220,50,50,.10); border: 1px solid rgba(220,50,50,.45); color: #f06060; }
 .seq-val-warn  { background: rgba(255,180,0,.08);  border: 1px solid rgba(255,180,0,.40);  color: #ffc840; }
 .seq-val-error, .seq-val-warn { text-decoration: none; }
 .seq-val-error:hover, .seq-val-warn:hover { text-decoration: underline; }
 .seq-val-error:focus-visible, .seq-val-warn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.seq-val-note { display: block; color: var(--dim); font-size: .75rem; padding: .3rem .6rem; }
+.seq-val-note { display: block; color: var(--dim); font-size: .8rem; padding: .3rem .6rem; }
 #startup-oil-protection { margin-bottom: .6rem; }
 .seq-val-start-blocked {
   display: block; text-decoration: none;
   background: rgba(220,50,50,.13); border: 1px solid rgba(220,50,50,.6);
   color: #f06060; border-radius: 7px; padding: .5rem .8rem;
-  font-size: .78rem; font-weight: 600; margin-bottom: .5rem;
+  font-size: .8rem; font-weight: 600; margin-bottom: .5rem;
 }
 .seq-val-start-blocked:hover { text-decoration: underline; }
 .seq-val-start-blocked:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.automation-intro{display:flex;gap:1rem;align-items:flex-start;justify-content:space-between;margin-bottom:1rem}.automation-copy{max-width:720px}.automation-copy p{font-size:.76rem;color:var(--dim);margin:.25rem 0;line-height:1.55}.automation-list{display:grid;gap:.65rem}.automation-card{border:1px solid var(--border);border-radius:11px;background:var(--surface);overflow:hidden}.automation-card[open]{border-color:color-mix(in srgb,var(--accent) 38%,var(--border));box-shadow:0 8px 24px rgba(0,0,0,.16)}.automation-card>summary{display:flex;align-items:center;gap:.7rem;min-height:62px;padding:.65rem .8rem;cursor:pointer;list-style:none}.automation-card>summary::-webkit-details-marker{display:none}.automation-summary{min-width:0;flex:1}.automation-title{font-size:.82rem;font-weight:750}.automation-sentence{display:block;font-size:.7rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.automation-kind{font-size:.62rem;font-weight:750;text-transform:uppercase;letter-spacing:.05em;padding:.16rem .4rem;border-radius:999px;background:var(--surface-3);color:var(--text-2)}.automation-chevron{color:var(--dim);font-size:1rem;transition:transform .15s}.automation-card[open] .automation-chevron{transform:rotate(90deg)}.automation-body{padding:.85rem;border-top:1px solid var(--border)}.automation-topline{display:grid;grid-template-columns:minmax(150px,1fr) minmax(145px,.7fr) auto;gap:.65rem;align-items:end;margin-bottom:.8rem}.automation-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem}.automation-field{display:grid;gap:.25rem;align-content:start}.automation-field.wide{grid-column:span 2}.automation-field label,.automation-label{font-size:.62rem;color:var(--dim);font-weight:750;text-transform:uppercase;letter-spacing:.045em}.automation-tip{font-size:.62rem;text-transform:none;letter-spacing:0;color:var(--accent);text-decoration:underline dotted;text-underline-offset:2px;cursor:help}.automation-field select,.automation-field input[type="text"],.automation-field input[type="number"],.automation-topline select,.automation-topline input[type="text"]{width:100%;min-height:38px;font-size:.78rem;padding:.35rem .48rem;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);box-sizing:border-box}.automation-field option:disabled{color:var(--dim)}.automation-unit-input{display:flex;align-items:center;gap:.35rem}.automation-unit-input input{min-width:0}.automation-unit{font-size:.68rem;color:var(--dim);white-space:nowrap}.automation-states{display:flex;gap:.35rem;flex-wrap:wrap}.automation-state{display:flex;align-items:center;gap:.28rem;min-height:34px;padding:.15rem .48rem;border:1px solid var(--border);border-radius:999px;font-size:.68rem;color:var(--text-2);cursor:pointer}.automation-state:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text)}.automation-state input{margin:0}.automation-enabled{display:flex;align-items:center;gap:.4rem;min-height:38px;font-size:.72rem;color:var(--text-2)}.automation-actions{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-top:.8rem;padding-top:.65rem;border-top:1px solid var(--border)}.automation-help{font-size:.68rem;color:var(--dim)}.rule-dim{font-size:.7rem;color:var(--dim);white-space:nowrap}
-.rule-presets { display:flex; gap:.4rem; flex-wrap:wrap; margin:0 0 .75rem; }
-.rule-preset-btn { font-size:.72rem; padding:.22rem .55rem; }
-.rule-preset-unavailable {
-  opacity:.38;
-  filter:saturate(.45);
-  cursor:help;
-  border-style:dashed;
-}
-.rule-preset-unavailable:hover { border-color:var(--yellow); color:var(--yellow); }
-@media(max-width:850px){.automation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.automation-topline{grid-template-columns:1fr 1fr}.automation-enabled{grid-column:span 2}}@media(max-width:560px){.automation-intro{display:block}.rule-presets{flex-wrap:wrap;overflow-x:visible;padding-bottom:.25rem}.rule-preset-btn{flex:1 1 12rem;white-space:normal}.automation-grid,.automation-topline{grid-template-columns:minmax(0,1fr)}.automation-field.wide,.automation-enabled{grid-column:auto}.automation-card>summary{padding:.6rem}.automation-kind{display:none}.automation-body{padding:.7rem}.automation-sentence{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}}
+.automation-states{display:flex;gap:.35rem;flex-wrap:wrap}.automation-state{display:flex;align-items:center;gap:.28rem;min-height:34px;padding:.15rem .48rem;border:1px solid var(--border);border-radius:999px;font-size:.8rem;color:var(--text-2);cursor:pointer}.automation-state:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text)}.automation-state input{margin:0}
+
+
+
+
 .block-card.block-hardware-missing {
   border-color: rgba(220,50,50,.72);
   box-shadow: inset 0 0 0 1px rgba(220,50,50,.14);
@@ -56,44 +105,45 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 .block-hardware-pill {
   flex: 0 0 auto; padding: .16rem .42rem; border: 1px solid rgba(220,50,50,.72);
   border-radius: 999px; color: #ff6270; background: rgba(220,50,50,.10);
-  font-size: .62rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  font-size: .8rem; font-weight: 800;
 }
-.block-picker-list{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;overflow-x:hidden;overflow-y:auto;padding:.15rem;max-height:62vh}
+.block-picker-list{display:grid;grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr);gap:.55rem;overflow-x:hidden;overflow-y:auto;padding:.15rem;max-height:62vh}
 .block-picker-custom{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem}
-.block-picker-option{display:block;width:100%;min-width:0;max-width:100%;text-align:left;white-space:normal;overflow:hidden;overflow-wrap:anywhere;min-height:68px;padding:.65rem .75rem;text-transform:none;letter-spacing:0}
-.block-picker-option strong,.block-picker-option small{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere}
-.block-picker-option strong{font-size:.78rem;color:var(--text)}
-.block-picker-option small{margin-top:.2rem;font-size:.67rem;line-height:1.4;color:var(--dim);font-weight:400}
+.block-picker-option{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .75rem;width:100%;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:60px;padding:.65rem .75rem}
+.block-picker-option strong{font-size:.9rem;color:var(--text)}
+.block-picker-option small:last-child{grid-column:1/-1}
+.block-picker-option small{font-size:.8rem;line-height:1.4;color:var(--dim);font-weight:400}
 .controller-pending-list{display:grid;gap:.6rem;margin-top:.8rem}
-.controller-pending-card{display:flex;align-items:center;gap:.8rem;width:100%;padding:.75rem;text-align:left;white-space:normal;text-transform:none;letter-spacing:normal;cursor:grab;touch-action:none}
+.controller-pending-card{display:flex;align-items:center;gap:.8rem;width:100%;padding:.75rem;text-align:left;white-space:normal;cursor:grab;touch-action:none}
 .controller-pending-card strong,.controller-pending-card small{display:block;overflow-wrap:anywhere}
-.controller-pending-card small{font-size:.72rem;font-weight:400;margin-top:.25rem;color:var(--dim)}
+.controller-pending-card small{font-size:.8rem;font-weight:400;margin-top:.25rem;color:var(--dim)}
 .controller-pending-card[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
-.controller-drop-slot{min-height:30px;padding:.2rem .6rem;border:1px dashed var(--accent);color:var(--accent);background:var(--surface);font-size:.72rem;text-transform:none;letter-spacing:normal}
+.controller-drop-slot{min-height:30px;padding:.2rem .6rem;border:1px dashed var(--accent);color:var(--accent);background:var(--surface);font-size:.8rem}
 #controller-pending-blocks a,.fs-val a{color:var(--accent);text-decoration:underline;text-underline-offset:.15em}
 .controller-drop-target{border-style:solid;background:color-mix(in srgb,var(--accent) 20%,var(--surface))}
 </style>
 </head>
 <body>
 <nav>
-  <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
-  <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
-  <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
-  <a href="/sequence.html" class="active" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
-  <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
-  <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
-  <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
+  <a href="/" title="State, START and STOP, live readings">Dashboard</a>
+  <a href="/hardware.html" title="Sensors, outputs and wiring">Hardware</a>
+  <a href="/controllers.html" title="What drives each output">Controllers</a>
+  <a href="/calibration.html" title="Match readings to the real engine">Calibration</a>
+  <a href="/sequence.html" class="active" title="Startup and shutdown steps">Sequence</a>
+  <a href="/log.html" title="Past runs, faults and graphs">Log</a>
+  <a href="/tools.html" title="Test outputs while the engine is stopped">Tools</a>
+  <a href="/system.html" title="Wi-Fi, appearance, backup and updates">System</a>
   <span id="conn" class="conn-dot loading" title="ECU connection"></span><span id="conn-label" class="conn-label" aria-live="polite">Loading…</span>
 </nav>
 <main inert>
 <div class="page-heading">
   <div class="page-heading-main">
-    <h1 class="page-title">Sequence Editor</h1>
-    <p class="page-subtitle">Edit startup, shutdown, and afterburner transitions. Manage <a href="/controllers.html#internal-variables" target="_blank" title="Share a number between sequence steps and controllers.">internal variables</a> in Controllers.</p>
+    <h1 class="page-title">Sequence</h1>
+
   </div>
 </div>
 
+<div id="standby-warn" class="error-banner" style="display:none">The engine is active. Stop it before you save sequence changes.</div>
 <div id="seq-validation-banner"></div>
 
 <div class="seq-tabs">
@@ -101,26 +151,26 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <button class="seq-tab" aria-pressed="false" aria-controls="tab-shutdown" onclick="switchTab('shutdown')">Shutdown</button>
   <button class="seq-tab" id="tab-btn-afterburner" aria-pressed="false" aria-controls="tab-afterburner" onclick="switchTab('afterburner')">Afterburner</button>
 </div>
-<p class="seq-card-hint">Steps run from top to bottom. Select a card to see what it does and edit its settings; use the grip to reorder it.</p>
+
 
 <div id="tab-startup">
   <div id="startup-oil-protection" hidden></div>
-  <div class="block-list" id="list-startup"></div>
   <div class="add-row" style="margin-top:.75rem">
+    <span class="step-count" id="count-startup"></span>
     <select id="add-startup-sel" hidden aria-label="Startup block to add" title="Available startup blocks."></select>
     <button class="add-btn" onclick="openBlockPicker('startup')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('startup')">+ Custom block</button>
   </div>
-  <div id="preview-startup" hidden></div>
+  <div class="block-list" id="list-startup"></div>
 </div>
 <div id="tab-shutdown" style="display:none">
-  <div class="block-list" id="list-shutdown"></div>
   <div class="add-row" style="margin-top:.75rem">
+    <span class="step-count" id="count-shutdown"></span>
     <select id="add-shutdown-sel" hidden aria-label="Shutdown block to add" title="Available shutdown blocks."></select>
     <button class="add-btn" onclick="openBlockPicker('shutdown')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('shutdown')">+ Custom block</button>
   </div>
-  <div id="preview-shutdown" hidden></div>
+  <div class="block-list" id="list-shutdown"></div>
 </div>
 <div id="tab-afterburner" style="display:none">
   <div class="ab-criteria-box" style="margin-bottom:.85rem">
@@ -135,7 +185,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <div id="ab-lightup-criteria" class="ab-criteria-box" style="margin-bottom:.85rem;display:none"></div>
   <div class="tool-card" style="padding:.85rem;margin-bottom:.85rem">
     <h3 style="margin:.05rem 0 .35rem;font-size:.86rem">Entry Conditions</h3>
-    <p id="ab-entry-source-note" style="font-size:.72rem;color:var(--dim);margin:.1rem 0 .65rem;line-height:1.5"></p>
+    <p id="ab-entry-source-note" style="font-size:.8rem;color:var(--dim);margin:.1rem 0 .65rem;line-height:1.5"></p>
     <div class="param-grid">
       <div class="param-field" id="ab-edit-throttle-wrap" style="display:none">
         <span class="param-label">Throttle Trigger <span class="param-unit">(%)</span></span>
@@ -145,7 +195,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
       </div>
       <div class="param-field" id="ab-edit-input-wrap" style="display:none">
         <span class="param-label">AB Input Trigger <span class="param-unit">(%)</span></span>
-        <span class="param-desc" style="display:block;font-size:.65rem;color:var(--dim);line-height:1.35;margin-bottom:.18rem">Works for ADC or servo-PWM AB input; signal type and GPIO stay in Hardware.</span>
+        <span class="param-desc">Works for ADC or servo-PWM AB input; signal type and GPIO stay in Hardware.</span>
         <input class="param-input" id="ab-edit-input-pct" type="number" min="0" max="100" step="1"
           oninput="setAbInputEntryPercent(this.value)">
       </div>
@@ -168,11 +218,11 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           oninput="setAbEntryTemp('max_tot_for_light', this.value)">
       </div>
     </div>
-    <p id="ab-entry-gate-note" style="font-size:.68rem;color:var(--dim);margin:.55rem 0 0;line-height:1.45"></p>
+    <p id="ab-entry-gate-note" style="font-size:.8rem;color:var(--dim);margin:.55rem 0 0;line-height:1.45"></p>
   </div>
 
   <!-- Fault behavior info -->
-  <div style="margin-bottom:.85rem;padding:.6rem .85rem;border:1px solid rgba(255,196,0,0.3);border-radius:7px;font-size:.75rem;color:var(--dim);line-height:1.55;background:rgba(255,196,0,0.05)">
+  <div style="margin-bottom:.85rem;padding:.6rem .85rem;border:1px solid rgba(255,196,0,0.3);border-radius:7px;font-size:.8rem;color:var(--dim);line-height:1.55;background:rgba(255,196,0,0.05)">
     <strong style="color:var(--yellow)">Fault behavior:</strong>
     If Light Up faults (ignition not confirmed), the afterburner fuel valve closes, its fuel pump stops, and the afterburner igniter turns off immediately.
     The main engine continues running normally. AB state resets - you can retry from the dashboard.
@@ -180,7 +230,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 
   <!-- Light Up section -->
   <div class="ab-section-hdr">Light Up Sequence</div>
-  <p style="font-size:.72rem;color:var(--dim);margin:.35rem 0 .65rem">
+  <p style="font-size:.8rem;color:var(--dim);margin:.35rem 0 .65rem">
     Runs when the afterburner trigger is activated. Default: check readiness &rarr; open the AB fuel valve &rarr; start the AB fuel pump &rarr; ignite &rarr; confirm flame &rarr; stabilize.
     If empty, the built-in default sequence is used.
   </p>
@@ -190,12 +240,11 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <button class="add-btn" onclick="openBlockPicker('afterburner')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('afterburner')">+ Custom block</button>
   </div>
-  <div id="preview-afterburner" hidden></div>
 
   <!-- Light Off section -->
   <div class="ab-section-hdr" style="margin-top:1.75rem">Light Off Sequence</div>
   <div id="ab-shutoff-criteria" class="ab-criteria-box" style="margin-bottom:.65rem;display:none"></div>
-  <p style="font-size:.72rem;color:var(--dim);margin:.35rem 0 .65rem">
+  <p style="font-size:.8rem;color:var(--dim);margin:.35rem 0 .65rem">
     Runs when the afterburner trigger is released. Default: stop the AB fuel pump &rarr; close the AB fuel valve &rarr; turn the AB igniter off.
   </p>
   <div class="block-list" id="list-ab-shut"></div>
@@ -204,12 +253,11 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
     <button class="add-btn" onclick="openBlockPicker('ab-shut')">+ Add block</button>
     <button class="add-btn" onclick="openCustomBlockDialog('ab-shut')">+ Custom block</button>
   </div>
-  <div id="preview-ab-shut" hidden></div>
 </div>
 
 <div id="block-picker-dlg" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:220;align-items:center;justify-content:center;padding:1rem">
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1rem;width:min(760px,96vw);max-height:88vh;display:flex;flex-direction:column;gap:.75rem">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem"><div><h3 id="block-picker-title" style="margin:0;font-size:.95rem">Add block</h3><div style="font-size:.7rem;color:var(--dim);margin-top:.2rem">Click a block to add it to the end of this sequence.</div></div><button type="button" onclick="closeBlockPicker()" aria-label="Close block picker">Close</button></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem"><div><h3 id="block-picker-title" style="margin:0;font-size:.95rem">Add block</h3><div style="font-size:.8rem;color:var(--dim);margin-top:.2rem">Click a block to add it to the end of this sequence.</div></div><button type="button" onclick="closeBlockPicker()" aria-label="Close block picker">Close</button></div>
     <div id="block-picker-list" class="block-picker-list"></div>
   </div>
 </div>
@@ -235,14 +283,14 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         <div class="cblk-field">
           <label>Type</label>
           <select id="cblk-type" onchange="updateCustomBlockTypeUI()">
-            <option value="action">ACTION - instant</option>
-            <option value="wait">WAIT - fixed timer</option>
-            <option value="while">WHILE - wait for condition</option>
+            <option value="action">Action, runs at once</option>
+            <option value="wait">Delay, fixed time</option>
+            <option value="while">Wait for a condition</option>
           </select>
         </div>
       </div>
       <div class="cblk-field">
-        <label>Description <span style="color:var(--dim);text-transform:none;letter-spacing:0">(optional)</span></label>
+        <label>Description <span style="color:var(--dim)">(optional)</span></label>
         <input id="cblk-desc" type="text" maxlength="95" placeholder="What does this block do?">
       </div>
     </div>
@@ -257,12 +305,12 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
         </div>
       </div>
       <div id="cblk-outputs" style="display:flex;flex-direction:column;gap:.35rem"></div>
-      <div id="cblk-outputs-empty" style="font-size:.72rem;color:var(--dim);padding:.2rem 0">
+      <div id="cblk-outputs-empty" style="font-size:.8rem;color:var(--dim);padding:.2rem 0">
         No steps yet - add "Set actuator" to control outputs, or "Delay" to pause between actions.
       </div>
     </div>
 
-    <!-- 3: Condition (WHILE only) -->
+    <!-- 3: Condition (condition type only) -->
     <div class="cblk-section" id="cblk-cond-section" style="display:none">
       <!-- Runtime releases the block when the condition BECOMES true
            (RulesEngine::sensorConditionMet), i.e. "wait until", not "wait while". -->
@@ -282,7 +330,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           </select>
         </div>
         <div class="cblk-field" id="cblk-cond-val-field">
-          <label>Threshold <span id="cblk-cond-unit" style="color:var(--accent);text-transform:none;letter-spacing:0"></span></label>
+          <label>Threshold <span id="cblk-cond-unit" style="color:var(--accent)"></span></label>
           <input id="cblk-cond-val" type="number" value="100" step="1" oninput="updateCustomCondPreview()">
         </div>
         <div class="cblk-field" id="cblk-cond-state-field" style="display:none;grid-column:2/-1">
@@ -296,7 +344,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           <label>Stable time (ms)</label>
           <input id="cblk-stable-ms" type="number" value="0" min="0" max="600000" step="100">
         </div>
-        <label style="display:flex;align-items:center;gap:.45rem;font-size:.72rem;color:var(--text);padding-top:1.15rem">
+        <label style="display:flex;align-items:center;gap:.45rem;font-size:.8rem;color:var(--text);padding-top:1.15rem">
           <input id="cblk-relative" type="checkbox" onchange="updateCustomCondUI()"> Threshold is change from block entry
         </label>
       </div>
@@ -331,6 +379,7 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   </div>
 </div>
 
+<p class="page-subtitle">Manage <a href="/controllers.html#internal-variables" target="_blank" title="Share a number between sequence steps and controllers.">internal variables</a> in Controllers.</p>
 <div class="save-bar seq-save-bar" id="sequence-save-bar">
   <div class="save-status" id="save-status" role="status">Loading configuration…</div>
   <small id="seq-save-restart-note" hidden>Block-only edits can apply in STANDBY. Other saves may restart the ECU.</small>

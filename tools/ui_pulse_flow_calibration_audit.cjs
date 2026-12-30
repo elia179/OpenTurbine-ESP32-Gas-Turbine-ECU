@@ -59,6 +59,7 @@ const { chromium } = require('playwright');
     }});
     await setCount(0x7fffffce);
     await page.goto(base + '/calibration.html');
+    await page.locator('#calibration-jump-wrap button').click();
     await page.waitForFunction(() => calibrationConnected() && hasFreshCalibrationTelemetry());
     const busCurrent = page.locator('#analog-cal-bus_current');
     const coolant = page.locator('#analog-cal-coolant_sender');
@@ -272,14 +273,14 @@ const { chromium } = require('playwright');
       'At most 4 fitted auxiliary OneWire inputs. Review Temperature 4.'
     ],disabled:[]});
     await page.goto(base + '/sequence.html');
-    await page.waitForFunction(() => getEnabledSensors().some(sensor =>
+    await page.waitForFunction(() => !_seqLoading && getEnabledSensors().some(sensor =>
       sensor.source==='bus_current' && sensor.unit==='A'));
-    assert.ok(await page.evaluate(() => getEnabledSensors().some(sensor =>
+    assert.ok(await page.evaluate(() => !_seqLoading && getEnabledSensors().some(sensor =>
       sensor.source==='shaft_speed_analog' && sensor.unit.toLowerCase()==='rpm')));
     assert.ok(await page.evaluate((flowId) => [flowId,'fuel_flow'].every(key =>
       getEnabledSensors().some(sensor => sensor.key===key && sensor.unit==='L/min' && sensor.step===0.001)), inputId));
     await page.goto(base + '/controllers.html');
-    await page.waitForFunction(() => ['bus_current','shaft_speed_analog'].every(id =>
+    await page.waitForFunction(() => !!hwCfg?.channel_registry && ['bus_current','shaft_speed_analog'].every(id =>
       simpleControlInputs().some(sensor => sensor.id===id)));
     await page.goto(base + '/index.html');
     await page.locator('#registry-input-value-shaft_speed_analog').filter({hasText:/2[,. ]?400/}).waitFor();

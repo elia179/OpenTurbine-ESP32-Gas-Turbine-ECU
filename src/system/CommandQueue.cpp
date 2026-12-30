@@ -22,7 +22,8 @@ bool CommandQueue::pushEmergencyStop(const OTPacket& pkt) {
     if (!_queue || pkt.cmd != OTCommand::STOP) return false;
     portENTER_CRITICAL(&s_stopMux);
     // A browser STOP must not replace a pending result-bearing remote STOP.
-    if (!s_engineStopPending || !s_engineStop.requestId || pkt.requestId) s_engineStop = pkt;
+    // Neither may an automatic repeat (iParam 1) replace any pending STOP.
+    if (!s_engineStopPending || (!pkt.iParam && (!s_engineStop.requestId || pkt.requestId))) s_engineStop = pkt;
     s_engineStopPending = true;
     portEXIT_CRITICAL(&s_stopMux);
     return true;

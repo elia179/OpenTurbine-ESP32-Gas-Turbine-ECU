@@ -30,7 +30,7 @@ const expectedVersion=fs.readFileSync('src/system/version.h','utf8').match(/#def
     });
     page.on('pageerror',e=>errors.push(e.message));
     page.on('request',r=>{if(r.method()!=='GET')writes.push(r.url());});
-    const token=fs.readFileSync('data_src/index.html','utf8').match(/data-ot-version','([^']+)'/)[1];
+    const token=gunzipSync(fs.readFileSync('data/index.html.gz')).toString().match(/data-ot-version["'],["']([a-f0-9]{16})/)[1];
     await page.goto(base+'/?v='+token,{waitUntil:'domcontentloaded',timeout:45000});
     await page.waitForFunction(()=>document.querySelector('#conn-label')?.textContent==='Connected',null,{timeout:20000});
     const button=page.locator('#dashboard-fullscreen-btn');
@@ -54,11 +54,14 @@ const expectedVersion=fs.readFileSync('src/system/version.h','utf8').match(/#def
   }finally{await browser.close();}
   const hashes={};
   try{
-    for(const name of fs.readdirSync('data').filter(n=>n.endsWith('.gz'))){
-      const response=await get('/'+name.slice(0,-3)+'?verify=254');
+    const assets=fs.readdirSync('data').filter(n=>n.endsWith('.gz'));
+    assert.equal(assets.length,12);
+    for(const name of [...assets,'safety.html.gz']){
+      const response=await get('/'+name.slice(0,-3)+'?verify='+Date.now());
       let actual=await response.body();
       if(actual[0]===0x1f && actual[1]===0x8b)actual=gunzipSync(actual);
-      const expected=gunzipSync(fs.readFileSync('data/'+name));
+      const source=name==='safety.html.gz'?'controllers.html.gz':name;
+      const expected=gunzipSync(fs.readFileSync('data/'+source));
       assert.ok(actual.equals(expected),'Served web asset differs: '+name);
       hashes[name]=createHash('sha256').update(actual).digest('hex');
     }
@@ -68,6 +71,6 @@ const expectedVersion=fs.readFileSync('src/system/version.h','utf8').match(/#def
     assert.equal(final.outputs_active,false);assert.equal(final.state,info.state,'read-only audit changed engine state');
     fs.mkdirSync(out,{recursive:true});
     fs.writeFileSync(`${out}/${expectedTarget}-readonly.json`,JSON.stringify({passed:true,device:info,webHashes:hashes,errors,writes},null,2));
-    console.log(`${expectedTarget}: matching toolbar styles, touch fullscreen at tablet/phone widths, all 12 served web hashes, no writes or reboot; outputs inactive.`);
+    console.log(`${expectedTarget}: matching toolbar styles, touch fullscreen at tablet/phone widths, all 12 served web hashes and the Safety alias, no writes or reboot; outputs inactive.`);
   }finally{await api.dispose();}
 })().catch(e=>{console.error(e.stack||e);process.exit(1)});

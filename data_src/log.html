@@ -5,12 +5,66 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101012">
 <title>OpenTurbine — Log</title>
-<style>html,body{background:#101012;color:#f5f5f7}html[data-theme="ember"],html[data-theme="ember"] body{background:#14110d}html[data-theme="slate"],html[data-theme="slate"] body{background:#101416}html[data-theme="midnight"],html[data-theme="midnight"] body{background:#0e1120}html[data-theme="contrast"],html[data-theme="contrast"] body{background:#000}html[data-theme="daylight"],html[data-theme="daylight"] body{background:#f4f2ee;color:#1b1917}@keyframes otFailsafeReveal{to{visibility:visible}}@keyframes otHideBootNotice{to{visibility:hidden}}html:not(.ot-theme-ready)::before{content:"Loading…";position:fixed;z-index:99999;inset:50% auto auto 50%;transform:translate(-50%,-50%);max-width:calc(100vw - 2rem);padding:.8rem 1.15rem .8rem 2.8rem;border:1px solid currentColor;border-radius:10px;background:inherit;color:inherit;font:600 .9rem system-ui,sans-serif;text-align:center;pointer-events:none;animation:otHideBootNotice 0s 8s forwards}@keyframes otBootSpin{to{transform:rotate(360deg)}}html:not(.ot-theme-ready)::after{content:"";position:fixed;z-index:100000;top:calc(50% - .45rem);left:calc(50% - 3.35rem);width:.9rem;height:.9rem;box-sizing:border-box;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;pointer-events:none;animation:otBootSpin .8s linear infinite,otHideBootNotice 0s 8s forwards}@media(prefers-reduced-motion:reduce){html:not(.ot-theme-ready)::after{animation:otHideBootNotice 0s 8s forwards}}html:not(.ot-theme-ready) body{visibility:hidden;animation:otFailsafeReveal 0s 8s forwards}</style>
+<style data-ot-loading>
+html { background:#101012; color:#f5f5f7 }
+html[data-theme=ember] { background:#14100e }
+html[data-theme=slate] { background:#0e1519 }
+html[data-theme=midnight] { background:#0d1020 }
+html[data-theme=contrast] { background:#000 }
+html[data-theme=daylight] { background:#f4f3f0; color:#1b1917 }
+html:not(.ot-theme-ready) body { visibility:hidden }
+html:not(.ot-theme-ready)::before {
+  content:"Loading…";
+  position:fixed;
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  font:600 .94rem system-ui,sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.ot-theme-ready)::before { animation:otLoading 1s ease-in-out infinite alternate }
+  @keyframes otLoading { to { opacity:.55 } }
+}
+@media (scripting:none) { html:not(.ot-theme-ready)::before { content:"Enable JavaScript to use the ECU interface." } }
+</style>
 <script>try{var t=localStorage.getItem('ot_theme');if(t&&/^[a-z]+$/.test(t))document.documentElement.setAttribute('data-theme',t);}catch(e){}
-document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new XMLHttpRequest();x.open('GET','/theme.js?v=20261127a',false);x.send(null);if(x.status>=200&&x.status<300)c=x.responseText;}catch(e){}if(!c){document.documentElement.classList.add('ot-theme-ready');return}var s=document.createElement('script');s.setAttribute('data-ot-version','20261127a');s.setAttribute('data-ot-app','true');s.text=c;document.head.appendChild(s);},{once:true});</script>
+/* OT_BOOT */
+// Inlined by build_web_sources.py. Keep the first request behind the HTML
+// transfer, including when a browser preloads ordinary script tags.
+document.addEventListener('DOMContentLoaded', async () => {
+  document.body.inert = true;
+  window.OTReadAsset = async url => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 450));
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(8000)});
+        if (response.ok) {
+          const text = await response.text();
+          if (text) return text;
+        }
+      } catch {}
+    }
+    throw Error(url);
+  };
+  try {
+    const s = document.createElement('script');
+    s.setAttribute('data-ot-version','20261127a');
+    s.setAttribute('data-ot-app','true');
+    s.text = await OTReadAsset('/theme.js?v=20261127a');
+    document.head.appendChild(s);
+    if (!window.OTBoot) throw Error('Theme unavailable');
+    await OTBoot;
+  } catch {
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.replaceChildren(document.querySelector('nav'));
+    document.body.insertAdjacentHTML('beforeend', '<p role="alert">Could not load the ECU interface. Check the connection.</p><button onclick="location.reload()">Reload interface</button>');
+  } finally {
+    document.body.inert = false;
+  }
+}, {once:true});
+/* OT_END */</script>
 <style>
 .run-line{display:grid;grid-template-columns:4em 1fr auto;gap:.7rem;align-items:center;padding:.85rem 1rem;border-bottom:1px solid var(--border);font-size:.85rem;overflow-wrap:anywhere}
-.run-line time,.run-line small,.run-detail summary{color:var(--dim);font-size:.78rem}
+.run-line time,.run-line small,.run-detail summary{color:var(--dim);font-size:.8rem}
 .run-line small{display:block;margin-top:.25rem}
 .run-line .ok{color:var(--green)}
 .run-line .warn{color:var(--yellow)}
@@ -27,42 +81,35 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
 .log-table td:last-child{grid-column:1/-1}
 }
 </style></head>
-<body>
+<body data-page="log">
 <nav>
-  <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
-  <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
-  <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
-  <a href="/log.html" class="active" title="View fault/event history and per-run CSV session logs.">Log</a>
-  <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
-  <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
+  <a href="/" title="State, START and STOP, live readings">Dashboard</a>
+  <a href="/hardware.html" title="Sensors, outputs and wiring">Hardware</a>
+  <a href="/controllers.html" title="What drives each output">Controllers</a>
+  <a href="/calibration.html" title="Match readings to the real engine">Calibration</a>
+  <a href="/sequence.html" title="Startup and shutdown steps">Sequence</a>
+  <a href="/log.html" class="active" title="Past runs, faults and graphs">Log</a>
+  <a href="/tools.html" title="Test outputs while the engine is stopped">Tools</a>
+  <a href="/system.html" title="Wi-Fi, appearance, backup and updates">System</a>
   <span id="conn" class="conn-dot loading" title="ECU connection"></span><span id="conn-label" class="conn-label" aria-live="polite">Loading…</span>
 </nav>
 <main>
   <div class="page-heading">
     <div class="page-heading-main">
-      <h1 class="page-title">Logs</h1>
-      <p class="page-subtitle">Review event history, fault snapshots and detailed per-run session data.</p>
+      <h1 class="page-title">Log</h1>
+
     </div>
     <div class="page-heading-actions">
       <button id="log-refresh" onclick="refreshLogView()" title="Refresh the selected log tab.">Refresh</button>
-      <button class="event-log-action" onclick="downloadLog('raw')" title="Download the complete event log as newline-delimited JSON.">Event NDJSON</button>
-      <button class="event-log-action" onclick="downloadLog('csv')" title="Download the recent event window as CSV.">Event CSV</button>
-      <button class="event-log-action danger" onclick="askClear('eventlog')" title="Permanently delete the event history after confirmation. Session CSV files are kept.">Clear event log</button>
+      <button class="event-log-action" onclick="downloadLog('raw')" title="Download the complete event log as newline-delimited JSON.">Download full log</button>
+      <button class="event-log-action" onclick="downloadLog('csv')" title="Download the recent event window as CSV.">Download as CSV</button>
+
     </div>
   </div>
-  <p class="event-log-action" style="font-size:.74rem;color:var(--dim)">Event history is available in STANDBY or FAULT with Standby Snapshot Logging off.</p>
-  <details style="font-size:.74rem;color:var(--dim);padding:.55rem .75rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);margin-bottom:.8rem;line-height:1.55">
-    <summary style="color:var(--text);cursor:pointer">About event and session logs</summary>
-    <p>Event Log records events and compact diagnostic snapshots. Event NDJSON downloads the complete event history. Session Data records selected values in a detailed CSV for each engine run. Standby snapshots are off by default.</p>
-    <p>The ECU blocks event-history reads and clearing while logging is active to avoid competing for flash access. Raw identifiers remain available in event tooltips and downloads.</p>
-  </details>
-
   <div class="tab-strip log-tabs">
-    <button class="tab-btn active" id="tab-summary" aria-pressed="true" aria-controls="pane-summary" onclick="showTab('summary')" title="Completed engine runs and their outcomes.">Summary</button>
-    <button class="tab-btn" id="tab-events" aria-pressed="false" aria-controls="pane-events" onclick="showTab('events')" title="Detailed event and fault records from the ECU.">All Events</button>
-    <button class="tab-btn" id="tab-session" aria-pressed="false" aria-controls="pane-session" onclick="showTab('session')" title="Per-run CSV recordings and logging settings.">Session Data</button>
+    <button class="tab-btn active" id="tab-summary" aria-pressed="true" aria-controls="pane-summary" onclick="showTab('summary')" title="Completed engine runs and their outcomes.">Runs</button>
+    <button class="tab-btn" id="tab-session" aria-pressed="false" aria-controls="pane-session" onclick="showTab('session')" title="Per-run CSV recordings and logging settings.">Graphs</button>
+    <button class="tab-btn" id="tab-events" aria-pressed="false" aria-controls="pane-events" onclick="showTab('events')" title="Detailed event and fault records from the ECU.">Events</button>
   </div>
   <p id="log-count" class="log-event-count"></p>
 
@@ -94,45 +141,102 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
   <!-- Session Data tab -->
   <div id="pane-session" style="display:none">
 
-    <div id="persistence-health" style="font-size:.72rem;color:var(--dim);margin-bottom:.75rem;padding:.55rem .7rem;border:1px solid var(--border);border-radius:6px">
+    <div id="persistence-health" style="font-size:.8rem;color:var(--dim);margin-bottom:.75rem;padding:.55rem .7rem;border:1px solid var(--border);border-radius:6px">
       Loading recorder health…
     </div>
 
     <!-- Past sessions list -->
     <div style="margin-bottom:1rem">
       <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.5rem">
-        <span style="font-size:.72rem;color:var(--dim);text-transform:uppercase;letter-spacing:.08em">Past Sessions</span>
-        <button onclick="loadSessionTab(false)" style="font-size:.72rem;padding:.25rem .75rem" title="Reload recorder status, logging settings, and the list of saved runs.">Refresh</button>
+        <span style="font-size:.8rem;color:var(--dim)">Recorded runs</span>
       </div>
       <div id="session-list-wrap" style="display:flex;flex-direction:column;gap:.3rem;max-height:200px;overflow-y:auto">
-        <div style="font-size:.78rem;color:var(--dim)">Loading…</div>
+        <div style="font-size:.8rem;color:var(--dim)">Loading…</div>
       </div>
+    </div>
+
+    <!-- In-browser CSV preview -->
+    <div style="margin-top:.75rem">
+      <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:.5rem">
+        <span style="font-size:.8rem;color:var(--dim)">Run graph</span>
+        <button id="session-preview-refresh" onclick="refreshSessionPreview()" style="font-size:.8rem;padding:.25rem .75rem" title="Reload the selected session preview and chart.">Refresh</button>
+        <span id="session-preview-msg" style="font-size:.8rem;color:var(--dim)"></span>
+      </div>
+
+      <!-- Mini chart -->
+      <div id="session-chart-wrap" style="display:none;margin-bottom:.75rem">
+        <div class="plot-choices">
+          <span style="color:var(--dim)">Plot:</span>
+          <label id="chart-lbl-n1"   style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-n1"   checked onchange="redrawChart()"> <span style="color:#4ea4f5">N1 RPM</span></label>
+          <label id="chart-lbl-tot"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-tot"  checked onchange="redrawChart()"> <span style="color:#f59c3a">TOT <span class="chart-tunit">°C</span></span></label>
+          <label id="chart-lbl-n2"   style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-n2"          onchange="redrawChart()"> <span style="color:#52d98a">N2 RPM</span></label>
+          <label id="chart-lbl-oil"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-oil"         onchange="redrawChart()"> <span style="color:#d9785e">Oil bar</span></label>
+          <label id="chart-lbl-p1" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-p1" onchange="redrawChart()"> <span style="color:#88b8ef">P1 bar</span></label>
+          <label id="chart-lbl-p2" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-p2" onchange="redrawChart()"> <span style="color:#b9a1ef">P2 bar</span></label>
+          <label id="chart-lbl-torque" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-torque" onchange="redrawChart()"> <span style="color:#e3b65f">Torque Nm</span></label>
+          <label id="chart-lbl-power" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-power" onchange="redrawChart()"> <span style="color:#72ccba">Shaft power kW</span></label>
+          <label id="chart-lbl-thrust" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-thrust" onchange="redrawChart()"> <span style="color:#e986b9">Thrust N</span></label>
+          <label id="chart-lbl-starter" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-starter" onchange="redrawChart()"> <span style="color:#b0c975">Starter %</span></label>
+          <label id="chart-lbl-thr"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-thr"         onchange="redrawChart()"> <span style="color:#c97adb">Throttle %</span></label>
+          <label id="chart-lbl-tit"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-tit"         onchange="redrawChart()"> <span style="color:#e8875a">TIT <span class="chart-tunit">°C</span></span></label>
+          <label id="chart-lbl-oilt" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-oilt"        onchange="redrawChart()"> <span style="color:#9bd66f">Oil temp <span class="chart-tunit">°C</span></span></label>
+          <label id="chart-lbl-batt" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-batt"        onchange="redrawChart()"> <span style="color:#5ecdd9">Batt V</span></label>
+          <label id="chart-lbl-fp"   style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-fp"          onchange="redrawChart()"> <span style="color:#b87fdb">Fuel pressure bar</span></label>
+          <label id="chart-lbl-glow" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-glow"        onchange="redrawChart()"> <span style="color:#f06060">Glow output (%)</span></label>
+          <label id="chart-lbl-wetg" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-wetg"        onchange="redrawChart()"> <span style="color:#e05f8a">Wet glow fuel output %</span></label>
+          <label id="chart-lbl-gcur" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-gcur"        onchange="redrawChart()"> <span style="color:#ff8b8b">Glow current A</span></label>
+          <label id="chart-lbl-icur" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-icur"        onchange="redrawChart()"> <span style="color:#ffb15c">Igniter 1 current A</span></label>
+          <label id="chart-lbl-i2cur" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-i2cur"      onchange="redrawChart()"> <span style="color:#ffce6b">Secondary igniter current A</span></label>
+          <label id="chart-lbl-ocur" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-ocur"        onchange="redrawChart()"> <span style="color:#c7d96a">Oil current A</span></label>
+          <label id="chart-lbl-fp2"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-fp2"         onchange="redrawChart()"> <span style="color:#68c97a">Secondary / aux fuel pump %</span></label>
+          <label id="chart-lbl-prop" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-prop"        onchange="redrawChart()"> <span style="color:#7ab3f0">Prop pitch %</span></label>
+          <label id="chart-lbl-ff"   style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-ff"          onchange="redrawChart()"> <span style="color:#f5c842">Fuel flow L/min</span></label>
+          <label id="chart-lbl-abm"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-abm"         onchange="redrawChart()"> <span style="color:#e84040">AB mode</span></label>
+          <label id="chart-lbl-abfl" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-abfl"        onchange="redrawChart()"> <span style="color:#f07030">AB flame</span></label>
+          <label id="chart-lbl-abp"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-abp"         onchange="redrawChart()"> <span style="color:#ff5a4f">AB pump %</span></label>
+          <label id="chart-lbl-abo"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-abo"         onchange="redrawChart()"> <span style="color:#ff8a3a">AB offset %</span></label>
+          <label id="chart-lbl-opct" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-opct"        onchange="redrawChart()"> <span style="color:#8fd0b0">Oil pump %</span></label>
+          <label id="chart-lbl-lhz"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-lhz"         onchange="redrawChart()"> <span style="color:#a0a8ff">Loop Hz</span></label>
+          <label id="chart-lbl-lavg" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-lavg"        onchange="redrawChart()"> <span style="color:#c0b0ff">Loop avg ms</span></label>
+          <label id="chart-lbl-lmax" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-lmax"        onchange="redrawChart()"> <span style="color:#e0a8ff">Loop max ms</span></label>
+          <span id="session-extra-chart-controls" style="display:contents"></span>
+        </div>
+        <p style="font-size:.8rem;color:var(--dim);margin:.3rem 0 .6rem">Each reading has its own scale. Point at the graph to read exact values.</p>
+        <p id="session-chart-message" role="status" hidden style="font-size:.8rem;color:var(--dim);padding:.6rem 0"></p>
+        <canvas id="session-chart" style="width:100%;touch-action:pan-y"></canvas>
+      </div>
+
+      <div id="session-preview-wrap" style="overflow-x:auto;max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;display:none">
+        <table id="session-preview-table" style="width:100%;border-collapse:collapse;font-size:.8rem;font-family:inherit">
+        </table>
+      </div>
+      <div id="session-preview-empty" style="font-size:.8rem;color:var(--dim);display:none">No session data yet — data is recorded once the engine enters RUNNING.</div>
     </div>
 
     <div style="display:flex;gap:.75rem;align-items:flex-start;flex-wrap:wrap;margin-bottom:.9rem">
       <div id="session-settings" style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.8rem 1.1rem;flex:1;min-width:240px">
         <div style="display:flex;flex-wrap:wrap;gap:.35rem 1rem;align-items:baseline;margin-bottom:.6rem">
-          <span style="font-size:.72rem;color:var(--dim);text-transform:uppercase;letter-spacing:.08em">Recording Settings</span>
-          <span id="session-unsaved" style="font-size:.72rem;color:var(--yellow)" hidden>Unsaved changes</span>
+          <span style="font-size:.8rem;color:var(--dim)">What to record</span>
+          <span id="session-unsaved" style="font-size:.8rem;color:var(--yellow)" hidden>Unsaved changes</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.6rem;margin-bottom:.8rem">
-          <label style="display:grid;align-content:start;gap:.25rem;font-size:.7rem;color:var(--dim)">
+          <label style="display:grid;align-content:start;gap:.25rem;font-size:.8rem;color:var(--dim)">
             Session CSV row interval
             <span style="display:flex;align-items:center;gap:.35rem"><input id="session-log-interval" type="number" min="100" max="60000" step="100" style="width:100%"> ms</span>
             <small>Time between samples. Default: 1000 ms.</small>
           </label>
-          <label style="display:grid;align-content:start;gap:.25rem;font-size:.7rem;color:var(--dim)">
+          <label style="display:grid;align-content:start;gap:.25rem;font-size:.8rem;color:var(--dim)">
             Event snapshot interval
             <span style="display:flex;align-items:center;gap:.35rem"><input id="event-snapshot-interval" type="number" min="500" max="3600000" step="500" style="width:100%"> ms</span>
             <small>Periodic compact RUNNING snapshots in the Event Log. Default 10000 ms.</small>
           </label>
         </div>
         <div style="display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;padding:.6rem .75rem;margin-bottom:.8rem;border:1px solid var(--border);border-radius:6px" title="Estimate for the selected channels and row interval. Unusual readings can use more memory. Oldest samples are replaced when full.">
-          <span style="font-size:.72rem;color:var(--dim)">Recording memory</span>
+          <span style="font-size:.8rem;color:var(--dim)">Recording memory</span>
           <strong id="session-buffer-estimate" style="font-size:.9rem;color:var(--cyan)">Loading…</strong>
         </div>
-        <div style="font-size:.72rem;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;margin-bottom:.6rem">Session CSV Channels</div>
-        <div style="display:flex;flex-wrap:wrap;gap:.5rem .9rem">
+        <div style="font-size:.8rem;color:var(--dim);margin-bottom:.6rem">Recorded values</div>
+        <div class="slog-channels">
           <label class="slog-chk"><input type="checkbox" data-bit="n1">N1 RPM</label>
           <label class="slog-chk"><input type="checkbox" data-bit="n2">N2 RPM</label>
           <label class="slog-chk"><input type="checkbox" data-bit="tot">TOT °C</label>
@@ -161,82 +265,32 @@ document.addEventListener('DOMContentLoaded',function(){var c='';try{var x=new X
           <label class="slog-chk"><input type="checkbox" data-bit="mode">Engine state</label>
           <label class="slog-chk" title="Records loop frequency, worst complete cycle, average/maximum execution time, and cumulative missed deadlines."><input type="checkbox" data-bit="loop" title="Optional diagnostics. Leave off for longer normal engine recordings.">ECU loop timing (Hz / ms)</label>
         </div>
-        <div id="registry-log-inputs" style="margin-top:.7rem;padding-top:.65rem;border-top:1px solid var(--border);font-size:.72rem;color:var(--dim)">Loading additional readings…</div>
-        <div style="margin-top:.65rem;font-size:.7rem;color:var(--dim)">Session recordings use the new channel selection on the next engine start.</div>
+        <div id="registry-log-inputs" style="margin-top:.7rem;padding-top:.65rem;border-top:1px solid var(--border);font-size:.8rem;color:var(--dim)">Loading additional readings…</div>
+        <div style="margin-top:.65rem;font-size:.8rem;color:var(--dim)">Session recordings use the new channel selection on the next engine start.</div>
         <label class="slog-chk" style="display:block;margin-top:.6rem" title="When off, Event Log does not add periodic sensor snapshots while the ECU is in standby.">
           <input type="checkbox" id="log-standby"> Log periodic snapshots while in standby
         </label>
         <button id="session-save-btn" onclick="saveSessionCfg()" style="margin-top:.55rem" title="Save logging intervals and which channels are recorded in each run's session CSV.">Save Logging Settings</button>
         <div id="session-save-restart-note" class="cfg-desc" hidden>The ECU will restart when you save these logging changes.</div>
-        <span id="session-save-msg" role="status" style="font-size:.72rem;color:var(--green);margin-left:.5rem;display:none">Saved</span>
-        <span id="session-lock-msg" style="font-size:.72rem;color:var(--yellow);margin-left:.5rem;display:none"></span>
+        <span id="session-save-msg" role="status" style="font-size:.8rem;color:var(--green);margin-left:.5rem;display:none">Saved</span>
+        <span id="session-lock-msg" style="font-size:.8rem;color:var(--yellow);margin-left:.5rem;display:none"></span>
       </div>
       <div style="display:flex;flex-direction:column;gap:.4rem">
         <button id="session-current-download" onclick="downloadSessionLog()" disabled title="Download the currently open session CSV, when one is available.">Download Current CSV</button>
         <button onclick="askClear('sessions')" class="danger" title="Permanently delete every saved session CSV after confirmation.">Delete All Sessions</button>
-        <div id="session-rows" style="font-size:.72rem;color:var(--dim);margin-top:.2rem"></div>
+        <div id="session-rows" style="font-size:.8rem;color:var(--dim);margin-top:.2rem"></div>
       </div>
     </div>
-    <div style="font-size:.72rem;color:var(--dim);padding:.5rem 0">Session files are kept while the storage reserve is available. The oldest run is evicted first when space is needed; export important evidence.</div>
+    <div style="font-size:.8rem;color:var(--dim);padding:.5rem 0">Session files are kept while the storage reserve is available. The oldest run is evicted first when space is needed; export important evidence.</div>
 
-    <!-- In-browser CSV preview -->
-    <div style="margin-top:.75rem">
-      <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:.5rem">
-        <span style="font-size:.72rem;color:var(--dim);text-transform:uppercase;letter-spacing:.07em">Session Preview</span>
-        <button id="session-preview-refresh" onclick="refreshSessionPreview()" style="font-size:.72rem;padding:.25rem .75rem" title="Reload the selected session preview and chart.">Refresh</button>
-        <span id="session-preview-msg" style="font-size:.72rem;color:var(--dim)"></span>
-      </div>
-
-      <!-- Mini chart -->
-      <div id="session-chart-wrap" style="display:none;margin-bottom:.75rem">
-        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.4rem;font-size:.72rem">
-          <span style="color:var(--dim)">Plot:</span>
-          <label id="chart-lbl-n1"   style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-n1"   checked onchange="redrawChart()"> <span style="color:#4ea4f5">N1 kRPM</span></label>
-          <label id="chart-lbl-tot"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-tot"  checked onchange="redrawChart()"> <span style="color:#f59c3a">TOT <span class="chart-tunit">°C</span></span></label>
-          <label id="chart-lbl-n2"   style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-n2"          onchange="redrawChart()"> <span style="color:#52d98a">N2 kRPM</span></label>
-          <label id="chart-lbl-oil"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-oil"         onchange="redrawChart()"> <span style="color:#d9785e">Oil bar ×100</span></label>
-          <label id="chart-lbl-p1" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-p1" onchange="redrawChart()"> <span style="color:#88b8ef">P1 bar ×100</span></label>
-          <label id="chart-lbl-p2" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-p2" onchange="redrawChart()"> <span style="color:#b9a1ef">P2 bar ×100</span></label>
-          <label id="chart-lbl-torque" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-torque" onchange="redrawChart()"> <span style="color:#e3b65f">Torque Nm</span></label>
-          <label id="chart-lbl-power" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-power" onchange="redrawChart()"> <span style="color:#72ccba">Shaft power kW</span></label>
-          <label id="chart-lbl-thrust" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-thrust" onchange="redrawChart()"> <span style="color:#e986b9">Thrust N</span></label>
-          <label id="chart-lbl-starter" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-starter" onchange="redrawChart()"> <span style="color:#b0c975">Starter %</span></label>
-          <label id="chart-lbl-thr"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-thr"         onchange="redrawChart()"> <span style="color:#c97adb">Throttle %</span></label>
-          <label id="chart-lbl-tit"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-tit"         onchange="redrawChart()"> <span style="color:#e8875a">TIT <span class="chart-tunit">°C</span></span></label>
-          <label id="chart-lbl-oilt" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-oilt"        onchange="redrawChart()"> <span style="color:#9bd66f">Oil temp <span class="chart-tunit">°C</span></span></label>
-          <label id="chart-lbl-batt" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-batt"        onchange="redrawChart()"> <span style="color:#5ecdd9">Batt V ×10</span></label>
-          <label id="chart-lbl-fp"   style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-fp"          onchange="redrawChart()"> <span style="color:#b87fdb">Fuel pressure bar ×100</span></label>
-          <label id="chart-lbl-glow" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-glow"        onchange="redrawChart()"> <span style="color:#f06060">Glow output (%)</span></label>
-          <label id="chart-lbl-wetg" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-wetg"        onchange="redrawChart()"> <span style="color:#e05f8a">Wet glow fuel output %</span></label>
-          <label id="chart-lbl-gcur" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-gcur"        onchange="redrawChart()"> <span style="color:#ff8b8b">Glow current A ×10</span></label>
-          <label id="chart-lbl-icur" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-icur"        onchange="redrawChart()"> <span style="color:#ffb15c">Igniter 1 current A ×10</span></label>
-          <label id="chart-lbl-i2cur" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-i2cur"      onchange="redrawChart()"> <span style="color:#ffce6b">Secondary igniter current A ×10</span></label>
-          <label id="chart-lbl-ocur" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-ocur"        onchange="redrawChart()"> <span style="color:#c7d96a">Oil current A ×10</span></label>
-          <label id="chart-lbl-fp2"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-fp2"         onchange="redrawChart()"> <span style="color:#68c97a">Secondary / aux fuel pump %</span></label>
-          <label id="chart-lbl-prop" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-prop"        onchange="redrawChart()"> <span style="color:#7ab3f0">Prop pitch %</span></label>
-          <label id="chart-lbl-ff"   style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-ff"          onchange="redrawChart()"> <span style="color:#f5c842">Fuel flow L/min</span></label>
-          <label id="chart-lbl-abm"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-abm"         onchange="redrawChart()"> <span style="color:#e84040">AB mode ×20</span></label>
-          <label id="chart-lbl-abfl" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-abfl"        onchange="redrawChart()"> <span style="color:#f07030">AB flame ×50</span></label>
-          <label id="chart-lbl-abp"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-abp"         onchange="redrawChart()"> <span style="color:#ff5a4f">AB pump %</span></label>
-          <label id="chart-lbl-abo"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-abo"         onchange="redrawChart()"> <span style="color:#ff8a3a">AB offset %</span></label>
-          <label id="chart-lbl-opct" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-opct"        onchange="redrawChart()"> <span style="color:#8fd0b0">Oil pump %</span></label>
-          <label id="chart-lbl-lhz"  style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-lhz"         onchange="redrawChart()"> <span style="color:#a0a8ff">Loop Hz ÷10</span></label>
-          <label id="chart-lbl-lavg" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-lavg"        onchange="redrawChart()"> <span style="color:#c0b0ff">Loop avg ms ×10</span></label>
-          <label id="chart-lbl-lmax" style="cursor:pointer;display:none"><input type="checkbox" id="chart-cb-lmax"        onchange="redrawChart()"> <span style="color:#e0a8ff">Loop max ms ×10</span></label>
-          <span id="session-extra-chart-controls" style="display:contents"></span>
-        </div>
-        <p style="font-size:.72rem;color:var(--dim);margin:.3rem 0 .6rem">Traces share one scale; labels show the units and any plotting multiplier.</p>
-        <p id="session-chart-message" role="status" hidden style="font-size:.78rem;color:var(--dim);padding:.6rem 0"></p>
-        <canvas id="session-chart" style="width:100%;height:200px;border:1px solid var(--border);border-radius:6px;background:var(--surface)"></canvas>
-      </div>
-
-      <div id="session-preview-wrap" style="overflow-x:auto;max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;display:none">
-        <table id="session-preview-table" style="width:100%;border-collapse:collapse;font-size:.72rem;font-family:inherit">
-        </table>
-      </div>
-      <div id="session-preview-empty" style="font-size:.78rem;color:var(--dim);display:none">No session data yet — data is recorded once the engine enters RUNNING.</div>
-    </div>
   </div>
+  <details style="font-size:.8rem;color:var(--dim);padding:.55rem .75rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);margin-bottom:.8rem;line-height:1.55">
+    <summary style="color:var(--text);cursor:pointer;min-height:42px;padding-block:10px">About event and session logs</summary>
+    <p>Event Log records events and compact diagnostic snapshots. Event NDJSON downloads the complete event history. Session Data records selected values in a detailed CSV for each engine run. Standby snapshots are off by default.</p>
+    <p>The ECU blocks event-history reads and clearing while logging is active to avoid competing for flash access. Raw identifiers remain available in event tooltips and downloads.</p>
+  </details>
+
+  <div class="log-maintenance"><button class="event-log-action danger" onclick="askClear('eventlog')" title="Permanently delete the event history after confirmation. Session CSV files are kept.">Clear event log</button></div>
 </main>
 
 <script>
@@ -301,8 +355,12 @@ function renderPersistenceHealth(d) {
   const statsState = d.runtime_stats_healthy === false
     ? `Lifetime totals degraded: ${statsCode === 1 ? 'NVS open failed' : statsCode === 2 ? 'NVS write failed' : `error ${statsCode}`}`
     : (d.runtime_stats_pending ? 'Lifetime totals awaiting safe save' : 'Lifetime totals durable');
-  el.textContent = `${sessionState}${buffer} · ${detail} · ${statsState}`;
-  el.style.color = (d.session_logger_healthy === false || d.event_recorder_healthy === false || d.runtime_stats_healthy === false) ? 'var(--yellow)' : 'var(--dim)';
+  const problem = d.session_logger_healthy === false || d.event_recorder_healthy === false || d.runtime_stats_healthy === false;
+  const full = `${sessionState}${buffer} · ${detail} · ${statsState}`;
+  // Counters matter while something is recording or wrong. Otherwise one line is enough.
+  el.textContent = problem || buffer || dropped || pending ? full : `Recorder ready · ${Math.round(free / 1024)} KB free for new runs`;
+  el.title = full;
+  el.style.color = problem ? 'var(--yellow)' : 'var(--dim)';
 }
 
 // ── Event helpers ─────────────────────────────────────────────
@@ -333,8 +391,22 @@ function readableLogName(value) {
   return String(value).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replaceAll('_', ' ')
     .toLowerCase().replace(/^./, c => c.toUpperCase());
 }
+function logFaultName(code) {
+  return ({__proto__:null,LOW_OIL:'Low oil pressure', OIL_ZERO:'No oil pressure', N2_OVERSPEED:'N2 overspeed',
+    OVERTEMP:'Overtemperature', OIL_TEMP_HIGH:'High oil temperature', FUEL_PRESS_LOW:'Low fuel pressure',
+    BATT_LOW:'Low supply voltage', P1_HIGH:'High P1 pressure', P2_HIGH:'High P2 pressure',
+    OIL_FLOW_LOW:'Low oil flow', STARTUP_TEMP_SENSOR:'Startup temperature sensor fault'})[code] ||
+    (/^[A-Z][A-Z_]+$/.test(code) ? readableLogName(code) : code);
+}
 function logBlockName(value) {
   return /^custom_/.test(value) ? 'Custom step' : sequenceBlockLabel(value);
+}
+
+// Who asked for a start or a normal stop. Records from older firmware do not say.
+function requestSource(e) {
+  const name = e?.name ? ' “' + e.name + '”' : '';
+  return {web:'from the web page', mavlink:'over MAVLink', switch:e?.ev === 'START_ATTEMPT' ? 'with the start switch' : 'with the stop switch',
+    controller:'by controller' + name, input:'by input' + name}[e?.by] || '';
 }
 
 function stepResult(e) {
@@ -374,7 +446,7 @@ function runTimeline(run) {
     }
     const title = e.ev === 'BLOCK_ENTER' || e.ev === 'BLOCK_EXIT'
       ? escapeHtmlText(e.label || logBlockName(e.block)) : evBadge(e.ev,e);
-    const detail = end?.detail || e.desc || e.code;
+    const detail = end?.detail || e.desc || requestSource(e) || (e.code && logFaultName(e.code));
     return `<div class="run-line"><time>${time}</time><div><b>${title}</b>${detail?`<small>${escapeHtmlText(detail)}</small>`:''}</div><span class="${tone}">${escapeHtmlText(result)}</span></div>`;
   }).join('');
 }
@@ -392,12 +464,12 @@ function formatDetails(entry) {
            `${escapeHtmlText(entry.old)} (normal max ${escapeHtmlText(entry.new)}) — value kept as loaded</span>`;
   }
   return Object.entries(entry)
-    .filter(([k]) => !['t','ev','label','res'].includes(k))
+    .filter(([k]) => !['t','ev','label','res'].includes(k) && !(k === 'name' && entry.by))
     .map(([k, v]) => {
-      const labels = {block:'Step', oilP:'Oil pump (%)', abP:'Afterburner pump (%)', prop:'Propeller pitch (%)', bc:'Boot', maxTot:'Peak TOT (°C)', maxTit:'Peak TIT (°C)', minOil:'Lowest oil pressure (bar)', n1:'N1 (RPM)', n1Rpm:'N1 (RPM)', n2:'N2 (RPM)', n2Rpm:'N2 (RPM)',
+      const labels = {block:'Step', by:'Requested', oilP:'Oil pump (%)', abP:'Afterburner pump (%)', prop:'Propeller pitch (%)', bc:'Boot', maxTot:'Peak TOT (°C)', maxTit:'Peak TIT (°C)', minOil:'Lowest oil pressure (bar)', n1:'N1 (RPM)', n1Rpm:'N1 (RPM)', n2:'N2 (RPM)', n2Rpm:'N2 (RPM)',
         thr:'Fuel demand (%)', runS:'Running time (s)', maxN1:'Peak N1 (RPM)', maxN2:'Peak N2 (RPM)',
         tot:'TOT (°C)', totDegC:'TOT (°C)', tit:'TIT (°C)', titDegC:'TIT (°C)', oil:'Oil pressure (bar)', oilBar:'Oil pressure (bar)'};
-      const shown = k === 'block' ? entry.label || logBlockName(v) : k === 'reason' ? readableLogName(v) : v;
+      const shown = k === 'block' ? entry.label || logBlockName(v) : k === 'reason' ? readableLogName(v) : k === 'by' ? requestSource(entry) || v : v;
       return `<span style="color:var(--dim)" title="${escapeHtmlText(k)}">${escapeHtmlText(labels[k] || readableLogName(k))}:</span> <span title="${escapeHtmlText(v)}">${escapeHtmlText(shown)}</span>`;
     })
     .join('&ensp;');
@@ -496,7 +568,7 @@ function renderSummary(runs, eventCount = 0) {
   const c = document.getElementById('runs-container');
   if (!runs.length) {
     const detail = eventCount
-      ? ` ${eventCount} diagnostic event${eventCount === 1 ? '' : 's'} are still available under All Events.`
+      ? ` ${eventCount} diagnostic event${eventCount === 1 ? '' : 's'} are still available under Events.`
       : '';
     c.innerHTML = '<div style="text-align:center;color:var(--dim);padding:2.5rem;font-size:.8rem">No engine runs in the currently loaded log.' + detail + '<br><span style="display:inline-block;margin-top:.6rem">If an engine run completed after this page was opened, return to STANDBY and click Refresh.</span></div>';
     return;
@@ -516,12 +588,17 @@ function renderSummary(runs, eventCount = 0) {
 
     let outClass, outLabel;
     switch (r.outcome) {
-      case 'NORMAL_SHUTDOWN': outClass = 'ok';      outLabel = '✓ Normal shutdown'; break;
+      case 'NORMAL_SHUTDOWN': outClass = 'ok';      {
+        const stop = r.events.at(-1), source = requestSource(stop);
+        const started = r.runS !== null && r.runS > 0 || r.events.some(e => e.ev === 'RUNNING_ENTRY');
+        outLabel = (started ? '✓ Stopped' : '✓ Stopped during startup') + ' ' + (source || 'normally');
+        break;
+      }
       case 'FAULT': {
         outClass = 'fault';
         // Find the FAULT event (not FAULT_SHUTDOWN) to show sensor values at fault time
         const faultEv = r.events.find(e => e.ev === 'FAULT');
-        let faultDetail = r.outCode || '?';
+        let faultDetail = logFaultName(r.outCode || faultEv?.code || 'Cause unavailable');
         if (faultEv) {
           const parts = [];
           const n1 = eventN1(faultEv), n2 = eventN2(faultEv), tot = eventTOT(faultEv), tit = eventTIT(faultEv), oil = eventOil(faultEv);
@@ -540,15 +617,16 @@ function renderSummary(runs, eventCount = 0) {
     }
 
     const stats = [
-      ['Started after boot',fmtDuration(r.tStart)], [r.runS !== null ? 'Running time' : 'Duration',dur],
-      ['Peak N1',n1Str], ['Peak N2',n2Str], ['Peak TOT',totStr], ['Peak TIT',titStr]
+      [r.runS !== null ? 'Running time' : 'Duration',dur],
+      ['Peak N1',n1Str], ['Peak N2',n2Str], ['Peak TOT',totStr], ['Peak TIT',titStr],
+      ['Started',fmtDuration(r.tStart)+' after power-on']
     ].filter(([,v])=>v !== '—').map(([label,v])=>
       `<div class="run-stat"><div class="run-stat-label">${label}</div><div class="run-stat-val">${escapeHtmlText(v)}</div></div>`).join('');
 
     return `<div class="run-card">
       <div class="run-header" onclick="toggleRun(${i})">
         <div class="run-num">Run #${r.num}</div>
-        <div class="run-outcome ${outClass}">${escapeHtmlText(outLabel)}</div>
+        <div class="run-outcome ${outClass}" title="${escapeHtmlText(r.outCode)}">${escapeHtmlText(outLabel)}</div>
         <div class="run-stats">${stats}</div>
         <button type="button" class="run-expand-btn" id="run-exp-${i}" aria-expanded="false" aria-controls="run-det-${i}" aria-label="Run #${r.num} details">Details ▾</button>
       </div>
@@ -809,7 +887,7 @@ function _renderRegistryLogInputs(channels, selectedIds) {
     host.innerHTML = '<span>No additional readings configured in Hardware.</span>';
     return;
   }
-  host.innerHTML = '<div style="text-transform:uppercase;letter-spacing:.08em;margin-bottom:.5rem">Additional readings</div>' +
+  host.innerHTML = '<div style="margin-bottom:.5rem">Additional readings</div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:.5rem .9rem">' + channels.map(channel => {
       const id = String(channel.id);
       const name = String(channel.name || id) + (id.startsWith('@') ? ' current' : '');
@@ -863,20 +941,20 @@ function loadSessionChannelNames() {
 }
 function applySessionChannelNames(registry) {
   const mappings = {
-    n1:['inputs','n1_speed','n1',' RPM',' kRPM'], n2:['inputs','n2_speed','n2',' RPM',' kRPM'],
+    n1:['inputs','n1_speed','n1',' RPM',' RPM'], n2:['inputs','n2_speed','n2',' RPM',' RPM'],
     tot:['inputs','tot','tot',' °C',''], tit:['inputs','tit','tit',' °C',''],
-    oil_temp:['inputs','oil_temperature','oilt',' °C',''], oil:['inputs','oil_pressure','oil',' bar',' bar ×100'],
-    p1:['inputs','p1_pressure','p1',' bar',' bar ×100'], p2:['inputs','p2_pressure','p2',' bar',' bar ×100'],
+    oil_temp:['inputs','oil_temperature','oilt',' °C',''], oil:['inputs','oil_pressure','oil',' bar',' bar'],
+    p1:['inputs','p1_pressure','p1',' bar',' bar'], p2:['inputs','p2_pressure','p2',' bar',' bar'],
     torque:['inputs','torque','torque',' Nm + shaft power W',' Nm'], thrust:['inputs','thrust','thrust',' N',' N'],
-    batt:['inputs','battery_voltage','batt',' V',' V ×10'], fuel_press:['inputs','fuel_pressure','fp',' bar',' bar ×100'],
+    batt:['inputs','battery_voltage','batt',' V',' V'], fuel_press:['inputs','fuel_pressure','fp',' bar',' bar'],
     fuel_flow:['inputs','fuel_flow',null,'',''], throttle:['outputs','main_fuel','thr',' %',' %'],
     starter:['outputs','starter',null,' %',''], oil_pct:['outputs','oil_pump','oilp',' %',' %'],
     glow:['outputs','glow_plug','glow',' %',' %'], wet_glow:['outputs','wet_glow','wetg',' %',' %'],
     fp2:['outputs','fuel_pump','fp2',' %',' %'], prop:['outputs','prop_pitch','prop',' %',' %'],
-    glow_current:['outputs','glow_plug','gcur',' current A',' current A ×10'],
-    ign_current:['outputs','igniter','icur',' current A',' current A ×10'],
-    ign2_current:['outputs','ab_igniter','i2cur',' current A',' current A ×10'],
-    oil_current:['outputs','oil_pump','ocur',' current A',' current A ×10'],
+    glow_current:['outputs','glow_plug','gcur',' current A',' current A'],
+    ign_current:['outputs','igniter','icur',' current A',' current A'],
+    ign2_current:['outputs','ab_igniter','i2cur',' current A',' current A'],
+    oil_current:['outputs','oil_pump','ocur',' current A',' current A'],
   };
   for (const [bit,[direction,purpose,chart,suffix,chartSuffix]] of Object.entries(mappings)) {
     const rows = (registry[direction] || []).filter(c => c.installed !== false && !c.mirror_of && c.purpose === purpose);
@@ -949,7 +1027,7 @@ function _applyLogAvailability(available, labels) {
   const pressure2Name = String(labels.p2 || 'Pressure 2').trim() || 'Pressure 2';
   for (const [key, name] of [['p1',pressure1Name],['p2',pressure2Name]]) {
     const legend = document.querySelector('#chart-lbl-' + key + ' span');
-    if (legend) legend.textContent = name + ' bar ×100';
+    if (legend) legend.textContent = name + ' bar';
   }
   // Human-readable name for the tooltip
   const hwLabel = {
@@ -1038,9 +1116,6 @@ window.OTUpdateLogLock = (status, ecu) => {
   _applySessionSettingsLock();
 };
 
-async function fetchJsonWithTimeout(url, ms = 8000) {
-  return window.OTReadJson(url, {attempts:1, timeoutMs:ms});
-}
 async function fetchJsonWithRetry(url, attempts = 5) {
   return window.OTReadJson(url, {attempts});
 }
@@ -1315,12 +1390,12 @@ function loadSessionPreview() {
 
 // Chart column config: [csv_header, checkbox_id, label_id, hex_color, scale_fn]
 const CHART_COLS = [
-  ['n1_rpm',          'chart-cb-n1',   'chart-lbl-n1',   '#4ea4f5', v => v / 1000],  // RPM → kRPM
+  ['n1_rpm',          'chart-cb-n1',   'chart-lbl-n1',   '#4ea4f5', v => v],
   ['tot_c',           'chart-cb-tot',  'chart-lbl-tot',  '#f59c3a', v => toDispTemp(v)],
-  ['n2_rpm',          'chart-cb-n2',   'chart-lbl-n2',   '#52d98a', v => v / 1000],
-  ['oil_bar',         'chart-cb-oil',  'chart-lbl-oil',  '#d9785e', v => v * 100],   // bar → ×100 for scale
-  ['p1_bar',          'chart-cb-p1', 'chart-lbl-p1', '#88b8ef', v => v * 100],
-  ['p2_bar',          'chart-cb-p2', 'chart-lbl-p2', '#b9a1ef', v => v * 100],
+  ['n2_rpm',          'chart-cb-n2',   'chart-lbl-n2',   '#52d98a', v => v],
+  ['oil_bar',         'chart-cb-oil',  'chart-lbl-oil',  '#d9785e', v => v],
+  ['p1_bar',          'chart-cb-p1', 'chart-lbl-p1', '#88b8ef', v => v],
+  ['p2_bar',          'chart-cb-p2', 'chart-lbl-p2', '#b9a1ef', v => v],
   ['torque_nm',       'chart-cb-torque', 'chart-lbl-torque', '#e3b65f', v => v],
   ['shaft_power_w',   'chart-cb-power', 'chart-lbl-power', '#72ccba', v => v / 1000],
   ['thrust_n',        'chart-cb-thrust', 'chart-lbl-thrust', '#e986b9', v => v],
@@ -1328,32 +1403,31 @@ const CHART_COLS = [
   ['thr_pct',         'chart-cb-thr',  'chart-lbl-thr',  '#c97adb', v => v],
   ['tit_c',           'chart-cb-tit',  'chart-lbl-tit',  '#e8875a', v => toDispTemp(v)],
   ['oil_temp_c',      'chart-cb-oilt', 'chart-lbl-oilt', '#9bd66f', v => toDispTemp(v)],
-  ['batt_v',          'chart-cb-batt', 'chart-lbl-batt', '#5ecdd9', v => v * 10],    // V → ×10 for scale
-  ['fuel_press_bar',  'chart-cb-fp',   'chart-lbl-fp',   '#b87fdb', v => v * 100],   // bar → ×100 for scale
+  ['batt_v',          'chart-cb-batt', 'chart-lbl-batt', '#5ecdd9', v => v],
+  ['fuel_press_bar',  'chart-cb-fp',   'chart-lbl-fp',   '#b87fdb', v => v],
   ['glow_pct',        'chart-cb-glow', 'chart-lbl-glow', '#f06060', v => v],
   ['wet_glow_fuel_pct','chart-cb-wetg','chart-lbl-wetg', '#e05f8a', v => v],
-  ['glow_current_a',  'chart-cb-gcur', 'chart-lbl-gcur', '#ff8b8b', v => v * 10],
-  ['ign_current_a',   'chart-cb-icur', 'chart-lbl-icur', '#ffb15c', v => v * 10],
-  ['ign2_current_a',  'chart-cb-i2cur','chart-lbl-i2cur','#ffce6b', v => v * 10],
-  ['oil_current_a',   'chart-cb-ocur', 'chart-lbl-ocur', '#c7d96a', v => v * 10],
+  ['glow_current_a',  'chart-cb-gcur', 'chart-lbl-gcur', '#ff8b8b', v => v],
+  ['ign_current_a',   'chart-cb-icur', 'chart-lbl-icur', '#ffb15c', v => v],
+  ['ign2_current_a',  'chart-cb-i2cur','chart-lbl-i2cur','#ffce6b', v => v],
+  ['oil_current_a',   'chart-cb-ocur', 'chart-lbl-ocur', '#c7d96a', v => v],
   ['fp2_pct',         'chart-cb-fp2',  'chart-lbl-fp2',  '#68c97a', v => v],
   ['prop_pct',        'chart-cb-prop', 'chart-lbl-prop', '#7ab3f0', v => v],
   ['fuel_flow',       'chart-cb-ff',   'chart-lbl-ff',   '#f5c842', v => v],
-  ['ab_mode',         'chart-cb-abm',  'chart-lbl-abm',  '#e84040', v => v * 20],   // enum 0–5 → 0–100
-  ['ab_flame',        'chart-cb-abfl', 'chart-lbl-abfl', '#f07030', v => v * 50],   // bool 0/1 → 0/50
+  ['ab_mode',         'chart-cb-abm',  'chart-lbl-abm',  '#e84040', v => v],
+  ['ab_flame',        'chart-cb-abfl', 'chart-lbl-abfl', '#f07030', v => v],
   ['ab_pump_pct',     'chart-cb-abp',  'chart-lbl-abp',  '#ff5a4f', v => v],
   ['ab_offset_pct',   'chart-cb-abo',  'chart-lbl-abo',  '#ff8a3a', v => v],
   ['oil_pump_pct',    'chart-cb-opct', 'chart-lbl-opct', '#8fd0b0', v => v],
-  ['loop_hz',         'chart-cb-lhz',  'chart-lbl-lhz',  '#a0a8ff', v => v / 10],   // Hz → ÷10 for scale
-  ['loop_exec_avg_ms','chart-cb-lavg', 'chart-lbl-lavg', '#c0b0ff', v => v * 10],   // ms → ×10 for scale
-  ['loop_exec_max_ms','chart-cb-lmax', 'chart-lbl-lmax', '#e0a8ff', v => v * 10],   // ms → ×10 for scale
+  ['loop_hz',         'chart-cb-lhz',  'chart-lbl-lhz',  '#a0a8ff', v => v],
+  ['loop_exec_avg_ms','chart-cb-lavg', 'chart-lbl-lavg', '#c0b0ff', v => v],
+  ['loop_exec_max_ms','chart-cb-lmax', 'chart-lbl-lmax', '#e0a8ff', v => v],
 ];
 
 let _sessionExtraChartCols = [];
 
 function _buildExtraChartControls() {
   const wrap = document.getElementById('session-extra-chart-controls');
-  const selected = new Set(_sessionExtraChartCols.filter(([, id]) => document.getElementById(id)?.checked).map(([header]) => header));
   _sessionExtraChartCols = [];
   wrap.replaceChildren();
   const standard = new Set(CHART_COLS.map(([header]) => header));
@@ -1362,9 +1436,9 @@ function _buildExtraChartControls() {
     if (standard.has(header) || !header.startsWith('sensor_')) return;
     // The file stores the captured name, stable ID and engineering unit.
     // Use that snapshot rather than today's hardware list for past sessions.
-    const units = {rpm:['kRPM', v => v / 1000], c:[dispTempUnit(), v => toDispTemp(v)],
-      bar:['bar ×100', v => v * 100], l_min:['L/min', v => v], a:['A ×10', v => v * 10],
-      v:['V ×10', v => v * 10], nm:['Nm', v => v], n:['N', v => v], bool:['0/1', v => v], value:['0–1', v => v]};
+    const units = {rpm:['RPM', v => v], c:[dispTempUnit(), v => toDispTemp(v)],
+      bar:['bar', v => v], l_min:['L/min', v => v], a:['A', v => v],
+      v:['V', v => v], nm:['Nm', v => v], n:['N', v => v], bool:['0/1', v => v], value:['0–1', v => v]};
     const suffix = Object.keys(units).find(unit => header.endsWith('_' + unit));
     const [unit, scale] = units[suffix] || ['', v => v];
     const separator = header.lastIndexOf('__');
@@ -1379,7 +1453,7 @@ function _buildExtraChartControls() {
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.id = id;
-    checkbox.checked = selected.has(header);
+    checkbox.checked = true;
     checkbox.addEventListener('change', redrawChart);
     const text = document.createElement('span');
     text.style.color = color;
@@ -1396,9 +1470,10 @@ function _buildExtraChartControls() {
 function _updateChartControls() {
   _buildExtraChartControls();
   let hasAny = false;
-  CHART_COLS.forEach(([hdr,, lblId]) => {
+  CHART_COLS.forEach(([hdr, id, lblId]) => {
     const lbl = document.getElementById(lblId);
     const has = _sessionHeaders.includes(hdr);
+    document.getElementById(id).checked = has;
     if (lbl) lbl.style.display = has ? '' : 'none';
     if (has) hasAny = true;
   });
@@ -1422,20 +1497,6 @@ function redrawChart() {
   const canvas = document.getElementById('session-chart');
   if (!canvas || !_sessionRows.length) return;
   _setSessionChartMessage('');
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width  = canvas.offsetWidth  * dpr;
-  canvas.height = canvas.offsetHeight * dpr;
-  const ctx = canvas.getContext('2d');
-  ctx.scale(dpr, dpr);
-  const W = canvas.offsetWidth, H = canvas.offsetHeight;
-  const PAD = { top: 12, bottom: 24, left: 42, right: 12 };
-  const cw = W - PAD.left - PAD.right;
-  const ch = H - PAD.top  - PAD.bottom;
-
-  // Background
-  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#1e1e2e';
-  ctx.fillRect(0, 0, W, H);
-
   // Determine which columns to draw
   const active = [...CHART_COLS, ..._sessionExtraChartCols].filter(([hdr, cbId]) => {
     const cb = document.getElementById(cbId);
@@ -1466,7 +1527,7 @@ function redrawChart() {
       return timeRange;
     });
   }
-  const series = active.map(([hdr, cbId, , color, scaleFn]) => {
+  const series = active.map(([hdr, , labelId, color, scaleFn]) => {
     const colIdx = _sessionHeaders.indexOf(hdr);
     const vals = _sessionRows.map((r, index) => {
       if (timeOffsets && timeOffsets[index] === null) return null;
@@ -1475,7 +1536,7 @@ function redrawChart() {
       const scaled = scaleFn(v);
       return Number.isFinite(scaled) ? scaled : null;
     });
-    return { color, vals };
+    return { color, vals, name: document.querySelector('#' + labelId + ' span').textContent.trim() };
   });
 
   const n = _sessionRows.length;
@@ -1484,62 +1545,81 @@ function redrawChart() {
     return;
   }
 
-  // Global min/max across all series
-  // Iterate rather than spreading every selected trace into a function call:
-  // ordinary long session files can exceed the browser's argument limit.
-  let vMin = Infinity, vMax = -Infinity;
-  for (const {vals} of series) for (const v of vals) {
-    if (v === null) continue;
-    if (v < vMin) vMin = v;
-    if (v > vMax) vMax = v;
-  }
-  if (!Number.isFinite(vMin) || !Number.isFinite(vMax)) {
+  // One strip per reading, each on its own scale: RPM and bar never share an axis.
+  const strips = series.map(s => {
+    let min = Infinity, max = -Infinity;
+    for (const v of s.vals) if (v !== null) { if (v < min) min = v; if (v > max) max = v; }
+    return {...s, min, max};
+  }).filter(s => Number.isFinite(s.min));
+  if (!strips.length) {
     _setSessionChartMessage('No valid readings in the selected measurements.');
     return;
   }
-  if (vMax === vMin) { vMax += 1; vMin -= 1; }
-  const vRange = vMax - vMin;
-
-  // Grid lines
-  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= 4; i++) {
-    const y = PAD.top + ch - i * (ch / 4);
-    ctx.beginPath(); ctx.moveTo(PAD.left, y); ctx.lineTo(PAD.left + cw, y); ctx.stroke();
-    // Y axis labels
-    const lv = vMin + i * (vRange / 4);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.font = '9px monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText(lv.toFixed(lv < 100 ? 1 : 0), PAD.left - 4, y + 3);
-  }
-
-  // Time axis label
-  if (tIdx >= 0 && _sessionRows.length > 1) {
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.font = '9px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('0 s', PAD.left, H - 6);
-    ctx.textAlign = 'right';
-    ctx.fillText((timeRange / 1000).toFixed(timeRange < 1000 ? 2 : timeRange < 10000 ? 1 : 0) + ' s', PAD.left + cw, H - 6);
-  }
-
-  // Draw each series
-  series.forEach(({ color, vals }) => {
-    ctx.strokeStyle = color;
-    ctx.lineWidth   = 1.5;
-    ctx.beginPath();
-    let first = true;
-    vals.forEach((v, i) => {
-      if (v === null) { first = true; return; }
-      const fraction = timeOffsets && timeRange > 0 ? timeOffsets[i] / timeRange : i / (n - 1);
-      const x = PAD.left + fraction * cw;
-      const y = PAD.top  + ch - ((v - vMin) / vRange) * ch;
-      if (first) { ctx.moveTo(x, y); first = false; }
-      else        ctx.lineTo(x, y);
+  const row = 74, dpr = window.devicePixelRatio || 1;
+  const H = strips.length * row + 24;
+  canvas.style.height = H + 'px';
+  const W = canvas.offsetWidth, left = 10, cw = W - 20;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const theme = getComputedStyle(document.documentElement);
+  const ink = theme.getPropertyValue('--text').trim(), dim = theme.getPropertyValue('--dim').trim();
+  const font = getComputedStyle(document.body).fontFamily;
+  const seconds = ms => (ms / 1000).toFixed(ms < 1000 ? 2 : ms < 10000 ? 1 : 0) + ' s';
+  const number = v => Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(Math.abs(v) < 10 ? 2 : Math.abs(v) < 100 ? 1 : 0);
+  const fractionAt = i => timeOffsets && timeRange > 0 ? timeOffsets[i] / timeRange : i / (n - 1);
+  const draw = at => {
+    ctx.clearRect(0, 0, W, H);
+    strips.forEach(({color, vals, name, min, max}, index) => {
+      const top = index * row, base = top + row - 8, height = row - 34;
+      const flat = max === min, low = flat ? min - 1 : min, range = flat ? 2 : max - min;
+      ctx.fillStyle = theme.getPropertyValue('--border').trim();
+      ctx.fillRect(0, top + row - 1, W, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(left, top + 9, 8, 8);
+      ctx.font = '600 13px ' + font;
+      ctx.fillStyle = ink;
+      ctx.textAlign = 'left';
+      ctx.fillText(name, left + 14, top + 17, cw * .56);
+      ctx.textAlign = 'right';
+      if (at === undefined) ctx.fillStyle = dim;
+      ctx.fillText(at === undefined ? flat ? number(min) : number(min) + ' to ' + number(max)
+        : vals[at] === null ? 'No reading' : number(vals[at]), left + cw, top + 17, cw * .4);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      let first = true;
+      vals.forEach((v, i) => {
+        if (v === null) { first = true; return; }
+        const x = left + fractionAt(i) * cw, y = base - (v - low) / range * height;
+        if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
     });
-    ctx.stroke();
-  });
+    ctx.font = '12.8px ' + font;
+    ctx.fillStyle = dim;
+    if (at !== undefined) {
+      const x = left + fractionAt(at) * cw;
+      ctx.fillRect(x, 0, 1, H - 20);
+      ctx.textAlign = x < 40 ? 'left' : x > W - 40 ? 'right' : 'center';
+      if (timeOffsets) ctx.fillText(seconds(timeOffsets[at]), x, H - 6);
+    } else if (timeOffsets) {
+      ctx.textAlign = 'left';
+      ctx.fillText('0 s', left, H - 6);
+      ctx.textAlign = 'right';
+      ctx.fillText(seconds(timeRange), left + cw, H - 6);
+    }
+  };
+  draw();
+  canvas.onpointermove = canvas.onpointerdown = event => {
+    const target = (event.clientX - canvas.getBoundingClientRect().left - left) / cw;
+    let low = 0, high = n - 1;
+    while (low < high) { const mid = (low + high) >> 1; if (fractionAt(mid) < target) low = mid + 1; else high = mid; }
+    if (timeOffsets && timeOffsets[low] === null) return;
+    draw(low);
+  };
+  canvas.onpointerleave = () => draw();
 }
 
 // ── Session list ──────────────────────────────────────────────
@@ -1547,7 +1627,7 @@ function loadSessionList() {
   const request=++_sessionListRequest;
   const wrap = document.getElementById('session-list-wrap');
   if (!wrap) return Promise.resolve();
-  wrap.innerHTML = '<div style="font-size:.78rem;color:var(--dim)">Loading…</div>';
+  wrap.innerHTML = '<div style="font-size:.8rem;color:var(--dim)">Loading…</div>';
   return fetch('/api/session/list', {signal:AbortSignal.timeout(15000)})
     .then(async r => {
       const body = await r.json();
@@ -1558,19 +1638,19 @@ function loadSessionList() {
       if(request!==_sessionListRequest)return;
       if(!Array.isArray(list)||list.some(run=>!Number.isSafeInteger(run)||run<0))throw new Error('Invalid session list');
       if (list.length === 0) {
-        wrap.innerHTML = '<div style="font-size:.78rem;color:var(--dim)">No session files found</div>';
+        wrap.innerHTML = '<div style="font-size:.8rem;color:var(--dim)">No session files found</div>';
         return;
       }
       wrap.innerHTML = list.map(run => `
         <div style="display:flex;align-items:center;gap:.6rem;padding:.3rem .5rem;background:var(--surface-2);border:1px solid var(--border);border-radius:5px">
-          <span style="font-size:.78rem;color:var(--text);min-width:5rem">Run #${run}</span>
-          <button onclick="downloadSession(${run})" style="font-size:.72rem;padding:.2rem .6rem" title="Download the complete CSV for run #${run}.">Download CSV</button>
-          <button onclick="previewSession(${run})" style="font-size:.72rem;padding:.2rem .6rem" title="Preview the values and trend chart for run #${run}.">Preview</button>
+          <span style="font-size:.8rem;color:var(--text);min-width:5rem">Run #${run}</span>
+          <button onclick="downloadSession(${run})" style="font-size:.8rem;padding:.2rem .6rem" title="Download the complete CSV for run #${run}.">Download CSV</button>
+          <button onclick="previewSession(${run})" style="font-size:.8rem;padding:.2rem .6rem" title="Preview the values and trend chart for run #${run}.">Show graph</button>
         </div>`).join('');
     })
     .catch(() => {
       if(request!==_sessionListRequest)return;
-      wrap.innerHTML = '<div style="font-size:.78rem;color:var(--red)">Failed to load session list. Press Refresh to retry.</div>';
+      wrap.innerHTML = '<div style="font-size:.8rem;color:var(--red)">Failed to load session list. Press Refresh to retry.</div>';
     });
 }
 
@@ -1609,7 +1689,7 @@ function previewSession(run) {
   });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('ot-ready', () => {
   const view = new URLSearchParams(location.search).get('view');
   showTab(view === 'session' || view === 'events' ? view : 'summary');
 }, { once:true });

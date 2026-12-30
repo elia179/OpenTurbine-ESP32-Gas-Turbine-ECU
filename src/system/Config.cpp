@@ -227,7 +227,7 @@ float    Config::toolPropPitchTestPct = 50.0f;
 
 uint32_t Config::wsIntervalMs       = 333;
 uint32_t Config::snapshotIntervalMs = 10000;
-uint32_t Config::controlLoopHz      = 400;
+uint32_t Config::controlLoopHz      = 300;
 bool     Config::logStandby         = false;
 
 bool     Config::starterAssistEnabled = false;
@@ -404,7 +404,7 @@ static void inhibitStartForProfileMismatch() {
     EngineData::instance().configStorageFault = false;
     strncpy(EngineData::instance().faultDescription,
         "Cannot start: hardware and settings in ecu_config.json identify different engines. "
-        "Restore one complete engine file or save Hardware to synchronize its profile ID.",
+        "Restore one complete engine file or rename the engine in System.",
         sizeof(EngineData::instance().faultDescription) - 1);
     EngineData::instance().faultDescription[
         sizeof(EngineData::instance().faultDescription) - 1] = '\0';
@@ -1525,17 +1525,21 @@ public:
     ~ConfigStorageWriteRelease() { Config::releaseStorageWrite(); }
 };
 
-void Config::requestSave() {
+static volatile bool s_saveHardware = false;
+
+void Config::requestSave(bool hardware) {
     // Called from Core 1 — sets a flag only, zero file I/O.
     // Core 0 picks this up in flushPendingSave() via WebServer::tick() once
     // the ECU reaches STANDBY/FAULT. Flash access can suspend both cores.
     s_configSaveFailures = 0;
     s_configSaveRetryAfterMs = 0;
+    if (hardware) s_saveHardware = true;
     _savePending = true;
 }
 
 void Config::discardPendingSave() {
     _savePending = false;
+    s_saveHardware = false;
     s_configSaveFailures = 0;
     s_configSaveRetryAfterMs = 0;
 }
@@ -1548,7 +1552,8 @@ bool Config::deferredSaveDue() {
 bool Config::flushPendingSave() {
     if (!deferredSaveDue()) return false;
     _savePending = false;
-    bool ok = save();
+    bool ok = save(s_saveHardware);
+    if (ok) s_saveHardware = false;
     if (!ok) {
         ++s_configSaveFailures;
         if (s_configSaveFailures < 3) {
@@ -1734,7 +1739,7 @@ bool Config::save(bool writeRuntimeHardware) {
 
 bool Config::saveStagedJsonCandidate(size_t settingsLen,
                                      bool writeRuntimeHardware) {
-    if (settingsLen == 0 || settingsLen > 32768) return false;
+    if (settingsLen == 0 || settingsLen > MAX_SETTINGS_BYTES) return false;
     return _saveSettingsJson(nullptr, settingsLen, writeRuntimeHardware);
 }
 
@@ -2049,7 +2054,7 @@ DeserializationError Config::loadStagedJsonCandidate(JsonDocument& doc) {
     // LittleFS.open() allocates VFS/shared-file state. Avoid an uncaught
     // bad_alloc/abort while a fragmented Classic heap is recovering; the
     // caller already treats NoMemory as a bounded retry condition.
-    if (ESP.getMaxAllocHeap() < 4096) return DeserializationError::NoMemory;
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 4096) return DeserializationError::NoMemory;
     if (!acquireStorageWrite()) return DeserializationError::NoMemory;
     ConfigStorageWriteRelease release;
     File staged = LittleFS.open(APPLY_PATH, "r");

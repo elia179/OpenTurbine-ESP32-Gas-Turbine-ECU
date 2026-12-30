@@ -5,6 +5,45 @@
   var bootScript = document.currentScript;
   var KEY = 'ot_theme';
   var ONBOARD = 'ot_theme_onboarded_v1';
+  // Sends STOP or an OFF command until the ECU confirms one. A request can be
+  // refused by a busy ECU or get stuck on the way, so another one follows after
+  // half a second while the first is still open. Never use this for START.
+  window.OTRepeatCommand = function(url, options) {
+    return new Promise(function(resolve, reject) {
+      var open=[], sent=0, done=false, timer, reply;
+      function settle(finish, value) {
+        if(done)return;
+        done=true;
+        clearTimeout(timer);
+        open.forEach(function(request){request.abort();});
+        finish(value);
+      }
+      function next(delay) { clearTimeout(timer); if(sent<6)timer=setTimeout(send, delay); }
+      function send() {
+        var request=new AbortController();
+        sent++;
+        open.push(request);
+        next(500);
+        // In SHUTDOWN a second STOP also ends starter cooling, so the ECU must know a repeat.
+        fetch(sent>1&&url==='/api/stop'?url+'?repeat=1':url, Object.assign({}, options, {signal:request.signal})).then(function(r) {
+          open.splice(open.indexOf(request),1);
+          // A refusal counts only when no other request can still succeed.
+          if(r.ok||!open.length)settle(resolve, r);
+          else reply=r;
+        }, function(error) {
+          open.splice(open.indexOf(request),1);
+          if(done||open.length)return;
+          if(reply)settle(resolve, reply);
+          else if(sent<6)next(250);
+          else settle(reject, error);
+        });
+      }
+      options.signal.addEventListener('abort', function() {
+        if(reply)settle(resolve, reply); else settle(reject, options.signal.reason||new Error('No answer'));
+      }, {once:true});
+      send();
+    });
+  };
   // Compare saved configuration values independently of object property order.
   window.OTConfigEqual = function equal(a,b) {
     if(a===b)return true;
@@ -31,11 +70,11 @@
   // key, display name, tag, and a few colors for the swatch previews
   var THEMES = [
     { k: 'carbon',   n: 'Carbon',        t: 'clean',     bg: '#101012', tx: '#f5f5f7', dm: '#a0a0a8', ac: '#ee7620', gr: '#33cf7a', ye: '#ffcf4d', rd: '#ff4d5f' },
-    { k: 'ember',    n: 'Ember',         t: 'warm',      bg: '#14110d', tx: '#f7f4ee', dm: '#a79f94', ac: '#ec7a22', gr: '#34d07a', ye: '#ffcf4d', rd: '#ff4d61' },
-    { k: 'slate',    n: 'Slate Teal',    t: 'cool',      bg: '#101416', tx: '#f1f5f6', dm: '#97a4a7', ac: '#2fb6b0', gr: '#38d29a', ye: '#ffce55', rd: '#ff5a6b' },
-    { k: 'midnight', n: 'Midnight',      t: 'deep blue', bg: '#0e1120', tx: '#f4f5ff', dm: '#8890c0', ac: '#00f0a0', gr: '#00f0a0', ye: '#ffc400', rd: '#ff4466' },
-    { k: 'contrast', n: 'High Contrast', t: 'bright',    bg: '#000000', tx: '#ffffff', dm: '#b8b8c0', ac: '#ff8a1e', gr: '#00e676', ye: '#ffd000', rd: '#ff3b5c' },
-    { k: 'daylight', n: 'Daylight',      t: 'light',     bg: '#f4f2ee', tx: '#1b1917', dm: '#7c766b', ac: '#c65d12', gr: '#12a150', ye: '#b47f00', rd: '#db2f43' }
+    { k: 'ember',    n: 'Ember',         t: 'warm',      bg: '#14100e', tx: '#fff6ea', dm: '#beb09f', ac: '#ffaa57', gr: '#54d992', ye: '#ffda65', rd: '#ff7477' },
+    { k: 'slate',    n: 'Slate Teal',    t: 'cool',      bg: '#0e1519', tx: '#f1f7f9', dm: '#a6bbc5', ac: '#49d5cf', gr: '#64dc92', ye: '#ffd16a', rd: '#ff7683' },
+    { k: 'midnight', n: 'Midnight',      t: 'deep blue', bg: '#0d1020', tx: '#f3f5ff', dm: '#a6b1d6', ac: '#aab5ff', gr: '#4fdfa7', ye: '#ffd46a', rd: '#ff768d' },
+    { k: 'contrast', n: 'High Contrast', t: 'bright',    bg: '#000000', tx: '#ffffff', dm: '#c6c6d0', ac: '#ff982e', gr: '#00ed7f', ye: '#ffda00', rd: '#ff6579' },
+    { k: 'daylight', n: 'Daylight',      t: 'light',     bg: '#f4f3f0', tx: '#1b1917', dm: '#615c54', ac: '#c65d12', gr: '#08773b', ye: '#896000', rd: '#bf2a3e' }
   ];
   var VALID = THEMES.map(function (t) { return t.k; });
   function meta(k) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i].k === k) return THEMES[i]; return THEMES[0]; }
@@ -47,12 +86,18 @@
   function apply(k) {
     if (VALID.indexOf(k) < 0) k = 'carbon';
     document.documentElement.setAttribute('data-theme', k);
+    var preview=document.querySelector('#appearance-section .setting-preview');
+    if(preview) preview.textContent=THEMES.find(function(t){return t.k===k;}).n;
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', meta(k).bg);
   }
   function markActive(k) {
     var all = document.querySelectorAll('[data-theme-key]');
-    for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i].getAttribute('data-theme-key') === k);
+    for (var i = 0; i < all.length; i++) {
+      var selected = all[i].getAttribute('data-theme-key') === k;
+      all[i].classList.toggle('active', selected);
+      all[i].setAttribute('aria-pressed',String(selected));
+    }
   }
   function set(k, silent) {
     if (VALID.indexOf(k) < 0) return;
@@ -147,23 +192,23 @@
 
   /* ── widget styles (kept here so style.css stays palette-only) ── */
   var css =
-    '.ot-appx-label{font-size:.66rem;text-transform:uppercase;letter-spacing:.1em;color:var(--dim);font-weight:600;margin-bottom:9px}' +
+    '.ot-appx-label{font-size:.8rem;color:var(--dim);font-weight:600;margin-bottom:9px}' +
     '.ot-appx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:9px}' +
-    '.ot-tile{padding:0;border:1px solid var(--border-light);border-radius:9px;overflow:hidden;cursor:pointer;text-align:left;display:flex;flex-direction:column;transition:transform .08s}' +
+    '.ot-tile{white-space:normal;padding:0;border:1px solid var(--border-light);border-radius:9px;overflow:hidden;cursor:pointer;text-align:left;display:flex;flex-direction:column;transition:transform .08s}' +
     '.ot-tile:hover{transform:translateY(-2px)}' +
     '.ot-tile.active{box-shadow:0 0 0 2px var(--accent);border-color:var(--accent)}' +
-    '.ot-tile-top{display:block;height:24px}' +
+    '.ot-tile-top{display:grid;place-items:center end;height:24px;padding-right:8px}.ot-tile.active .ot-tile-top:after{content:"✓";font:bold 1rem/1 var(--font-ui);color:#111}' +
     '.ot-tile-dots{display:flex;gap:4px;padding:8px 9px 0}' +
     '.ot-tile-dots i{width:12px;height:12px;border-radius:3px;display:block}' +
-    '.ot-tile-name{display:block;padding:6px 9px 9px;font-size:.73rem;font-weight:600;line-height:1.25}' +
-    '.ot-tile-tag{display:block;font-weight:400;font-size:.6rem;margin-top:1px}' +
+    '.ot-tile-name{display:block;padding:6px 9px 9px;font-size:.8rem;font-weight:600;line-height:1.25}' +
+    '.ot-tile-tag{display:block;font-weight:400;font-size:.8rem;margin-top:1px}' +
     '.ot-dashboard-accent-option{display:flex;align-items:flex-start;gap:.55rem;margin-top:1rem;padding:.75rem .8rem;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);cursor:pointer}' +
     '.ot-dashboard-accent-option input{margin:.15rem 0 0;flex:0 0 auto}' +
-    '.ot-dashboard-accent-option span{display:flex;flex-direction:column;gap:.18rem;color:var(--text);font-size:.78rem}' +
-    '.ot-dashboard-accent-option small{color:var(--dim);font-size:.7rem;line-height:1.4}' +
+    '.ot-dashboard-accent-option span{display:flex;flex-direction:column;gap:.18rem;color:var(--text);font-size:.8rem}' +
+    '.ot-dashboard-accent-option small{color:var(--dim);font-size:.8rem;line-height:1.4}' +
     '.theme-firstrun-overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:1100;padding:1rem}' +
     '.theme-firstrun-box{background:var(--surface-2);border:1px solid var(--border-light);border-radius:12px;padding:20px 22px;max-width:580px;width:100%;max-height:calc(100vh - 2rem);overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.6)}' +
-    '.tfr-kicker{font-size:.64rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-bottom:.4rem}' +
+    '.tfr-kicker{font-size:.8rem;font-weight:800;color:var(--accent);margin-bottom:.4rem}' +
     '.theme-firstrun-box h3{font-size:1.15rem;margin-bottom:.3rem}' +
     '.theme-firstrun-box p{font-size:.83rem;color:var(--text-2);margin-bottom:1rem;line-height:1.5}' +
     '.tfr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:9px;margin-bottom:1.1rem}' +
@@ -194,6 +239,9 @@
     return true;
   };
   window.OTShowSaveNotice = function (element, message) {
+    try { sessionStorage.setItem('ot_saved', Date.now()); } catch (e) {}
+    const badge = document.getElementById('cfg-state-badge');
+    if (badge && badge.dataset.state !== 'dirty') badge.dataset.state = 'saved';
     clearTimeout(element._saveNoticeTimer);
     element.textContent = message;
     element.setAttribute('data-save-notice', '');
@@ -336,13 +384,9 @@
     update();
   }
   apply(get());
-  // Classic ESP32 cannot reliably serve four cold browser requests in
-  // parallel. theme.js is the one parser-blocking bootstrap; it then loads
-  // CSS, dialogs and (where requested) the shared app strictly in sequence.
-  // Synchronous same-origin reads are intentional here: they keep the parser
-  // and preload scanner from creating parallel TCP clients on the ECU, and
-  // ensure DOMContentLoaded still means the UI code is ready.
-  function loadBootAssets() {
+  // Start one transfer at a time. Page editors wait for ot-ready so a
+  // retry cannot race their initial configuration reads on Classic.
+  async function loadBootAssets() {
     var version = (bootScript && bootScript.getAttribute('data-ot-version')) || '';
     var suffix = version ? '?v=' + encodeURIComponent(version) : '';
     // HTML documents are immutable within one installed web release, just
@@ -368,43 +412,11 @@
       new MutationObserver(function (records) {
         records.forEach(function (record) {
           Array.prototype.forEach.call(record.addedNodes, function (node) {
-            if (node.nodeType === 1) versionLocalLinks(node);
+            // Telemetry replaces text and leaf indicators frequently.
+            if (node.nodeType === 1 && node.isConnected && (node.childElementCount || node.localName === 'a')) versionLocalLinks(node);
           });
         });
       }).observe(document.documentElement, { childList: true, subtree: true });
-    }
-    function read(url) {
-      // One synchronous attempt preserves the normal single-request Classic
-      // boot path. Repeating a blocked synchronous read can starve the very
-      // connection that must serve it, so recovery below is asynchronous.
-      try {
-        var xhr = new XMLHttpRequest();
-        xhr.open('GET', url, false);
-        xhr.send(null);
-        if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText)
-          return xhr.responseText;
-      } catch (e) {}
-      return '';
-    }
-    function readAsync(url, attempts) {
-      return new Promise(function (resolve) {
-        function tryRead(left) {
-          var xhr = new XMLHttpRequest();
-          xhr.open('GET', url, true);
-          xhr.timeout = 5000;
-          xhr.onload = function () {
-            if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) resolve(xhr.responseText);
-            else retry(left);
-          };
-          xhr.onerror = xhr.ontimeout = function () { retry(left); };
-          function retry(remaining) {
-            if (remaining <= 1) return resolve('');
-            setTimeout(function () { tryRead(remaining - 1); }, 450);
-          }
-          try { xhr.send(null); } catch (e) { retry(left); }
-        }
-        tryRead(attempts);
-      });
     }
     function installCss(text) {
       if (!text) return;
@@ -429,64 +441,131 @@
       script.textContent = text;
       document.head.appendChild(script);
     }
-    var sharedCss = read('/style.css' + suffix);
-    if (sharedCss) {
-      installCss(sharedCss);
+    const read = window.OTReadAsset;
+    installCss(await read('/style.css' + suffix));
+    installScript(await read('/ui_dialog.js' + suffix), 'data-ot-dialog');
+    if (!window.OTDialog) throw Error('Dialog script unavailable');
+    if (bootScript.hasAttribute('data-ot-app')) {
+      installScript(await read('/app.js' + suffix), 'data-ot-shared-app');
+      if (!window.OTSaveConfigPatch) throw Error('Application script unavailable');
     }
-    var dialogs = read('/ui_dialog.js' + suffix);
-    if (dialogs) {
-      installScript(dialogs, 'data-ot-dialog');
+    reconcileFromDevice();
+    renderPicker(document.getElementById('appearance-picker'));
+    initializeFullscreen();
+    setupNavigation(document.querySelector('nav'));
+    var activePage = document.querySelector('nav a.active');
+    if (activePage) {
+      activePage.setAttribute('aria-current', 'page');
+      var nav = activePage.closest('nav');
+      var linkBounds = activePage.getBoundingClientRect();
+      var navBounds = nav.getBoundingClientRect();
+      if (linkBounds.right > navBounds.right) nav.scrollLeft += linkBounds.right - navBounds.right + 8;
     }
-    if (bootScript && bootScript.getAttribute('data-ot-app') === 'true') {
-      var app = read('/app.js' + suffix);
-      if (app) {
-        installScript(app, 'data-ot-shared-app');
-      }
-    }
-    function finishBoot() {
-      if (!sharedCss || !window.OTDialog ||
-          (bootScript && bootScript.getAttribute('data-ot-app') === 'true' && !window.OTSaveConfigPatch)) return false;
-      reconcileFromDevice();
-      renderPicker(document.getElementById('appearance-picker'));
-      initializeFullscreen();
-      var activePage = document.querySelector('nav a.active');
-      if (activePage) {
-        activePage.setAttribute('aria-current', 'page');
-        var nav = activePage.closest('nav');
-        var linkBounds = activePage.getBoundingClientRect();
-        var navBounds = nav.getBoundingClientRect();
-        if (linkBounds.right > navBounds.right) nav.scrollLeft += linkBounds.right - navBounds.right + 8;
-      }
-      document.documentElement.classList.add('ot-theme-ready');
-      document.documentElement.removeAttribute('data-ot-assets-retrying');
-      return true;
-    }
-    if (finishBoot()) return;
-
-    // A page change can overlap the previous flash response on Classic. Let
-    // that connection close, then fetch only the missing assets in sequence.
-    // This avoids both parallel requests and the former infinite blank reload.
-    document.documentElement.setAttribute('data-ot-assets-retrying', 'true');
-    var recovery = Promise.resolve();
-    if (!sharedCss) recovery = recovery.then(function () {
-      return readAsync('/style.css' + suffix, 5).then(function (text) { sharedCss = text; installCss(text); });
-    });
-    if (!dialogs) recovery = recovery.then(function () {
-      return readAsync('/ui_dialog.js' + suffix, 5).then(function (text) { dialogs = text; installScript(text, 'data-ot-dialog'); });
-    });
-    if (bootScript && bootScript.getAttribute('data-ot-app') === 'true' && !app) recovery = recovery.then(function () {
-      return readAsync('/app.js' + suffix, 5).then(function (text) { app = text; installScript(text, 'data-ot-shared-app'); });
-    });
-    recovery.then(function () {
-      if (finishBoot()) return;
-      document.documentElement.classList.add('ot-theme-ready');
-      document.documentElement.setAttribute('data-ot-assets-failed', 'true');
-      var notice = document.createElement('div');
-      notice.setAttribute('style', 'position:fixed;z-index:99999;left:12px;right:12px;top:12px;padding:14px 16px;background:#311;color:#fff;border:1px solid #f66;border-radius:8px;font:16px sans-serif');
-      notice.innerHTML = 'Web interface files could not be loaded. The ECU is still running. <button style="margin-left:12px;padding:6px 10px" onclick="location.reload()">Reload interface</button>';
-      document.body.insertBefore(notice, document.body.firstChild);
-    });
+    document.documentElement.classList.add('ot-theme-ready');
+    document.body.inert = false;
+    document.dispatchEvent(new Event('ot-ready'));
   }
+  // Five destinations. Setup holds the pages used to describe the engine, in
+  // the order they are normally completed. The original links are moved, never
+  // copied, so navigation guards and the current-page state keep working.
+  function setupNavigation(nav) {
+    if (!nav || nav.classList.contains('ot-nav')) return;
+    var paths={Dashboard:'M4 4h7v9H4zM15 4h5v5h-5zM15 13h5v7h-5zM4 17h7v3H4z',Setup:'M4 7h16M4 17h16M8 4v6m8 4v6',Tools:'M14 5a5 5 0 0 1 6-2l-4 4 2 2 4-4a5 5 0 0 1-7 7L6 21a2 2 0 0 1-3-3l10-9z',Log:'M4 20V4m0 16h16M7 15l4-6 4 3 5-7',System:'M4 5h16v6H4zM4 14h16v6H4zM8 8h.1M8 17h.1'};
+    var main=['Dashboard','Tools','Log','System'], group=['Hardware','Calibration','Controllers','Safety','Sequence'];
+    function icon(name) {
+      var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');
+      svg.setAttribute('aria-hidden','true');
+      var path=document.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d',paths[name]);
+      svg.appendChild(path);
+      return svg;
+    }
+    function make(tag,cls) {var el=document.createElement(tag);el.className=cls;return el;}
+    var byName={};
+    Array.from(nav.querySelectorAll('a')).forEach(function(a){byName[a.textContent.trim()]=a;});
+    if (!byName.Controllers) return;
+    var safety=byName.Safety=document.createElement('a');
+    safety.href=byName.Controllers.getAttribute('href').replace('controllers.html','safety.html');
+    safety.textContent='Safety';
+    safety.title='Limits, shutdowns and lost signals';
+    if(location.pathname==='/safety.html'){
+      byName.Controllers.classList.remove('active');
+      safety.className='active';
+      document.title='OpenTurbine — Safety';
+    }
+    if (main.concat(group).some(function(n){return !byName[n];})) return;
+    main.forEach(function(n){byName[n].prepend(icon(n));});
+    var current=safety.className ? safety : nav.querySelector('a.active');
+    var title=make('span','ot-page-name'), bar=make('div','ot-links'), more=make('button','ot-more');
+    var panel=make('div',''), shade=make('div','ot-shade'), mode=make('span','ot-mode'), stop=make('button','ot-stop');
+    title.setAttribute('aria-hidden','true');
+    title.textContent=current ? current.textContent.trim() : '';
+    more.type=stop.type='button';
+    more.append(icon('Setup'),'Setup');
+    panel.id='ot-more-pages';
+    panel.setAttribute('role','group');
+    panel.setAttribute('aria-label','Setup pages');
+    group.forEach(function(n){panel.appendChild(byName[n]);});
+    main.forEach(function(n){bar.appendChild(byName[n]);});
+    byName.Dashboard.after(more);
+    nav.classList.add('ot-nav');
+    nav.prepend(title,bar);
+    nav.append(mode,stop,shade,panel);
+    document.documentElement.classList.add('ot-has-nav');
+    // Setup pages keep their siblings in view as a row. Setup in the phone's
+    // bottom bar opens the same links as a menu on every page.
+    var inSetup=panel.contains(current);
+    function show(open){
+      more.setAttribute('aria-expanded',String(open));
+      shade.hidden=!open;
+      if(inSetup)panel.classList.toggle('ot-sheet',open);else panel.hidden=!open;
+    }
+    if (inSetup) {
+      document.documentElement.classList.add('ot-in-setup');
+      more.classList.add('active');
+    }
+    more.setAttribute('aria-controls',panel.id);
+    show(false);
+    more.onclick=function(){
+      if(inSetup&&shade.hidden&&getComputedStyle(bar).position!=='fixed')scrollTo({top:0,behavior:'smooth'});
+      else show(shade.hidden);
+    };
+    shade.onclick=function(){show(false);more.focus();};
+    document.addEventListener('focusin',function(e){if(!shade.hidden&&!panel.contains(e.target)&&e.target!==more)show(false);});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!shade.hidden){show(false);more.focus();}});
+    window.addEventListener('pagehide',function(){show(false);});
+    // Every page already polls the engine state. Show it in one fixed place,
+    // with STOP beside it whenever the engine is starting or running.
+    var names={STANDBY:'Standby',STARTUP:'Starting',RUNNING:'Running',SHUTDOWN:'Stopping',FAULT:'Fault'};
+    var stopInView=false, active=false;
+    function drawStop(){stop.hidden=!active||stopInView;mode.hidden=stopInView;}
+    window.OTShowMode=function(value){
+      if(!names[value])return;
+      if(mode.dataset.mode!==value){
+        mode.dataset.mode=value;
+        mode.textContent=names[value];
+        stop.disabled=false;
+      }
+      active=value==='STARTUP'||value==='RUNNING';
+      drawStop();
+    };
+    stop.textContent='Stop';
+    stop.setAttribute('aria-label','Stop engine');
+    stop.onclick=function(){
+      stop.disabled=true;
+      window.OTRepeatCommand('/api/stop',{method:'POST',signal:AbortSignal.timeout(2500)}).then(function(r){return r.ok?r.json():null;}).then(function(d){
+        if(!d||d.ok!==true)throw Error();
+      }).catch(function(){
+        stop.disabled=false;
+        window.alert('STOP unconfirmed. Check the ECU state or use physical STOP.');
+      });
+    };
+    var pageStop=document.getElementById('btn-stop');
+    if(pageStop&&window.IntersectionObserver)new IntersectionObserver(function(e){stopInView=e[e.length-1].isIntersecting;drawStop();}).observe(pageStop);
+    drawStop();
+  }
+
   // Shared short-viewport controls: all persistent save bars use one policy.
   function initializeScrollControls() {
     if (window.OTScrollControls) return;
@@ -562,7 +641,7 @@
     window.addEventListener('resize',function(){reveal();last=window.scrollY;update();},{passive:true});
     window.addEventListener('hashchange',reveal);
     document.querySelectorAll(modalSelector).forEach(function(el){new MutationObserver(update).observe(el,{attributes:true,attributeFilter:['style','class']});});
-    if(window.ResizeObserver)new ResizeObserver(update).observe(bar);
+    if(window.ResizeObserver)new ResizeObserver(function(){requestAnimationFrame(update);}).observe(bar);
     new MutationObserver(update).observe(bar,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','disabled','data-save-notice']});
     window.OTScrollControls={reveal:reveal,refresh:function(){manualOpen=false;update();}};
     window.addEventListener('storage',function(e){if(e.key==='ot_auto_scroll_controls'){manualOpen=false;update();}});
@@ -570,5 +649,5 @@
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initializeScrollControls,{once:true});
   else initializeScrollControls();
-  loadBootAssets();
+  window.OTBoot = loadBootAssets();
 })();

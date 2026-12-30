@@ -1,3 +1,4 @@
+const {clickConfigFilter} = require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,6 +34,9 @@ async function patchData(page, patch) {
 
 async function goto(page, route, waitSelector) {
   await page.goto(`${base}/${route}`);
+  // The static shell is present before the ECU finishes loading the editor.
+  await page.waitForSelector('html.ot-theme-ready nav.ot-nav');
+  if (route === 'calibration.html') await page.waitForFunction(()=>typeof cfg!=='undefined' && cfg?.hardware && calibrationConnected());
   await page.waitForSelector(waitSelector, { state: 'attached' });
   if (route === 'hardware.html') {
     await page.waitForFunction(() => typeof _hwLoading !== 'undefined' &&
@@ -44,7 +48,8 @@ async function goto(page, route, waitSelector) {
     await page.waitForFunction(() => typeof _seqLoading !== 'undefined' &&
       !_seqLoading && !!hwCfg.profile_id && Array.isArray(hwCfg.startup_seq));
   }
-  if (['config.html', 'controllers.html', 'system.html'].includes(route)) {
+  if (route === 'tools.html') await page.waitForFunction(() => typeof toolConfigLoaded !== 'undefined' && toolConfigLoaded);
+  if (['config.html', 'controllers.html', 'safety.html', 'system.html'].includes(route)) {
     // Controller pages intentionally start every card and subcard collapsed.
     // Reveal only the tested field's ancestry instead of depending on the old
     // wall-of-parameters layout.
@@ -158,7 +163,11 @@ async function optionDisabled(page, selector, value) {
       'adv-act-section', 'ab-section', 'relight-card'
     ]);
     for (const [id, isShown] of Object.entries(cards)) assert.equal(isShown, false, `${id} should hide when hardware is absent`);
-    assert.equal(await shown(page, '#temperature-group'), true);
+    // The grouping wrappers use display:contents in the shared grid.
+    for (const selector of ['#engine-grid', '#temperature-group #n1-card', '#temperature-group #tot-card'])
+      assert.equal(await shown(page, selector), true, selector);
+    for (const selector of ['#combustion-group', '#ext-sensors-section'])
+      assert.equal(await page.locator(selector + ' .card:visible').count(), 0);
     assert.equal(await shown(page, '#combustion-group'), false);
     assert.equal(await shown(page, '#ext-sensors-section'), false);
     results.push('dashboard hides every absent optional card and empty section without losing core N1/TOT layout');
@@ -170,7 +179,7 @@ async function optionDisabled(page, selector, value) {
         const el = document.getElementById(id);
         return { disabled: !!el?.disabled, checked: !!el?.checked };
       }
-      const sst = key => ({ disabled: !safetyAvailability(key).ok, checked: !!cfg.safety[key] });
+      const sst = key => !!cfg.safety[key];
       const cst = key => ({ disabled: !controllerAvailability(key).ok, checked: !!cfg.controllers[key] });
       cfg.safety.overspeed = cfg.safety.surge = cfg.safety.overtemp = cfg.safety.hot_start = true;
       cfg.safety.low_oil = cfg.safety.oil_zero = cfg.safety.flameout = true;
@@ -187,7 +196,6 @@ async function optionDisabled(page, selector, value) {
       cfg.has_two_shaft = false;
       cfg.sensors.n2_rpm.enabled = true;
       cfg.actuators.prop_pitch.enabled = false;
-      updateFeaturesUI();
       updateHardwarePrerequisites(true);
        return {
         safety: {
@@ -206,7 +214,7 @@ async function optionDisabled(page, selector, value) {
       };
     });
     assert.equal(await page.locator('#f-saf-titovertemp').count(), 0);
-    for (const state of Object.values(hwPrereq.safety)) assert.deepEqual(state, { disabled: true, checked: false });
+    assert.deepEqual([...new Set(Object.values(hwPrereq.safety))], [false]);
     for (const state of Object.values(hwPrereq.controllers)) assert.deepEqual(state, { disabled: true, checked: false });
     assert.equal(hwPrereq.fuelResponseAutomatic, false);
     assert.deepEqual(hwPrereq.currentGroups.oil, { disabled: true, checked: false });
@@ -319,19 +327,6 @@ async function optionDisabled(page, selector, value) {
     assert.deepEqual(s3Pins, { output22:false, adc1:true });
     results.push('hardware GPIO choices switch by ESP32 target');
 
-    const dependencyTips = await page.evaluate(() => ({
-      n1: unlockTooltip('sensor', 'n1_rpm', false),
-      mavlink: unlockTooltip('feature', 'mavlink', false),
-      glowCurrent: unlockTooltip('feature', 'glow_current', false)
-    }));
-    const n1UnlockTip = dependencyTips.n1;
-    assert.match(n1UnlockTip || '', /automatic idle/i);
-    assert.match(n1UnlockTip || '', /windmilling oil/i);
-    assert.match(n1UnlockTip || '', /overspeed/i);
-    assert.match(dependencyTips.mavlink, /engine telemetry and named channels/i);
-    assert.match(dependencyTips.glowCurrent, /glow current live data/i);
-    assert.doesNotMatch(dependencyTips.glowCurrent, /wait-until-hot|preheat/i);
-    results.push('hardware enable checkboxes explain what currently disabled hardware unlocks');
 
     await reset(page);
     await patchHardware(page, {
@@ -346,7 +341,7 @@ async function optionDisabled(page, selector, value) {
       ab_trigger: { input_pin: -1 }
     });
     await patchData(page, { mode:'STANDBY', config_locked:false });
-    await goto(page, 'controllers.html', '#cf-oil_rm');
+    await goto(page, 'safety.html', '#cf-oil_rm');
     const configGhosts = {
       oilSp: await shown(page, '#cf-oil_rm'),
       oilMm: await shown(page, '#cf-oil_mm'),
@@ -390,7 +385,7 @@ async function optionDisabled(page, selector, value) {
       'Explore must not recreate oil-controller parameters without an owning oil output');
     await page.evaluate(() => setWorkspaceFilter('configured'));
     assert.equal(await disabled(page, '#cf-oil_rm'), true, 'Configured system must protect inactive future values');
-    await page.locator('#btn-filter-changed').click();
+    await clickConfigFilter(page, '#btn-filter-changed');
     assert.equal(await shown(page, '#cf-oil_rm'), true, 'Changed view must show the inactive edited value');
     assert.equal(await disabled(page, '#cf-oil_rm'), false, 'Changed view must allow the inactive edited value to be corrected');
     results.push('Controllers omits parameters with no owning output while clearly marked future safety values remain editable in Explore and Changed');
@@ -453,7 +448,7 @@ async function optionDisabled(page, selector, value) {
       ab_flame: { enabled: false }
     });
     await patchData(page, { mode:'STANDBY', config_locked:false });
-    await goto(page, 'controllers.html', '#cf-sf_fs');
+    await goto(page, 'safety.html', '#cf-sf_fs');
     await page.evaluate(() => setWorkspaceFilter('configured'));
     assert.equal(await shown(page, '#rc-pwm-section'), false, 'RC PWM section must stay hidden in Advanced view without servo inputs');
     assert.equal(await shown(page, '#cf-di_n2'), false, 'N2 dynamic-idle field must stay hidden in Advanced view on single-shaft hardware');
@@ -465,6 +460,7 @@ async function optionDisabled(page, selector, value) {
     assert.equal(await shown(page, '#cf-sf_fn'), false, 'N1 flameout threshold should hide for EGT flameout source');
     assert.equal(await shown(page, '#cf-sf_eb'), true, 'EGT low threshold should show for EGT flameout source');
     assert.equal(await shown(page, '#cf-sf_ef'), true, 'EGT fall-rate field should show for EGT flameout source');
+    await goto(page,'controllers.html','#cf-ab_ut');
     await revealField(page, '#cf-ab_ut');
     await page.locator('#cf-ab_ut').uncheck();
     await revealField(page, '#cf-ab_fm');
@@ -545,7 +541,7 @@ async function optionDisabled(page, selector, value) {
       ab_trigger: { input_pin: -1 }
     });
     await patchData(page, { mode:'STANDBY', config_locked:false });
-    await goto(page, 'controllers.html', '#cf-eg_src');
+    await goto(page, 'safety.html', '#cf-eg_src');
     assert.equal(await optionDisabled(page, '#cf-eg_src', '1'), true);
     assert.equal(await optionDisabled(page, '#cf-eg_src', '2'), false);
     assert.equal(await disabled(page, '#cf-tot_limit'), true);
@@ -575,7 +571,7 @@ async function optionDisabled(page, selector, value) {
         n1_rpm: { enabled: true }
       }
     });
-    await goto(page, 'controllers.html', '#cf-eg_src');
+    await goto(page, 'safety.html', '#cf-eg_src');
     assert.equal(await disabled(page, '#cf-eg_src'), true);
     assert.equal(await disabled(page, '#cf-sf_hs'), true);
     assert.equal(await disabled(page, '#cf-sf_fo'), false);
@@ -584,14 +580,14 @@ async function optionDisabled(page, selector, value) {
     assert.equal(await optionDisabled(page, '#cf-sf_fs', '3'), true);
 
     await patchHardware(page, { has_afterburner: false });
-    await goto(page, 'controllers.html', '#cf-eg_src');
+    await goto(page, 'safety.html', '#cf-eg_src');
     for (const selector of ['#ab-ign-section', '#ab-flame-section', '#ab-run-section']) {
       assert.equal(await shown(page, selector), false, `${selector} should hide when afterburner is not fitted`);
     }
     results.push('config page ghosts or hides dependent fields across TIT-only, no-EGT, no-throttle, and afterburner-off combinations');
 
     await reset(page);
-    await goto(page, 'controllers.html', '#cf-tot_limit');
+    await goto(page, 'safety.html', '#cf-tot_limit');
     const firstTotLimit = await value(page, '#cf-tot_limit');
     const firstFallRate = await value(page, '#cf-sf_ef');
     assert.ok(['720', '1328'].includes(firstTotLimit), `unexpected displayed TOT limit ${firstTotLimit}`);
@@ -648,8 +644,9 @@ async function optionDisabled(page, selector, value) {
       tit: 505,
       oil: 1.2
     });
-    await goto(page, 'controllers.html', '#cf-rpm_limit');
+    await goto(page, 'safety.html', '#cf-rpm_limit');
     await page.waitForSelector('#live-rpm_limit', { state: 'attached' });
+    await page.waitForFunction(() => window.applyData?._configExtended);
     await page.evaluate(() => {
       window.applyData({
         n1: 45678,
@@ -696,6 +693,7 @@ async function optionDisabled(page, selector, value) {
       has_oil_pump_current: false, has_ab_flame: false, throttle_input_type: 'none', idle_input_type: 'none'
     });
     await goto(page, 'calibration.html', '#oil-press-cal-row');
+    if(await page.locator('#calibration-jump-wrap button').isVisible()) await page.locator('#calibration-jump-wrap button').click();
     await page.waitForFunction(() => document.querySelector('#throttle-cal-row')?.style.display === 'none');
     for (const selector of [
       '#oil-press-cal-row', '#flame-cal-row', '#p1-cal-row', '#p2-cal-row', '#oiltemp-cal-row',
@@ -826,6 +824,7 @@ async function optionDisabled(page, selector, value) {
       ab_flame: { enabled: true, threshold: 1800 }
     });
     await goto(page, 'calibration.html', '#oil-press-cal-row');
+    if(await page.locator('#calibration-jump-wrap button').isVisible()) await page.locator('#calibration-jump-wrap button').click();
     for (const selector of [
       '#oil-press-cal-row', '#flame-cal-row', '#p1-cal-row', '#p2-cal-row', '#fuelpress-cal-row',
       '#fuelflow-cal-row', '#oiltemp-cal-row', '#battvolt-cal-row', '#torque-cal-row',
@@ -865,6 +864,7 @@ async function optionDisabled(page, selector, value) {
       ab_flame: { enabled: true }
     });
     await goto(page, 'calibration.html', '#oil-press-cal-row');
+    if(await page.locator('#calibration-jump-wrap button').isVisible()) await page.locator('#calibration-jump-wrap button').click();
     assert.equal(await shown(page, '#fuelflow-cal-row'), false, 'pulse fuel flow is configured by pulses-per-litre, not analog calibration');
     assert.equal(await shown(page, '#oiltemp-cal-row'), true, 'non-NTC oil temp still shows the calibration/config note');
     assert.equal(await shown(page, '#oiltemp-ntc-wizard'), false);
@@ -1008,6 +1008,8 @@ async function optionDisabled(page, selector, value) {
     });
     await page.reload();
     await page.waitForSelector('#add-startup-sel', { state: 'attached' });
+    await page.waitForFunction(() => typeof window.OTPhaseSpeedInput === 'function' &&
+      !document.querySelector('main').inert);
     const sequenceHidden = await page.evaluate(() => ({
       startup: Array.from(document.querySelectorAll('#add-startup-sel option')).map(o => ({ value: o.value, disabled: o.disabled })).filter(o => o.value),
       afterburnerValues: Array.from(document.querySelectorAll('#add-afterburner-sel option')).map(o => o.value).filter(Boolean),

@@ -20,7 +20,14 @@ class JsonWorkspaceAllocator final : public ArduinoJson::Allocator {
         const auto begin = reinterpret_cast<uintptr_t>(workspace_);
         return address >= begin && address - begin < capacity_;
     }
+    size_t offsetOf(const Header* header) const {
+        return reinterpret_cast<uintptr_t>(header) - reinterpret_cast<uintptr_t>(workspace_);
+    }
+    bool isLast(const Header* header) const {
+        return offsetOf(header) + sizeof(Header) + header->size == used_;
+    }
 public:
+    size_t used() const { return used_; }
     JsonWorkspaceAllocator(void* workspace, size_t capacity,
                            bool (*allowFallback)(size_t) = nullptr)
         : workspace_(static_cast<uint8_t*>(workspace)), capacity_(workspace ? capacity : 0),
@@ -43,13 +50,24 @@ public:
         return header + 1;
     }
     void deallocate(void* pointer) override {
-        if (pointer && !inWorkspace(static_cast<Header*>(pointer) - 1))
-            std::free(static_cast<Header*>(pointer) - 1);
+        if (!pointer) return;
+        Header* header = static_cast<Header*>(pointer) - 1;
+        if (!inWorkspace(header)) std::free(header);
+        else if (isLast(header)) used_ = offsetOf(header);
     }
     void* reallocate(void* pointer, size_t size) override {
         if (!pointer) return allocate(size);
         if (!size) { deallocate(pointer); return nullptr; }
         const size_t previous = (static_cast<Header*>(pointer) - 1)->size;
+        Header* header = static_cast<Header*>(pointer) - 1;
+        // ArduinoJson reads every string into an oversized block and then
+        // shrinks it. Return that tail, or strings waste half the workspace.
+        if (inWorkspace(header) && isLast(header) &&
+            size <= capacity_ - offsetOf(header) - sizeof(Header)) {
+            header->size = size;
+            used_ = offsetOf(header) + sizeof(Header) + size;
+            return pointer;
+        }
         if (size <= previous) return pointer;
         void* replacement = allocate(size);
         if (!replacement) return nullptr;

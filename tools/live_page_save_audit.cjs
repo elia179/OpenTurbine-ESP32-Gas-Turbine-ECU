@@ -157,6 +157,7 @@ async function restoreDescription(value) {
     await page.locator('#system-engine-description').dispatchEvent('change');
     assert.equal(await page.evaluate(()=>_cfgDirty),true);
     // Cancel before navigation tears down telemetry or pending page fetches.
+    if (await page.locator('.ot-more').isVisible()) await page.locator('.ot-more').click();
     await page.locator('nav a[href^="/controllers.html"]').click();
     await page.waitForSelector('#ot-app-dialog.show');
     assert.match(await page.locator('#ot-app-dialog').innerText(),/unsaved changes/i);

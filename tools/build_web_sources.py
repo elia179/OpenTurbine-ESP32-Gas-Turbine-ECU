@@ -146,7 +146,21 @@ def assemble(output_name: str, shell_name: str, script_names: tuple[str, ...]) -
         print(f"  assembled {output_name}")
 
 
+def update_bootstrap() -> None:
+    boot = (PAGES / "boot.js").read_text(encoding="utf-8").strip()
+    loading = (PAGES / "boot.css").read_text(encoding="utf-8").strip()
+    for page in [*PAGES.glob("*.shell.html"), *(SRC / (name + ".html") for name in ("index", "calibration", "tools", "log"))]:
+        source = page.read_text(encoding="utf-8")
+        app = "" if page.name in ("hardware.shell.html", "sequence.shell.html") else "s.setAttribute('data-ot-app','true');"
+        start, end = "/* OT_BOOT */", "/* OT_END */"
+        updated = source[:source.index(start) + len(start)] + "\n" + boot.replace("/* APP */", app).replace("    \n", "\n") + "\n" + source[source.index(end):]
+        updated = re.sub(r"<style data-ot-loading>.*?</style>", "<style data-ot-loading>\n" + loading + "\n</style>", updated, count=1, flags=re.S)
+        if updated != source:
+            page.write_text(updated, encoding="utf-8", newline="\n")
+
+
 def main() -> None:
+    update_bootstrap()
     for output_name, (shell_name, scripts) in PAGE_MANIFEST.items():
         assemble(output_name, shell_name, scripts)
 

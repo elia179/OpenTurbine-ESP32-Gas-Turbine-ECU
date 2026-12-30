@@ -79,10 +79,10 @@ const { chromium } = require('playwright');
       }));
       assert.equal(cards[0].editableFields,0);
       assert.equal(cards[1].editableFields,0);
-      assert.match(cards[0].summary,/ms overall deadline/);
-      assert.match(cards[1].summary,/Hold .* ms/);
+      assert.equal(cards[0].summary,'Until lit, within 4 s');
+      assert.match(cards[1].summary,/^Hold [\d.]+ s/);
       assert.deepEqual(cards[0].links,['/controllers.html#ab-flame-section']);
-      assert.deepEqual(cards[1].links,['/controllers.html#cf-ab_sms','/controllers.html#cf-ab_smt']);
+      assert.deepEqual(cards[1].links,['/controllers.html#cf-ab_sms','/safety.html#cf-ab_smt']);
     }
     const firmware = fs.readFileSync(path.join(__dirname, '../src/main.cpp'), 'utf8');
     const blocks = [...new Set([...firmware.matchAll(/addIssue\("([^"]+)"/g)].map(match => match[1]))];
@@ -92,6 +92,14 @@ const { chromium } = require('playwright');
       // A poll already in flight can otherwise erase the injected warnings.
       const assertTelemetryIdle = await window.OTWaitForPageTelemetryIdle(10000);
       if (!assertTelemetryIdle) throw new Error('Sequence telemetry did not become idle');
+      const card=document.querySelector('.block-card');
+      const issue={block:card.dataset.block,msg:'Review input',error:true};
+      _applySeqValidation({seq_issues:[issue]});
+      if(card.dataset.issue!=='error')throw Error('Missing local error');
+      _applySeqValidation({seq_issues:[{...issue,error:false}]});
+      if(card.dataset.issue!=='warn')throw Error('Missing local warning');
+      _applySeqValidation({seq_issues:[]});
+      if(document.querySelector('.block-card[data-issue]'))throw Error('Stale warning');
       window.warningFixture = {seq_has_errors:true, seq_issues:[
         {block:'P2 Hard Trip', msg:'P2 hard trip is configured without a P2 sensor', error:true},
         {block:'Oil Safety', msg:'No oil pressure sensor is configured', error:true},
@@ -107,7 +115,9 @@ const { chromium } = require('playwright');
     const notes = page.locator('#seq-validation-banner details');
     const timed = notes.getByRole('link');
     assert.equal(await notes.evaluate(el=>el.open),false);
+    if (!liveBase) assert.match(await notes.locator('summary').innerText(),/1 new/);
     await notes.locator('summary').click();
+    await page.waitForFunction(()=>document.querySelector('#seq-validation-banner summary')?.textContent==='Setup notes');
     assert.match(await timed.getAttribute('href'),/#step-startup-TimedDelay$/);
     await timed.focus();
     await page.evaluate(()=>_applySeqValidation(structuredClone(warningFixture)));
@@ -123,7 +133,7 @@ const { chromium } = require('playwright');
     }
     await notes.locator('summary').click();
     const trip = warnings.first();
-    assert.match(await trip.getAttribute('href'), /^\/controllers\.html(?:\?v=\w+)?#cf-sf_p2t$/);
+    assert.match(await trip.getAttribute('href'), /^\/safety\.html(?:\?v=\w+)?#cf-sf_p2t$/);
     assert.match(await trip.textContent(), /switch off Fault shutdown/);
     assert.doesNotMatch(await trip.textContent(), /limit to 0/);
     assert.equal(await page.locator('#seq-validation-banner img, #seq-validation-banner script').count(), 0);
@@ -142,7 +152,7 @@ const { chromium } = require('playwright');
     await page.evaluate(() => clearSequenceDirty());
     await trip.focus();
     await page.keyboard.press('Enter');
-    await page.waitForURL('**/controllers.html*#cf-sf_p2t');
+    await page.waitForURL('**/safety.html*#cf-sf_p2t');
     await page.waitForFunction(() => document.querySelector('#cf-sf_p2t')?.closest('.cfg-field')?.classList.contains('deep-link-target'));
     assert.equal(await page.locator('#cf-sf_p2t').isVisible(), true);
     assert.equal(await page.locator('[data-protection="p2"]').getAttribute('open'), '');
@@ -162,7 +172,7 @@ const { chromium } = require('playwright');
           console.log('Live profile has no afterburner field; its destination is covered by the full-profile mock audit.');
           continue;
         }
-        if (pathname === '/controllers.html' && target.id==='oil-pressure-protection') {
+        if (pathname === '/safety.html' && target.id==='oil-pressure-protection') {
           await page.evaluate(hash=>{location.hash=hash;},target.id);
           await page.waitForFunction(()=>document.querySelector('.deep-link-target'));
           continue;
@@ -184,7 +194,7 @@ const { chromium } = require('playwright');
     }
     await page.goto(base + `/system.html?v=${webRevision}#system-backup-restore`);
     await page.locator('#cfg-backup-btn').waitFor({state:'visible'});
-    await page.goto(base + `/controllers.html?v=${webRevision}`);
+    await page.goto(base + `/safety.html?v=${webRevision}`);
     // Controls can exist before the asynchronous config/hardware load finishes.
     // Wait for its completion event so loading cannot overwrite this fixture.
     await page.waitForFunction(() => window.__warningAuditConfigReady === true);
@@ -208,6 +218,20 @@ const { chromium } = require('playwright');
       assert.equal(retained.dirty, true);
       assert.equal(retained.value, pullbackLimit);
     }
+    // The other gradual fuel reductions must also act before their shutdown.
+    const late = await page.evaluate(() => {
+      const before = {hw:hwCfg, cfg};
+      const throttle = {pullback_egt:true, pullback_egt_soft_c:700, pullback_egt_hard_c:750,
+        pullback_p1:true, pullback_p1_soft_bar:4, pullback_p1_hard_bar:6, pullback_torque:true, pullback_torque_soft_nm:30, pullback_torque_hard_nm:50};
+      const safety = {egt_source:1, p1_trip_enabled:true, p1_trip_bar:5, torque_trip_enabled:false, torque_trip_nm:20};
+      hwCfg = {...hwCfg, safety:{...hwCfg.safety, overtemp:true}, channel_registry:{outputs:[], inputs:['tot','p1_pressure','torque']
+        .map((purpose, i) => ({id:purpose, name:purpose, purpose, role:purpose, driver:1, pin:32 + i, installed:true}))}};
+      const keys = tot_limit => lateFuelReductionWarnings({engine:{tot_limit}, throttle, safety}).map(w => w.key);
+      const result = {equal:keys(750), late:keys(740), links:OTValidationLinks(lateFuelReductionWarnings({engine:{tot_limit:740}, throttle, safety}).map(w => w.msg)).map(l => l.target)};
+      hwCfg = before.hw;
+      return result;
+    });
+    assert.deepEqual(late, {equal:['warn-p1-pullback-trip'], late:['warn-egt-pullback-trip','warn-p1-pullback-trip'], links:['#cf-pb_egte','#cf-pb_p1e']});
     await page.locator('[data-protection="n1"]').evaluate(card => { card.open = false; });
     const inline = page.locator('[data-warnkey="warn-n1-pullback-trip"]');
     await inline.click();
@@ -232,6 +256,7 @@ const { chromium } = require('playwright');
       cfg.controls.start_pin = cfg.controls.stop_pin; checkPinConflicts();
     });
     const conflict = page.locator('#pin-conflict-banner a[data-ot-warning-link]').first();
+    if (!await conflict.isVisible()) await page.locator('#pin-conflict-banner summary').click();
     await conflict.click();
     await page.waitForFunction(() => location.hash === '#hardware-inputs-panel');
     await page.goto(base + `/index.html?v=${webRevision}`);

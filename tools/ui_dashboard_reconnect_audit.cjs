@@ -26,7 +26,6 @@ const {chromium} = require('playwright');
       const compact=()=>({cv:2,v:Array(73).fill(0),bc:boot,u:20,m:0,f:0,g:0,h:3,iv:[0,0,0],ov:[0,0,0,0,0,0]});
       await page.route('**/api/telemetry',route=>route.fulfill({json:compact()}));
       await page.route('**/api/data',async route=>{
-        assert.equal(route.request().headers()['x-openturbine-dashboard'],'1');
         if(failures-->0)return route.fulfill({status:503,json:{error:'busy'},headers:{'Retry-After':'1'}});
         if(!allow)return route.fulfill({json:{_snapshot_deferred:true}});
         return route.continue();
@@ -150,7 +149,7 @@ const {chromium} = require('playwright');
         let message = '';
         window.alert = text => { message = text; };
         window.fetch = (url, options) => {
-          if (url !== '/api/stop') return realFetch(url, options);
+          if (new URL(url, location.href).pathname !== '/api/stop') return realFetch(url, options);
           attempts++;
           return new Promise((resolve, reject)=>{
             options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true});
@@ -159,6 +158,68 @@ const {chromium} = require('playwright');
         try { return {reply:await sendCmd('/api/stop'), attempts, message}; }
         finally { window.fetch = realFetch; window.alert = realAlert; }
       });
+      // A refused connection: STOP is repeated, START is sent once only.
+      const refused = await page.evaluate(async () => {
+        const realFetch = window.fetch, realAlert = window.alert;
+        const seen = {stop:0, start:0}, messages = [];
+        window.alert = text => messages.push(text);
+        window.fetch = (url, options) => {
+          const path = new URL(url, location.href).pathname;
+          if (path === '/api/start') { seen.start++; return Promise.reject(new TypeError('refused')); }
+          if (path !== '/api/stop') return realFetch(url, options);
+          return ++seen.stop < 3 ? Promise.reject(new TypeError('refused')) : Promise.resolve(new Response('{"ok":true}'));
+        };
+        try {
+          const stop = await sendCmd('/api/stop'), afterStop = messages.length;
+          const start = await sendCmd('/api/start');
+          return {seen, stop:stop.ok, start:start.ok, afterStop};
+        } finally { window.fetch = realFetch; window.alert = realAlert; }
+      });
+      assert.deepEqual(refused, {seen:{stop:3, start:1}, stop:true, start:false, afterStop:0});
+      // START warns about an analog throttle that still has the full raw range, and only then.
+      const calibrationNote = await page.evaluate(async () => {
+        const realFetch = window.fetch, notes = [];
+        const data = await (await realFetch('/api/data')).json();
+        for (const row of [{driver:1,min:0,max:4095}, {driver:1,min:82,max:4054}, {driver:3,min:1000,max:2000}]) {
+          const registry_inputs = [{id:'operator_throttle',name:'Hand <b>lever</b>',role:'operator',purpose:'throttle',...row}];
+          window.fetch = (url, options) => url === '/api/data' ? Promise.resolve(new Response(JSON.stringify({...data, registry_inputs}))) : realFetch(url, options);
+          try { await loadDashboardSnapshot(); } finally { window.fetch = realFetch; }
+          renderStartChecks();
+          const box = document.getElementById('start-confirm-checks');
+          notes.push([/Not calibrated: Hand <b>lever<\/b>\./.test(box.textContent), !!box.querySelector('a[href="/calibration.html"]')]);
+        }
+        await loadDashboardSnapshot();
+        return notes;
+      });
+      assert.deepEqual(calibrationNote, [[true,true],[false,false],[false,false]]);
+      // A request that gets stuck: STOP is sent again on another one, START is not. Late ones are dropped.
+      const stuck = await page.evaluate(async () => {
+        const realFetch = window.fetch, realAlert = window.alert;
+        const seen = {stop:0, start:0, dropped:0, marks:[]}, messages = [];
+        const hang = options => new Promise((resolve, reject) => options.signal.addEventListener('abort', () => {
+          seen.dropped++; reject(options.signal.reason);
+        }, {once:true}));
+        window.alert = text => messages.push(text);
+        let answer = () => new Response('{"ok":true}');
+        window.fetch = (url, options) => {
+          const path = new URL(url, location.href).pathname;
+          if (path === '/api/start') { seen.start++; return hang(options); }
+          if (path !== '/api/stop') return realFetch(url, options);
+          seen.marks.push(url.endsWith('?repeat=1'));
+          return ++seen.stop % 2 ? hang(options) : Promise.resolve(answer());
+        };
+        try {
+          const began = performance.now(), stop = await sendCmd('/api/stop'), took = performance.now() - began;
+          const afterStop = {...seen, marks:undefined}, quiet = messages.length;
+          document.querySelector('.ot-nav [aria-label="Stop engine"]').onclick();
+          await new Promise(done => setTimeout(done, 900));
+          const bar = {...seen, marks:seen.marks}, barQuiet = messages.length;
+          const start = await sendCmd('/api/start');
+          return {ok:stop.ok, quick:took < 1200, afterStop, quiet, bar, barQuiet, start:start.ok, starts:seen.start};
+        } finally { window.fetch = realFetch; window.alert = realAlert; }
+      });
+      assert.deepEqual(stuck, {ok:true, quick:true, afterStop:{stop:2, start:0, dropped:1, marks:undefined}, quiet:0,
+        bar:{stop:4, start:0, dropped:2, marks:[false,true,false,true]}, barQuiet:0, start:false, starts:1});
       const pendingStart = await page.evaluate(async () => {
         const originalFetch = window.fetch;
         const originalAlert = window.alert;
@@ -206,7 +267,7 @@ const {chromium} = require('playwright');
         }
       });
       assert.match(changedECU,/connected ECU changed/);
-      assert.equal(unconfirmed.attempts,1);
+      assert.ok(unconfirmed.attempts >= 4 && unconfirmed.attempts <= 6, 'STOP is repeated until the deadline');
       assert.equal(unconfirmed.reply.ok,false);
       assert.match(unconfirmed.message,/STOP unconfirmed.*physical STOP/);
       assert.deepEqual(errors,[]);

@@ -41,7 +41,7 @@
 #include "esp_timer.h"     // synchronized dual-pickup phase stimulus (tester only)
 #include "driver/gpio.h"
 
-static const char* OTBENCH_VER = "0.15";
+static const char* OTBENCH_VER = "0.17";
 
 // ── Signal kinds ─────────────────────────────────────────────
 enum Kind {
@@ -373,6 +373,15 @@ static inline void ledcSetDuty(int chan, uint32_t duty) {
     ledc_update_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)chan);
 }
 
+// Every classic LEDC timer stays on the 80 MHz APB clock. LEDC_AUTO_CLK moves a
+// timer to the 1 MHz REF_TICK below about 61 Hz, and changing the clock of a
+// stopped timer hung the tester ("Interrupt wdt timeout on CPU1").
+#if defined(OTBENCH_S3)
+static const ledc_clk_cfg_t FREQ_CLK = LEDC_AUTO_CLK;
+#else
+static const ledc_clk_cfg_t FREQ_CLK = LEDC_USE_APB_CLK;
+#endif
+
 // A fixed 10-bit LEDC timer cannot divide the classic ESP32 clock far enough
 // for low-RPM simulation: a requested 33 Hz signal was quantised to about
 // 150 Hz.  Keep high frequencies available, but use a finer timer resolution
@@ -395,16 +404,29 @@ static bool ledcConfigureFrequencyTimer(int chan, float hz) {
     // simulated spool ramp inserts brief zero/high-frequency artifacts that
     // are not present in a real magnetic pickup. If the resolution band has
     // not changed, update only the divider and leave the channel running.
+#if defined(OTBENCH_S3)
     if (sigFreqResolution[chan] == resolution &&
         ledc_set_freq(LEDC_LOW_SPEED_MODE, (ledc_timer_t)chan,
                       (uint32_t)(hz + 0.5f)) > 0)
         return true;
+#else
+    // ledc_set_freq() always selects the clock automatically, so write the
+    // divider (10.8 fixed point) for the APB clock directly.
+    if (sigFreqResolution[chan] == resolution) {
+        const uint32_t divider = (uint32_t)(80000000.0 * 256.0 /
+            ((double)hz * (double)(1UL << resolution)) + 0.5);
+        if (divider >= 256 && divider < (1UL << 18) &&
+            ledc_timer_set(LEDC_LOW_SPEED_MODE, (ledc_timer_t)chan, divider,
+                           resolution, LEDC_APB_CLK) == ESP_OK)
+            return true;
+    }
+#endif
     ledc_timer_config_t tc = {};
     tc.speed_mode      = LEDC_LOW_SPEED_MODE;
     tc.duty_resolution = resolution;
     tc.timer_num       = (ledc_timer_t)chan;
     tc.freq_hz         = (uint32_t)(hz + 0.5f);
-    tc.clk_cfg         = LEDC_AUTO_CLK;
+    tc.clk_cfg         = FREQ_CLK;
     if (ledc_timer_config(&tc) != ESP_OK) return false;
     sigFreqResolution[chan] = resolution;
     return true;
@@ -783,7 +805,10 @@ static bool applyOutput(const Signal& s, const char* valStr, String& err) {
             // larger divider than a fixed 10-bit LEDC timer permits.
             int ch = sigLedcChan[sigIndex(s)];
             float hz = atof(valStr);
-            if (hz < 1.0f) {
+            // A period near the 300 ms interrupt watchdog hangs the tester while
+            // the LEDC driver waits for it to finish. Treat anything slower
+            // than 4 Hz (240 rpm at one pulse) as standstill.
+            if (hz < 4.0f) {
                 ledc_stop(LEDC_LOW_SPEED_MODE, (ledc_channel_t)ch, 0);  // stop -> line low
                 sigLedcAttached[sigIndex(s)] = false;
             } else {

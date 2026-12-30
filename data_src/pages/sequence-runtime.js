@@ -1,8 +1,10 @@
 // ------ Compact REST polling for engine mode -------------------------------------------------------------------------------------------------------------------------------
 function updateEngineMode(mode) {
   engineMode = mode;
+  window.OTShowMode?.(mode);
   const active = (engineMode === 'STANDBY' || engineMode === 'FAULT');
   updateSequenceSaveControls();
+  document.getElementById('standby-warn').style.display = active ? 'none' : '';
   if (!active) {
     setSaveStatus(`${engineMode} — Save in STANDBY or FAULT`);
   } else {
@@ -98,8 +100,11 @@ function sequenceIssueDestination(issue) {
     if (/no .*sensor|no .*input/i.test(issue.msg || '')) return '/hardware.html#hardware-inputs-panel';
     if (/not configured in Hardware|no compatible fitted/i.test(issue.msg || '')) return '/hardware.html';
   }
-  if (issue.block==='Oil Safety') return '/controllers.html#oil-pressure-protection';
-  if (fields[issue.block]) return '/controllers.html#cf-' + fields[issue.block];
+  if (issue.block==='Oil Safety') return '/safety.html#oil-pressure-protection';
+  if (fields[issue.block]) {
+    const page = ['DynamicIdle','AutoRelight','Windmill Oil'].includes(issue.block) ? 'controllers' : 'safety';
+    return '/' + page + '.html#cf-' + fields[issue.block];
+  }
   if (['Governor','N2 Governor','N2 speed control'].includes(issue.block)) return '/controllers.html#controller-overview';
   if (issue.block === 'N2 Cluster Warning') return '/system.html#cf-cl_n2';
   if (['startup','shutdown'].includes(issue.block)) return '#tab-' + issue.block;
@@ -116,6 +121,17 @@ function sequenceIssueDestination(issue) {
   return '#step-' + tab + '-' + encodeURIComponent(issue.block);
 }
 
+const sequenceMarks=new Map();
+function markSequenceCard(card){
+  const issue=sequenceMarks.get(card.dataset.block);
+  if(issue){
+    card.dataset.issue=issue.error?'error':'warn';
+    card.setAttribute('aria-description',issue.msg);
+  }else if(card.dataset.issue){
+    delete card.dataset.issue;
+    card.removeAttribute('aria-description');
+  }
+}
 function _applySeqValidation(d) {
   const issues = [...new Map((d.seq_issues || []).map(issue =>
     [JSON.stringify([issue.block, issue.msg, !!issue.error]), issue])).values()];
@@ -131,7 +147,8 @@ function _applySeqValidation(d) {
       source: condition?.source || condition?.sensor
     };
   });
-  const state = JSON.stringify([blocked, issues, routes, customDetails]);
+  const ecu = window.OTConnectedEcuId?.();
+  const state = JSON.stringify([blocked, issues, routes, customDetails, ecu]);
   if (banner.dataset.state === state) return;
   banner.dataset.state = state;
   const notesOpen = banner.querySelector('details')?.open;
@@ -140,6 +157,8 @@ function _applySeqValidation(d) {
     ? `<a class="seq-val-start-blocked" data-ot-warning-link href="${firstError}">START blocked. Review error.</a>`
     : '<div class="seq-val-start-blocked">START blocked. Review setup.</div>';
   let notes = '';
+  const noteIds = [];
+  sequenceMarks.clear();
   for (const [index, iss] of issues.entries()) {
     const advisory = !iss.error && /^(Timed light-up|No starter action:.*manual spooling|Prop pitch uses relay|Relight uses the higher)/i.test(iss.msg || '');
     const cls = iss.error ? 'seq-val-error' : advisory ? 'seq-val-note' : 'seq-val-warn';
@@ -163,14 +182,36 @@ function _applySeqValidation(d) {
     const href = routes[index];
     const row = href === '#seq-validation-banner' ? `<div class="${cls}">${text}</div>`
       : `<a class="${cls}" data-ot-warning-link href="${href}">${text}</a>`;
-    if (advisory) notes += row;
+    if(!advisory && iss.block && !sequenceMarks.get(iss.block)?.error)
+      sequenceMarks.set(iss.block,{error:iss.error,msg:message});
+    if (advisory) { notes += row; noteIds.push(JSON.stringify([iss.block, message])); }
     else html += row;
   }
+  document.querySelectorAll('.block-card[data-block]').forEach(markSequenceCard);
   banner.innerHTML = html + (notes ? `<details${notesOpen ? ' open' : ''}><summary>Setup notes</summary>${notes}</details>` : '');
+  if (!notes) return;
+  const panel = banner.querySelector('details');
+  const key = 'ot_seq_notes_' + ecu;
+  let seen = [];
+  try { if (ecu) seen = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
+  const count = noteIds.filter(id => !Array.isArray(seen) || !seen.includes(id)).length;
+  const badge = document.createElement('span');
+  function markRead() {
+    if (!panel.open) return;
+    badge.remove();
+    try { if (ecu) localStorage.setItem(key, JSON.stringify(noteIds)); } catch {}
+  }
+  if (panel.open) markRead();
+  else if (count) {
+    badge.textContent = ' · ' + count + ' new';
+    badge.style.color = 'var(--accent)';
+    panel.querySelector('summary').append(badge);
+    panel.ontoggle = markRead;
+  }
 }
 
 // ------ Init ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('ot-ready', async () => {
   await loadAll();
   startSequenceTelemetryForPlatform();
 }, { once:true });

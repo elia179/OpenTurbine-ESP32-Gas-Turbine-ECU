@@ -20,12 +20,17 @@ WEB_ASSETS = [
 
 
 def minify_js(data):
-    return subprocess.run(
+    # Keep injected Node preload hooks and diagnostic output out of flash assets.
+    env = os.environ.copy()
+    env.pop("NODE_OPTIONS", None)
+    result = subprocess.run(
         ["node", os.path.join(os.path.dirname(__file__), "minify_web_js.cjs")],
-        input=data,
+        input=data, env=env,
         stdout=subprocess.PIPE,
         check=True,
     ).stdout
+    subprocess.run(["node", "--check", "-"], input=result, env=env, check=True)
+    return result
 
 
 def minify_inline_scripts(data):
@@ -168,4 +173,4 @@ with open(marker_tmp, "w", encoding="ascii", newline="\n") as marker:
     marker.write(digest.hexdigest() + "\n")
 os.replace(marker_tmp, os.path.join(DST, ".assets_complete"))
 
-print("Done. Flash with uploadfs once, or choose all generated data/*.gz files in System > Maintenance > Manual firmware & web update.")
+print("Done. Flash with uploadfs once, or choose all generated data/*.gz files in System > Maintenance > Manual update.")

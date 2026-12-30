@@ -43,16 +43,19 @@ const { chromium } = require('playwright');
         const neutralRgb = getComputedStyle(probe).color;
         probe.style.color = red;
         const redRgb = getComputedStyle(probe).color;
+        probe.style.color = 'var(--yellow)';
+        const amberRgb = getComputedStyle(probe).color;
+        if (amberRgb===neutralRgb || amberRgb===redRgb) throw new Error(theme+' has indistinguishable limit colors');
         for (const id of ['oil','fuel-press','batt-voltage']) {
           for (const safety of [false,true]) {
-            for (const ratio of [0.8,1,1.01,1.04,1.07,1.15,1.21,2]) {
+            for (const ratio of [0.8,1,1.01,1.04,1.07,1.1,1.101,1.15,1.21,2]) {
               setLowLimitStatus(id,ratio * 10,10,true,safety);
               const el = document.getElementById(id);
               results.push({theme,id,ratio,color:getComputedStyle(el).color,
-                expected:ratio <= 1 ? redRgb : neutralRgb,
+                expected:ratio <= 1 ? redRgb : ratio <= 1.1 ? amberRgb : neutralRgb,
                 title:el.title,safety});
             }
-            for (const [value,min,enabled] of [[8,10,false],[NaN,10,true],[8,0,false]]) {
+            for (const [value,min,enabled] of [[8,10,false],[NaN,10,true],[null,10,true],[8,0,false]]) {
               setLowLimitStatus(id,value,min,enabled,safety);
               results.push({theme,id,color:getComputedStyle(document.getElementById(id)).color,expected:neutralRgb});
             }
@@ -60,11 +63,11 @@ const { chromium } = require('playwright');
         }
         // Maximum readings already follow the same numeric rule.
         for (const id of ['n1','n2','tot','tit','oil-temp']) {
-          for (const ratio of [0.5,0.85,0.97,1,1.1]) {
+          for (const ratio of [0.5,0.85,0.899,0.9,0.97,1,1.1]) {
             setShutdownGaugeBar(`${id}-gauge-bar`,ratio * 100,100,true);
             const bar = document.getElementById(`${id}-gauge-bar`);
             results.push({theme,id,color:getComputedStyle(document.getElementById(id)).color,
-              expected:ratio >= 1 ? redRgb : neutralRgb,marker:bar.parentElement.classList.contains('shutdown-limit-high')});
+              expected:ratio >= 1 ? redRgb : ratio >= .9 ? amberRgb : neutralRgb,marker:bar.parentElement.classList.contains('shutdown-limit-high')});
           }
         }
         probe.remove();
@@ -84,6 +87,8 @@ const { chromium } = require('playwright');
     await page.reload();
     await page.waitForFunction(() => document.getElementById('batt-voltage').textContent === '12.4');
     for (const id of ['oil','batt-voltage']) assert.equal(await page.locator(`#${id}`).evaluate(el=>el.style.color),'');
+    await page.request.post(`http://127.0.0.1:${port}/__sim/data`,{data:{oil:1.5,batt_voltage:11}});
+    await page.waitForFunction(() => ['oil','batt-voltage'].every(id=>document.getElementById(id).style.color === 'var(--yellow)'));
     await page.request.post(`http://127.0.0.1:${port}/__sim/data`,{data:{oil:1.3,batt_voltage:10.4}});
     await page.waitForFunction(() => document.getElementById('batt-voltage').style.color === 'var(--red)');
     for (const id of ['oil','batt-voltage']) assert.equal(await page.locator(`#${id}`).evaluate(el=>el.style.color),'var(--red)');

@@ -40,6 +40,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
     assert.ok(!await page.locator('body').evaluate(el=>el.classList.contains('ot-controls-collapsed')));
     assert.match(await page.locator('.ot-save-handle').innerText(),/Hide controls/i);
     await page.evaluate(()=>{const b=document.querySelector('.ot-managed-save');b.classList.add('is-dirty');});
+    await page.waitForFunction(()=>document.body.classList.contains('ot-has-unsaved'));await page.waitForTimeout(280);
     await page.locator('.ot-save-handle').click();
     await page.waitForTimeout(280);
     assert.match(await page.locator('.ot-save-handle').innerText(),/Unsaved changes/i);
@@ -50,11 +51,22 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    }
    await page.goto(base+'/controllers.html#oil-pressure-control');
    await page.locator('#oil-loop-controller-0').waitFor({state:'attached'});
-   const shared=page.locator('#shared-settings.system-category');
-   assert.equal(await shared.locator('.config-group[data-group="safety"]').count(),1,'Protection belongs under Shared settings');
+   const pressureRemove=page.locator('#oil-loop-controller-0 button[onclick^="removeControllerOilLoop"]');
+   await pressureRemove.evaluate(el=>{
+    for(let node=el.parentElement;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;
+   });
+   await page.setViewportSize({width:320,height:680});
+   await pressureRemove.waitFor({state:'visible'});
+   assert.ok(await pressureRemove.evaluate(el=>{
+    const button=el.getBoundingClientRect(),field=el.parentElement.getBoundingClientRect();
+    return button.left>=field.left-1 && button.right<=field.right+1 && el.scrollWidth<=el.clientWidth+1;
+   }),'Pressure controller removal must fit narrow phone screens');
+   await page.setViewportSize({width:1024,height:600});
+   const shared=page.locator('#built-in-subsystems.system-category');
+   assert.equal(await shared.locator('.config-group[data-group="safety"]').count(),0,'Protection belongs on Safety');
    assert.equal(await shared.evaluate(el=>{
-    const probe=document.createElement('span');probe.style.color='var(--accent)';el.append(probe);
-    const matches=getComputedStyle(el).borderTopWidth==='3px' && getComputedStyle(el).borderTopColor===getComputedStyle(probe).color;
+    const probe=document.createElement('span');probe.style.color='var(--text)';el.append(probe);
+    const matches=getComputedStyle(el).borderTopWidth==='1px' && getComputedStyle(el.querySelector(':scope > summary .group-title')).color===getComputedStyle(probe).color;
     probe.remove();return matches;
    }),true);
    assert.equal(await page.locator('#protection-low_oil #cf-oil_rm').count(),0,'do not expose an ignored global threshold for a named loop');
@@ -119,10 +131,10 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    await page.evaluate(()=>{location.hash='oil-running-min';});
    const sharedLimit=page.locator('[data-shared-oil-limit].deep-link-target');
    await sharedLimit.waitFor({state:'visible'});
-   assert.match(await sharedLimit.textContent(),/Shared Oil Low-Pressure Limit · [\d.]+ bar/);
+   assert.match(await sharedLimit.textContent(),/Shared minimum · [\d.]+ bar/);
    assert.equal(await page.locator('[data-pkey="oil_running_min"]').count(),0);
    await sharedLimit.click();
-   await page.waitForURL('**/controllers.html*#cf-oil_rm');
+   await page.waitForURL('**/safety.html*#cf-oil_rm');
    const startupLimit=page.locator('#protection-startup-oil-limit #cf-oil_rm');
    await startupLimit.waitFor({state:'visible'});
    assert.equal(await page.locator('#cf-oil_rm').count(),1);

@@ -1,6 +1,7 @@
 // Read-only checks of the new UI on a stopped real ECU. No configuration writes.
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {chromium,request}=require('playwright');
+const {clickConfigFilter}=require('./save_controls_helper.cjs');
 const base=process.argv[2]||'http://192.168.4.1',target=process.argv[3],out=process.argv[4];
 (async()=>{
  const api=await request.newContext({baseURL:base,extraHTTPHeaders:{Connection:'close'}});
@@ -33,7 +34,7 @@ const base=process.argv[2]||'http://192.168.4.1',target=process.argv[3],out=proc
   await p.setViewportSize({width:1280,height:1000});
   await p.goto(base+'/controllers.html?v=20261028b',{timeout:45000});
   await p.locator('[data-group="safety"]').waitFor();
-  await p.getByRole('button',{name:'Explore all features',exact:true}).click();
+  await clickConfigFilter(p,'#btn-view-explore');
   await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));
   await p.mouse.move(150,300);await p.waitForTimeout(850);await p.mouse.wheel(0,300);
   await p.waitForFunction(()=>document.body.classList.contains('ot-controls-collapsed'));

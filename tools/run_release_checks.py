@@ -4,6 +4,7 @@
 The default run rebuilds web assets, exercises source/UI/package tests, builds
 both firmware and filesystem targets, and enforces partition/linker margins.
 Use --skip-build only for a quick edit-time pass; it is not a release result.
+CI runs the same gate as parallel jobs with --part, and --shard for the pages.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from run_native_behavior_tests import compiler_command, compile_command, run_fre
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PARTS = ("pages", "logic", "firmware")
 
 
 def run(
@@ -55,7 +57,12 @@ def main() -> int:
         action="store_true",
         help="skip firmware/filesystem builds and budgets (development only)",
     )
+    parser.add_argument("--part", choices=PARTS, help="run one part only (parallel CI jobs)")
+    parser.add_argument("--shard", metavar="N/COUNT", help="with --part pages: one share of the page audits")
     args = parser.parse_args()
+    if args.shard and args.part != "pages":
+        parser.error("--shard needs --part pages")
+    selected = (args.part,) if args.part else PARTS
 
     os.environ.setdefault("PYTHONUTF8", "1")
     python = sys.executable
@@ -63,7 +70,7 @@ def main() -> int:
     go = shutil.which("go")
     if not node:
         raise SystemExit("Node.js was not found")
-    if not go:
+    if not go and "logic" in selected:
         raise SystemExit("Go was not found")
 
     run("assemble and compress web assets", [python, "tools/gzip_data.py"])
@@ -72,9 +79,25 @@ def main() -> int:
         [node, "tools/generate_site_config_reference.cjs"],
     )
     run("generate documentation index", [python, "tools/generate_documentation_index.py"])
+    if "pages" in selected:
+        run("UI audit suite", [node, "tools/run_ui_audits.cjs"] + (["--shard", args.shard] if args.shard else []))
+    if "logic" in selected:
+        logic_checks(python, node, go)
+    if "firmware" in selected and not args.skip_build:
+        firmware_checks(python)
+
+    if args.part:
+        print(f"\nPart passed: {args.part}{' ' + args.shard if args.shard else ''}.")
+    elif args.skip_build:
+        print("\nQuick checks passed (builds intentionally skipped).")
+    else:
+        print("\nAll OpenTurbine release checks passed.")
+    return 0
+
+
+def logic_checks(python: str, node: str, go: str) -> None:
     run("public-content validation", [python, "tools/validate_public_content.py"])
     run("fixture Wi-Fi reconnect behavior", [node, "tools/fixture_wifi_helper_test.cjs"])
-    run("UI audit suite", [node, "tools/run_ui_audits.cjs"])
     run("safety regression audit", [node, "tools/safety_regression_audit.cjs"])
     run("turbine setup matrix", [node, "tools/turbine_setup_matrix_test.cjs"])
     run("I2C and load-cell audit", [node, "tools/i2c_support_audit.cjs"])
@@ -104,6 +127,7 @@ def main() -> int:
             "tools/test_mavlink_console.py",
             "tools/test_update_transport.py",
             "tools/test_network_admission_patch.py",
+            "tools/test_release_parts.py",
         ],
     )
     run(
@@ -131,18 +155,18 @@ def main() -> int:
                 {"GOOS": "windows", "GOARCH": "amd64"},
             )
 
-    if args.skip_build:
-        print("\nQuick checks passed (builds intentionally skipped).")
-        return 0
 
+def firmware_checks(python: str) -> None:
     pio = pio_command()
-    for env, partitions, minimum_dram, app_reserve, filesystem_free in (
+    for env, partitions, minimum_dram, app_reserve, filesystem_free, block_free in (
         # Classic is now feature-complete inside its fixed 1.625 MiB OTA
         # slots. Keep a hard 32 KiB image margin and roughly 140 KiB of raw
         # LittleFS working/log space; the S3 retains the broader defaults.
-        ("esp32dev", "partitions.csv", "16384", "0x8000", "0x23000"),
-        ("esp32s3dev", "partitions_8mb.csv", "65536", "0x10000", "0x28000"),
-        ("esp32s3n8r2", "partitions_8mb.csv", "65536", "0x10000", "0x28000"),
+        # The last value counts whole 4 KiB blocks: a page that grows by one
+        # byte can take a block from the settings, events and run logs.
+        ("esp32dev", "partitions.csv", "16384", "0x8000", "0x23000", "0x1E000"),
+        ("esp32s3dev", "partitions_8mb.csv", "65536", "0x10000", "0x28000", "0x28000"),
+        ("esp32s3n8r2", "partitions_8mb.csv", "65536", "0x10000", "0x28000", "0x28000"),
     ):
         run(f"{env} firmware", pio + ["run", "-e", env, "-j", "2"])
         run(f"{env} LittleFS", pio + ["run", "-e", env, "-t", "buildfs", "-j", "2"])
@@ -167,13 +191,12 @@ def main() -> int:
                 app_reserve,
                 "--minimum-filesystem-free",
                 filesystem_free,
+                "--minimum-filesystem-block-free",
+                block_free,
             ],
         )
 
     run("asynchronous JSON snapshot ownership", [python, "tools/test_json_snapshot.py"])
-
-    print("\nAll OpenTurbine release checks passed.")
-    return 0
 
 
 if __name__ == "__main__":

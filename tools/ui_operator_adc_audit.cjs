@@ -12,6 +12,7 @@ const {chromium,firefox,webkit}=require('playwright');
     const name=new URL(r.request().url()).pathname.slice(1);
     return r.fulfill({status:200,contentType:name.endsWith('html')?'text/html':name.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+name+'.gz'))});
    });
+   await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false}});
    await p.goto(base+'/calibration.html');await p.waitForFunction(()=>cfg?.hardware&&Number.isInteger(calibrationFrameBoot));
    assert.equal(await p.locator('#btn-th-save').isDisabled(),true,'saved settings cannot be recaptured merely by reopening Calibration');
    assert.equal(await p.locator('#btn-idle-save').isDisabled(),true);

@@ -238,15 +238,23 @@ def t_throttle_input(ctx, c):
         raise SkipTest("throttle input is RC-PWM on DUT; this analog test does not apply")
     pm = ctx.pinmap
     seq = []
-    for volts in (0.0, 1.65, 3.3):
+    for volts in (0.0, 1.65, 3.2):
         ctx.tester.set("THROTTLE_IN", volts)
         time.sleep(0.4)
         raw = ctx.dut.data().get("throttle_input_raw", 0)
         seq.append((volts, raw))
         c.info("THROTTLE_IN %.2f V -> throttle_input_raw=%s (expect ~%d)"
                % (volts, raw, pm.volts_to_counts(volts)))
+    # At the rail, an uncalibrated input must read high or be rejected as a short.
+    ctx.tester.set("THROTTLE_IN", 3.3)
+    time.sleep(0.4)
+    rail = ctx.dut.data()
     ctx.tester.set("THROTTLE_IN", 0.0)
-    c.expect(seq[0][1] < seq[-1][1], "throttle_input_raw rises 0 V -> 3.3 V")
+    c.info("THROTTLE_IN 3.30 V -> throttle_input_raw=%s valid=%s"
+           % (rail.get("throttle_input_raw"), rail.get("throttle_input_valid")))
+    c.expect(rail.get("throttle_input_raw", 0) > seq[1][1] or not rail.get("throttle_input_valid"),
+             "3.3 V reads high or is rejected as a short, never as a valid low demand")
+    c.expect(seq[0][1] < seq[1][1] < seq[-1][1], "throttle_input_raw rises 0 V -> 3.2 V")
     mid_exp = pm.volts_to_counts(1.65)
     c.expect(abs(seq[1][1] - mid_exp) <= 500, "mid-scale within +/-500 counts of %d" % mid_exp)
 

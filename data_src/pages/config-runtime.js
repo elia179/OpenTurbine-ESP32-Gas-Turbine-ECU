@@ -71,10 +71,11 @@ function updateLiveBadges(d) {
 
 // ── Compact telemetry integration — track locked state ──────
 let configTelemetryInstallAttempts = 0;
+let lockShown = null;
 function installConfigTelemetryExtension() {
 const _base = window.applyData;
 if (typeof _base !== 'function') {
-  // The shared bootstrap loads app.js from the ECU at DOMContentLoaded. On a
+  // The shared bootstrap loads app.js from the ECU before ot-ready. On a
   // cold/mobile connection that synchronous asset request can finish after
   // this page listener. Retry briefly instead of permanently missing the live
   // mode/lock extension for the lifetime of the page.
@@ -90,11 +91,10 @@ window.applyData = function(d) {
   updateLiveBadges(d);
   runtimeMode = d.mode || 'STANDBY';
   runtimeDevMode = !!d.dev_mode;
-  const liveRun = runtimeMode === 'RUNNING' && runtimeDevMode;
-  const activeMode = ['STARTUP','RUNNING','SHUTDOWN'].includes(runtimeMode);
-  // The complete config remains locked in every active mode. On this page,
-  // RUNNING Developer Mode exposes only the marked live-tuning fields.
-  const locked = activeMode ? !liveRun : !!(d.config_locked ?? d.locked);
+  const liveRun = !configLockedBy(d) && runtimeMode === 'RUNNING';
+  const liveChanged = liveRun !== runtimeLiveTuning;
+  runtimeLiveTuning = liveRun;
+  const locked = configLockedBy(d);
   if (locked !== isLocked && cfg.profile_id) {
     isLocked = locked;
     // The first telemetry frame can arrive after the user starts editing.
@@ -109,6 +109,7 @@ window.applyData = function(d) {
     }
     const saveButton = document.getElementById('btn-save');
     if (saveButton) saveButton.disabled = _cfgSavePending || locked || !_cfgDirty;
+    showSettingsLock();
     runValidation();
   }
 
@@ -136,24 +137,28 @@ window.applyData = function(d) {
     if (titField) setCfgFieldVisibleByElement(titField, hasRegistryInput('tit'));
   }
   if (extChanged) { applyExtSectionVisibility(); applyHwConditions(); }
+// OT_CONTROLLERS_ONLY_BEGIN
   applyDeveloperLiveFields();
+// OT_CONTROLLERS_ONLY_END
+  if (liveChanged || locked !== lockShown) { lockShown = locked; showSettingsLock(); }
 
   // Lock badge
   const badge = document.getElementById('cfg-lock-badge');
   if (badge) {
     if (runtimeMode === 'STARTUP' || runtimeMode === 'SHUTDOWN') {
       badge.textContent  = 'Read-only (engine active)';
-      badge.style.color  = 'var(--red)';
+      badge.style.color  = 'var(--dim)';
     } else if (liveRun) {
       badge.textContent  = 'Limited live tuning';
-      badge.style.color  = 'var(--yellow)';
+      badge.style.color  = 'var(--dim)';
     } else if (locked) {
       badge.textContent  = 'Locked';
-      badge.style.color  = 'var(--red)';
+      badge.style.color  = 'var(--dim)';
     } else {
-      badge.textContent  = 'Open';
+      badge.textContent  = 'Editable';
       badge.style.color  = 'var(--green)';
     }
+    badge.hidden=badge.textContent==='Editable';
   }
 
   // Loop diagnostics and factory reset / restore button state
@@ -165,7 +170,7 @@ window.applyData = function(d) {
   // Dev Mode button label
 };
 window.applyData._configExtended = true;
-// app.js is injected by the shared DOMContentLoaded bootstrap. Its compact
+// app.js is injected by the shared page bootstrap. Its compact
 // can deliver the first complete frame before this page-specific listener runs.
 // Replay the already merged snapshot immediately so mode locks, fitted-feature
 // visibility, and live badges are correct on the first rendered frame rather
@@ -188,7 +193,7 @@ if (CONFIG_SURFACE === 'system') {
   document.addEventListener('ot:config-loaded', refresh, {once:true});
 }
 }
-document.addEventListener('DOMContentLoaded', installConfigTelemetryExtension, { once:true });
+document.addEventListener('ot-ready', installConfigTelemetryExtension, { once:true });
 
 function updateLoopDiagnostics(d) {
   if (!d) return;
@@ -220,9 +225,14 @@ function updateLoopDiagnostics(d) {
   const hz = Number(d.loop_hz);
   const stateEl = document.getElementById('loop-diag-state');
   if (stateEl && Number.isFinite(hz) && hz > 0) {
-    stateEl.textContent = 'Live';
-    stateEl.style.color = 'var(--green)';
-    stateEl.style.borderColor = 'var(--green)';
+    // Compare with the saved target, not an unsaved edit.
+    const target = Number(_fieldSnap['cf-tm_lh']);
+    const keepsUp = !(target > 0) || hz >= target * .9;
+    const color = keepsUp ? 'var(--green)' : 'var(--yellow)';
+    stateEl.textContent = keepsUp ? 'Keeps up' : 'Below target';
+    stateEl.style.color = stateEl.style.borderColor = color;
+    const note = document.getElementById('loop-diag-note');
+    if (note) note.hidden = keepsUp;
   }
 }
 window.updateLoopDiagnostics = updateLoopDiagnostics;
@@ -671,8 +681,9 @@ async function pollSystemTelemetry() {
 }
 
 // OT_SYSTEM_ONLY_END
+// OT_CONTROLLERS_ONLY_BEGIN
 function applyDeveloperLiveFields() {
-  const liveRun = runtimeMode === 'RUNNING' && runtimeDevMode;
+  const liveRun = runtimeLiveTuning;
   const activeMode = ['STARTUP','RUNNING','SHUTDOWN'].includes(runtimeMode);
   SCHEMA.forEach(section => section.fields.forEach(field => {
     const el = document.getElementById('cf-' + field.key);
@@ -698,8 +709,11 @@ function applyDeveloperLiveFields() {
       if (wrap.title === 'Applies live through the existing controller limits.') wrap.title = '';
     }
   }));
+  document.querySelectorAll('[data-live-rule]').forEach(field => field.toggleAttribute('data-applies-live', liveRun));
   _refreshDependencyEditability();
+  document.getElementById('controller-overview')._otApplyLock?.();
 }
+// OT_CONTROLLERS_ONLY_END
 
 // ── Oil throttle-map — show map-max only when enabled ────────
 function applyOilMapVisibility() {
@@ -821,7 +835,6 @@ function refreshFeatureCachesFromHardware() {
   );
 }
 function applyExtSectionVisibility() {
-  const safetyExts = ['sf_tit','sf_ot','sf_fp','sf_bv','sf_sg'];
   const anyExt = _hasSafetyExtCfg;
   const safetyExtSec = document.getElementById('safety-ext-section');
   if (safetyExtSec) { safetyExtSec.dataset.forceHidden = anyExt ? '0' : '1'; safetyExtSec.style.display = ''; }
@@ -866,10 +879,12 @@ function registryOutputByPurpose(...purposes) {
     registryChannelInstalled(channel) && !String(channel.mirror_of || '') &&
     wanted.has(String(channel.purpose || channel.id || '')));
 }
+// OT_CONTROLLERS_ONLY_BEGIN
 function hasMonitoredOilFlowInputs(){
   return (hwCfg.channel_registry?.outputs||[]).some(output=>registryChannelInstalled(output)&&output.has_flow_monitor&&
     ((output.purpose==='oil_pump'&&hasRegistryInput('oil_flow'))||(output.purpose==='scavenge_pump'&&hasRegistryInput('scavenge_flow'))));
 }
+// OT_CONTROLLERS_ONLY_END
 function hasRegistryInput(...purposes) { return !!registryInputByPurpose(...purposes); }
 function hasRegistryOutput(...purposes) { return !!registryOutputByPurpose(...purposes); }
 function hasActualAfterburnerHardware(hw = hwCfg) {
@@ -877,16 +892,18 @@ function hasActualAfterburnerHardware(hw = hwCfg) {
 }
 
 function applyHwConditions() {
-  const a  = hwCfg.actuators  || {};
   const hasOilPress    = hasRegistryInput('oil_pressure');
   const hasN1          = hasRegistryInput('n1_speed');
   const hasN2          = hasRegistryInput('n2_speed');
+  const hasTot         = hasRegistryInput('tot');
+  const hasTit         = hasRegistryInput('tit');
+  const hasClusterSerial = !!hwCfg.mavlink?.enabled;
+// OT_CONTROLLERS_ONLY_BEGIN
+  const a  = hwCfg.actuators  || {};
   const hasOilTemp     = hasRegistryInput('oil_temperature');
   const hasFuelPress   = hasRegistryInput('fuel_pressure');
   const hasBattVolt    = hasRegistryInput('battery_voltage');
   const hasFlame       = hasRegistryInput('flame');
-  const hasTot         = hasRegistryInput('tot');
-  const hasTit         = hasRegistryInput('tit');
   const hasP1          = hasRegistryInput('p1_pressure');
   const hasP2          = hasRegistryInput('p2_pressure');
   const hasTorque      = hasRegistryInput('torque');
@@ -913,14 +930,12 @@ function applyHwConditions() {
   const hasCoolFan     = hasRegistryOutput('cooling_fan');
   const hasAirstarter  = hasRegistryOutput('air_starter');
   const hasOilScavenge = hasRegistryOutput('scavenge_pump');
-  const oilScavengeChannel = registryOutputByPurpose('scavenge_pump');
   const hasMonitoredOilFlow=hasMonitoredOilFlowInputs();
   const hasBleedValve  = hasRegistryOutput('bleed_valve');
   const hasStarterEn   = hasRegistryOutput('starter_enable');
   const hasAbSol       = !!(hasAB && hasRegistryOutput('ab_valve'));
   const hasAbPump      = !!(hasAB && hasRegistryOutput('ab_pump'));
   const hasAbFuelHardware = hasAbSol || hasAbPump;
-  const hasClusterSerial = !!hwCfg.mavlink?.enabled;
   const mainFuelChannel = registryOutputByPurpose('main_fuel');
   const driverIsOnOff = driver => [4,11].includes(Number(driver));
   const driverIsProportional = driver => [5,6].includes(Number(driver));
@@ -945,6 +960,7 @@ function applyHwConditions() {
   };
   const isOnOffType = key => Number(actuatorType(key)) === 2;
 
+// OT_CONTROLLERS_ONLY_END
   function showField(key, show) {
     setCfgFieldVisible(key, show);
   }
@@ -975,6 +991,7 @@ function applyHwConditions() {
     }
   }
 
+// OT_CONTROLLERS_ONLY_BEGIN
   function ghostSectionByTitle(title, available, reason) {
     const sec = Array.from(document.querySelectorAll('.cfg-section'))
       .find(s => s.dataset.section === title);
@@ -1008,7 +1025,6 @@ function applyHwConditions() {
   ghostField('oil_ufs', hasMonitoredOilFlow,
     'Configure and enable a pump flow monitor in Hardware before allowing low flow to request shutdown.');
   const oilMpEl  = document.getElementById('cf-oil_mp');
-  const oilMmEl  = document.getElementById('cf-oil_mm');
   if (oilMpEl) {
     const label = oilMpEl.closest('.cfg-field')?.querySelector('.cfg-label');
     if (label) label.textContent = 'Controller Minimum Duty %';
@@ -1022,7 +1038,7 @@ function applyHwConditions() {
     if (!oilNote) {
       oilNote = document.createElement('div');
       oilNote.id = 'hw-oil-no-sensor-note';
-      oilNote.style.cssText = 'font-size:.72rem;color:var(--yellow);background:rgba(255,196,0,.07);border:1px solid rgba(255,196,0,.3);border-radius:5px;padding:.35rem .65rem;margin:.15rem 0 .45rem;line-height:1.5;grid-column:1/-1';
+      oilNote.style.cssText = 'font-size:.8rem;color:var(--yellow);background:rgba(255,196,0,.07);border:1px solid rgba(255,196,0,.3);border-radius:5px;padding:.35rem .65rem;margin:.15rem 0 .45rem;line-height:1.5;grid-column:1/-1';
       oilNote.textContent = 'No oil pressure sensor — closed-loop running-pressure settings are inactive. Set startup oil-pump duty in Sequence > Build Oil Pressure.';
       // Insert after the oil-pressure controller title.
       const oilGrid = oilMpEl?.closest('.cfg-grid');
@@ -1057,6 +1073,7 @@ function applyHwConditions() {
       ? 'Windmilling oil protection needs a fitted output and at least one shaft RPM sensor.'
       : 'Enable Windmilling Oil Protection to edit this setting.'));
 
+// OT_CONTROLLERS_ONLY_END
   // ── Core sensor-dependent limits stay visible but ghosted so users can see
   // which common protections need hardware before they matter.
   const egtSel = Number((document.getElementById('cf-eg_src') || {}).value || 0);
@@ -1065,6 +1082,7 @@ function applyHwConditions() {
                  hasTot ? 1 :
                  hasTit ? 2 : 0;
   const hasEgt = egtSrc !== 0;
+// OT_CONTROLLERS_ONLY_BEGIN
   const usesTotEgt = egtSrc === 1;
   const usesTitEgt = egtSrc === 2;
   ghostField('eg_src', hasTot || hasTit, 'Primary engine temperature safety requires a configured TOT or TIT sensor.');
@@ -1211,6 +1229,7 @@ function applyHwConditions() {
       ? 'Automatic N2 speed control needs N2 RPM plus a usable control output.'
       : 'Prop-pitch governor fields require a proportional prop-pitch actuator in Hardware.'));
 
+// OT_CONTROLLERS_ONLY_END
   // ── N2 / two-shaft fields ────────────────────────────────────────────────
   // N2 may be planned before a second shaft sensor is installed. Keep its
   // cluster threshold available in Explore, but inactive until N2 exists.
@@ -1226,6 +1245,7 @@ function applyHwConditions() {
   }
   ['rpm_limit','min_rpm','sf_us_en','cl_n1'].forEach(k =>
     ghostField(k, hasN1, 'N1 RPM sensor is not configured in Hardware. Standard timer/TOT setup does not use this value.'));
+// OT_CONTROLLERS_ONLY_BEGIN
   ghostField('n2_rpm_limit', hasN2, 'N2 RPM sensor is not configured in Hardware. This hard power-turbine shutdown limit does not apply.');
   ghostField('sf_p1en', hasP1, 'Fit the matching sensor in Hardware before enabling this protection.');
   ghostField('sf_p1t', hasP1, 'P1 pressure sensor is not configured in Hardware. This hard shutdown limit does not apply.');
@@ -1236,10 +1256,12 @@ function applyHwConditions() {
   ghostField('sf_p1d', hasP1, 'Pressure 1 hard-trip confirmation has no fitted Pressure 1 input.');
   ghostField('sf_p2d', hasP2, 'Pressure 2 hard-trip confirmation has no fitted Pressure 2 input.');
   ghostField('sf_tqd', hasTorque, 'Torque hard-trip confirmation has no fitted torque input.');
-  ghostField('sf_oil_modes', hasOilPress || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit an oil-pressure sensor or switch to select its monitoring phases.');
-  ghostField('sf_lo_d', hasOilPress || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit an oil-pressure sensor or switch to use this confirmation time.');
+  ghostField('sf_oil_modes', hasOilPress && !oilPressureControlOwnsProtection() || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit a low-oil switch to use this protection.');
+  ghostField('sf_lo_d', hasOilPress && !oilPressureControlOwnsProtection() || controllerInputs('low_oil_switch').length || controllerInputs('oil_zero_switch').length, 'Fit a low-oil switch to use this protection.');
+// OT_CONTROLLERS_ONLY_END
   ghostField('cl_tw', hasEgt, 'Cluster EGT warning needs a fitted TOT or TIT sensor.');
   ghostField('cl_ow', hasOilPress, 'Cluster oil warning needs a fitted oil pressure sensor.');
+// OT_CONTROLLERS_ONLY_BEGIN
 
   ghostSelectOption('sf_fs', 1, hasFlame, 'Flame sensor is not configured in Hardware.');
   ghostSelectOption('sf_fs', 2, hasN1, 'N1 RPM sensor is not configured in Hardware.');
@@ -1303,6 +1325,7 @@ function applyHwConditions() {
   ['Afterburner — Ignition Method','Afterburner — Flame Confirmation','Afterburner — Running'].forEach(title =>
     ghostSectionByTitle(title, hasAbFuelHardware,
       'Configure an afterburner fuel pump or fuel valve in Hardware before tuning afterburner operation.'));
+// OT_CONTROLLERS_ONLY_END
 
   _refreshDependencyEditability();
 }
@@ -1343,6 +1366,21 @@ function revealConfigDeepLink() {
   const target = aliases[id] || document.getElementById(id);
   if (!target) return;
   if (_searchQuery) { const search = document.getElementById('cfg-search'); if (search) search.value = ''; setConfigSearch(''); }
+  if(CONFIG_SURFACE==='controllers' && !!target.closest('[data-group="safety"]')!==safetyPage){
+    const path=safetyPage?'/controllers.html':'/safety.html';
+    const url=path+location.search+location.hash;
+    if(!_cfgDirty) location.replace(url);
+    else {
+      // Use the same discard dialog as normal navigation for legacy bookmarks.
+      history.replaceState(null,'',location.pathname+location.search);
+      const a=document.createElement('a');
+      a.href=url;
+      document.body.append(a);
+      a.click();
+      a.remove();
+    }
+    return;
+  }
   const field = target.closest('.cfg-field');
   const revealTarget = field || target;
   const section = revealTarget.closest('.cfg-section');
@@ -1632,18 +1670,46 @@ function startSystemWebAssetsUpdate(input) {
 }
 // OT_SYSTEM_ONLY_END
 
-document.addEventListener('DOMContentLoaded', () => {
+// The complete config remains locked in every active mode. On this page,
+// RUNNING exposes only the marked fields, and only after live tuning is allowed.
+function configLockedBy(d) {
+  return ['STARTUP','RUNNING','SHUTDOWN'].includes(d.mode)
+    ? !(CONFIG_SURFACE === 'controllers' && d.mode === 'RUNNING' && (d.live_tuning || d.dev_mode))
+    : !!(d.config_locked ?? d.locked);
+}
+
+// OT_CONTROLLERS_ONLY_BEGIN
+function addLiveChange(c, hw, {live = {}, ...settings}) {
+  for (const [section, values] of Object.entries(settings)) c[section] = {...c[section], ...values};
+  for (const [rows, changes, id] of [[c.rules, live.rules, 'controller_id'], [hw.oil_loops, live.oil_loops, 'id']])
+    for (const change of changes || []) Object.assign(rows?.find(row => String(row[id]) === String(change[id])) || {}, change);
+}
+// OT_CONTROLLERS_ONLY_END
+
+document.addEventListener('ot-ready', () => {
 (async () => {
   // These are the ECU's two largest configuration documents and share one
   // bounded transfer buffer. Read them in order so an ordinary page open never
   // has to recover from an expected HTTP 409 collision.
-  return window.OTConfigEditor.load(['/api/config', '/api/hardware']);
+  const [c, hw] = await window.OTConfigEditor.load(['/api/config', '/api/hardware']);
+// OT_CONTROLLERS_ONLY_BEGIN
+  // Live changes are stored after the stop. Until then a classic ESP32 still
+  // answers with the stored settings, so put the changes of this run on top.
+  for (const change of await window.OTReadJson('/api/config?changes=1').then(Array.from).catch(() => [])) addLiveChange(c, hw, change);
+// OT_CONTROLLERS_ONLY_END
+  return [c, hw];
 })()
   .then(([c, hw]) => {
     cfg   = c;
     hwCfg = hw;
+    // Live data usually arrives before the settings. Draw them locked at once
+    // instead of leaving fields editable until the next frame.
+    if (typeof _lastData !== 'undefined' && _lastData?.mode) isLocked = configLockedBy(_lastData);
+// OT_CONTROLLERS_ONLY_BEGIN
     migrateBuiltInOutputIds();
-    const controllerMigrated = CONFIG_SURFACE === 'controllers' && migrateLegacyControllerDefinitions();
+// OT_CONTROLLERS_ONLY_END
+
+    const controllerMigrated = CONFIG_SURFACE === 'controllers' && !safetyPage && migrateLegacyControllerDefinitions();
     renderForm();
     _applyAllVisibility();
     _clearDirty();       // baseline after dependency selectors finish normalizing
@@ -1652,7 +1718,7 @@ document.addEventListener('DOMContentLoaded', () => {
       _controllerHardwareDirty = true;
       _markDirty();
       const badge = document.getElementById('cfg-state-badge');
-      if (badge) badge.textContent = 'Review migrated controls';
+      if (badge) { badge.textContent = 'Review migrated controls'; badge.dataset.state = 'dirty'; }
     }
     applyView();
     hookValidation();

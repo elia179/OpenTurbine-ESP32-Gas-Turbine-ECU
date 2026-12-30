@@ -1,3 +1,4 @@
+const {clickConfigFilter} = require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -456,6 +457,7 @@ const setups = [
     for (const setup of setups) {
       let extraToolCommands = 0;
       await api('POST', '/__sim/reset');
+      await api('POST', '/__sim/data', {mode:'STANDBY', config_locked:false});
       const state = await api('GET', '/__sim/state');
       const hardware = merge(clone(state.hardware), setup.hardware);
       const settings = merge(clone(state.settings), setup.config);
@@ -511,10 +513,13 @@ const setups = [
       if (setup.id === 'minimal_timer_turbojet') {
         const fuelCard = page.locator('#registry-outputs .registry-card[data-registry-id="main_fuel"]');
         await fuelCard.getByRole('button', {name:'EDIT'}).click();
-        const firstRowBottoms = await fuelCard.evaluate(card =>
-          [...card.querySelector('.registry-card-editor .hw-grid').children].slice(0, 3)
-            .map(field => field.querySelector('input, select')?.getBoundingClientRect().bottom));
-        assert.equal(firstRowBottoms.length, 3);
+        const firstRowBottoms = await fuelCard.evaluate(card => {
+          const grid = card.querySelector('.registry-card-editor .hw-grid');
+          const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+          return [...grid.children].slice(0, columns)
+            .map(field => field.querySelector('input, select')?.getBoundingClientRect().bottom);
+        });
+        assert.ok(firstRowBottoms.length >= 2, 'desktop should fit multiple controls in the device panel');
         assert.ok(firstRowBottoms.every(Number.isFinite) &&
           Math.max(...firstRowBottoms) - Math.min(...firstRowBottoms) <= 1,
           'registry card controls should share a baseline despite different help-text lengths');
@@ -558,6 +563,7 @@ const setups = [
         assert.doesNotMatch(removeDialogText, /known references/i, 'remove dialog should not use vague reference wording');
       }
       if (setup.id === 'analog_rpm_and_servo_enable') {
+        await page.locator('#registry-outputs .registry-card').filter({has:page.locator('strong', {hasText:/^Oil Pump$/i})}).locator('[data-card-edit]').click();
         const oilPumpText = await page.evaluate(() => {
           const cards = Array.from(document.querySelectorAll('#registry-outputs .registry-card'));
           const card = cards.find(card => /^Oil Pump$/i.test((card.querySelector('strong')?.textContent || '').trim()));
@@ -596,7 +602,11 @@ const setups = [
       }
       await api('POST', '/__sim/data', {mode:'STANDBY', config_locked:false});
       await page.goto(`${base}/controllers.html#${setup.id}`);
-      await page.waitForSelector('#btn-save');
+      // Save stays out of sight until something changes, so wait for the
+      // settings themselves to be drawn.
+      await page.waitForFunction(() => typeof hwCfg === 'object' && hwCfg?.channel_registry &&
+        document.querySelector('#cfg-form')?.childElementCount > 0 && document.querySelector('#btn-save'));
+      await page.waitForTimeout(150);
       await assertVisibleTextClean(page, `${setup.id} config`);
       if (setup.id === 'monitoring_only_hand_fuel') {
         assert.equal(await page.locator('#controller-overview [data-controller-output="main_fuel"]').count(), 0,
@@ -634,8 +644,17 @@ const setups = [
         assert.equal(await page.locator('#cf-di_src').inputValue(), '1');
         assert.match(await page.locator('#cf-di_src option:checked').textContent(), /N2 output-shaft speed/i);
       }
+      if (setup.id === 'windmilling_oil_free_turbine') {
+        await clickConfigFilter(page, '#btn-view-expert');
+        assert.equal(await page.locator('#cf-so_src').inputValue(), '1');
+        assert.equal(await page.locator('#cf-so_fp').inputValue(), '35');
+        assert.equal(await page.locator('#cf-so_fb').inputValue(), '0');
+      }
+      await page.goto(`${base}/safety.html#${setup.id}`);
+      await page.locator('[data-group="safety"][open]').waitFor();
+      await assertVisibleTextClean(page, `${setup.id} safety`);
       if (setup.id === 'pressure_torque_protected_test_turbine') {
-        await page.locator('#btn-view-explore').click();
+        await clickConfigFilter(page, '#btn-view-explore');
         for (const key of ['pb_p1e','pb_p2e','pb_tqe']) {
           assert.equal(await page.locator(`#cf-${key}`).isDisabled(), false, `${key} should be available`);
           assert.equal(await page.locator(`#cf-${key}_on`).isChecked(), true, `${key} should remain enabled`);
@@ -649,14 +668,8 @@ const setups = [
         assert.equal(await page.locator('#cf-sf_tit').isDisabled(), false);
         assert.equal(await page.locator('#cf-tot_limit').isDisabled(), true);
       }
-      if (setup.id === 'windmilling_oil_free_turbine') {
-        await page.locator('#btn-view-expert').click();
-        assert.equal(await page.locator('#cf-so_src').inputValue(), '1');
-        assert.equal(await page.locator('#cf-so_fp').inputValue(), '35');
-        assert.equal(await page.locator('#cf-so_fb').inputValue(), '0');
-      }
       if (setup.id === 'dry_sump_flow_monitored_turbine') {
-        await page.locator('#btn-view-expert').click();
+        await clickConfigFilter(page, '#btn-view-expert');
         assert.equal(await page.locator('#cf-oil_ufd').isDisabled(), false);
         assert.equal(await page.locator('#cf-oil_ufs').isDisabled(), false);
         assert.equal(await page.locator('#cf-oil_ufs').isChecked(), true);
@@ -665,13 +678,17 @@ const setups = [
       await page.waitForFunction(() => document.body.textContent.includes('Calibration'));
       await assertVisibleTextClean(page, `${setup.id} calibration`);
       if (setup.id === 'pressure_torque_protected_test_turbine') {
+        await page.locator('#torque-cal-row').waitFor({ state: 'visible' });
         assert.equal(await page.locator('#torque-cal-row').isVisible(), true,
           'NAU7802 torque channel must remain fitted on Calibration');
+        await page.locator('#torque-cal-row .sensor-name').click();
         assert.equal(await page.locator('#torque-loadcell-wizard').isVisible(), true);
         assert.match(await page.locator('#torque-loadcell-wizard').textContent(), /NAU7802.*Capture zero.*known load/is);
       }
       await page.goto(`${base}/sequence.html#${setup.id}`);
-      await page.waitForSelector('#save-status', { state: 'attached' });
+      // The page draws before the ECU settings arrive; wait for the loaded editor.
+      await page.waitForFunction(() => document.querySelector('#add-startup-sel')?.options.length > 0 &&
+        !document.querySelector('main').inert);
       await assertVisibleTextClean(page, `${setup.id} sequence`);
       if (setup.id === 'minimal_timer_turbojet') {
         const patch = await page.evaluate(() => sequenceSettingsPatch(

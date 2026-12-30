@@ -3,6 +3,7 @@
 #include "../../EngineData.h"
 #include "../../../system/Config.h"
 #include "../../../system/HardwareConfig.h"
+#include "../../../system/RulesEngine.h"
 #include <Arduino.h>
 
 // ============================================================
@@ -25,6 +26,15 @@ public:
     float minThrottle    = 0.0f;      // throttle demand must be >= this (0 = disabled)
 
     const char* name() override { return "ABCheckReady"; }
+
+    // The throttle trigger itself already requires the operator throttle above
+    // the threshold and shuts the afterburner down when it is released. While
+    // a controller owns main fuel, throttleDemand holds that controller's
+    // resting value here, and its fuel map need not reach the threshold.
+    bool throttleTooLow(const EngineData& ed) const {
+        return minThrottle > 0 && ed.throttleDemand < minThrottle &&
+               RulesEngine::controllerOwner(RulesEngine::THROTTLE) < 0;
+    }
 
     void onEnter() override {}
 
@@ -73,7 +83,7 @@ public:
         }
 
         // Throttle minimum (makes no sense to fire AB at idle)
-        if (minThrottle > 0 && ed.throttleDemand < minThrottle) {
+        if (throttleTooLow(ed)) {
             Serial.printf("[AB] CheckReady abort: throttle below min (%.2f < %.2f)\n",
                           (double)ed.throttleDemand, (double)minThrottle);
             return BlockResult::Abort;

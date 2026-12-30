@@ -558,7 +558,9 @@ public:
     static void autoFillNewlyEnabledSafety(bool prevOilTemp,
                                            bool prevFuelPress, bool prevBatt,
                                            bool prevSurge, bool prevHotStart);
-    static void requestSave();   // Core 1: mark save needed, zero file I/O
+    // Core 1: mark save needed, zero file I/O. Set hardware when an oil or
+    // calibration value changed too, so that section is written as well.
+    static void requestSave(bool hardware = false);
     static bool deferredSaveDue();
     static void discardPendingSave();
     static bool flushPendingSave(); // Core 0 in STANDBY/FAULT: perform deferred save
@@ -620,6 +622,8 @@ public:
     // after releasing that buffer. Other targets implement these as no-ops.
     static DeserializationError loadStagedJsonCandidate(JsonDocument& doc);
     static void clearStagedJsonCandidate();
+    // Largest settings section that a save writes and a restore accepts.
+    static constexpr size_t MAX_SETTINGS_BYTES = 32768;
     // Full-engine restore has already range-validated the exact settings
     // object staged at /config_apply.tmp. Stream that object into the atomic
     // unified writer so Classic never has to rebuild a large JSON tree.

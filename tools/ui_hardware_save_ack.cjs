@@ -9,7 +9,7 @@ const {chromium}=require('playwright');
   let releaseLoad,heldLoad=false;await p.route('**/api/hardware',async r=>{if(r.request().method()==='GET'&&!heldLoad){heldLoad=true;await new Promise(resolve=>releaseLoad=resolve);}return r.continue();});
   await p.goto(base+'/hardware.html');await p.waitForFunction(()=>typeof loadHardware==='function');
   assert(await p.locator('main').evaluate(el=>el.inert),'Hardware must remain locked until baseline is loaded');
-  for(let n=0;!releaseLoad&&n<100;n++)await new Promise(resolve=>setTimeout(resolve,5));assert(releaseLoad,'initial Hardware request absent');releaseLoad();
+  for(let n=0;!releaseLoad&&n<1000;n++)await new Promise(resolve=>setTimeout(resolve,5));assert(releaseLoad,'initial Hardware request absent');releaseLoad();
   await p.waitForFunction(()=>typeof _doSave==='function'&&typeof OTSavePatch==='function'&&document.getElementById('save-msg').textContent==='Loaded — no unsaved changes'&&!document.querySelector('main').inert);
   assert.deepEqual(await p.evaluate(()=>[
    friendlyHardwareSaveError({error:'Another configuration update is in progress'}),

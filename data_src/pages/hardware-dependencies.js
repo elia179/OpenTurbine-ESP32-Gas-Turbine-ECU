@@ -2,47 +2,22 @@ function setBuzzerEnabled(val) {
   if (!cfg.buzzer) cfg.buzzer = {};
   cfg.buzzer.enabled = val;
   if (!val) cfg.buzzer.pin = -1;
-  updateGroupEnabled('grp-buzzer', val);
   dirty(); refreshAllPins(); updateSaveButton();
-}
-function setSafety(key, val, cardId) {
-  setNested('safety', key, val);
-  setSafetyUI(key, val, cardId);
-}
-function setSafetyUI(key, val, cardId) {
-  const map = {
-    overspeed:'f-saf-overspeed', overtemp:'f-saf-overtemp', low_oil:'f-saf-lowoil',
-    n2_overspeed:'f-saf-n2overspeed',
-    oil_zero:'f-saf-oilzero', flameout:'f-saf-flameout',
-    hot_start:'f-saf-hotstart', oil_temp_high:'f-saf-oiltemphi',
-    fuel_press_low:'f-saf-fuelpresslo', batt_low:'f-saf-battlo', surge:'f-saf-surge',
-  };
-  chk(map[key], val);
-  const card = document.getElementById(cardId);
-  if (card) card.classList.toggle('disabled-safety', !val);
 }
 
 function updateSafetyPrerequisites(markDirty) {
   const requirements = {
-    overspeed: ['n1_rpm', 'sc-overspeed', 'N1 RPM sensor required'],
-    n2_overspeed: ['n2_rpm', 'sc-n2overspeed', 'N2 RPM sensor required'],
-    overtemp: ['egt_source', 'sc-overtemp', 'TOT or TIT sensor required'],
-    low_oil: ['oil_safety_low', 'sc-lowoil', 'Oil pressure sensor or low-oil switch required'],
-    oil_zero: ['oil_safety_zero', 'sc-oilzero', 'Oil pressure sensor or zero-oil switch required'],
-    flameout: ['combustion_source', 'sc-flameout', 'Flameout safety requires a flame sensor, N1 RPM, TOT, or TIT sensor'],
-    hot_start: ['egt_source', 'sc-hotstart', 'TOT or TIT sensor required'],
-    oil_temp_high: ['oil_temp', 'sc-oiltemphi', 'Oil temperature sensor required'],
-    fuel_press_low: ['fuel_press', 'sc-fuelpresslo', 'Fuel pressure sensor required'],
-    batt_low: ['batt_voltage', 'sc-battlo', 'Battery voltage sensor required'],
-    surge: ['n1_rpm', 'sc-surge', 'N1 RPM sensor required'],
-  };
-  const inputs = {
-    overspeed:'f-saf-overspeed', overtemp:'f-saf-overtemp', low_oil:'f-saf-lowoil',
-    n2_overspeed:'f-saf-n2overspeed',
-    oil_zero:'f-saf-oilzero', flameout:'f-saf-flameout',
-    hot_start:'f-saf-hotstart',
-    oil_temp_high:'f-saf-oiltemphi', fuel_press_low:'f-saf-fuelpresslo',
-    batt_low:'f-saf-battlo', surge:'f-saf-surge',
+    overspeed: 'n1_rpm',
+    n2_overspeed: 'n2_rpm',
+    overtemp: 'egt_source',
+    low_oil: 'oil_safety_low',
+    oil_zero: 'oil_safety_zero',
+    flameout: 'combustion_source',
+    hot_start: 'egt_source',
+    oil_temp_high: 'oil_temp',
+    fuel_press_low: 'fuel_press',
+    batt_low: 'batt_voltage',
+    surge: 'n1_rpm',
   };
   const availableBySensor = sensor => {
     if (sensor === 'combustion_source') {
@@ -71,34 +46,14 @@ function updateSafetyPrerequisites(markDirty) {
     if (sensor === 'batt_voltage') return registryHasPurpose('input','battery_voltage');
     return false;
   };
-  for (const [key, [sensor, cardId, reason]] of Object.entries(requirements)) {
-    const available = availableBySensor(sensor);
-    const input = document.getElementById(inputs[key]);
-    const card = document.getElementById(cardId);
-    if (input) input.disabled = !available;
-    if (card) card.title = available ? '' : reason;
-    if (!available && cfg.safety?.[key]) {
+  for (const [key, sensor] of Object.entries(requirements)) {
+    if (cfg.safety?.[key] && !availableBySensor(sensor)) {
       cfg.safety[key] = false;
-      setSafetyUI(key, false, cardId);
       if (markDirty) dirty();
     }
   }
 }
 
-async function setController(key, val) {
-  if (!val && cfg.controllers?.[key]) {
-    const label = controllerLabel(key);
-    if (!await OTDialog.confirm(`Disable ${label}?\n\nIts tuning values stay saved, but the controller will no longer act until enabled again.`, {
-      title: 'Disable controller?', confirmText: 'Disable', danger: true
-    })) {
-      renderHardwareWorkflowSummaries();
-      return;
-    }
-  }
-  setNested('controllers', key, val);
-  if (key === 'oil_loop' && val && typeof ensureOilLoops === 'function') ensureOilLoops();
-  updateHardwarePrerequisites(true);
-}
 
 function updateHardwarePrerequisites(markDirty) {
   const sensors = cfg.sensors || {};
@@ -148,77 +103,6 @@ function updateHardwarePrerequisites(markDirty) {
   }
 }
 
-function updateThrTypeUI(t) {
-  document.getElementById('grp-thr-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-thr-ledc').style.display  = t === 1 ? '' : 'none';
-  document.getElementById('grp-thr-onoff').style.display = t === 2 ? '' : 'none';
-}
-function updateStrTypeUI(t) {
-  document.getElementById('grp-str-servo').style.display  = t === 0 ? '' : 'none';
-  document.getElementById('grp-str-ledc').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-str-onoff').style.display  = t === 2 ? '' : 'none';
-}
-function setTotChip(chip) { setSensor('tot','chip',chip); updateTotChipUI(chip); }
-function updateTotChipUI(chip) {
-  document.getElementById('grp-tot-mosi').style.display   = chip === 'max31856' ? '' : 'none';
-  document.getElementById('grp-tot-tctype').style.display = chip === 'max31856' ? '' : 'none';
-}
-function setTitChip(chip) { setSensor('tit','chip',chip); updateTitChipUI(chip); }
-function updateTitChipUI(chip) {
-  document.getElementById('grp-tit-mosi').style.display   = chip === 'max31856' ? '' : 'none';
-  document.getElementById('grp-tit-tctype').style.display = chip === 'max31856' ? '' : 'none';
-}
-function setOilTempChip(chip) {
-  setSensor('oil_temp','chip',chip);
-  adoptExistingSpiBus('oil_temp');
-  refreshAllPins();
-  updateOilTempChipUI(chip);
-}
-function updateOilTempChipUI(chip) {
-  const isNtc = chip === 'ntc';
-  const isOw  = chip === 'ds18b20';
-  const isSpi = !isNtc && !isOw;
-  document.getElementById('grp-oiltemp-ntc').style.display    = isNtc ? '' : 'none';
-  document.getElementById('grp-oiltemp-onewire').style.display= isOw  ? '' : 'none';
-  document.getElementById('grp-oiltemp-spi').style.display    = isSpi ? '' : 'none';
-  document.getElementById('grp-oiltemp-mosi').style.display   = chip === 'max31856' ? '' : 'none';
-  document.getElementById('grp-oiltemp-tctype').style.display = chip === 'max31856' ? '' : 'none';
-}
-function updatePropPitchTypeUI(t) {
-  document.getElementById('grp-pp-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-pp-pwm').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-pp-onoff').style.display = t === 2 ? '' : 'none';
-}
-function updateBleedTypeUI(t) {
-  document.getElementById('grp-bleed-servo').style.display  = t === 0 ? '' : 'none';
-  document.getElementById('grp-bleed-pwm').style.display    = t === 1 ? '' : 'none';
-  document.getElementById('grp-bleed-onoff').style.display  = t === 2 ? '' : 'none';
-}
-function updateFp2TypeUI(t) {
-  document.getElementById('grp-fp2-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-fp2-pwm').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-fp2-onoff').style.display = t === 2 ? '' : 'none';
-}
-function updateOpTypeUI(t) {
-  document.getElementById('grp-op-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-op-pwm').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-op-onoff').style.display = t === 2 ? '' : 'none';
-}
-function updateOscavTypeUI(t) {
-  document.getElementById('grp-oscav-servo').style.display  = t === 0 ? '' : 'none';
-  document.getElementById('grp-oscav-pwm').style.display    = t === 1 ? '' : 'none';
-  document.getElementById('grp-oscav-onoff').style.display  = t === 2 ? '' : 'none';
-}
-function updateAbpTypeUI(t) {
-  document.getElementById('grp-abp-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-abp-pwm').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-abp-onoff').style.display = t === 2 ? '' : 'none';
-}
-function updateFanTypeUI(t) {
-  document.getElementById('grp-fan-servo').style.display = t === 0 ? '' : 'none';
-  document.getElementById('grp-fan-pwm').style.display   = t === 1 ? '' : 'none';
-  document.getElementById('grp-fan-onoff').style.display = t === 2 ? '' : 'none';
-}
 // Write an oil-pump inline current sensor field into actuators.oil_pump
 // field: 'pin' | 'mv_a' | 'zero_v' | 'max_a'
 async function setActCurrentSensor(actKey, field, val) {
@@ -234,41 +118,4 @@ async function setActCurrentSensor(actKey, field, val) {
   if (row && ['current_pin','current_mv_a','current_zero_v','current_ready_a','current_max_a','current_trip_delay_ms'].includes(key)) row[key] = val;
   if (field === 'pin') { refreshAllPins(); renderRegistryInventory(); }
   dirty();
-}
-function setIgniterCurrentEnabled(en) {
-  if (!cfg.actuators) cfg.actuators = {};
-  if (!cfg.actuators.igniter) cfg.actuators.igniter = {};
-  cfg.actuators.igniter.has_current = en;
-  const row = (registryRoot().outputs || []).find(c => registryCoreActuatorKey(c) === 'igniter');
-  if (row) row.has_current = !!en;
-  refreshAllPins(); dirty();
-}
-
-function updateIgniterModeUI(mode) {
-  document.getElementById('grp-ign-relay').style.display    = mode === 'relay' ? '' : 'none';
-  document.getElementById('grp-ign-pwm').style.display      = mode === 'pwm'   ? '' : 'none';
-  document.getElementById('grp-ign-coil').style.display     = mode === 'coil'  ? '' : 'none';
-  document.getElementById('grp-ign-coil-cur').style.display = mode === 'coil'  ? '' : 'none';
-}
-function updateIgniter2ModeUI(mode) {
-  document.getElementById('grp-ign2-relay').style.display    = mode === 'relay' ? '' : 'none';
-  document.getElementById('grp-ign2-pwm').style.display      = mode === 'pwm'   ? '' : 'none';
-  document.getElementById('grp-ign2-coil').style.display     = mode === 'coil'  ? '' : 'none';
-  document.getElementById('grp-ign2-coil-cur').style.display = mode === 'coil'  ? '' : 'none';
-}
-// Torque sensor type switch (ADC vs HX711)
-function setTorqueType(t) {
-  setSensor('torque', 'hx711', t === 1);
-  updateTorqueTypeUI(t);
-}
-function updateTorqueTypeUI(t) {
-  const isHX = t === 1;
-  ['torque-adc-pin','torque-adc-scale','torque-adc-offset'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.style.display = isHX ? 'none' : '';
-  });
-  ['torque-hx-dt','torque-hx-clk','torque-hx-scale','torque-hx-zero'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.style.display = isHX ? '' : 'none';
-  });
-  const lbl = document.getElementById('torque-type-label');
-  if (lbl) lbl.textContent = isHX ? '(HX711 load cell)' : '(ADC, 0–3.3 V output)';
 }

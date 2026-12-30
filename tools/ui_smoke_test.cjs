@@ -1,3 +1,4 @@
+const {clickConfigFilter} = require('./save_controls_helper.cjs');
 const {clickSaveControls}=require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -63,6 +64,9 @@ function installedBrowser() {
   let saved;
 
   try {
+    await page.addInitScript(()=>{
+      if(!localStorage.ot_dashboard_card_views_v1) localStorage.ot_dashboard_card_views_v1=JSON.stringify(Object.fromEntries(['n1','n2','tot','tit','p1','p2','oil','torque','battery','oil-temp'].map(k=>[k+'-card',{detail:'normal',size:'auto',chart:'both'}])));
+    });
     await page.goto(base);
     await page.evaluate(() => localStorage.clear());
     await scenario(page, 'full');
@@ -180,7 +184,7 @@ function installedBrowser() {
       ['tot-sparkline', 'tit-sparkline', 'n1-sparkline', 'n2-sparkline'].every(id =>
         document.getElementById(id) instanceof HTMLCanvasElement)), true);
     assert.equal(await page.evaluate(() =>
-      ['gauge-bar', 'abs-label', 'approach-warn'].every(suffix =>
+      ['gauge-bar', 'abs-label'].every(suffix =>
         document.getElementById(`n1-${suffix}`) && document.getElementById(`n2-${suffix}`))), true);
     assert.equal(await text(page, '#n2-abs-label'), '24,200 / 30,000 RPM');
     const shutdownGauge = await page.evaluate(() => {
@@ -241,7 +245,7 @@ function installedBrowser() {
     assert.equal(shutdownGauge.yellow.markerTop, '-3px');
     assert.equal(shutdownGauge.yellow.markerBottom, '-3px');
     assert.equal(shutdownGauge.yellow.numberColor, '');
-    assert.equal(shutdownGauge.nearTrip.numberColor, '');
+    assert.equal(shutdownGauge.nearTrip.numberColor, 'var(--yellow)');
     assert.equal(shutdownGauge.trip.numberColor, 'var(--red)');
     assert.equal(shutdownGauge.trip.numberTransition, '0s');
     assert.equal(shutdownGauge.overshoot.numberColor, 'var(--red)');
@@ -276,6 +280,8 @@ function installedBrowser() {
       has_n2: true, max_n2: 24900
     }, 65000));
     assert.match(await text(page, '#run-summary-stats'), /Peak N2:\s+24,900 RPM/);
+    assert.equal(await page.locator('#run-summary-timeline').evaluate(el => el.tagName === 'DETAILS' && !el.open), true,
+      'the run summary keeps its startup steps folded');
     await page.locator('#run-summary-card button[title="Dismiss"]').click();
     assert.equal(await page.evaluate(() =>
       ['oil-card', 'oil-temp-card', 'oilpump-current-card'].every(id =>
@@ -343,12 +349,12 @@ function installedBrowser() {
       'fuel-press-card':'sf_fp', 'batt-card':'sf_bv'
     })) {
       assert.match(await page.locator(`#${card} .dashboard-limit-edit-links a`).first().getAttribute('href'),
-        new RegExp(`^/controllers\\.html(?:\\?[^#]+)?#cf-${field}$`),
+        new RegExp(`^/safety\\.html(?:\\?[^#]+)?#cf-${field}$`),
         `${card} must link to its exact limit field`);
     }
     for (const card of ['tot-card', 'tit-card']) {
       const links = await page.locator(`#${card} .dashboard-limit-edit-links a`).evaluateAll(anchors => anchors.map(anchor => anchor.getAttribute('href')));
-      assert.ok(links.some(href => /^\/controllers\.html(?:\?[^#]+)?#cf-sf_st$/.test(href)),
+      assert.ok(links.some(href => /^\/safety\.html(?:\?[^#]+)?#cf-sf_st$/.test(href)),
         `${card} must also link to the STARTUP EGT reference (found ${links.join(', ')})`);
     }
     assert.ok(await page.locator('.dashboard-limit-edit-links:visible').count() > 0);
@@ -358,6 +364,18 @@ function installedBrowser() {
       assert.equal(await page.locator(`#${id} .dashboard-hide-card`).count(), 1,
         `${id} should be optionally hideable`);
     }
+    const events = await page.evaluate(() => {
+      const shown = _lastData.last_event;
+      for (let i = 1; i <= 6; i++) { showEvents('Test event ' + i); showEvents('Test event ' + i); }
+      const result = {now:document.getElementById('last-event').textContent,
+        before:[...document.querySelectorAll('#event-history li')].map(li => li.firstChild.textContent),
+        timed:/\d/.test(document.getElementById('last-event-at').textContent)};
+      localStorage.removeItem(_sparkStorageKey + ':events'); _events = null;
+      showEvents(friendlyEventText(shown));
+      return result;
+    });
+    assert.deepEqual(events, {now:'Test event 6', before:['Test event 5','Test event 4','Test event 3','Test event 2'], timed:true},
+      'the event card lists the four events before the current one, without repeats');
     assert.equal(await page.locator('.mode-row .dashboard-hide-card').count(), 0,
       'engine state and start/stop controls must never be hideable');
     await page.locator('#uptime-card .dashboard-hide-card').click();
@@ -397,9 +415,13 @@ function installedBrowser() {
     'arrow keys should reorder cards');
     const n1IndexBefore = await page.locator('#n1-card').evaluate(el =>
       [...el.parentElement.children].indexOf(el));
-    await page.locator('#n1-card .dashboard-drag-handle').scrollIntoViewIfNeeded();
+    // Both rows must be on screen before the drag, including after layout changes.
+    await page.locator('#n1-card').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+    await page.locator('#n1-card .dashboard-drag-handle').evaluate(el =>
+      window.scrollBy({top: el.getBoundingClientRect().top - 72, behavior: 'instant'}));
     const dragStart = await page.locator('#n1-card .dashboard-drag-handle').boundingBox();
     const dragTarget = await page.locator('#n2-card').boundingBox();
+    assert.ok(dragStart.y>=48 && dragTarget.y+dragTarget.height*.7<page.viewportSize().height,'visible drag path');
     await page.mouse.move(dragStart.x + dragStart.width / 2, dragStart.y + dragStart.height / 2);
     await page.mouse.down();
     await page.mouse.move(dragTarget.x + dragTarget.width * .8,
@@ -508,13 +530,12 @@ function installedBrowser() {
     assert.equal(await page.evaluate(() => _sparkTot.length), failedTotSparkLength);
     assert.equal(await text(page, '#tot-abs-label'), 'N/A');
     assert.equal(await page.locator('#tot-abs-label').getAttribute('title'), 'Sensor reading unavailable');
-    assert.equal(await page.locator('#tot-approach-warn').isVisible(), false);
     await page.evaluate(() => showStartConfirm());
     assert.equal(await page.locator('#btn-limited-start').count(), 0);
     assert.equal(await page.locator('#btn-confirm-limited-start').count(), 0);
     assert.equal(await text(page, '#btn-confirm-start'), 'Start Reduced Power');
     assert.equal(await page.locator('#btn-confirm-start').isDisabled(), false);
-    assert.match(await text(page, '#start-confirm-checks'), /TOT feedback is unavailable.*fuel cap.*afterburner.*unrelated interlock/is);
+    assert.match(await text(page, '#start-confirm-checks'), /TOT feedback is unavailable.*fuel cap.*afterburner.*All other protections and start conditions still apply/is);
     await page.locator('#btn-confirm-start').click();
     await page.waitForFunction(() => _lastData?.mode === 'STARTUP' && _lastData?.limp_mode === true);
     saved = await state(page);
@@ -527,11 +548,11 @@ function installedBrowser() {
       applyData({...before, n1:99999, n1_rpm_accel:500, n1_healthy:false});
       const read = id => document.getElementById(id);
       const failed = [read('n1').textContent, read('n1-rate-val').textContent,
-        read('n1-abs-label').textContent, read('n1-approach-warn').style.display];
+        read('n1-abs-label').textContent];
       applyData({...before, n1_healthy:true});
       return {failed, restored:read('n1').textContent};
     });
-    assert.deepEqual(speed.failed, ['—','—','N/A','none']);
+    assert.deepEqual(speed.failed, ['—','—','N/A']);
     assert.notEqual(speed.restored, '—');
 
     assert.equal((await text(page, '#getting-started-banner')).match(/[⚙🔧📋🔨▶]/u), null);
@@ -669,7 +690,7 @@ function installedBrowser() {
     await scenario(page, 'full');
     await page.waitForFunction(() => document.getElementById('tot')?.textContent?.includes('640'));
     await page.waitForTimeout(1100);
-    await page.goto(`${base}/controllers.html`);
+    await page.goto(`${base}/safety.html`);
     await page.waitForSelector('#cf-tot_limit', {state:'attached'});
     await openConfigWorkspace(page);
     const safetyReview = await page.evaluate(() => {
@@ -686,7 +707,8 @@ function installedBrowser() {
       [['N1 overspeed shutdown', safetyReview.original ? 'On' : 'Off', safetyReview.original ? 'Off' : 'On']]);
     assert.equal(safetyReview.changed.some(change => change.key === '__controller_hardware'), false);
     assert.equal(safetyReview.reverted.length, 0);
-    results.push('Controllers save review names the exact shutdown switch and omits reverted edits');
+    results.push('Safety save review names the exact shutdown switch and omits reverted edits');
+    await page.goto(base+'/controllers.html');await page.waitForSelector('#cf-tot_limit',{state:'attached'});await openConfigWorkspace(page);
     const ruleReview = await page.evaluate(() => {
       const originalRules = JSON.parse(JSON.stringify(cfg.rules || []));
       cfg.rules = [{name:'Review test controller', enabled:true, kind:3, target:'request_shutdown',
@@ -785,7 +807,7 @@ function installedBrowser() {
 
     await scenario(page, 'startup');
     await waitShown(page, '#seq-progress-section', true);
-    assert.equal(await text(page, '#seq-block-name'), 'Wait for Flame Signal');
+    assert.equal(await text(page, '#seq-block-name'), 'Wait for Flame');
     assert.equal(await text(page, '#seq-step-text'), '4 / 6');
     assert.equal(await page.locator('#throttle-startup-range-row').count(), 0);
     await waitShown(page, '#throttle-floor-row', true);
@@ -801,11 +823,13 @@ function installedBrowser() {
     assert.equal(await text(page, '#fault-desc-text'), longFault);
     assert.equal(await page.locator('#fault-desc-text').evaluate(el =>
       ['anywhere', 'break-word'].includes(getComputedStyle(el).overflowWrap)), true);
-    for (const route of ['/log.html', '/calibration.html', '/tools.html'])
-      assert.equal(await page.locator(`#fault-card a[href^="${route}"]:visible`).count(), 1);
+    // Free text names no known fault, so only the event log can help.
+    assert.equal(await page.locator('#fault-card a[href^="/log.html"]:visible').count(), 1);
+    assert.equal(await page.locator('#fault-card a:visible').count(), 1);
     assert.equal(await page.locator('#fault-limits-link').isVisible(), false);
     await page.request.post(`${base}/__sim/data`, { data: { fault_description: 'N2_OVERSPEED' } });
-    await page.locator('#fault-limits-link[href="/controllers.html#cf-n2_rpm_limit"]').waitFor();
+    await page.locator('#fault-limits-link[href="/safety.html#cf-n2_rpm_limit"]').waitFor();
+    await page.locator('#fault-calibration-link[href="/hardware.html#input-n2_speed"]').waitFor();
     results.push('fault scenario exposes the current diagnosis and direct investigation routes');
 
     await scenario(page, 'full');
@@ -832,7 +856,7 @@ function installedBrowser() {
     await page.evaluate(() => document.querySelector('.save-bar').classList.add('is-dirty'));
     const mobileSaveBar = await page.locator('.save-bar').evaluate(el => {
       const r = el.getBoundingClientRect();
-      return { left:r.left, right:r.right, bottom:innerHeight-r.bottom, width:r.width,
+      return { left:r.left, right:r.right, bottom:document.querySelector('.ot-links').getBoundingClientRect().top-r.bottom, width:r.width,
         position:getComputedStyle(el).position, viewport:innerWidth,
         docWidth:document.documentElement.scrollWidth };
     });
@@ -861,6 +885,7 @@ function installedBrowser() {
     await page.waitForFunction(() => runtimeMode === 'STANDBY');
     results.push('RUNNING Developer Mode exposes only live-safe tuning and clearly defers its flash save until STOP');
 
+    await page.goto(base+'/safety.html');await page.waitForSelector('#cf-tot_limit',{state:'attached'});await openConfigWorkspace(page);
     await page.locator('#unit-temp-btn').click();
     assert.equal(await page.locator('#cf-tot_limit').inputValue(), '720');
     assert.equal(await page.locator('#cf-tot_safe_margin').inputValue(), '40');
@@ -869,7 +894,7 @@ function installedBrowser() {
     assert.equal(await page.locator('#cf-tot_safe_margin').inputValue(), '72');
     results.push('switching config units converts configuration inputs without changing meaning');
 
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     await openConfigWorkspace(page);
     await page.locator('#cf-tot_limit').fill('1220');
     await page.locator('#cf-tot_safe_margin').fill('90');
@@ -893,6 +918,7 @@ function installedBrowser() {
 
     await page.goto(`${base}/calibration.html`);
     await page.waitForFunction(() => document.querySelector('#th-wiz-steps').textContent.includes('servo signal'));
+    await page.locator('#calibration-jump-wrap button').click();
     // The initial simulator frame has a pulse width but no receiver-valid flag.
     assert.equal(await text(page, '#cal-th-raw'), 'NO SIGNAL');
     await page.request.post(`${base}/__sim/data`, { data: { throttle_input_us: 1120, throttle_input_norm: 0.12, rc_throttle_valid: true } });
@@ -1021,7 +1047,6 @@ function installedBrowser() {
       }];
       updateSafetyPrerequisites(true);
       const result = {
-        disabled: !safetyAvailability('low_oil').ok,
         enabled: cfg.safety.low_oil === true
       };
       cfg.sensors = savedSensors;
@@ -1030,7 +1055,6 @@ function installedBrowser() {
       updateSafetyPrerequisites(false);
       return result;
     });
-    assert.equal(oilSwitchSafety.disabled, false);
     assert.equal(oilSwitchSafety.enabled, true);
     const precisePurposeDeps = await page.evaluate(() => {
       const savedSensors = structuredClone(cfg.sensors);
@@ -1050,7 +1074,6 @@ function installedBrowser() {
       updateSafetyPrerequisites(true);
       updateHardwarePrerequisites(true);
       const result = {
-        overtempDisabled: !safetyAvailability('overtemp').ok,
         overtempCleared: cfg.safety.overtemp === false,
         oilLoopDisabled: !controllerAvailability('oil_loop').ok,
         oilLoopCleared: cfg.controllers.oil_loop === false
@@ -1063,7 +1086,6 @@ function installedBrowser() {
       updateHardwarePrerequisites(false);
       return result;
     });
-    assert.equal(precisePurposeDeps.overtempDisabled, true);
     assert.equal(precisePurposeDeps.overtempCleared, true);
     assert.equal(precisePurposeDeps.oilLoopDisabled, true);
     assert.equal(precisePurposeDeps.oilLoopCleared, true);
@@ -1140,7 +1162,7 @@ function installedBrowser() {
       sensors: { n1_rpm: { enabled: false }, n2_rpm: { enabled: false } }
     } });
     await page.goto(`${base}/system.html`);
-    await page.locator('#system-device-setup details.config-group').filter({hasText:'Interface theme and dashboard decoration'}).locator('summary').click();
+    await page.locator('#appearance-section > summary').click();
     await page.waitForSelector('#appearance-picker .ot-tile');
     assert.equal(await page.locator('#appearance-picker .ot-tile').count(), 6);
     assert.equal(await page.locator('#ot-dashboard-simple').isChecked(), false);
@@ -1160,7 +1182,7 @@ function installedBrowser() {
     await page.goto(base);
     await page.waitForFunction(() => document.documentElement.getAttribute('data-dashboard-accents') === null);
     await page.goto(`${base}/system.html`);
-    await page.locator('#system-device-setup details.config-group').filter({hasText:'Interface theme and dashboard decoration'}).locator('summary').click();
+    await page.locator('#appearance-section > summary').click();
     await page.locator('#ot-dashboard-simple').uncheck();
     await page.waitForFunction(() => document.documentElement.dataset.dashboardAccents === 'on');
     await page.waitForFunction(async () => (await (await fetch('/__sim/state')).json()).settings.dashboard_accents === true);
@@ -1181,7 +1203,9 @@ function installedBrowser() {
     assert.equal(await page.locator('#card-TOGGLE_DYNAMIC_IDLE').count(), 0);
     assert.equal(await page.locator('#edit-OIL_PRIME').count(), 1);
     assert.equal(await page.locator('.tool-card button[title*="bench-test timing"]').count(), 0);
-    assert.match(await text(page, '#card-IDLE_TEST'), /main fuel metering at 10%/i);
+    assert.match(await page.locator('#card-IDLE_TEST').getAttribute('title'), /main fuel metering at 10%/i);
+    assert.match(await text(page, '#card-IDLE_TEST .tool-desc'), /Main Fuel Pump/i);
+    assert.match(await text(page, '#card-IDLE_TEST .tool-value'), /10% for 3 s/);
     await page.request.post(`${base}/__sim/data`, { data: { dev_mode: true } });
     await waitShown(page, '#card-TOGGLE_BENCH_MODE', true);
     await page.locator('#btn-OIL_PRIME').click();
@@ -1231,7 +1255,7 @@ function installedBrowser() {
       label: BLOCKS.StarterSpin.label,
       keys: BLOCKS.StarterSpin.params.map(param => param.key)
     }));
-    assert.equal(starterDefinition.label, 'Set Starter');
+    assert.equal(starterDefinition.label, 'Spin Up Starter');
     for (const key of ['starter_demand','ramp_pct_per_s','pulsed_assist_enabled',
       'pulsed_assist_pwm_pct','pulsed_assist_until_rpm','pulsed_assist_on_ms','pulsed_assist_off_ms'])
       assert.ok(starterDefinition.keys.includes(key));
@@ -1500,6 +1524,7 @@ function installedBrowser() {
     assert.equal(await page.locator('#block-info-panel').count(), 0,
       'sequence help must not use a detached panel at the bottom of the page');
     const firstInfoButton = page.locator('#list-startup .bip-btn').first();
+    if(!await firstInfoButton.isVisible())await startupCards.first().locator('.block-name').click();
     await firstInfoButton.click();
     const firstInfoPanel = page.locator('#list-startup .block-card').first().locator('.block-info-panel');
     assert.equal(await firstInfoPanel.isVisible(), true);
@@ -1630,7 +1655,6 @@ function installedBrowser() {
       cfg.channel_registry.inputs.find(channel => channel.purpose === 'n2_speed').installed = true;
       cfg.channel_registry.outputs.find(channel => channel.purpose === 'main_fuel').installed = true;
       cfg.controllers.governor = true;
-      updateFeaturesUI();
       updateHardwarePrerequisites(true);
     });
     assert.equal(await page.evaluate(() => registryHasPurpose('input', 'n2_speed')), true);
@@ -1663,6 +1687,7 @@ function installedBrowser() {
     assert.equal(await page.locator('#cf-ab_ui').count(), 0);
     results.push('Controllers removes afterburner-only settings when their output controller hardware is unavailable');
     await page.goto(`${base}/sequence.html`);
+    await page.waitForFunction(() => typeof _seqLoading !== 'undefined' && !_seqLoading);
     assert.equal(await page.locator('.seq-tab', { hasText: 'Control Rules' }).count(), 0);
     assert.equal((await page.evaluate(() => getEnabledSensors().map(row => row.key))).includes('p1'), false);
     assert.equal((await page.evaluate(() => getEnabledActuators().map(row => row.key))).includes('bleed_valve'), false);
@@ -1788,8 +1813,8 @@ function installedBrowser() {
     await page.evaluate(() => _clearDirty());
     await page.reload();
     await page.waitForSelector('#controller-overview details[data-built-in="fuel-support"]');
-    assert.equal(await page.locator('details.system-category[open]').count(),3);
-    assert.equal(await page.locator('#controller-overview details[open]:not(.system-category),#shared-settings details[open]').count(),0);
+    assert.equal(await page.locator('details.system-category[open]').count(),2);
+    assert.equal(await page.locator('#controller-overview details[open]:not(.system-category),#internal-variables[open]').count(),0);
     const fuelSupportCard = page.locator('#controller-overview details[data-built-in="fuel-support"]');
     await fuelSupportCard.locator(':scope > summary').click();
     assert.equal(await fuelSupportCard.locator('.controller-subcard[open]').count(), 0);
@@ -1903,8 +1928,8 @@ function installedBrowser() {
     // in this run left °F/PSI active, so pin to canonical units first.
     await page.evaluate(() => localStorage.setItem('ot_units', JSON.stringify({ temp: 'C', press: 'bar' })));
     await page.goto(`${base}/log.html`);
-    await page.waitForFunction(() => document.body.textContent.includes('Run #'));
-    const logText = await page.locator('body').textContent();
+    await page.locator('.run-card .run-num').first().waitFor();
+    const logText = (await page.locator('.run-card').allTextContents()).join(' ');
     assert.match(logText, /Low_Oil|LOW_OIL|Fault/);
     assert.match(logText, /Peak TIT/);
     assert.match(logText, /TIT 840/);
@@ -1912,7 +1937,7 @@ function installedBrowser() {
     // And the same summaries convert when the preference is imperial.
     await page.evaluate(() => localStorage.setItem('ot_units', JSON.stringify({ temp: 'F', press: 'psi' })));
     await page.reload();
-    await page.waitForFunction(() => document.body.textContent.includes('Run #'));
+    await page.locator('.run-card .run-num').first().waitFor();
     assert.match(await page.locator('body').textContent(), /TIT 1544/);
     results.push('event log renders firmware event keys, TIT peaks, and follows the unit preference');
 
@@ -1955,7 +1980,7 @@ function installedBrowser() {
     results.push('completed-run summary recovers from the bounded event window even when START_ATTEMPT is older');
 
     await page.evaluate(() => renderSummary([], 8));
-    assert.match(await page.locator('#runs-container').textContent(), /No engine runs in the currently loaded log\. 8 diagnostic events are still available under All Events\./);
+    assert.match(await page.locator('#runs-container').textContent(), /No engine runs in the currently loaded log\. 8 diagnostic events are still available under Events\./);
     await page.evaluate(() => renderSummary([], 0));
     assert.match((await page.locator('#runs-container').textContent()).trim(), /^No engine runs in the currently loaded log\..*return to STANDBY and click Refresh\.$/s);
     results.push('empty run summary distinguishes diagnostic events from engine runs');
