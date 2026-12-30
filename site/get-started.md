@@ -1,11 +1,13 @@
 ---
 layout: document
-title: Install OpenTurbine from Windows
-description: Install OpenTurbine on a supported ESP32 using the Windows Setup Tool, then connect to its Wi-Fi dashboard.
-lede: The normal installation does not require Git, PlatformIO or source-code compilation.
+title: Install OpenTurbine
+description: Install OpenTurbine on a supported ESP32 board from your browser or with the Windows Setup Tool, then connect to its Wi-Fi dashboard.
+lede: Install from your browser over USB, then open the dashboard over the board's Wi-Fi. No programming tools are needed.
 ---
 
 {% include safety-note.html %}
+
+Does your board already run OpenTurbine? [Update it](#update-a-board-that-already-runs-openturbine) to keep your setup. A new installation erases the board.
 
 After installation, choose a level in [Guided Builds]({{ '/guided-builds/' | relative_url }}) to connect and configure one item at a time. Start with the basic level if electronics or the Hardware page is new to you.
 
@@ -14,47 +16,30 @@ After installation, choose a level in [Guided Builds]({{ '/guided-builds/' | rel
 You need:
 
 - A Classic ESP32 board with at least 4 MB flash, or an ESP32-S3 DevKitC-1-compatible board with at least 8 MB flash. The universal S3 image runs on 8 MB and 16 MB modules and does not require PSRAM.
-- A Windows computer.
+- A Windows, macOS or Linux computer with a current version of Chrome, Edge, Opera or Firefox (151 or newer).
 - A USB **data cable**. A charge-only cable can power the board but cannot install firmware.
 
 Keep fuel, ignition energy, starter power and actuator/load power physically disconnected during installation.
 
-## 2. Download the Setup Tool
+## 2. Install from your browser
 
-[Download `OpenTurbineSetupTool.exe` for Windows]({{ site.data.project.windows_download_url }}). This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself.
+<div class="cta-row"><a class="button" href="{{ '/install/' | relative_url }}">Open the browser installer</a></div>
 
-Use the executable above, not GitHub's **Download ZIP** source-code button. If Windows displays a warning, confirm that the file came from the official [OpenTurbine Releases]({{ site.data.project.releases_url }}) page before using **More info → Run anyway**. If there is no such choice, see [Windows blocks the Setup Tool]({{ '/troubleshooting/' | relative_url }}#windows-blocks-the-setup-tool). Do not disable Windows protection globally.
+Connect the board, choose it in the browser's list and confirm that it may be erased. The installer finds out which chip it is, checks the files, writes them and has the board confirm what was written.
 
-<p class="expected"><strong>Expected:</strong> Windows opens the OpenTurbine Setup Tool.</p>
+<p class="expected"><strong>Expected:</strong> the page says <strong>OpenTurbine is installed</strong>.</p>
 
-## 3. Choose install or update
+<p class="inline-help">Board not in the list? <a href="{{ '/troubleshooting/#board-does-not-appear-as-a-com-port' | relative_url }}">Use board-detection help.</a> Installation failed? <a href="{{ '/troubleshooting/#flashing-fails' | relative_url }}">Open flashing help.</a></p>
 
-Open the Setup Tool while connected to your normal internet Wi-Fi so it can prepare the package. It shows the package version before you proceed.
+## 3. Open the dashboard
 
-- **New board or intentional fresh start:** choose **Clean install / reinstall**. This USB path erases the selected board.
-- **Working OpenTurbine ECU:** choose **Update and keep my setup**. The tool saves a complete engine-file backup before uploading and preserves the existing setup.
-
-## 4. Follow the selected path
-
-For **USB installation**, connect the board with a data cable and continue. The tool checks the available COM ports. If several boards are found, select the intended chip and port. Choose the matching development-board or PCB profile, review the final erase confirmation, then select **Erase board and install**. Progress separates checking, erasing and writing/verification. Keep USB power connected until it finishes.
-
-If a USB driver is missing, the tool opens the matching official CP210x/WCH vendor download page. Install the driver, reconnect the board and choose **Try Again**. If a COM port is busy, close serial monitors. Follow the BOOT/RESET instructions only when normal detection needs help.
-
-For a **Wi-Fi update**, switch to the existing ECU network when prompted and confirm that connection once. The tool handles both restarts and final verification automatically. If Windows leaves that network, reconnect when prompted. A final verification retry checks the installed files without uploading them again. Keep ECU power connected throughout.
-
-<p class="expected"><strong>Expected:</strong> the tool reports completion and the installed version. Wi-Fi updates also confirm that all dashboard files match the package.</p>
-
-<p class="inline-help">No board or COM port? <a href="{{ '/troubleshooting/#board-does-not-appear-as-a-com-port' | relative_url }}">Use board-detection help.</a> Installation failed? <a href="{{ '/troubleshooting/#flashing-fails' | relative_url }}">Open flashing help.</a></p>
-
-## 5. Open the dashboard
-
-Join the Wi-Fi network created by the board, remain connected even if Windows says the network has no internet, and open [`http://192.168.4.1`](http://192.168.4.1) in a browser.
+Join the Wi-Fi network created by the board. It is called `OpenTurbine` on a development board, `openturbine-s3-20261125` on OpenTurbine PCB V2 and `openturbine-s3-20261102` on PCB v1.0. Remain connected even if Windows says the network has no internet, and open [`http://192.168.4.1`](http://192.168.4.1) in a browser.
 
 <p class="expected"><strong>Expected:</strong> the OpenTurbine dashboard loads and shows the ECU state.</p>
 
 <p class="inline-help">Wi-Fi missing or dashboard not loading? See <a href="{{ '/troubleshooting/#openturbine-wi-fi-is-missing' | relative_url }}">Wi-Fi help</a> or <a href="{{ '/troubleshooting/#dashboard-does-not-open' | relative_url }}">dashboard help</a>.</p>
 
-## 6. Continue with your own hardware
+## 4. Continue with your own hardware
 
 OpenTurbine does not require one fixed engine layout. Describe only the sensors and actuators your system actually has, then configure and test them in this order:
 
@@ -65,5 +50,25 @@ Return to Hardware for each device you add. Calibration and Tools are used as ne
 Start with [Build 1: configure a basic turbojet]({{ '/guided-builds/basic/' | relative_url }}) for wiring, configured cards and checks in order. The [complete User Guide]({{ '/user-guide/' | relative_url }}) is the detailed reference; the [single-shaft overview]({{ '/example-system/' | relative_url }}) shows the overall relationships.
 
 Do not connect fuel or ignition energy until the independent stop and every configured shutdown path have been dry-tested.
+
+## Install with the Windows Setup Tool
+
+Use this Windows program for a PCB with its own `.otpcb.json` profile, for guided USB driver help, or if you prefer a program to a web page.
+
+1. [Download `OpenTurbineSetupTool.exe` for Windows]({{ site.data.project.windows_download_url }}). This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself.
+2. Open it while the computer is connected to the internet. If Windows displays a warning, see [Windows blocks the Setup Tool]({{ '/troubleshooting/' | relative_url }}#windows-blocks-the-setup-tool). Do not disable Windows protection.
+3. Connect the board and choose **Clean install / reinstall**. This erases the selected board.
+4. Select the board and its development-board or PCB profile, then confirm the erase. Keep USB connected until the tool finishes.
+
+If a USB driver is missing, the tool opens the matching official CP210x/WCH vendor download page. Install the driver, reconnect the board and choose **Try Again**. If a COM port is busy, close serial monitors.
+
+## Update a board that already runs OpenTurbine
+
+Both ways keep your setup. The engine must be in STANDBY, with fuel and ignition isolated.
+
+- **On any computer:** [update from the ECU's own System page]({{ '/troubleshooting/' | relative_url }}#update-in-the-browser-without-the-setup-tool).
+- **With the Windows Setup Tool:** choose **Update and keep my setup**. The tool saves a complete engine-file backup first. Switch to the ECU Wi-Fi when it asks. It handles both restarts and checks the installed files. If Windows leaves that network, reconnect when prompted. Keep ECU power connected throughout.
+
+<p class="expected"><strong>Expected:</strong> System shows the new version, and your hardware and settings are still there.</p>
 
 <p class="document-nav"><a href="{{ '/guided-builds/basic/' | relative_url }}">Begin Build 1</a><a href="{{ '/user-guide/' | relative_url }}">Open the User Guide</a><a href="{{ '/hardware/' | relative_url }}">Hardware requirements</a><a href="{{ '/troubleshooting/' | relative_url }}">Troubleshooting</a></p>

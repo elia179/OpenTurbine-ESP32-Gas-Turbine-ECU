@@ -9,7 +9,7 @@ Keep fuel, ignition, starter power, and other hazardous loads isolated while dia
 
 ## Windows blocks the Setup Tool
 
-Use the official OpenTurbine download link. Windows can warn about a new or unsigned application; choose **More info → Run anyway** when Windows offers it. If Windows blocks the tool without that choice, **Smart App Control** is on. It does not allow unsigned tools and has no exception for a single app. Use another Windows computer, or if the ECU already runs OpenTurbine, [update it in the browser](#update-in-the-browser-without-the-setup-tool). Do not disable Windows protection globally or use a copy from another website. Normal installation does not require understanding checksums, and the Setup Tool automatically verifies the firmware package it downloads.
+Use the official OpenTurbine download link. Windows can warn about a new or unsigned application; choose **More info → Run anyway** when Windows offers it. If Windows blocks the tool without that choice, **Smart App Control** is on. It does not allow unsigned tools and has no exception for a single app. [Install from your browser]({{ '/install/' | relative_url }}) instead, or if the ECU already runs OpenTurbine, [update it in the browser](#update-in-the-browser-without-the-setup-tool). Do not disable Windows protection globally or use a copy from another website. Normal installation does not require understanding checksums, and the Setup Tool automatically verifies the firmware package it downloads.
 
 ### Update in the browser without the Setup Tool
 
@@ -32,7 +32,7 @@ The Setup Tool offers a WCH driver only for a matching connected WCH bridge. Che
 
 ## Board does not appear as a COM port
 
-Try a known data cable, another direct USB port, and no USB hub. Check whether the connected bridge has a missing driver; the tool should offer the matching CP210x or WCH driver. Remove power only if the board documentation permits it, then reconnect. An unrelated existing COM port does not prove the intended board has one.
+In the browser installer, **Show every serial port** also lists USB chips that the page does not know. Try a known data cable, another direct USB port, and no USB hub. Check whether the connected bridge has a missing driver; the tool should offer the matching CP210x or WCH driver. Remove power only if the board documentation permits it, then reconnect. An unrelated existing COM port does not prove the intended board has one.
 
 ## COM port exists but the ESP32 does not answer
 
@@ -40,13 +40,13 @@ Close PlatformIO, terminal programs, and any serial monitor using that port. Use
 
 ## Flashing fails
 
-Keep the cable short and directly connected. Confirm the selected board is a supported Classic ESP32 or supported ESP32-S3 target. Retry with the BOOT/RESET procedure, no other application holding the COM port, and stable board power. A Clean install/reinstall erases the selected board; use it only when that is intended.
+A board whose installation stopped halfway is not damaged. Start the installation again with the same board. Keep the cable short and directly connected. Confirm the selected board is a supported Classic ESP32 or supported ESP32-S3 target. Retry with the BOOT/RESET procedure, no other application holding the COM port, and stable board power. A Clean install/reinstall erases the selected board; use it only when that is intended.
 
 ## Wi-Fi update pauses after restart
 
 The Setup Tool normally reconnects and checks the installed firmware and dashboard files automatically. Keep the computer on the ECU network, even if Windows reports no internet. If Windows switched networks, reconnect to the same ECU and use the offered retry. **Retry verification** only reads the installed files; it does not repeat the upload. Keep ECU power connected until the tool reports completion.
 
-If the tool reports a different chip, version, build or mismatched file, retain its log and the engine-file backup. A mismatch is not a successful update. See the [installation path]({{ '/get-started/#4-follow-the-selected-path' | relative_url }}) before starting another operation.
+If the tool reports a different chip, version, build or mismatched file, retain its log and the engine-file backup. A mismatch is not a successful update. See the [installation path]({{ '/get-started/#update-a-board-that-already-runs-openturbine' | relative_url }}) before starting another operation.
 
 ## OpenTurbine Wi-Fi is missing
 

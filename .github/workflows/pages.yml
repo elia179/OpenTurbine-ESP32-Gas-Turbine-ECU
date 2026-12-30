@@ -15,6 +15,8 @@ on:
       - tools/generate_site_config_reference.cjs
       - tools/validate_public_content.py
       - tools/audit_guided_builds.cjs
+      - tools/prepare_web_installer.py
+      - tools/audit_web_installer.cjs
       - tools/generate_guided_build_diagrams.py
       - tools/capture_guided_build_screenshots.cjs
       - tools/guided_build_fixture.cjs
@@ -34,12 +36,18 @@ on:
       - tools/generate_site_config_reference.cjs
       - tools/validate_public_content.py
       - tools/audit_guided_builds.cjs
+      - tools/prepare_web_installer.py
+      - tools/audit_web_installer.cjs
       - tools/generate_guided_build_diagrams.py
       - tools/capture_guided_build_screenshots.cjs
       - tools/guided_build_fixture.cjs
       - tools/audit_guided_recipes.cjs
       - package-lock.json
       - .github/workflows/pages.yml
+  # The browser installer serves the files of the newest release.
+  workflow_run:
+    workflows: [Publish matched OpenTurbine release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -55,6 +63,7 @@ concurrency:
 jobs:
   build:
     name: Build and check the public site
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
@@ -76,6 +85,12 @@ jobs:
           source: ./site
           destination: ./_site
           future: true
+      - name: Add the newest release to the browser installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" --pattern 'OpenTurbine_Recommended.zip*'
+          sudo python3 tools/prepare_web_installer.py "$RUNNER_TEMP/release/OpenTurbine_Recommended.zip" _site/install/package
       - name: Validate generated metadata, sitemap, links, anchors, images, and JSON-LD
         run: python3 tools/validate_public_content.py --built _site
       - name: Install browser audit dependencies
@@ -85,7 +100,9 @@ jobs:
       - name: Check public documentation in the browser
         env:
           OT_AUDIT_SHOTS: ${{ runner.temp }}/documentation-review
-        run: node tools/audit_guided_builds.cjs
+        run: |
+          node tools/audit_guided_builds.cjs
+          node tools/audit_web_installer.cjs
       - name: Reproduce guided controller and sequence recipes
         run: node tools/audit_guided_recipes.cjs
       - name: Upload reviewable draft site

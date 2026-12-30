@@ -29,7 +29,7 @@ const server = http.createServer((req,res) => {
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   const base = `http://127.0.0.1:${server.address().port}${prefix}`;
   const browser = await chromium.launch({headless:true,...(process.env.OT_BROWSER_EXECUTABLE?{executablePath:process.env.OT_BROWSER_EXECUTABLE}:{})});
-  const routes = ['','get-started/','reference/','user-guide/','hardware/','example-system/','troubleshooting/','faq/','safety/','developers/','about/','guided-builds/','guided-builds/basic/','guided-builds/control/','guided-builds/extend/','guided-builds/parts/','guided-builds/instruments/'];
+  const routes = ['','get-started/','install/','reference/','user-guide/','hardware/','example-system/','troubleshooting/','faq/','safety/','developers/','about/','guided-builds/','guided-builds/basic/','guided-builds/control/','guided-builds/extend/','guided-builds/parts/','guided-builds/instruments/'];
   const errors = [];
   try {
     // Core milestones have focused views; specialist inventory stays optional.

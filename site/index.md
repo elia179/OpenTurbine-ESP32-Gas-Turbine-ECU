@@ -1,7 +1,7 @@
 ---
 layout: landing
 title: Open-source ESP32 turbine ECU
-description: OpenTurbine is experimental ESP32 turbine ECU software with Windows installation, browser configuration, editable sequences, calibration and logging.
+description: OpenTurbine is experimental ESP32 turbine ECU software with browser installation and configuration, editable sequences, calibration and logging.
 ---
 
 <section class="hero"><div class="shell hero-grid"><div>
@@ -9,7 +9,7 @@ description: OpenTurbine is experimental ESP32 turbine ECU software with Windows
 <p class="lede">Open-source control software for experimental turbine engines, running on Classic ESP32 and ESP32-S3 boards.</p>
 <p>Configure sensors, outputs, fuel and oil control, startup/shutdown sequences and protection in your browser. The ECU hosts the interface; no internet connection is needed to use it.</p>
 {% include download-cta.html %}
-<p class="quiet">Windows installer. Classic ESP32: 4 MB flash minimum. ESP32-S3 DevKitC-1-compatible: 8 MB minimum; PSRAM not required.</p>
+<p class="quiet">Classic ESP32: 4 MB flash minimum. ESP32-S3 DevKitC-1-compatible: 8 MB minimum; PSRAM not required.</p>
 </div><figure><img class="screenshot" src="{{ '/assets/images/hero-dashboard.png' | relative_url }}" width="1000" height="936" alt="Example OpenTurbine dashboard showing N1 speed, temperature, oil pressure and battery voltage"><figcaption>Example readings; configure limits for your engine. Select to enlarge.</figcaption></figure></div></section>
 
 <section class="section"><div class="shell"><h2>Choose your next step</h2><div class="card-grid four">

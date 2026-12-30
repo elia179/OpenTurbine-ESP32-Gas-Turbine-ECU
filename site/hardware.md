@@ -19,7 +19,7 @@ Use a Classic ESP32 with at least 4 MB flash, or an ESP32-S3 DevKitC-1-compatibl
 
 ## OpenTurbine PCB v1.0 and V2
 
-Choose your board revision in the Setup Tool. It installs the matching firmware and connector names. The connectors are the same on both revisions.
+Choose your board revision in the installer. It installs the matching firmware and connector names. The connectors are the same on both revisions.
 
 - **V2** uses DRV8353S drivers and the ESP32-S3 firmware for 8 MB flash. PSRAM is not needed.
 - **v1.0** uses DRV8350S drivers and an **ESP32-S3-WROOM-1-N8R2** (8 MB flash, 2 MB Quad PSRAM) with its own firmware. Larger PSRAM is not used.

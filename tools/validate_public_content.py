@@ -16,13 +16,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 PUBLIC_ORIGIN = "https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/"
 PUBLIC_PAGES = [
-    "reference.md", "index.md", "get-started.md", "example-system.md", "hardware.md", "user-guide.md", "troubleshooting.md",
+    "reference.md", "index.md", "get-started.md", "install.md", "example-system.md", "hardware.md", "user-guide.md", "troubleshooting.md",
     "safety.md", "faq.md", "developers.md", "about.md", "404.html",
     "guided-builds/index.md", "guided-builds/basic.md", "guided-builds/control.md",
     "guided-builds/extend.md", "guided-builds/parts.md", "guided-builds/instruments.md",
 ]
 PUBLIC_ROUTES = [
-    "reference/index.html", "index.html", "get-started/index.html", "example-system/index.html", "hardware/index.html", "user-guide/index.html",
+    "reference/index.html", "index.html", "get-started/index.html", "install/index.html", "example-system/index.html", "hardware/index.html", "user-guide/index.html",
     "troubleshooting/index.html", "safety/index.html", "faq/index.html", "developers/index.html",
     "about/index.html", "404.html",
     "guided-builds/index.html", "guided-builds/basic/index.html", "guided-builds/control/index.html",

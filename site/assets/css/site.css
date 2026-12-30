@@ -212,3 +212,23 @@ th,td { padding:.85rem; border-bottom:1px solid var(--line); text-align:left; }
   .doc-sidebar,.reading-toggle,.doc-top,.doc-search,.field-filter { display:none!important; }
   .compact-reading .build-screen { display:block; }
 }
+
+/* Browser installer */
+.installer { margin:1.5rem 0 2rem; padding:1.3rem 1.4rem; border:1px solid var(--line); border-top:3px solid var(--accent); border-radius:.65rem; background:var(--surface); }
+.installer h2 { margin:0 0 .8rem; font-size:1.45rem; outline-offset:6px; }
+.installer h2:focus { outline:none; }
+.installer-version { float:right; margin:.2rem 0 .5rem 1rem; color:var(--muted); font-size:.9rem; }
+.installer-actions { display:flex; flex-wrap:wrap; gap:.8rem; margin:1.2rem 0 .8rem; }
+.installer button.button { font:inherit; font-weight:800; cursor:pointer; }
+.installer button.button:disabled { opacity:.5; cursor:not-allowed; }
+.installer-boards { margin:1rem 0; padding:0; border:0; }
+.installer-boards label,.installer-confirm { display:flex; gap:.8rem; align-items:flex-start; margin:.6rem 0; padding:.8rem 1rem; border:1px solid var(--line); border-radius:.5rem; background:var(--bg); cursor:pointer; }
+.installer-boards label:has(:checked) { border-color:var(--accent); }
+.installer-boards small { display:block; color:var(--muted); font-size:.9rem; }
+.installer input { flex:0 0 auto; width:1.2rem; height:1.2rem; margin:.2rem 0 0; accent-color:var(--accent); }
+.installer-warning { padding:.8rem 1rem; border-left:3px solid var(--accent); background:color-mix(in srgb,var(--accent) 12%,var(--surface)); }
+.installer progress { width:100%; height:1rem; accent-color:var(--accent); }
+.installer-log { margin-top:1rem; color:var(--muted); }
+.installer-log summary { min-height:44px; cursor:pointer; }
+.installer-log pre { max-height:16rem; font-size:.8rem; }
+@media (max-width:640px) { .installer { padding:1rem; } .installer-version { float:none; margin:0 0 .5rem; } .installer-actions .button { width:100%; text-align:center; } }

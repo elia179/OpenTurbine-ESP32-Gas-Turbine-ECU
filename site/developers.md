@@ -5,7 +5,7 @@ description: Build OpenTurbine from source, validate firmware and web changes, p
 lede: Build source, validate changes, package releases, or integrate the MAVLink engine connection.
 ---
 
-For installation without a source build, use [the Windows Setup Tool]({{ '/get-started/' | relative_url }}).
+For installation without a source build, use [the browser installer]({{ '/install/' | relative_url }}).
 
 Run the existing browser audits with `npm ci` then `npm run audit:ui`. Build both supported firmware environments and filesystem images before release. Check each release's notes for its signing status.
 

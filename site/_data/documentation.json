@@ -93,31 +93,31 @@
       ]
     },
     "/get-started/": {
-      "title": "Install OpenTurbine from Windows",
+      "title": "Install OpenTurbine",
       "sections": [
         {
           "title": "1. Prepare the board",
           "id": "1-prepare-the-board"
         },
         {
-          "title": "2. Download the Setup Tool",
-          "id": "2-download-the-setup-tool"
+          "title": "2. Install from your browser",
+          "id": "2-install-from-your-browser"
         },
         {
-          "title": "3. Choose install or update",
-          "id": "3-choose-install-or-update"
+          "title": "3. Open the dashboard",
+          "id": "3-open-the-dashboard"
         },
         {
-          "title": "4. Follow the selected path",
-          "id": "4-follow-the-selected-path"
+          "title": "4. Continue with your own hardware",
+          "id": "4-continue-with-your-own-hardware"
         },
         {
-          "title": "5. Open the dashboard",
-          "id": "5-open-the-dashboard"
+          "title": "Install with the Windows Setup Tool",
+          "id": "install-with-the-windows-setup-tool"
         },
         {
-          "title": "6. Continue with your own hardware",
-          "id": "6-continue-with-your-own-hardware"
+          "title": "Update a board that already runs OpenTurbine",
+          "id": "update-a-board-that-already-runs-openturbine"
         }
       ]
     },
@@ -416,6 +416,23 @@
         }
       ]
     },
+    "/install/": {
+      "title": "Install from your browser",
+      "sections": [
+        {
+          "title": "What you need",
+          "id": "what-you-need"
+        },
+        {
+          "title": "What the installer does",
+          "id": "what-the-installer-does"
+        },
+        {
+          "title": "When to use something else",
+          "id": "when-to-use-something-else"
+        }
+      ]
+    },
     "/reference/": {
       "title": "Find a topic or setting",
       "sections": [
@@ -602,13 +619,13 @@
       "title": "About OpenTurbine",
       "context": "Documentation",
       "url": "/about/",
-      "text": "Learn what OpenTurbine provides for supported ESP32 turbine-controller projects, including open-source firmware, browser setup, documentation, and Windows installation."
+      "text": "Learn what OpenTurbine provides for supported ESP32 turbine-controller projects, including open-source firmware, browser setup, documentation, and browser installation."
     },
     {
       "title": "What the project includes",
       "context": "About OpenTurbine",
       "url": "/about/#what-the-project-includes",
-      "text": "The project includes firmware, a browser interface, configuration/calibration tools and the Windows installer. Check supported hardware and electrical requirements before choosing parts. OpenTurbine is developed in the open. Releases, issue templates, and source history are available on GitHub. Read the safety notice before powering or connecting any real hardware."
+      "text": "The project includes firmware, a browser interface, configuration/calibration tools and the installers. Check supported hardware and electrical requirements before choosing parts. OpenTurbine is developed in the open. Releases, issue templates, and source history are available on GitHub. Read the safety notice before powering or connecting any real hardware."
     },
     {
       "title": "OpenTurbine developer documentation and source build",
@@ -698,13 +715,13 @@
       "title": "OpenTurbine FAQ: boards, installation and updates",
       "context": "Documentation",
       "url": "/faq/",
-      "text": "Answers about supported ESP32 boards, Windows installation, hardware channels, controllers, updates, backups, wiring, logs, and experimental-use limits for OpenTurbine."
+      "text": "Answers about supported ESP32 boards, installation, hardware channels, controllers, updates, backups, wiring, logs, and experimental-use limits for OpenTurbine."
     },
     {
       "title": "Do I need programming experience? Do I download the source ZIP?",
       "context": "OpenTurbine FAQ: boards, installation and updates",
       "url": "/faq/#do-i-need-programming-experience-do-i-download-the-source-zip",
-      "text": "No. Download OpenTurbineSetupTool.exe from the official release. Do not use GitHub’s Download ZIP source-code button for normal Windows setup."
+      "text": "No. Install from your browser. Do not use GitHub’s Download ZIP source-code button for a normal installation."
     },
     {
       "title": "Which boards are supported?",
@@ -722,7 +739,7 @@
       "title": "What does Clean install erase? How does Update keep my setup?",
       "context": "OpenTurbine FAQ: boards, installation and updates",
       "url": "/faq/#what-does-clean-install-erase-how-does-update-keep-my-setup",
-      "text": "Clean install/reinstall erases the selected board. Update and keep my setup is the normal Wi-Fi update path for a working controller; it backs up the engine file first. Keep backups private because they can contain Wi-Fi credentials."
+      "text": "The browser installer and Clean install / reinstall erase the selected board. Update and keep my setup is the normal Wi-Fi update path for a working controller; it backs up the engine file first. Keep backups private because they can contain Wi-Fi credentials."
     },
     {
       "title": "Can I reuse a pre-2.0 engine file?",
@@ -752,7 +769,7 @@
       "title": "Why does Windows warn about the Setup Tool?",
       "context": "OpenTurbine FAQ: boards, installation and updates",
       "url": "/faq/#why-does-windows-warn-about-the-setup-tool",
-      "text": "Use the official OpenTurbine download link and choose More info → Run anyway when Windows offers it. If Windows blocks the tool without that choice, Smart App Control is on. It does not allow unsigned tools and has no exception for a single app. Use another Windows computer, or if the ECU already runs OpenTurbine, update it in the browser. Do not disable Windows security or use an installer from another website. Normal installation does not require understanding checksums; the Setup Tool automatically verifies the firmware package it downloads."
+      "text": "Use the official OpenTurbine download link and choose More info → Run anyway when Windows offers it. If Windows blocks the tool without that choice, Smart App Control is on. It does not allow unsigned tools and has no exception for a single app. Install from your browser instead, or if the ECU already runs OpenTurbine, update it in the browser. Do not disable Windows security or use an installer from another website. Normal installation does not require understanding checksums; the Setup Tool automatically verifies the firmware package it downloads."
     },
     {
       "title": "Where are logs and complete instructions?",
@@ -764,49 +781,49 @@
       "title": "Is OpenTurbine certified or inherently safe? Does it work on macOS/Linux?",
       "context": "OpenTurbine FAQ: boards, installation and updates",
       "url": "/faq/#is-openturbine-certified-or-inherently-safe-does-it-work-on-macoslinux",
-      "text": "No. It is experimental and requires independently verified limits, drivers, and physical shutdown protection. There is no graphical macOS/Linux installer; manual PlatformIO builds are an advanced/developer path."
+      "text": "No. It is experimental and requires independently verified limits, drivers, and physical shutdown protection. The browser installer is made for Windows, macOS and Linux. So far it has been tested on Windows with Edge and an ESP32-S3 board."
     },
     {
-      "title": "Install OpenTurbine from Windows",
+      "title": "Install OpenTurbine",
       "context": "Documentation",
       "url": "/get-started/",
-      "text": "Install OpenTurbine on a supported ESP32 using the Windows Setup Tool, then connect to its Wi-Fi dashboard."
+      "text": "Install OpenTurbine on a supported ESP32 board from your browser or with the Windows Setup Tool, then connect to its Wi-Fi dashboard."
     },
     {
       "title": "1. Prepare the board",
-      "context": "Install OpenTurbine from Windows",
+      "context": "Install OpenTurbine",
       "url": "/get-started/#1-prepare-the-board",
-      "text": "You need: - A Classic ESP32 board with at least 4 MB flash, or an ESP32-S3 DevKitC-1-compatible board with at least 8 MB flash. The universal S3 image runs on 8 MB and 16 MB modules and does not require PSRAM. - A Windows computer. - A USB data cable. A charge-only cable can power the board but cannot install firmware. Keep fuel, ignition energy, starter power and actuator/load power physically disconnected during installation."
+      "text": "You need: - A Classic ESP32 board with at least 4 MB flash, or an ESP32-S3 DevKitC-1-compatible board with at least 8 MB flash. The universal S3 image runs on 8 MB and 16 MB modules and does not require PSRAM. - A Windows, macOS or Linux computer with a current version of Chrome, Edge, Opera or Firefox (151 or newer). - A USB data cable. A charge-only cable can power the board but cannot install firmware. Keep fuel, ignition energy, starter power and actuator/load power physically disconnected during installation."
     },
     {
-      "title": "2. Download the Setup Tool",
-      "context": "Install OpenTurbine from Windows",
-      "url": "/get-started/#2-download-the-setup-tool",
-      "text": "Download OpenTurbineSetupTool.exe for Windows. This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself. Use the executable above, not GitHub's Download ZIP source-code button. If Windows displays a warning, confirm that the file came from the official OpenTurbine Releases page before using More info → Run anyway. If there is no such choice, see Windows blocks the Setup Tool. Do not disable Windows protection globally. Expected: Windows opens the OpenTurbine Setup Tool."
+      "title": "2. Install from your browser",
+      "context": "Install OpenTurbine",
+      "url": "/get-started/#2-install-from-your-browser",
+      "text": "Open the browser installer Connect the board, choose it in the browser's list and confirm that it may be erased. The installer finds out which chip it is, checks the files, writes them and has the board confirm what was written. Expected: the page says OpenTurbine is installed . Board not in the list? Use board-detection help. Installation failed? Open flashing help."
     },
     {
-      "title": "3. Choose install or update",
-      "context": "Install OpenTurbine from Windows",
-      "url": "/get-started/#3-choose-install-or-update",
-      "text": "Open the Setup Tool while connected to your normal internet Wi-Fi so it can prepare the package. It shows the package version before you proceed. - New board or intentional fresh start: choose Clean install / reinstall. This USB path erases the selected board. - Working OpenTurbine ECU: choose Update and keep my setup. The tool saves a complete engine-file backup before uploading and preserves the existing setup."
+      "title": "3. Open the dashboard",
+      "context": "Install OpenTurbine",
+      "url": "/get-started/#3-open-the-dashboard",
+      "text": "Join the Wi-Fi network created by the board. It is called OpenTurbine on a development board, openturbine-s3-20261125 on OpenTurbine PCB V2 and openturbine-s3-20261102 on PCB v1.0. Remain connected even if Windows says the network has no internet, and open http://192.168.4.1 in a browser. Expected: the OpenTurbine dashboard loads and shows the ECU state. Wi-Fi missing or dashboard not loading? See Wi-Fi help or dashboard help ."
     },
     {
-      "title": "4. Follow the selected path",
-      "context": "Install OpenTurbine from Windows",
-      "url": "/get-started/#4-follow-the-selected-path",
-      "text": "For USB installation, connect the board with a data cable and continue. The tool checks the available COM ports. If several boards are found, select the intended chip and port. Choose the matching development-board or PCB profile, review the final erase confirmation, then select Erase board and install. Progress separates checking, erasing and writing/verification. Keep USB power connected until it finishes. If a USB driver is missing, the tool opens the matching official CP210x/WCH vendor download page. Install the driver, reconnect the board and choose Try Again. If a COM port is busy, close serial monitors. Follow the BOOT/RESET instructions only when normal detection needs help. For a Wi-Fi update, switch to the existing ECU network when prompted and confirm that connection once. The tool handles both restarts and final verification automatically. If Windows leaves that network, reconnect when prompted. A final verification retry checks the installed files without uploading them again. Keep ECU power connected throughout. Expected: the tool reports completion and the installed version. Wi-Fi updates also confirm that all dashboard files match the package. No board or COM port? Use board-detection help. Installation failed? Open flashing help."
+      "title": "4. Continue with your own hardware",
+      "context": "Install OpenTurbine",
+      "url": "/get-started/#4-continue-with-your-own-hardware",
+      "text": "OpenTurbine does not require one fixed engine layout. Describe only the sensors and actuators your system actually has, then configure and test them in this order: Hardware → check/calibrate inputs → test outputs → Controllers & protection → Sequence → dry checks → backup Return to Hardware for each device you add. Calibration and Tools are used as needed; you do not finish the ECU by visiting each tab once. Set the engine name and Wi-Fi password on System early, then use its backup controls at each completed milestone. Start with Build 1: configure a basic turbojet for wiring, configured cards and checks in order. The complete User Guide is the detailed reference; the single-shaft overview shows the overall relationships. Do not connect fuel or ignition energy until the independent stop and every configured shutdown path have been dry-tested."
     },
     {
-      "title": "5. Open the dashboard",
-      "context": "Install OpenTurbine from Windows",
-      "url": "/get-started/#5-open-the-dashboard",
-      "text": "Join the Wi-Fi network created by the board, remain connected even if Windows says the network has no internet, and open http://192.168.4.1 in a browser. Expected: the OpenTurbine dashboard loads and shows the ECU state. Wi-Fi missing or dashboard not loading? See Wi-Fi help or dashboard help ."
+      "title": "Install with the Windows Setup Tool",
+      "context": "Install OpenTurbine",
+      "url": "/get-started/#install-with-the-windows-setup-tool",
+      "text": "Use this Windows program for a PCB with its own .otpcb.json profile, for guided USB driver help, or if you prefer a program to a web page. 1. Download OpenTurbineSetupTool.exe for Windows. This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself. 2. Open it while the computer is connected to the internet. If Windows displays a warning, see Windows blocks the Setup Tool. Do not disable Windows protection. 3. Connect the board and choose Clean install / reinstall. This erases the selected board. 4. Select the board and its development-board or PCB profile, then confirm the erase. Keep USB connected until the tool finishes. If a USB driver is missing, the tool opens the matching official CP210x/WCH vendor download page. Install the driver, reconnect the board and choose Try Again. If a COM port is busy, close serial monitors."
     },
     {
-      "title": "6. Continue with your own hardware",
-      "context": "Install OpenTurbine from Windows",
-      "url": "/get-started/#6-continue-with-your-own-hardware",
-      "text": "OpenTurbine does not require one fixed engine layout. Describe only the sensors and actuators your system actually has, then configure and test them in this order: Hardware → check/calibrate inputs → test outputs → Controllers & protection → Sequence → dry checks → backup Return to Hardware for each device you add. Calibration and Tools are used as needed; you do not finish the ECU by visiting each tab once. Set the engine name and Wi-Fi password on System early, then use its backup controls at each completed milestone. Start with Build 1: configure a basic turbojet for wiring, configured cards and checks in order. The complete User Guide is the detailed reference; the single-shaft overview shows the overall relationships. Do not connect fuel or ignition energy until the independent stop and every configured shutdown path have been dry-tested. Begin Build 1 Open the User Guide Hardware requirements Troubleshooting"
+      "title": "Update a board that already runs OpenTurbine",
+      "context": "Install OpenTurbine",
+      "url": "/get-started/#update-a-board-that-already-runs-openturbine",
+      "text": "Both ways keep your setup. The engine must be in STANDBY, with fuel and ignition isolated. - On any computer: update from the ECU's own System page. - With the Windows Setup Tool: choose Update and keep my setup. The tool saves a complete engine-file backup first. Switch to the ECU Wi-Fi when it asks. It handles both restarts and checks the installed files. If Windows leaves that network, reconnect when prompted. Keep ECU power connected throughout. Expected: System shows the new version, and your hardware and settings are still there. Begin Build 1 Open the User Guide Hardware requirements Troubleshooting"
     },
     {
       "title": "Build 1 Configure a basic turbojet",
@@ -1238,7 +1255,7 @@
       "title": "OpenTurbine PCB v1.0 and V2",
       "context": "OpenTurbine hardware and wiring guide",
       "url": "/hardware/#openturbine-pcb-v10-and-v2",
-      "text": "Choose your board revision in the Setup Tool. It installs the matching firmware and connector names. The connectors are the same on both revisions. - V2 uses DRV8353S drivers and the ESP32-S3 firmware for 8 MB flash. PSRAM is not needed. - v1.0 uses DRV8350S drivers and an ESP32-S3-WROOM-1-N8R2 (8 MB flash, 2 MB Quad PSRAM) with its own firmware. Larger PSRAM is not used. Bare development boards use the Development board choice and need no profile. Hardware works through the normal Add input/output workflow. Choose a named connector, then its supported signal type and engine purpose. Start/Stop and Status/Fault LED are configurable defaults. Unused exposed GPIO/UART connections can be reassigned; the interface prevents double assignment of shared pins. | Connection | What it is for | | --- | --- | | Thermocouple 1–2 | Fitted MAX31856 converters; select probe alloy, use ungrounded probes | | ADC 1–8 | 0–5 V voltage-output sensors or voltage-threshold switches | | IN 1–6 | Conditioned speed/flow, RC/PWM or switch inputs with selectable external pull-ups | | OUT 1–6 | Buffered 5 V servo/ESC, PWM or on/off control signals | | PWM 1–6 | Switched VIN-positive load outputs; PWM or on/off, up to 20 kHz | | Exposed GPIO / UART | 3.3 V logic only; inspect the profile's fixed-bias notes | Open Hardware → board summary → Connector guide & electrical limits for connection details. Edit buses shows onboard chips and independent checks for the two MOSFET drivers. Known onboard connectors can be configured offline; missing-device warnings remain until the hardware responds. PCB support is prototype support. Maximum load current and switching/thermal margins await assembled-board qualification. Driver overcurrent protection is not an accurate current measurement or an amp-rating guarantee. See the profile, wiring and recovery notes for V2 and v1.0."
+      "text": "Choose your board revision in the installer. It installs the matching firmware and connector names. The connectors are the same on both revisions. - V2 uses DRV8353S drivers and the ESP32-S3 firmware for 8 MB flash. PSRAM is not needed. - v1.0 uses DRV8350S drivers and an ESP32-S3-WROOM-1-N8R2 (8 MB flash, 2 MB Quad PSRAM) with its own firmware. Larger PSRAM is not used. Bare development boards use the Development board choice and need no profile. Hardware works through the normal Add input/output workflow. Choose a named connector, then its supported signal type and engine purpose. Start/Stop and Status/Fault LED are configurable defaults. Unused exposed GPIO/UART connections can be reassigned; the interface prevents double assignment of shared pins. | Connection | What it is for | | --- | --- | | Thermocouple 1–2 | Fitted MAX31856 converters; select probe alloy, use ungrounded probes | | ADC 1–8 | 0–5 V voltage-output sensors or voltage-threshold switches | | IN 1–6 | Conditioned speed/flow, RC/PWM or switch inputs with selectable external pull-ups | | OUT 1–6 | Buffered 5 V servo/ESC, PWM or on/off control signals | | PWM 1–6 | Switched VIN-positive load outputs; PWM or on/off, up to 20 kHz | | Exposed GPIO / UART | 3.3 V logic only; inspect the profile's fixed-bias notes | Open Hardware → board summary → Connector guide & electrical limits for connection details. Edit buses shows onboard chips and independent checks for the two MOSFET drivers. Known onboard connectors can be configured offline; missing-device warnings remain until the hardware responds. PCB support is prototype support. Maximum load current and switching/thermal margins await assembled-board qualification. Driver overcurrent protection is not an accurate current measurement or an amp-rating guarantee. See the profile, wiring and recovery notes for V2 and v1.0."
     },
     {
       "title": "Installed Channel Inventory",
@@ -1343,6 +1360,30 @@
       "text": "Before applying load power, confirm: - the selected ESP32 target and every GPIO assignment match the actual board; - all external inputs are conditioned to safe 3.3 V logic or ADC ranges; - each pump, valve, starter, relay, and igniter has a rated driver and fuse; - flyback and transient protection are fitted where required; - sensor grounds, load returns, and high-current paths are deliberately routed; - no pin conflict or hardware dependency warning remains; - output polarity is verified at logic level; and - the physical emergency stop removes energy independently. For the setup order and calibration workflow, continue to the OpenTurbine user guide."
     },
     {
+      "title": "Install from your browser",
+      "context": "Documentation",
+      "url": "/install/",
+      "text": "Install OpenTurbine on a Classic ESP32 or ESP32-S3 board from Chrome, Edge or Firefox on Windows, macOS or Linux. No program to download."
+    },
+    {
+      "title": "What you need",
+      "context": "Install from your browser",
+      "url": "/install/#what-you-need",
+      "text": "- A Classic ESP32 board with at least 4 MB flash, or an ESP32-S3 DevKitC-1-compatible board with at least 8 MB flash. - A Windows, macOS or Linux computer with a current version of Chrome, Edge, Opera or Firefox (151 or newer), and an internet connection until the installation has finished. - A USB data cable. A charge-only cable can power the board but cannot install anything. On Linux, your user may need permission to use serial ports. If the board is listed but cannot be opened, add your user to the dialout group (uucp on Arch), then sign out and in again."
+    },
+    {
+      "title": "What the installer does",
+      "context": "Install from your browser",
+      "url": "/install/#what-the-installer-does",
+      "text": "The page checks every file against the published release before it erases the board, writes the files over USB and then has the board confirm what was written. The files are the same as in the official release. Nothing is read from your board or sent anywhere. So far it has been tested on Windows with Edge and an ESP32-S3 board. If it does not work with your browser or board, please tell us and include the technical details from the page."
+    },
+    {
+      "title": "When to use something else",
+      "context": "Install from your browser",
+      "url": "/install/#when-to-use-something-else",
+      "text": "- To keep your setup: update the board. This page always erases it. - For a PCB with its own .otpcb.json profile: use the Windows Setup Tool. This page includes the official OpenTurbine PCB profiles only. Begin Build 1 Hardware requirements Troubleshooting"
+    },
+    {
       "title": "Find a topic or setting",
       "context": "Documentation",
       "url": "/reference/",
@@ -1394,7 +1435,7 @@
       "title": "Windows blocks the Setup Tool",
       "context": "OpenTurbine troubleshooting: USB, flashing and Wi-Fi",
       "url": "/troubleshooting/#windows-blocks-the-setup-tool",
-      "text": "Use the official OpenTurbine download link. Windows can warn about a new or unsigned application; choose More info → Run anyway when Windows offers it. If Windows blocks the tool without that choice, Smart App Control is on. It does not allow unsigned tools and has no exception for a single app. Use another Windows computer, or if the ECU already runs OpenTurbine, update it in the browser. Do not disable Windows protection globally or use a copy from another website. Normal installation does not require understanding checksums, and the Setup Tool automatically verifies the firmware package it downloads."
+      "text": "Use the official OpenTurbine download link. Windows can warn about a new or unsigned application; choose More info → Run anyway when Windows offers it. If Windows blocks the tool without that choice, Smart App Control is on. It does not allow unsigned tools and has no exception for a single app. Install from your browser instead, or if the ECU already runs OpenTurbine, update it in the browser. Do not disable Windows protection globally or use a copy from another website. Normal installation does not require understanding checksums, and the Setup Tool automatically verifies the firmware package it downloads."
     },
     {
       "title": "Update in the browser without the Setup Tool",
@@ -1418,7 +1459,7 @@
       "title": "Board does not appear as a COM port",
       "context": "OpenTurbine troubleshooting: USB, flashing and Wi-Fi",
       "url": "/troubleshooting/#board-does-not-appear-as-a-com-port",
-      "text": "Try a known data cable, another direct USB port, and no USB hub. Check whether the connected bridge has a missing driver; the tool should offer the matching CP210x or WCH driver. Remove power only if the board documentation permits it, then reconnect. An unrelated existing COM port does not prove the intended board has one."
+      "text": "In the browser installer, Show every serial port also lists USB chips that the page does not know. Try a known data cable, another direct USB port, and no USB hub. Check whether the connected bridge has a missing driver; the tool should offer the matching CP210x or WCH driver. Remove power only if the board documentation permits it, then reconnect. An unrelated existing COM port does not prove the intended board has one."
     },
     {
       "title": "COM port exists but the ESP32 does not answer",
@@ -1430,7 +1471,7 @@
       "title": "Flashing fails",
       "context": "OpenTurbine troubleshooting: USB, flashing and Wi-Fi",
       "url": "/troubleshooting/#flashing-fails",
-      "text": "Keep the cable short and directly connected. Confirm the selected board is a supported Classic ESP32 or supported ESP32-S3 target. Retry with the BOOT/RESET procedure, no other application holding the COM port, and stable board power. A Clean install/reinstall erases the selected board; use it only when that is intended."
+      "text": "A board whose installation stopped halfway is not damaged. Start the installation again with the same board. Keep the cable short and directly connected. Confirm the selected board is a supported Classic ESP32 or supported ESP32-S3 target. Retry with the BOOT/RESET procedure, no other application holding the COM port, and stable board power. A Clean install/reinstall erases the selected board; use it only when that is intended."
     },
     {
       "title": "Wi-Fi update pauses after restart",
