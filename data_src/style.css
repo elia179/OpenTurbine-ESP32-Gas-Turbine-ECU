@@ -2716,8 +2716,9 @@ main #tools-status-row{margin-bottom:.4rem!important;color:var(--dim)}
 .hw-rows .hw-item-card:not(.registry-card-open) [data-card-edit]:after {content:"›";content:"›"/"";font-size:1.25rem;display:grid;place-items:center;line-height:1}
 .hw-rows .hw-item-card:not(.registry-card-open) .registry-card-summary:has([data-card-edit])>div:first-child {flex:1;min-width:0}
 .hardware-pair .hw-item-card:not(.registry-card-open) .hw-desc:has(.hw-pin) {display:flex;justify-content:space-between;align-items:center;gap:.45rem}
+.registry-empty:has(>strong) {display:block}
 .hw-pin {flex:none;max-width:45%;text-align:right;color:var(--text-2)}
-.hardware-pair .hw-item-card:not(.registry-card-open):has([data-card-edit]) .hw-purpose {display:none}
+.hardware-pair .hw-item-card:not(.registry-card-open) .hw-purpose {display:none}
 .block-header .badge-delay {--chip:#b69bff}
 .block-header .timeout-pill {padding:0;border:0;background:none}
 .add-row .add-btn {font-size:.88rem}

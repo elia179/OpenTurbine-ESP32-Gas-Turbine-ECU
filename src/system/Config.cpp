@@ -404,7 +404,7 @@ static void inhibitStartForProfileMismatch() {
     EngineData::instance().configStorageFault = false;
     strncpy(EngineData::instance().faultDescription,
         "Cannot start: hardware and settings in ecu_config.json identify different engines. "
-        "Restore one complete engine file or save Hardware to synchronize its profile ID.",
+        "Restore one complete engine file or rename the engine in System.",
         sizeof(EngineData::instance().faultDescription) - 1);
     EngineData::instance().faultDescription[
         sizeof(EngineData::instance().faultDescription) - 1] = '\0';

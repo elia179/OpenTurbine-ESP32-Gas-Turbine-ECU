@@ -123,7 +123,7 @@ function installedBrowser() {
     assert.equal(await page.evaluate(()=>cfg.mavlink.enabled),true);
     assert.doesNotMatch(await page.locator('#hardware-comms-summary').textContent(),/OT Cluster serial/);
     await page.locator('#btn-edit-comms').click();
-    assert.match(await page.locator('#builtin-inputs').textContent(), /Configure switches under Inputs/);
+    assert.match(await page.locator('#builtin-inputs').textContent(), /Add your switches with Add input/);
     assert.match(await page.locator('#builtin-inputs').textContent(), /Advanced.*free GPIO/);
     assert.equal(await page.locator('#f-stop-pin').isVisible(), false);
     assert.match(await page.locator('#hardware-comms-summary').textContent(), /built-in PCB indicator/i);

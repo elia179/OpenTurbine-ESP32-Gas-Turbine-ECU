@@ -268,7 +268,7 @@ void begin(bool prerequisitesReady){
         forceLow(i);
     }
     prepareLow(profile()->outputEnableGpio);
-    if(!prerequisitesReady){fail("PCB devices did not initialize. Check board power and Hardware > Shared sensor buses.");return;}
+    if(!prerequisitesReady){fail("board chips not found. Check board power and Hardware > Shared sensor buses");return;}
     if(Config::controlLoopHz<100){fail("set System loop target to at least 100 Hz");return;}
     SharedPeripheralBus::Guard guard;
     // Preload *all* outputs before direction, even if the separately powered

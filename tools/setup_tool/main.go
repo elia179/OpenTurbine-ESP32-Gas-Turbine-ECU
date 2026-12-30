@@ -1867,7 +1867,7 @@ func (j *Job) runExistingUpdate() {
 		return
 	}
 
-	j.set(2, total, 20, "Connect to board Wi-Fi", "Now switch Wi-Fi.\n\nConnect this computer to the OpenTurbine board Wi-Fi. The Wi-Fi name may be OpenTurbine, or it may be your own engine/project name. Windows may say 'No internet'; that is normal.\n\nAfter connecting, click Continue.", "The tool will look for the board at http://192.168.4.1.", true)
+	j.set(2, total, 20, "Connect to board Wi-Fi", "Now switch Wi-Fi.\n\nConnect this computer to the OpenTurbine board Wi-Fi. The Wi-Fi name may be OpenTurbine, your own engine name or, on a new PCB, the name of its PCB profile. Windows may say 'No internet'; that is normal.\n\nAfter connecting, click Continue.", "The tool will look for the board at http://192.168.4.1.", true)
 	if !j.waitContinue() {
 		j.cancelToHome("Wi-Fi update was cancelled before connecting to the board.")
 		return
@@ -1875,7 +1875,7 @@ func (j *Job) runExistingUpdate() {
 
 	j.set(3, total, 25, "Finding board", "The tool is looking for the board at http://192.168.4.1.", "Check that Windows is still connected to the board Wi-Fi.", false)
 	if err := waitForECU(25 * time.Second); err != nil {
-		j.fail(errors.New("The board was not found. Check that this computer is connected to the board Wi-Fi, then try again. The Wi-Fi name may be OpenTurbine or your own engine/project name."))
+		j.fail(errors.New("The board was not found. Check that this computer is connected to the board Wi-Fi, then try again. The Wi-Fi name may be OpenTurbine, your own engine name or, on a new PCB, the name of its PCB profile."))
 		return
 	}
 
@@ -2213,7 +2213,7 @@ func friendlyError(s string) string {
 	case strings.Contains(lower, "engine file backup failed"):
 		return "Engine file backup failed.\n\nThe update was not started. Reconnect to the board Wi-Fi and try again."
 	case strings.Contains(lower, "board was not found") || strings.Contains(lower, "could not reconnect"):
-		return "The board was not found.\n\nCheck that this computer is connected to the board Wi-Fi. The Wi-Fi name may be OpenTurbine or your own engine/project name. Windows may say 'No internet'; that is normal."
+		return "The board was not found.\n\nCheck that this computer is connected to the board Wi-Fi. The Wi-Fi name may be OpenTurbine, your own engine name or, on a new PCB, the name of its PCB profile. Windows may say 'No internet'; that is normal."
 	case strings.Contains(lower, "no usb board"):
 		return "No USB board was found.\n\nPlug the board into USB. If needed, hold BOOT on the board and try again. Use a USB data cable, not a charge-only cable."
 	case strings.Contains(lower, "usb erase failed"):

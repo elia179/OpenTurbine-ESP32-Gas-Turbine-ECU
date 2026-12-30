@@ -844,7 +844,8 @@ function renderBuiltinInputSummary() {
   if (pcbProfileActive()) {
     if (note) note.hidden = registryRoot().inputs.some(c => c.installed !== false &&
       registryDerivedPurpose('input', c) === 'stop_switch' && registryStatus(c).kind === 'ok');
-    box.innerHTML = '<div class="registry-empty"><strong>Configure switches under Inputs.</strong><div class="hw-desc">Choose a compatible PCB connector, or use Advanced to connect a switch to a free GPIO.</div></div>';
+    const hasSwitch = registryRoot().inputs.some(c => c.installed !== false && /_switch$/.test(registryDerivedPurpose('input', c)));
+    box.innerHTML = hasSwitch ? '' : '<div class="registry-empty"><strong>Add your switches with Add input.</strong><div class="hw-desc">Choose a compatible PCB connector, or use Advanced to connect a switch to a free GPIO.</div></div>';
     return;
   }
   const rows = [];

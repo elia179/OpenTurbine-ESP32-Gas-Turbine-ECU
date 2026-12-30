@@ -110,7 +110,7 @@ async function wheelAndSettle(page, delta) {
       await p.waitForFunction(()=>!document.body.classList.contains('ot-controls-collapsed'));
       if(viewport.width===390)await p.evaluate(()=>scrollTo(0,0));
       await p.waitForTimeout(280);
-      const search=route==='controllers'?p.locator('.cfg-workspace input[type="search"]').first():p.locator('.cfg-workspace button').first();
+      const search=route==='controllers'?p.locator('.cfg-workspace input[type="search"]').first():p.locator('.cfg-workspace button:visible').first();
       const r=await search.boundingBox();
       assert.ok(r.y>=48&&r.y+r.height<=viewport.height,'Search is visible after restoration');
       if(route==='controllers')await search.click();

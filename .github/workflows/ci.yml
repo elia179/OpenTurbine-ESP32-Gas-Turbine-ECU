@@ -82,6 +82,7 @@ jobs:
           node-version: "24"
           cache: npm
       - run: python -m pip install platformio==6.1.19 -r tools/requirements-web.txt
+      - run: npm ci
       - name: Build ESP32, ESP32-S3 and ESP32-S3 N8R2, check memory and storage
         run: python tools/run_release_checks.py --part firmware
 
