@@ -65,7 +65,17 @@ def verify_manifest(bundle: Path, tag: str, commit: str) -> None:
         raise ValueError("The published package does not contain every supported board target.")
 
 
-def verify_release(repository: str, tag: str, commit: str) -> None:
+def expected_downloads(assets: set[str], setup_tool: bool) -> tuple[str, ...]:
+    if not setup_tool and SETUP_TOOL in assets:
+        raise ValueError("An unsigned Windows Setup Tool must not be published.")
+    names = (PACKAGE, SETUP_TOOL) if setup_tool else (PACKAGE,)
+    for name in names:
+        if not {name, name + ".sha256"}.issubset(assets):
+            raise ValueError(f"GitHub has not listed {name} and its checksum.")
+    return names
+
+
+def verify_release(repository: str, tag: str, commit: str, setup_tool: bool) -> None:
     opener = build_opener()
     with opener.open(request(f"https://api.github.com/repos/{repository}/releases/latest"),
                      timeout=30) as reply:
@@ -75,10 +85,8 @@ def verify_release(repository: str, tag: str, commit: str) -> None:
     assets = {asset["name"] for asset in release.get("assets", [])}
     with tempfile.TemporaryDirectory(prefix="openturbine-release-") as directory:
         folder = Path(directory)
-        for name in (PACKAGE, SETUP_TOOL):
+        for name in expected_downloads(assets, setup_tool):
             checksum_name = name + ".sha256"
-            if not {name, checksum_name}.issubset(assets):
-                raise ValueError(f"GitHub has not listed {name} and its checksum.")
             checksum = folder / checksum_name
             download_asset(repository, tag, checksum_name, checksum)
             digest = download_asset(repository, tag, name, folder / name)
@@ -91,10 +99,11 @@ def main() -> None:
     parser.add_argument("repository", help="GitHub repository in owner/name form")
     parser.add_argument("tag")
     parser.add_argument("commit", help="Expected source commit from the tagged checkout")
+    parser.add_argument("--setup-tool", action="store_true", help="The release includes a signed Setup Tool")
     args = parser.parse_args()
     for attempt in range(1, 7):
         try:
-            verify_release(args.repository, args.tag, args.commit)
+            verify_release(args.repository, args.tag, args.commit, args.setup_tool)
             print(f"{args.tag}: public flasher downloads, checksums and firmware manifest verified.")
             return
         except (URLError, OSError, ValueError, zipfile.BadZipFile, KeyError) as error:

@@ -74,6 +74,9 @@ reset or flash, its GPIO can briefly transition before OTBench configures it
 as released (Hi-Z). Keep the DUT in bench-safe conditions and issue STOP after
 programming; for a real installation, disconnect START or add a physical
 pull-up while flashing the tester.
+Hold the S3 in its ROM bootloader whenever the Classic is written or reset. In
+one run the S3 had the fresh default setup, and a Classic reset pulled START low
+and started the example sequence.
 
 ---
 

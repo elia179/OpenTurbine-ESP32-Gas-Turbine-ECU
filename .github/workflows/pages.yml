@@ -17,6 +17,9 @@ on:
       - tools/audit_guided_builds.cjs
       - tools/prepare_web_installer.py
       - tools/audit_web_installer.cjs
+      - tools/test_installer_image.cjs
+      - tools/pcb_profile.py
+      - pcb_profiles/**
       - tools/generate_guided_build_diagrams.py
       - tools/capture_guided_build_screenshots.cjs
       - tools/guided_build_fixture.cjs
@@ -38,13 +41,16 @@ on:
       - tools/audit_guided_builds.cjs
       - tools/prepare_web_installer.py
       - tools/audit_web_installer.cjs
+      - tools/test_installer_image.cjs
+      - tools/pcb_profile.py
+      - pcb_profiles/**
       - tools/generate_guided_build_diagrams.py
       - tools/capture_guided_build_screenshots.cjs
       - tools/guided_build_fixture.cjs
       - tools/audit_guided_recipes.cjs
       - package-lock.json
       - .github/workflows/pages.yml
-  # The browser installer serves the files of the newest release.
+  # The browser installer serves the files of the newest releases.
   workflow_run:
     workflows: [Publish matched OpenTurbine release]
     types: [completed]
@@ -85,12 +91,16 @@ jobs:
           source: ./site
           destination: ./_site
           future: true
-      - name: Add the newest release to the browser installer
+      - name: Add the releases to the browser installer
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" --pattern 'OpenTurbine_Recommended.zip*'
-          sudo python3 tools/prepare_web_installer.py "$RUNNER_TEMP/release/OpenTurbine_Recommended.zip" _site/install/package
+          packages=()
+          while read -r tag; do
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release/$tag" --pattern 'OpenTurbine_Recommended.zip*'
+            packages+=("$RUNNER_TEMP/release/$tag/OpenTurbine_Recommended.zip")
+          done < <(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' | python3 tools/prepare_web_installer.py --choose)
+          sudo python3 tools/prepare_web_installer.py "${packages[@]}" _site/install/package
       - name: Validate generated metadata, sitemap, links, anchors, images, and JSON-LD
         run: python3 tools/validate_public_content.py --built _site
       - name: Install browser audit dependencies
@@ -102,6 +112,7 @@ jobs:
           OT_AUDIT_SHOTS: ${{ runner.temp }}/documentation-review
         run: |
           node tools/audit_guided_builds.cjs
+          node tools/test_installer_image.cjs
           node tools/audit_web_installer.cjs
       - name: Reproduce guided controller and sequence recipes
         run: node tools/audit_guided_recipes.cjs

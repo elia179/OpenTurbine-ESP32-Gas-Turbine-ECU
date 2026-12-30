@@ -142,7 +142,10 @@ jobs:
             --esptool $esptool `
             --esptool-license $esptoolLicense `
             --output "dist\release\OpenTurbine_Recommended.zip"
-          Copy-Item tools\setup_tool\OpenTurbineSetupTool.exe dist\release\OpenTurbineSetupTool.exe
+          # Windows Smart App Control blocks an unsigned tool, so only a signed one is published.
+          if ('${{ steps.signing.outputs.enabled }}' -eq 'true') {
+            Copy-Item tools\setup_tool\OpenTurbineSetupTool.exe dist\release\OpenTurbineSetupTool.exe
+          }
           Copy-Item pcb_profiles\official\openturbine-s3-20261102.otpcb.json dist\release\OpenTurbine_PCB_v1.0.otpcb.json
 
       - name: Verify release asset versions and checksums
@@ -163,7 +166,7 @@ jobs:
           if ($manifest.setup_tool_version -ne $Matches[1]) { throw "Package/setup-tool version mismatch" }
           $toolSource -match 'packageCompatibilityVersion\s+=\s+"([^"]+)"' | Out-Null
           if ($manifest.minimum_setup_tool_version -ne $Matches[1]) { throw "Package minimum setup-tool version mismatch" }
-          foreach ($name in @("OpenTurbineSetupTool.exe", "OpenTurbine_Recommended.zip", "OpenTurbine_PCB_v1.0.otpcb.json")) {
+          foreach ($name in (Get-ChildItem dist\release -File | Where-Object Extension -ne ".sha256").Name) {
             $hash = (Get-FileHash (Join-Path "dist\release" $name) -Algorithm SHA256).Hash.ToLowerInvariant()
             # LF only, so that sha256sum -c accepts the file on Linux and macOS.
             "$hash  $name`n" | Set-Content -NoNewline -Encoding ascii (Join-Path "dist\release" "$name.sha256")
@@ -185,7 +188,7 @@ jobs:
           $signingNote = if ('${{ steps.signing.outputs.enabled }}' -eq 'true') {
             'The Windows setup tool is Authenticode-signed.'
           } else {
-            'The Windows setup tool in this release is unsigned.'
+            'Install from your browser: https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/install/'
           }
           $releaseNoteArgs = @("--generate-notes", "--notes", $signingNote)
           if (Test-Path -LiteralPath $releaseNotePath) {
@@ -195,13 +198,8 @@ jobs:
             $signingNote | Add-Content -LiteralPath $notes
             $releaseNoteArgs = @("--notes-file", $notes)
           }
-          gh release create $env:GITHUB_REF_NAME `
-            dist/release/OpenTurbineSetupTool.exe `
-            dist/release/OpenTurbineSetupTool.exe.sha256 `
-            dist/release/OpenTurbine_Recommended.zip `
-            dist/release/OpenTurbine_Recommended.zip.sha256 `
-            dist/release/OpenTurbine_PCB_v1.0.otpcb.json `
-            dist/release/OpenTurbine_PCB_v1.0.otpcb.json.sha256 `
+          $assets = (Get-ChildItem dist/release -File).FullName
+          gh release create $env:GITHUB_REF_NAME @assets `
             --verify-tag @releaseNoteArgs --title "OpenTurbine $env:GITHUB_REF_NAME" --latest
 
       - name: Verify the public flasher downloads
@@ -210,4 +208,5 @@ jobs:
         run: |
           $commit = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0) { throw "Could not read the tagged source commit" }
-          python -m tools.verify_published_release $env:GITHUB_REPOSITORY $env:GITHUB_REF_NAME $commit
+          $toolArgs = @(if ('${{ steps.signing.outputs.enabled }}' -eq 'true') { '--setup-tool' })
+          python -m tools.verify_published_release $env:GITHUB_REPOSITORY $env:GITHUB_REF_NAME $commit @toolArgs

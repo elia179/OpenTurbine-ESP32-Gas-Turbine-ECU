@@ -79,7 +79,7 @@ Before publishing a release:
 7. Test USB installation on a blank board and Wi-Fi update on an installed ECU.
 8. Perform the physical ECU bench campaign required by the changed control paths.
 9. Confirm the firmware, package manifest, changelog, release title, and website all identify the intended release version.
-10. Publish `OpenTurbineSetupTool.exe`, `OpenTurbine_Recommended.zip`, and their SHA-256 files under the exact stable asset names required by the release workflow and Setup Tool.
+10. Publish `OpenTurbine_Recommended.zip`, a signed `OpenTurbineSetupTool.exe` if signing is set up, and their SHA-256 files under the exact stable asset names required by the release workflow and Setup Tool.
 
 ## Website documentation maintenance
 

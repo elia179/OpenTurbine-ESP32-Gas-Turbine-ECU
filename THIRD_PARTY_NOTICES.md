@@ -24,6 +24,11 @@ flasher stubs.
 - atob-lite: https://github.com/hughsk/atob-lite (MIT)
 - esp-flasher-stub: https://github.com/espressif/esp-flasher-stub (Apache-2.0 or MIT)
 
+`site/assets/vendor/littlefs/littlefs-image.wasm` is littlefs 2.11, built by
+`tools/littlefs_wasm/build.sh`. It keeps the saved setup during an update.
+
+- Source: https://github.com/littlefs-project/littlefs (BSD-3-Clause, see `LICENSE.md` beside the file)
+
 ## Generated MAVLink bindings
 
 `libraries/OpenTurbineMavlink/src/protocol/` and `protocol/openturbine.py` are

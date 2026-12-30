@@ -416,23 +416,6 @@
         }
       ]
     },
-    "/install/": {
-      "title": "Install from your browser",
-      "sections": [
-        {
-          "title": "What you need",
-          "id": "what-you-need"
-        },
-        {
-          "title": "What the installer does",
-          "id": "what-the-installer-does"
-        },
-        {
-          "title": "When to use something else",
-          "id": "when-to-use-something-else"
-        }
-      ]
-    },
     "/reference/": {
       "title": "Find a topic or setting",
       "sections": [
@@ -739,7 +722,7 @@
       "title": "What does Clean install erase? How does Update keep my setup?",
       "context": "OpenTurbine FAQ: boards, installation and updates",
       "url": "/faq/#what-does-clean-install-erase-how-does-update-keep-my-setup",
-      "text": "The browser installer and Clean install / reinstall erase the selected board. Update and keep my setup is the normal Wi-Fi update path for a working controller; it backs up the engine file first. Keep backups private because they can contain Wi-Fi credentials."
+      "text": "Start fresh in the browser installer and Clean install / reinstall in the Setup Tool erase the selected board. Update and keep my setup is for a working controller. The browser installer does it over USB and the Setup Tool over Wi-Fi. Both save a copy of the engine file first. Keep backups private because they can contain Wi-Fi credentials."
     },
     {
       "title": "Can I reuse a pre-2.0 engine file?",
@@ -799,7 +782,7 @@
       "title": "2. Install from your browser",
       "context": "Install OpenTurbine",
       "url": "/get-started/#2-install-from-your-browser",
-      "text": "Open the browser installer Connect the board, choose it in the browser's list and confirm that it may be erased. The installer finds out which chip it is, checks the files, writes them and has the board confirm what was written. Expected: the page says OpenTurbine is installed . Board not in the list? Use board-detection help. Installation failed? Open flashing help."
+      "text": "Open the browser installer Connect the board, choose it in the browser's list and choose what kind of board it is. The installer checks the files, writes them and has the board confirm what was written. If the board already runs OpenTurbine, the page offers to keep your setup. For a PCB with its own .otpcb.json profile, choose My own PCB and select the file. The page checks the profile before anything is erased. The newest version is chosen for you. An older one is available from the Version list. Expected: the page says OpenTurbine is installed . Board not in the list? Use board-detection help. Installation failed? Open flashing help."
     },
     {
       "title": "3. Open the dashboard",
@@ -817,13 +800,13 @@
       "title": "Install with the Windows Setup Tool",
       "context": "Install OpenTurbine",
       "url": "/get-started/#install-with-the-windows-setup-tool",
-      "text": "Use this Windows program for a PCB with its own .otpcb.json profile, for guided USB driver help, or if you prefer a program to a web page. 1. Download OpenTurbineSetupTool.exe for Windows. This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself. 2. Open it while the computer is connected to the internet. If Windows displays a warning, see Windows blocks the Setup Tool. Do not disable Windows protection. 3. Connect the board and choose Clean install / reinstall. This erases the selected board. 4. Select the board and its development-board or PCB profile, then confirm the erase. Keep USB connected until the tool finishes. If a USB driver is missing, the tool opens the matching official CP210x/WCH vendor download page. Install the driver, reconnect the board and choose Try Again. If a COM port is busy, close serial monitors."
+      "text": "Use this Windows program for guided USB driver help, or if you prefer a program to a web page. 1. Download OpenTurbineSetupTool.exe for Windows. This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself. 2. Open it while the computer is connected to the internet. If Windows displays a warning, see Windows blocks the Setup Tool. Do not disable Windows protection. 3. Connect the board and choose Clean install / reinstall. This erases the selected board. 4. Select the board and its development-board or PCB profile, then confirm the erase. Keep USB connected until the tool finishes. If a USB driver is missing, the tool opens the matching official CP210x/WCH vendor download page. Install the driver, reconnect the board and choose Try Again. If a COM port is busy, close serial monitors."
     },
     {
       "title": "Update a board that already runs OpenTurbine",
       "context": "Install OpenTurbine",
       "url": "/get-started/#update-a-board-that-already-runs-openturbine",
-      "text": "Both ways keep your setup. The engine must be in STANDBY, with fuel and ignition isolated. - On any computer: update from the ECU's own System page. - With the Windows Setup Tool: choose Update and keep my setup. The tool saves a complete engine-file backup first. Switch to the ECU Wi-Fi when it asks. It handles both restarts and checks the installed files. If Windows leaves that network, reconnect when prompted. Keep ECU power connected throughout. Expected: System shows the new version, and your hardware and settings are still there. Begin Build 1 Open the User Guide Hardware requirements Troubleshooting"
+      "text": "These ways keep your setup. The engine must be in STANDBY, with fuel and ignition isolated. - With a USB cable: open the browser installer, find the board and choose Update and keep my setup. The page saves a copy of your setup to your Downloads folder first. - Over Wi-Fi, also with a phone: update from the ECU's own System page. - With the Windows Setup Tool: choose Update and keep my setup. The tool saves a complete engine-file backup first. Switch to the ECU Wi-Fi when it asks. It handles both restarts and checks the installed files. If Windows leaves that network, reconnect when prompted. Keep ECU power connected throughout. Expected: System shows the new version, and your hardware and settings are still there. Begin Build 1 Open the User Guide Hardware requirements Troubleshooting"
     },
     {
       "title": "Build 1 Configure a basic turbojet",
@@ -1360,30 +1343,6 @@
       "text": "Before applying load power, confirm: - the selected ESP32 target and every GPIO assignment match the actual board; - all external inputs are conditioned to safe 3.3 V logic or ADC ranges; - each pump, valve, starter, relay, and igniter has a rated driver and fuse; - flyback and transient protection are fitted where required; - sensor grounds, load returns, and high-current paths are deliberately routed; - no pin conflict or hardware dependency warning remains; - output polarity is verified at logic level; and - the physical emergency stop removes energy independently. For the setup order and calibration workflow, continue to the OpenTurbine user guide."
     },
     {
-      "title": "Install from your browser",
-      "context": "Documentation",
-      "url": "/install/",
-      "text": "Install OpenTurbine on a Classic ESP32 or ESP32-S3 board from Chrome, Edge or Firefox on Windows, macOS or Linux. No program to download."
-    },
-    {
-      "title": "What you need",
-      "context": "Install from your browser",
-      "url": "/install/#what-you-need",
-      "text": "- A Classic ESP32 board with at least 4 MB flash, or an ESP32-S3 DevKitC-1-compatible board with at least 8 MB flash. - A Windows, macOS or Linux computer with a current version of Chrome, Edge, Opera or Firefox (151 or newer), and an internet connection until the installation has finished. - A USB data cable. A charge-only cable can power the board but cannot install anything. On Linux, your user may need permission to use serial ports. If the board is listed but cannot be opened, add your user to the dialout group (uucp on Arch), then sign out and in again."
-    },
-    {
-      "title": "What the installer does",
-      "context": "Install from your browser",
-      "url": "/install/#what-the-installer-does",
-      "text": "The page checks every file against the published release before it erases the board, writes the files over USB and then has the board confirm what was written. The files are the same as in the official release. Nothing is read from your board or sent anywhere. It has been tested on Windows with Edge, on a Classic ESP32 and an ESP32-S3. Other browsers, macOS and Linux have not had a full installation test yet. If it does not work with your browser or board, please tell us and include the technical details from the page."
-    },
-    {
-      "title": "When to use something else",
-      "context": "Install from your browser",
-      "url": "/install/#when-to-use-something-else",
-      "text": "- To keep your setup: update the board. This page always erases it. - For a PCB with its own .otpcb.json profile: use the Windows Setup Tool. This page includes the official OpenTurbine PCB profiles only. Begin Build 1 Hardware requirements Troubleshooting"
-    },
-    {
       "title": "Find a topic or setting",
       "context": "Documentation",
       "url": "/reference/",
@@ -1537,7 +1496,7 @@
       "title": "Update fails",
       "context": "OpenTurbine troubleshooting: USB, flashing and Wi-Fi",
       "url": "/troubleshooting/#update-fails",
-      "text": "Back up the full engine file before an update. Use Update and keep my setup for a working controller, and do not interrupt power while it runs. If the board cannot be reached over Wi-Fi, recover over USB. If a restore is rejected, use a complete matching engine file rather than partial configuration sections."
+      "text": "If an update in the browser installer stops, keep its page open, reconnect the board and select Try again. The page still has your setup. If you closed the page, install the board again and restore the copy from your Downloads folder in System → Backup and restore. Back up the full engine file before an update over Wi-Fi. Use Update and keep my setup for a working controller, and do not interrupt power while it runs. If the board cannot be reached over Wi-Fi, recover over USB. If a restore is rejected, use a complete matching engine file rather than partial configuration sections."
     },
     {
       "title": "Where diagnostic logs are stored",
@@ -1591,7 +1550,7 @@
       "title": "Part 4: Install OpenTurbine and connect",
       "context": "OpenTurbine user guide and reference",
       "url": "/user-guide/#part-4-install-openturbine-and-connect",
-      "text": "If this ECU previously ran a pre-2.0 build, keep its engine file only as a reference and follow the v2 migration guide. Version 2.0 intentionally changed the hardware model and several startup/safety settings; recommission it instead of assuming an old file is safe. 1. Download the guided Windows Setup Tool. 2. Disconnect all load power. Connect exactly one intended ESP32 by USB. 3. For a blank board choose Clean install / reinstall. It erases that board. For an existing working ECU, make a backup and choose Update and keep my setup. 4. If the tool identifies a CP210x or WCH USB bridge without a COM port, open its matching official vendor download page, install the driver yourself, reconnect and choose Try Again. If a COM port exists but the board does not respond, close serial monitors and follow the BOOT/RESET instructions. 5. For a clean USB install, choose the matching hardware profile and review Erase board and install. For a Wi-Fi update, confirm the initial ECU network connection once; restart and file checks then run automatically. 6. After installation, join the Wi-Fi network created by the ECU and browse to http://192.168.4.1. 7. Complete the safety acknowledgement and first-run prompts. Use one dashboard tab for the most responsive live readings, especially on Classic ESP32. The dashboard automatically retries when the ECU is busy. Close spare tabs if the message persists. If the Wi-Fi appears but the page does not, stay connected to that network and type the numeric address directly. See Troubleshooting if needed."
+      "text": "If this ECU previously ran a pre-2.0 build, keep its engine file only as a reference and follow the v2 migration guide. Version 2.0 intentionally changed the hardware model and several startup/safety settings; recommission it instead of assuming an old file is safe. 1. Disconnect all load power. Connect the intended ESP32 by USB. 2. Open the browser installer and select Find my board. You can also use the Windows Setup Tool. 3. For a blank board, choose the board or PCB profile and confirm the erase. For a working ECU, choose Update and keep my setup. 4. If the board is not in the list, see board-detection help. If it is listed but does not respond, close serial monitors and follow the BOOT/RESET instructions. 5. After installation, join the Wi-Fi network that the page names and browse to http://192.168.4.1. 6. Complete the safety acknowledgement and first-run prompts. Use one dashboard tab for the most responsive live readings, especially on Classic ESP32. The dashboard automatically retries when the ECU is busy. Close spare tabs if the message persists. If the Wi-Fi appears but the page does not, stay connected to that network and type the numeric address directly. See Troubleshooting if needed."
     },
     {
       "title": "Part 5: Wire the ECU power and emergency stop",

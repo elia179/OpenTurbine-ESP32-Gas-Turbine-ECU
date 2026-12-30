@@ -86,7 +86,9 @@ Auto scaling follows recent valid readings; it is not a changing protection limi
 
 ## Update fails
 
-Back up the full engine file before an update. Use **Update and keep my setup** for a working controller, and do not interrupt power while it runs. If the board cannot be reached over Wi-Fi, recover over USB. If a restore is rejected, use a complete matching engine file rather than partial configuration sections.
+If an update in the browser installer stops, keep its page open, reconnect the board and select **Try again**. The page still has your setup. If you closed the page, install the board again and restore the copy from your Downloads folder in **System → Backup and restore**.
+
+Back up the full engine file before an update over Wi-Fi. Use **Update and keep my setup** for a working controller, and do not interrupt power while it runs. If the board cannot be reached over Wi-Fi, recover over USB. If a restore is rejected, use a complete matching engine file rather than partial configuration sections.
 
 ## Where diagnostic logs are stored
 

@@ -14,15 +14,15 @@ Configure only fitted hardware, then its controllers, calibration and sequences.
 
 1. Connect an ESP32 or supported ESP32-S3 board by USB.
 2. Select **Find my board** and choose it in the browser's list.
-3. Choose **ESP32 development board** or your official OpenTurbine PCB revision.
-4. Confirm the erase. This deletes everything on the board, including settings and calibration. To keep a working setup, update the ECU instead.
+3. If the board already runs OpenTurbine, choose **Update and keep my setup**. The page saves a copy of the setup to your Downloads folder, and you can skip the next step.
+4. For a fresh installation, choose the board, your official OpenTurbine PCB revision or **My own PCB** with its `.otpcb.json` file. Confirm the erase. This deletes everything on the board, including settings and calibration.
 5. Join the Wi-Fi network that the page names and open `http://192.168.4.1`. Fresh defaults have no Wi-Fi password until you set one.
 
-The page writes the files of the official release and has the board confirm them.
+The page writes the files of the official release and has the board confirm them. An older version is available from its **Version** list. Going back to an older version means starting fresh, because it may not understand the setup of a newer one.
 
 ### With the Windows Setup Tool
 
-Use the Setup Tool for a custom PCB profile, for guided USB driver help, or for a Wi-Fi update with an automatic backup.
+Use the Setup Tool for guided USB driver help, or for a guided Wi-Fi update with an automatic backup.
 
 **[Download OpenTurbine Setup Tool](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/download/v2.7.16/OpenTurbineSetupTool.exe)**
 
@@ -376,7 +376,7 @@ Settings that cannot apply to the fitted hardware are hidden or ghosted in norma
 
 This is the literal path from an unopened board to a dry-tested ECU.
 
-1. **Install the firmware.** Connect the board with a data-capable USB cable and use the browser installer or the Setup Tool's **Clean install / reinstall**. Both erase the selected board, so use them only for a blank board or an intentional fresh installation. They detect the ESP32 target; if several connected boards are listed, choose the intended board and confirm the detected target. Choose Development board, a compatible official PCB, or a chip-matched custom PCB profile as appropriate. Wait for firmware, web files, and any selected profile to finish.
+1. **Install the firmware.** Connect the board with a data-capable USB cable and use **Start fresh** in the browser installer or the Setup Tool's **Clean install / reinstall**. Both erase the selected board, so use them only for a blank board or an intentional fresh installation. They detect the ESP32 target; if several connected boards are listed, choose the intended board and confirm the detected target. Choose Development board, a compatible official PCB, or a chip-matched custom PCB profile as appropriate. Wait for firmware, web files, and any selected profile to finish.
 2. **Power only the ECU.** Keep every actuator/load power supply disconnected. Leave fuel and ignition energy physically isolated.
 3. **Join the ECU Wi-Fi.** A fresh development-board installation advertises `OpenTurbine` with no password. A new OpenTurbine PCB uses its profile ID instead: `openturbine-s3-20261125` on PCB V2 and `openturbine-s3-20261102` on PCB v1.0. Join it and open `http://192.168.4.1`. If you later change the profile id, the Wi-Fi name changes with it.
 4. **Acknowledge the safety notice and choose a theme.** Confirm that the Dashboard loads and remains connected.
@@ -826,12 +826,12 @@ When a save or restore restarts the ECU, keep the browser tab open. The countdow
 
 ### Update
 
-Use **OpenTurbine Setup Tool → Update and keep my setup** for normal Wi-Fi updates. It backs up the engine settings and does not perform a factory reset. Use **Clean install / reinstall** for a blank board, corrupted installation, intentional clean start, or partition-table change; that USB path erases everything on the selected board.
+Use **Update and keep my setup** for normal updates: over USB in the [browser installer](https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/install/), or over Wi-Fi in the OpenTurbine Setup Tool. Both save a copy of the engine file first and do not reset the ECU. Use a fresh installation for a blank board, corrupted installation, intentional clean start, or partition-table change; it erases everything on the selected board.
 
 Classic ESP32 v2.0.1 and later rebalance the clean-install partition table to leave more
 room for firmware updates. Existing boards may update over Wi-Fi because the
 image still fits the earlier slots, but only a USB clean install applies the new
-table. The Setup Tool cannot preserve settings or logs across that erase, so
+table. Settings and logs are lost in that erase, so
 download them first.
 
 Do not interrupt power during firmware or web-asset installation.
