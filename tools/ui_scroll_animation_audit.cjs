@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
+const {clickConfigFilter,waitForEditorBaseline}=require('./save_controls_helper.cjs');
 const {chromium,firefox,webkit}=require('playwright');
 const {gunzipSync}=require('node:zlib');
 (async()=>{
@@ -12,15 +13,20 @@ const {gunzipSync}=require('node:zlib');
     const n=new URL(r.request().url()).pathname.slice(1);
     return r.fulfill({status:200,contentType:n.endsWith('html')?'text/html':n.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+n+'.gz'))});
    });
-   await p.goto(base+'/controllers.html');await p.locator('#controller-overview').waitFor();
-   await p.getByRole('button',{name:'Explore all features',exact:true}).click();
+   await p.goto(base+'/controllers.html');await p.locator('#controller-overview').waitFor();await waitForEditorBaseline(p,'controllers');
+   await clickConfigFilter(p,'#btn-view-explore');
    await p.evaluate(()=>{document.querySelectorAll('details').forEach(d=>d.open=true);document.querySelector('.save-bar').classList.add('is-dirty');document.activeElement.blur();});
    await p.waitForTimeout(850);await p.mouse.move(150,300);await p.mouse.wheel(0,250);
-   await p.waitForFunction(()=>document.body.classList.contains('ot-controls-collapsed'));
-   const state=await p.evaluate(()=>['.cfg-workspace','.save-bar'].map(sel=>{
-    const el=document.querySelector(sel),s=getComputedStyle(el);
-    return {duration:s.transitionDuration,animations:el.getAnimations().length};
-   }));
+   // Sample in the page at the moment it collapses; the animation is brief.
+   const state=await p.evaluate(async()=>{
+    const frame=()=>new Promise(requestAnimationFrame),until=performance.now()+10000;
+    while(!document.body.classList.contains('ot-controls-collapsed')&&performance.now()<until)await frame();
+    await frame();
+    return ['.cfg-workspace','.save-bar'].map(sel=>{
+     const el=document.querySelector(sel),s=getComputedStyle(el);
+     return {duration:s.transitionDuration,animations:el.getAnimations().length};
+    });
+   });
    assert.ok(state.every(s=>s.duration.includes('0.24s')&&s.animations>0),'both bars animate instead of jumping');
    await p.locator('.cfg-workspace').waitFor({state:'hidden'});
    await p.locator('.save-bar').waitFor({state:'hidden'});

@@ -61,43 +61,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 }, {once:true});
 /* OT_END */</script>
-<style>
-.tool-footer-demand{flex-wrap:wrap}
-.tool-footer-demand .tool-desc{flex:1 1 100%}
-.tool-demand{flex:0 0 auto}
-.tool-demand input{flex:0 0 4.5rem}
-.tool-component-tests .tool-footer{flex-wrap:wrap;gap:.5rem}
-.tool-component-tests .tool-desc{flex:1 1 100%}
-.tool-component-tests .tool-time{margin-right:auto}
-.tool-footer .tool-time[hidden],.tool-footer button[hidden]{display:none!important}
-#tool-area .tool-name{text-transform:none}
-main #tool-area,#tool-area .tool-component-grid{align-items:stretch}
-#tool-area>.tool-card,.tool-component-grid>.tool-card{display:flex;flex-direction:column}
-#tool-area>.tool-card>.tool-header,.tool-component-grid>.tool-card>.tool-header{min-height:32px}
-#tool-area>.tool-card>.tool-footer,.tool-component-grid>.tool-card>.tool-footer{margin-top:auto}
-#tool-area>.tool-card:has(>#test-editor){grid-column:1/-1}
-.tool-edit{background:none;border:0;padding:0;min-height:32px;text-align:left;color:inherit;font:inherit;letter-spacing:inherit;text-transform:none}
-.tool-edit:disabled{opacity:1;color:var(--text)}
-.tool-edit:disabled::after{display:none}
-.tool-edit::after{content:" ▾";color:var(--accent)}
-.tool-edit[aria-expanded=true]::after{content:" ▴"}
-#test-editor{border-top:1px solid var(--border);margin-top:.7rem;padding-top:.7rem}
-#test-editor button{text-transform:none;letter-spacing:0;font:600 .86rem var(--font-ui)}.test-setting-help:empty{display:none}.test-setting-help:empty+.test-setting-fields{margin-top:0}#test-settings-status{font-size:.82rem;color:var(--yellow)}
-.test-setting-row+.test-setting-row{margin-top:.4rem}
-.test-confirm-row,.test-setting-row{padding:.8rem;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}.test-confirm-row{display:flex;align-items:center;justify-content:space-between;gap:1rem}.test-confirm-row label{display:block;cursor:pointer}.test-confirm-row b,.test-setting-name{display:block;font-size:.72rem;color:var(--text)}.test-confirm-row span,.test-setting-help{display:block;margin-top:.15rem;color:var(--dim);font-size:.67rem;line-height:1.4}.test-confirm-row input{width:22px;height:22px;accent-color:var(--accent)}.test-setting-list{display:grid;gap:.65rem}.test-setting-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-top:.6rem}.test-setting-field{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;font-weight:600;color:var(--text)}.test-setting-field:only-child{grid-column:1/-1}.test-setting-field input{width:100%;font-size:1rem;min-height:42px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.35rem .55rem;font-family:var(--font-mono)}
-
-</style>
 </head>
 <body data-page="tools">
 <nav>
-  <a href="/" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
-  <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
-  <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
-  <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
-  <a href="/tools.html" class="active" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
-  <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
+  <a href="/" title="State, START and STOP, live readings">Dashboard</a>
+  <a href="/hardware.html" title="Sensors, outputs and wiring">Hardware</a>
+  <a href="/controllers.html" title="What drives each output">Controllers</a>
+  <a href="/calibration.html" title="Match readings to the real engine">Calibration</a>
+  <a href="/sequence.html" title="Startup and shutdown steps">Sequence</a>
+  <a href="/log.html" title="Past runs, faults and graphs">Log</a>
+  <a href="/tools.html" class="active" title="Test outputs while the engine is stopped">Tools</a>
+  <a href="/system.html" title="Wi-Fi, appearance, backup and updates">System</a>
   <span id="conn" class="conn-dot loading"></span><span id="conn-label" class="conn-label" aria-live="polite">Loading…</span>
 </nav>
 <main>
@@ -109,8 +83,8 @@ main #tool-area,#tool-area .tool-component-grid{align-items:stretch}
   </div>
   <div id="tools-status-row" style="display:flex;align-items:center;gap:.75rem;margin-bottom:1.1rem">
     <strong id="tools-engine">Engine</strong>
-    <span id="mode-badge" class="mode-badge" style="font-size:.78rem;padding:.2rem .8rem">—</span>
-    <span id="lock-warn" style="font-size:.75rem;color:var(--red);display:none">Stop engine before using actuator tools</span>
+    <span id="mode-badge" class="mode-badge" style="font-size:.8rem;padding:.2rem .8rem">—</span>
+    <span id="lock-warn" style="font-size:.8rem;color:var(--red);display:none">Stop engine before using actuator tools</span>
   </div>
 
   <div id="tool-area"></div>
@@ -146,10 +120,10 @@ const TOOLS = [
   { id:'AB_PUMP_TEST',     name:'AB Fuel Pump Test',    durationMs:2000, configKey:'tools.ab_pump_test_ms', desc:'Runs the afterburner fuel pump at the configured demand.', visibleIf: hw => !!hw?.actuators?.ab_pump?.enabled },
   { id:'PROP_PITCH_TEST',  name:'Prop Pitch Test',      durationMs:3000, configKey:'tools.prop_pitch_test_ms', desc:'Moves prop pitch output to configured position.', visibleIf: hw => !!hw?.actuators?.prop_pitch?.enabled },
   // ── Toggle tools ─────────────────────────────────────────────
-  { id:'TOGGLE_DYNAMIC_IDLE', name:'Automatic Idle Control', durationMs:0, modes:['STANDBY','RUNNING'], desc:'Temporarily enables or disables Automatic Idle for the next or current run; does not save a configuration change. Set its feedback source and target in Controllers > Fuel-metering support > Idle. Pressure feedback is experimental.', toggleKey:'dynamic_idle_enabled',
+  { id:'TOGGLE_DYNAMIC_IDLE', name:'Automatic Idle Control', durationMs:0, modes:['STANDBY','RUNNING'], brief:'Holds idle speed automatically. Applies to this run only.', settings:['Idle settings','/controllers.html#idle-control-cfg-section'], desc:'Turns Automatic Idle on or off for the current or next run without changing the saved setup. Its feedback source and target are set in Controllers. Pressure feedback is experimental.', toggleKey:'dynamic_idle_enabled',
     visibleIf: hw => !!(hw?.controllers?.dynamic_idle && hw?.actuators?.throttle?.enabled &&
       (hw?.sensors?.n1_rpm?.enabled || hw?.sensors?.n2_rpm?.enabled || hw?.sensors?.p1?.enabled || hw?.sensors?.p2?.enabled)) },
-  { id:'TOGGLE_LIMP_MODE',    name:'Reduced-Power Mode', durationMs:0, modes:['STANDBY','RUNNING'], desc:'Restricts maximum main-fuel output for the next or current run. The ECU also turns this same mode on if feedback required by an enabled safety protection or shaft controller is lost.', toggleKey:'limp_mode',
+  { id:'TOGGLE_LIMP_MODE',    name:'Reduced-Power Mode', durationMs:0, modes:['STANDBY','RUNNING'], brief:'Limits main fuel to <strong id="limp-cap-inline">the set maximum</strong>', settings:['Change limit','/controllers.html#cf-lm_mt'], desc:'Applies to the current or next run. The ECU also turns this on by itself if it loses a sensor that an enabled protection or shaft controller needs.', toggleKey:'limp_mode',
     visibleIf: hw => !!hw?.actuators?.throttle?.enabled },
 ];
 
@@ -292,7 +266,7 @@ function syncRegistryOutputTools(){
   });
 }
 function editTitle(id,name,key=""){
-  return `<button class="tool-edit" data-duration="${key}" id="edit-${id}" aria-expanded="false" onclick="openTestSettings('${id}')">${name}</button>`;
+  return `<button class="tool-edit" data-duration="${key}" id="edit-${id}" disabled aria-expanded="false" onclick="openTestSettings('${id}')">${name}</button>`;
 }
 function openTestSettings(id){
   const button=document.getElementById('edit-'+id);
@@ -427,7 +401,6 @@ async function saveTestSettings(){
 // ── Render ────────────────────────────────────────────────────
 function renderTools() {
   let html = '';
-  let dividerDone = false;
   const renderCard = t => {
     const isToggle = t.durationMs === 0;
     const safeName = escHtml(t.name);
@@ -438,17 +411,18 @@ function renderTools() {
     const safeDesc = simple
       ? escHtml(t.fittedName || level.name)+'<strong class="tool-value">'+
         (level.key ? escHtml(String(level.value))+'%' : 'On')+' <span>for</span> '+Number(t.durationMs/1000)+' s</strong>'
-      : escHtml(t.desc);
+      : t.brief || escHtml(t.desc);
     const safeTitle = escAttr(t.desc);
     return `
     <div class="tool-card" id="card-${t.id}" title="${safeTitle}">
       <div class="tool-header">
-        <div class="tool-name">${t.configKey?editTitle(t.id,safeName,t.configKey.split(".")[1]):safeName}</div>
+        <div class="tool-name">${t.configKey?editTitle(t.id,safeName,t.configKey.split(".")[1]):safeName}${t.brief?`<button type="button" class="tip" aria-expanded="false" aria-controls="tip-${t.id}" aria-label="About ${safeName}" onclick="toggleTip(this)">ⓘ</button>`:''}</div>
         <div class="tool-state" id="state-${t.id}">${isToggle ? 'OFF' : 'Ready'}</div>
       </div>
+      ${t.brief ? `<p class="tool-desc" id="tip-${t.id}" hidden>${escHtml(t.desc)}</p>` : ''}
       ${!isToggle ? `<div class="prog-track"><div class="prog-fill" id="prog-${t.id}"></div></div>` : ''}
       <div class="tool-footer${t.registryOutput && !t.relayOutput ? ' tool-footer-demand' : ''}">
-        <div class="tool-desc">${safeDesc}${t.id === 'TOGGLE_LIMP_MODE' ? ' <span id="limp-cap-inline" style="color:var(--yellow)"></span>' : ''}</div>
+        <div class="tool-desc">${safeDesc}${t.settings ? ` <a href="${t.settings[1]}">${t.settings[0]}</a>` : ''}</div>
         ${t.registryOutput && !t.relayOutput ? `<label class="tool-time tool-demand" style="display:flex;align-items:center;gap:.35rem;white-space:nowrap">Test output
           <input id="demand-${t.id}" type="number" min="0" max="100" step="1" value="${Number(t.testDemandPct??50)}"
                  style="width:4.5rem;min-height:34px;padding:.25rem .4rem" aria-label="${safeName} test output percentage">%</label>` : ''}
@@ -461,11 +435,12 @@ function renderTools() {
       ${t.id === 'GLOW_TEST' && Number(hwCfg?.actuators?.glow_plug?.type) === 2 ? `<details class="tool-component-tests" style="margin-top:.75rem"><summary>Test individual components</summary><p class="tool-desc">Each test runs separately and stops automatically. Duration is shared with the combined test.</p><div class="tool-component-grid">${TOOLS.filter(child => child.parentTool === t.id && (!child.visibleIf || child.visibleIf(hwCfg))).map(renderCard).join('')}</div></details>` : ''}
     </div>`;
   };
-  TOOLS.forEach(t => {
-    if (t.parentTool || (t.visibleIf && !t.visibleIf(hwCfg))) return;
-    if (t.durationMs === 0 && !dividerDone) { html += '<h2 class="tool-section">Other tools</h2>'; dividerDone = true; }
-    if (!html) html = '<h2 class="tool-section">Output tests <small>One at a time</small></h2>';
-    html += renderCard(t);
+  const groups = [['Fuel',/^(FUEL|IDLE)/],['Oil',/^OIL/],['Ignition and starting',/^(IGN_|GLOW|START|PULSED|AIRSTARTER)/],
+    ['Afterburner',/^(IGN2|AB_)/],['Air and propeller',/^(COOL|BLEED|PROP)/],['Other outputs',/./],['Run options']];
+  const groupOf = t => t.durationMs === 0 ? 6 : groups.findIndex(([,match]) => match?.test(t.id) && !t.registryOutput || match?.source === '.');
+  groups.forEach(([title], index) => {
+    const cards = TOOLS.filter(t => !t.parentTool && (!t.visibleIf || t.visibleIf(hwCfg)) && groupOf(t) === index);
+    if (cards.length) html += `<h2 class="tool-section">${title}${html ? '' : ' <small>Tests run one at a time and stop by themselves</small>'}</h2>` + cards.map(renderCard).join('');
   });
 
   const outputs=hwCfg.channel_registry?.outputs||[];
@@ -486,7 +461,7 @@ function renderTools() {
         <input type="range" id="cooldown-slider" aria-label="Extra cooldown duration" min="60" max="300" step="10" value="120"
                style="flex:1"
                oninput="document.getElementById('cooldown-slider-val').textContent=this.value+' s'">
-        <span id="cooldown-slider-val" style="font-size:.75rem;color:var(--dim);min-width:3.5rem;text-align:right">120 s</span>
+        <span id="cooldown-slider-val" style="font-size:.8rem;color:var(--dim);min-width:3.5rem;text-align:right">120 s</span>
       </div>
       <div class="tool-footer">
         <div class="tool-desc">${cooldownDesc}</div>
@@ -509,7 +484,7 @@ function renderTools() {
   <hr class="tool-divider" id="dev-divider" style="display:none">
   <div id="dev-section" style="display:none">
     <div style="padding:.45rem .75rem;background:rgba(220,50,50,.09);border:1px solid var(--red);border-radius:6px;margin-bottom:.6rem;display:flex;align-items:center;gap:.6rem">
-      <span style="font-size:.78rem;color:var(--red);font-weight:700">⚠ DEVELOPMENT MODE ACTIVE — Not for engine operation</span>
+      <span style="font-size:.8rem;color:var(--red);font-weight:700">⚠ DEVELOPMENT MODE ACTIVE — Not for engine operation</span>
     </div>
     <div class="tool-card" id="card-TOGGLE_SAFETY_CHECKS" style="display:none;border-color:var(--red)">
       <div class="tool-header">
@@ -529,7 +504,7 @@ function renderTools() {
 
   // Dev mode — always-visible card so it's easy to find before the dev section appears
   const devToggleHtml = `
-  <hr class="tool-divider" style="margin-top:1.4rem">
+  <hr class="tool-divider">
   <div class="tool-card" style="border-color:var(--red);margin-top:.75rem;opacity:.75" id="card-dev-mode" title="Developer Mode unlocks Bench Mode for dry testing. Never use during engine operation.">
     <div class="tool-header">
       <div class="tool-name" style="color:var(--red)">Developer Mode</div>
@@ -537,9 +512,7 @@ function renderTools() {
     </div>
     <div class="tool-footer">
       <div class="tool-desc" style="color:var(--dim)">
-        Unlocks Bench Mode for dry sequence runs, live configuration changes,
-        and development-only safety diagnostics. Normal timed actuator checks
-        remain available in STANDBY or FAULT.
+        For bench work without fuel. Unlocks Bench Mode and safety diagnostics. The tests above work without it.
         <b style="color:var(--red)">Never enable during engine operation.</b>
       </div>
       <button id="btn-dev-mode" onclick="toggleDevMode()" class="danger" disabled>Enable Dev Mode</button>
@@ -577,11 +550,11 @@ async function postToolCommand(payload) {
   let acknowledged=false;
   try {
   const endpoint = payload.cmd === 'STOP' ? '/api/stop' : '/api/command';
-  const r = await fetch(endpoint, {
+  const r = await fetchCommand(endpoint, {
     method: 'POST',
     body: JSON.stringify(payload),
     headers: { 'Content-Type': 'application/json' },signal:controller.signal
-  });
+  }, stopping);
   const body = await r.json();
   if(!r.ok){acknowledged=true;throw new Error(body.error||body.reason||('HTTP '+r.status));}
   if(typeof body.ok!=='boolean')throw new Error('Invalid ECU acknowledgement');
@@ -728,6 +701,12 @@ function startProgress(tool) {
 }
 
 // ── Toggle state refresh ──────────────────────────────────────
+function toggleTip(button) {
+  const text = document.getElementById(button.getAttribute('aria-controls'));
+  text.hidden = !text.hidden;
+  button.setAttribute('aria-expanded', String(!text.hidden));
+}
+
 function refreshToggleState(tool) {
   if (!tool.toggleKey) return;
   const val = liveData[tool.toggleKey];
@@ -837,10 +816,10 @@ function refreshTimedToolLockStates() {
     if (!state) return;
     if (locked) {
       setState(tool.id, !toolsTelemetryAvailable?'Locked · connection unavailable':stopReason ? (liveData.stop_switch_active ? 'Locked · STOP active' : 'Locked · STOP unavailable') :
-        (cooldownLocked ? 'Locked · cooldown' : `Locked · ${engineMode}`), 'off');
+        (cooldownLocked ? 'Locked · cooldown' : 'Locked'), 'off');
     } else if (tool.registryOutput && liveData?.registry_outputs?.[tool.iParam]?.available===false) {
       setState(tool.id, 'Unavailable - check Hardware', 'off');
-    } else if (state.textContent.startsWith('Unavailable') || state.textContent.startsWith('Locked ·')) {
+    } else if (state.textContent.startsWith('Unavailable') || state.textContent.startsWith('Locked')) {
       setState(tool.id, 'Ready', '');
     }
   });
@@ -864,7 +843,7 @@ window.applyData = function(d) {
   if (mb) { mb.textContent = d.mode; mb.className = 'mode-badge ' + d.mode; }
   const lw = document.getElementById('lock-warn');
   if (lw) {
-    const reason = stopToolBlockReason() || (!isStandbyLike(d.mode) ? 'Stop engine before using actuator tools' : '');
+    const reason = stopToolBlockReason() || (!isStandbyLike(d.mode) ? 'Stop engine to run output tests' : '');
     lw.textContent = reason;
     lw.style.display = reason ? '' : 'none';
   }
@@ -887,7 +866,7 @@ window.applyData = function(d) {
   TOOLS.forEach(t => { if (t.toggleKey) refreshToggleState(t); });
   const limpCap = document.getElementById('limp-cap-inline');
   if (limpCap && liveData.limp_throttle_cap !== undefined) {
-    limpCap.textContent = '(cap: ' + Number(liveData.limp_throttle_cap).toFixed(0) + '% throttle)';
+    limpCap.textContent = Number(liveData.limp_throttle_cap).toFixed(0) + '%';
   }
 
   // Dev mode section visibility
@@ -939,7 +918,7 @@ window.applyData = function(d) {
   const scCard = document.getElementById('card-TOGGLE_SAFETY_CHECKS');
   if (scCard) scCard.style.display = (devOn && benchOn) ? '' : 'none';
 
-  // Config schema mismatch banner: missing or unsupported fields may need review.
+  // Settings from another firmware version banner: missing or unsupported fields may need review.
   let cvmBanner = document.getElementById('cfg-version-mismatch-banner');
   if (d.config_version_mismatch) {
     if (!cvmBanner) {
@@ -948,10 +927,10 @@ window.applyData = function(d) {
       cvmBanner.style.cssText =
         'background:rgba(255,196,0,.10);border:1px solid rgba(255,196,0,.45);' +
         'border-radius:6px;padding:.55rem .85rem;margin-bottom:.8rem;' +
-        'font-size:.78rem;color:var(--yellow);line-height:1.5';
+        'font-size:.8rem;color:var(--yellow);line-height:1.5';
       cvmBanner.innerHTML =
-        '<b>⚠ Config schema mismatch</b><br>' +
-        'This engine file uses a different firmware settings schema. Missing or unsupported parameters may use ' +
+        '<b>⚠ Settings from another firmware version</b><br>' +
+        'These settings were saved by a different firmware version. Missing or unsupported parameters may use ' +
         'factory defaults — review <a href="/controllers.html" style="color:inherit">Controllers</a> ' +
         'and <a href="/hardware.html" style="color:inherit">Hardware</a> before starting the engine.';
       const main = document.querySelector('main');
@@ -1153,8 +1132,8 @@ window.OTConfigEditor.load(['/api/config', '/api/hardware']).then(([cfg, hw]) =>
   syncDynamicToolText();
   renderTools();
   toolConfigLoaded = true;
-  if (location.hash === '#card-dev-mode') requestAnimationFrame(() =>
-    document.getElementById('card-dev-mode')?.scrollIntoView({block:'center'}));
+  const linked = /^#card-[\w-]+$/.test(location.hash) && document.querySelector(location.hash);
+  if (linked) requestAnimationFrame(() => { linked.classList.add('deep-link-target'); linked.scrollIntoView({block:'center'}); });
 }).catch(() => {
   document.getElementById('tool-area').textContent = 'Tool settings and fitted hardware could not be loaded. Reload Tools to retry.';
 }).finally(startToolsTelemetry);

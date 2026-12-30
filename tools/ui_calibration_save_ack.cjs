@@ -5,6 +5,8 @@ const {chromium}=require('playwright');
  try{for(const packed of [false,true]){
   const p=await browser.newPage();await p.addInitScript(()=>{localStorage.setItem('ot_beta_notice_ack_v1','1');localStorage.setItem('ot_theme_onboarded_v1','1');});
   if(packed)await p.route(/\/(?:calibration\.html|app\.js|ui_dialog\.js)(?:\?.*)?$/,r=>{const file=new URL(r.request().url()).pathname.split('/').pop();return r.fulfill({contentType:file.endsWith('html')?'text/html':'application/javascript',body:gunzipSync(fs.readFileSync('data/'+file+'.gz'))});});
+  // Calibration refuses these writes while the simulated engine runs.
+  await p.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false}});
   await p.goto(base+'/calibration.html');await p.waitForFunction(()=>calibrationHardwareEcu && cfg.hardware);
   const result=await p.evaluate(async()=>{
    const actualFetch=window.fetch,actualAlert=window.alert,actualOverlay=window.OTShowRebootOverlay;

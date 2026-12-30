@@ -35,7 +35,7 @@ function resolveSequenceActions(tab, sequence) {
       write(selected(),value);
     }
     if(name==='OilPrime'){
-      set('oil_pump',sensorEnabled('oil_press')&&hwCfg.controllers?.oil_loop?`Pressure control: ${source(0)||param(name,'startup_oil_demand',2.5)} bar`:source(1)||Number(param(name,'startup_oil_pct',80))/100,'during','Build oil pressure before ignition; Bench Mode or bypassed feedback uses the configured fixed pump duty');
+      set('oil_pump',sensorEnabled('oil_press')&&hwCfg.controllers?.oil_loop?`Hold ${source(0)||param(name,'startup_oil_demand',2.5)} bar`:source(1)||Number(param(name,'startup_oil_pct',80))/100,'during','In Bench Mode or without pressure feedback, the pump runs at its fixed duty instead');
       if(param(name,'oil_prime_use_scavenge',false))set('oil_scavenge_pump',1);
     }
     if(name==='StarterSpin'){set('starter',source(0)||Number(param(name,'starter_demand',60))/100,'during','Ramps to configured demand');set('starter_en',1);}
@@ -43,7 +43,7 @@ function resolveSequenceActions(tab, sequence) {
       const minimum=cfg?.throttle?.fuel_pump_min_pct??0;
       const maximum=cfg?.throttle?.idle_max_pct??50;
       const input=registryInputPurpose('idle')||hwCfg.sensors?.idle_input?.enabled;
-      set('throttle',(input?`${minimum}–${maximum}% (idle input)`:`${name==='ModifiedIdle'?minimum:maximum}% (fixed)`)+(name==='ModifiedIdle'?' × '+param(name,'modified_idle_multiplier',1):''),'during','Temporary startup command');
+      set('throttle',(input?`${minimum}–${maximum}% (idle input)`:`${name==='ModifiedIdle'?minimum:maximum}% (fixed)`)+(name==='ModifiedIdle'?' × '+param(name,'modified_idle_multiplier',1):''),'during','');
     }
     if(name==='Spool')set('throttle',Number(cfg?.throttle?.fuel_pump_min_pct??0)/100);
     if(name==='ImmediateCut')for(const key of ['throttle','fuel_sol','igniter','igniter2','glow_plug','starter','starter_en','fuel_pump2','ab_sol','ab_pump'])set(key,0);
@@ -90,11 +90,11 @@ function resolveSequenceActions(tab, sequence) {
     }
     if(name==='CooldownSpin'){
       if(param(name,'cooldown_use_starter',true)){
-        set('starter',Number(param(name,'cooldown_starter_pct',40))/100,'during','After ignition attempt or recorded heat; skipped in Bench Mode');set('starter_en',1,'during');
+        set('starter',Number(param(name,'cooldown_starter_pct',40))/100,'during','Only after an ignition attempt or heat; skipped in Bench Mode');set('starter_en',1,'during');
         set('starter',0,'exit');set('starter_en',0,'exit');
       }
       if(param(name,'cooldown_use_oil_pump',true)){
-        set('oil_pump',sensorEnabled('oil_press')?`Pressure control: ${param(name,'cooldown_oil_pressure_bar',2)} bar`:Number(param(name,'cooldown_oil_pct',30))/100,'during','After ignition attempt or recorded heat; skipped in Bench Mode');
+        set('oil_pump',sensorEnabled('oil_press')?`Hold ${param(name,'cooldown_oil_pressure_bar',2)} bar`:Number(param(name,'cooldown_oil_pct',30))/100,'during','Only after an ignition attempt or heat; skipped in Bench Mode');
         if(!param(name,'cooldown_keep_oil_on_exit',false))set('oil_pump',0,'exit');
       }
       if(param(name,'cooldown_use_scavenge',false)){
@@ -102,8 +102,8 @@ function resolveSequenceActions(tab, sequence) {
       }
     }
     if(name==='FinalStop'){
-      set('oil_pump',0,'during','After shaft-stop condition or timeout');
-      if(Number(param(name,'oil_scavenge_ms',0))>0)set('oil_scavenge_pump',1,'during','Configured extra scavenge period');
+      set('oil_pump',0,'exit','Before any extra scavenge time');
+      if(Number(param(name,'oil_scavenge_ms',0))>0)set('oil_scavenge_pump',1,'during','');
       set('oil_scavenge_pump',0,'exit');
     }
     side('exit');
@@ -219,9 +219,8 @@ function buildResolvedActionsHtml(name,index,tab) {
   const sequence=hwCfg[seqKey(tab)]||[];
   const rows=resolveSequenceActions(tab,sequence)[index]||[];
   if(!rows.length)return '';
-  const phases={entry:'On entry',during:'While this block runs',exit:'On exit'};
-  return `<div class="sequence-actions" aria-label="Commands in this block"><div class="cfg-title">Commands in this block</div>${Object.entries(phases).map(([phase,label])=>{
-    const actions=rows.filter(row=>row.phase===phase);
-    return actions.length?`<div class="sequence-action-phase">${label}</div><div class="sequence-action-grid">${actions.map(row=>`<div class="sequence-action-card"><span class="block-badge badge-action">ACTION</span><strong>${esc(row.meta.label)}</strong><span class="sequence-action-value">${esc(sequenceActionValue(row.meta,row.value))}</span>${row.note?`<small>${esc(row.note)}</small>`:''}</div>`).join('')}</div>`:'';
-  }).join('')}<p class="block-desc">Commands shown here are built into this block; they are not measured output feedback.${name==='ImmediateCut'?' Oil pumping is retained during rotor slowdown; this block does not command it OFF.':''}</p></div>`;
+  const phases={entry:'At start',during:'During step',exit:'At end'};
+  return `<div class="sequence-actions" aria-label="Outputs in this step"><div class="cfg-title">Outputs in this step</div>${Object.entries(phases).map(([phase,label])=>
+    rows.filter(row=>row.phase===phase).map(row=>`<div class="sequence-action-card"><span>${label}</span><strong>${esc(row.meta.label)}</strong><span class="sequence-action-value">${esc(sequenceActionValue(row.meta,row.value))}</span>${row.note?`<small class="param-desc">${esc(row.note)}</small>`:''}</div>`).join('')
+  ).join('')}<p class="block-desc">This step sends these commands by itself. They are commands, not measured feedback.${name==='ImmediateCut'?' Oil pumping is retained while the rotor slows down.':''}</p></div>`;
 }

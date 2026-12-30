@@ -351,7 +351,7 @@ Controllers disables protections whose required input is not fitted. Each expand
 
 ### 9.3 Temperature protection and startup
 
-**Controllers → Shutdown & Protection → Turbine temperature** contains the temperature source, hot-engine start interlock, **Startup protection**, **Running protection**, and **Fuel limiting**. The main card summarizes which functions are enabled. Automatic shutdown and gradual fuel limiting are independent switches. Fuel limiting retains a **Simple** or **Predictive** method when switched off.
+**Safety → TOT or TIT** contains the temperature source, hot-engine start interlock, **Startup protection**, **Running protection**, and **Fuel limiting**. The main card summarizes which functions are enabled. Automatic shutdown and gradual fuel limiting are independent switches. Fuel limiting retains a **Simple** or **Predictive** method when switched off.
 
 The separate startup guard offers independently enabled **Immediate Startup Trip** and **Sustained Startup Temperature** with allowed time. Enabling a trip requires its positive limit; disable its toggle to retain that limit without using it. The sustained timer requires continuous temperature at/above its threshold and resets on cooling or ended monitoring. At least one trip must be enabled when the separate guard is on. With this guard on, normal temperature shutdown/pullback resume in Running; with it off, normal enabled temperature protections also cover Startup. Other safeguards retain their own activation rules.
 
@@ -367,7 +367,7 @@ Oil-pressure and low-fuel-pressure cards separately select **Monitor during: Sta
 
 Additional independently named oil/fuel switch protections use custom controllers and **Request Fault Shutdown**, with their own condition, confirmation and activation. Direct switches use ON/OFF; an ADC-backed switch is first converted to that logical state using its calibrated threshold.
 
-Configured speed, selected temperature, pressure and torque limits remain Dashboard advisory references with automatic shutdown off. Positive pressure/torque limits supply scale, limit marker and approach colours; without a positive limit, the card uses automatic range unless a manual display range was selected. Use **Dashboard → Edit cards → Edit limit & safety**, or the note/link beside the corresponding safety field. The enable toggle controls automatic action, not whether the saved reference exists.
+Configured speed, selected temperature, pressure and torque limits remain Dashboard advisory references with automatic shutdown off. Positive pressure/torque limits supply scale, limit marker and approach colours; without a positive limit, the card uses automatic range unless a manual display range was selected. Use **Dashboard → Edit cards → Edit limit & safety**, or the note/link beside the corresponding safety field. The enable toggle controls automatic action, not whether the saved reference exists. Red stripes cover the side of a limit that shuts the engine down. Bars whose shutdown is off have no stripes, and any limit line there is yellow.
 
 <span id="part-11-calibrate-inputs-and-outputs"></span>
 ## Part 10: Calibrate inputs and outputs
@@ -397,8 +397,9 @@ Specific checks:
 
 - **N1/N2:** compare several speeds with an independent tachometer. Correct pulses/revolution first.
 - **TOT/TIT:** verify thermocouple type, polarity, connector metals, converter and probe location. Compare ambient and a controlled reference.
-- **Pressure:** select the gauge or absolute reference and capture ambient with the line safely depressurized. Enter a known pressure from a trusted gauge and capture the reference. For Fuel Pressure, P1, and P2, recapture the affected point after changing either reference. Oil pressure supports a two-point straight-line fit, a curved fit with at least four points, or datasheet sensitivity. Select **Also calibrate the oil pump’s minimum output** for the separate minimum-output procedure when an oil pump is fitted.
+- **Pressure:** select the gauge or absolute reference and capture ambient with the line safely depressurized. Enter a known pressure from a trusted gauge and capture the reference. For Fuel Pressure, P1, and P2, recapture the affected point after changing either reference. Oil pressure supports a two-point straight-line fit, a curved fit with at least four points, or datasheet sensitivity. Select **Also find the oil pump’s minimum output** for the separate minimum-output procedure when an oil pump is fitted.
 - **Flow:** analog sensors use a zero-flow capture and a known flow in L/min. Pulse sensors use the starting and ending counts and the measured litres collected. Use the sensor's **Save calibration** button to store its result.
+- Each analog sensor card has a graph of its points and the line between them. A new calibration is drawn beside the saved line. With three or more points, it also shows the largest distance from a straight line. Capture a point again if it sits far from the others.
 - For pressure or flow, check **Use pump for calibration** below the capture controls to choose a configured pump, or use an external source. Stop the pump before changing test plumbing, capturing ambient pressure, or capturing a zero-flow reading. Unchecking requests a stop and keeps the controls visible if zero demand cannot be confirmed.
 - **Voltage/current:** compare with a meter at several loads; verify the divider ratio and current-sensor zero.
 - **Throttle/idle/AB input:** capture true low and high endpoints, then test signal loss and reversed travel.
@@ -415,9 +416,10 @@ Specific checks:
 1. Open **Controllers** only after Hardware saves without errors and its measurements have been checked/calibrated; use **System** for ECU-wide behavior and communications.
 2. Start in **Configured system**, which opens by default and shows the controls supported by the fitted hardware. Enter limits from the exact engine, sensor and actuator documentation.
 3. Use **Changed** to review every edit. The edit-accent outline marks unsaved fields; amber warnings indicate missing prerequisites.
-4. Use **Explore all features** to inspect or preconfigure features whose required hardware/controller is absent. Amber-bordered tuning values save normally but remain inactive until Hardware satisfies the displayed prerequisite. Enable switches and choices for missing hardware remain locked, so Explore cannot arm a feature unexpectedly. Search also reveals unavailable settings; neither Explore nor Developer Mode bypasses a missing physical prerequisite.
+4. Select **Search or filter**, then **Explore all features**, to inspect or preconfigure features whose required hardware/controller is absent. Amber-bordered tuning values save normally but remain inactive until Hardware satisfies the displayed prerequisite. Enable switches and choices for missing hardware remain locked, so Explore cannot arm a feature unexpectedly. Search also reveals unavailable settings; neither Explore nor Developer Mode bypasses a missing physical prerequisite.
 5. Save one related group at a time and read the save recap.
 6. Reopen the page and confirm values survived the reboot/save.
+7. To tune a running engine, open Controllers while it is RUNNING and select **Allow live tuning**. The highlighted controller numbers, oil pressure target, idle, governor and afterburner values reach the engine when you save. With live tuning on, Calibration can also save sensors that the engine control does not use. Change one value in small steps and keep STOP within reach. Everything else stays read-only until the engine has stopped.
 
 Never copy “typical”, example or preset values into a fueled turbine without verifying them. Units matter: RPM, milliseconds, percent, pressure and °C/°F are not interchangeable.
 
@@ -434,7 +436,7 @@ For an illustrated example, follow [creating a controller]({{ '/guided-builds/in
 
 Use **Hardware → Communications → MAVLink connection** to assign TX and, when receiving commands or throttle, RX. Save Hardware first. A PCB profile supplies named UART defaults; expand its advanced connection settings to inspect or change exposed pins. Unused UART pins can serve other GPIO functions. Bare development boards use 3.3 V UART signals and shared ground.
 
-Then open **System → Connections & runtime → MAVLink connection**. Match the receiver's baud rate. TX alone supports monitoring. Add RX to reveal sender IDs and throttle timeout; enable **Remote engine commands** only when Start, Stop, fault acknowledgement or fitted afterburner controls are required. IDs filter a trusted sender; they are not authentication.
+Then open **System → Connections and runtime → MAVLink connection**. Match the receiver's baud rate. TX alone supports monitoring. Add RX to reveal sender IDs and throttle timeout; enable **Remote engine commands** only when Start, Stop, fault acknowledgement or fitted afterburner controls are required. IDs filter a trusted sender; they are not authentication.
 
 {% include build-screen.html file="mavlink-monitoring" step="Monitoring with TX only" alt="MAVLink monitoring setup with receiver-only fields hidden and engine commands unavailable without RX." caption="Match baud rate at both ends. TX alone sends data; it cannot receive engine commands or throttle demand." %}
 
@@ -446,14 +448,14 @@ The [MAVLink setup and protocol guide](https://github.com/elia179/OpenTurbine-ES
 
 ## Part 12: Build startup and shutdown sequences
 
-A sequence is an ordered list. Each block either performs an action, waits for a condition, waits for time, or checks a condition. The editor hides blocks whose required hardware is absent and explains each block with its **?** button.
+A sequence is an ordered list. Each block either performs an action, waits for a condition, waits for time, or checks a condition. The editor hides blocks whose required hardware is absent and explains each block with its **Info** button.
 
 ### 12.1 Beginner startup order
 
 Do not copy this blindly; make it match the engine. A common logic pattern is:
 
 1. **Build Oil Pressure (OilPrime):** runs the oil pump and waits for pressure, or uses a timed fixed output if no pressure sensor exists.
-2. **Starter Spin to Light-Off Speed (StarterSpin):** enables/ramps the starter and waits for the configured light-off N1.
+2. **Spin Up Starter (StarterSpin):** enables/ramps the starter and waits for the configured light-off N1.
 3. **Set Output for ignition or glow:** energizes the selected ignition or glow output. A Set Output card always names the exact fitted device and can be changed between ON/OFF or a proportional demand where its Hardware driver allows that.
 4. **Set Output for fuel admission:** commands the selected fitted fuel device. If the engine deliberately requires a bounded priming pulse, construct it from explicit output and delay actions; Fuel Pulse is not a separate picker entry.
 5. **Confirm Combustion:** uses FlameConfirm or TempConfirm; never leave light-off unverified merely because a timer expired.
@@ -464,7 +466,7 @@ Enable the checks this engine needs. Numeric checks accept minimum and maximum l
 
 <figure><img class="screenshot" src="{{ '/assets/images/sequence-final-startup-checks.png' | relative_url }}" width="872" height="664" loading="lazy" alt="Final Startup Checks with an N1 minimum, temperature range, timing and output shutoff options"><figcaption>Simulated Final Startup Checks with an example temperature range.</figcaption></figure>
 
-See the [block picker and expanded action/wait screenshots]({{ '/guided-builds/basic/#sequence' | relative_url }}) before building your first path. The picker uses friendly names such as Set Starter or Set Igniter; read the ACTION/UNTIL explanation when labels are similar.
+See the [block picker and expanded action/wait screenshots]({{ '/guided-builds/basic/#sequence' | relative_url }}) before building your first path. The picker uses friendly names such as Spin Up Starter or Wait for Flame; each entry is marked **Action**, **Wait**, **Delay** or **Check**, so read the mark when names are similar.
 
 Proportional **Set Starter** action cards can ramp from the current demand to a new demand over a selected time. A following starter action takes over from the demand already reached. On a fixed timeline the editor flags an overlap and estimates the new ramp rate in percentage points per second.
 
@@ -505,8 +507,8 @@ Oil pressure has three separate jobs. Change the setting for the job you need:
 | What you want to change | Where to find it |
 | --- | --- |
 | Pressure the pump aims for while running | **Controllers → your oil pump → Oil Pressure Control → Pressure target**. A mapped target has low and high targets. |
-| Pressure below which a running oil circuit warns or shuts down | **Controllers → Shutdown & Protection → Oil circuit pressure protection → your pump → Low-pressure threshold**. The pump card links here; the protection card links back. With no named pressure controller, use **Oil Pressure Safety → Oil pressure protection → Low-Pressure Limit** instead. |
-| Pressure required before ignition | **Sequence → Startup → Build Oil Pressure** or **Set Starter → Minimum pressure before ignition**. These two fields share one value. |
+| Pressure below which a running oil circuit warns or shuts down | **Safety → Oil → your pump · low pressure → Low-pressure threshold**. The pump card links here; the protection card links back. With no named pressure controller, use **Safety → Oil → Oil pressure protection → Low-Pressure Limit** instead. |
+| Pressure required before ignition | **Sequence → Startup → Build Oil Pressure** or **Spin Up Starter → Minimum pressure before ignition**. These two fields share one value. |
 
 Click the Dashboard oil-pressure card to reveal links to these locations. A running target below its enabled low-pressure limit produces a warning with links to both settings. The target is compared only with that circuit's enabled pressure protection. Warning links open the affected pump or sequence card and preserve unsaved edits within the current editor. When automatic oil-pressure shutdown monitors startup, Sequence shows the trip condition and confirmation time above the cards. **Final Startup Checks → Require oil pressure** enables a separate completion check. It uses the shared minimum by default, or you can set its own limits. Accelerate to Idle uses the shared minimum. Each named oil-pressure controller has its own protection threshold.
 
@@ -559,15 +561,15 @@ Save and reopen the card, then dry-test input movement, output direction and bou
 
 ### Control settings and protection settings
 
-**Minimum Fuel During Gradual Protection** is under **Shutdown & Protection → Shared Fuel-Limiting Settings**. It is shared by the gradual limiters; normal throttle opening and closing times stay under Throttle Response.
+**Minimum Fuel During Gradual Protection** is under **Safety → Shared settings → Shared fuel limits**. It is shared by the gradual limiters; normal throttle opening and closing times stay under Throttle Response.
 
 Set normal output behavior in the controller: its input, target, direction, output range and response. A controller’s **feedback-loss fallback** stays there too, because it defines what that output does when its input becomes unavailable.
 
-Set engine limits, confirmation times and fault actions under **Controllers → Shutdown & Protection**. Each oil-pressure loop has a named **Oil circuit pressure protection** card for its low-running-pressure response; its controller links to that card. The controller’s pressure target is separate from this trip threshold. These protections monitor during Running while the corresponding pressure controller is enabled. The general oil-pressure protection has its own **Monitor during** selection and remains independent.
+Set engine limits, confirmation times and fault actions under **Safety**. Each oil-pressure loop has a **low pressure** card under **Safety → Oil** for its low-running-pressure response; its controller links to that card. The controller’s pressure target is separate from this trip threshold. These protections monitor during Running while the corresponding pressure controller is enabled. The general oil-pressure protection has its own **Monitor during** selection and remains independent.
 
-Afterburner temperature guards and running flame-loss protection also live under **Shutdown & Protection → Afterburner Protection**. The afterburner controller retains its ignition commands, required light-up evidence and confirmation deadline. Those describe how an ignition attempt succeeds or fails. A custom controller explicitly assigned **Request Fault Shutdown** or **Request Normal Shutdown** remains a deliberate protection action.
+Afterburner temperature guards and running flame-loss protection also live under **Safety → Afterburner Protection**. The afterburner controller retains its ignition commands, required light-up evidence and confirmation deadline. Those describe how an ignition attempt succeeds or fails. A custom controller explicitly assigned **Request Fault Shutdown** or **Request Normal Shutdown** remains a deliberate protection action.
 
-Idle’s **Stop Controlling Above** value releases idle correction above that reading; it does not shut down the engine. Overspeed and temperature limits are configured in Shutdown & Protection.
+Idle’s **Stop Controlling Above** value releases idle correction above that reading; it does not shut down the engine. Overspeed and temperature limits are configured in Safety.
 
 The unit buttons apply to controller inputs, targets, oil-loop settings and pressure tuning as well as protection fields. Changing units preserves settings and pending edits. Temperature bands are converted as differences: a 100 °C threshold becomes 212 °F, while a 10 °C hysteresis becomes 18 °F. Calibration and CSV fields retain their explicitly labelled units.
 
@@ -630,7 +632,7 @@ Output cards show actual commanded demand and current command owner. A configure
 
 ### Recording capacity
 
-Select the channels you need on **Log** and use its capacity estimate for the chosen interval. The 2.7.1 N8R2 image supports exactly 2 MB of Quad PSRAM and can use up to 1 MiB for temporary recording; larger PSRAM capacities are not used. Other boards retain the internal buffer. Extra recording RAM does not increase flash-log storage.
+Select the channels you need on **Log** and use its capacity estimate for the chosen interval. The N8R2 image supports exactly 2 MB of Quad PSRAM and can use up to 1 MiB for temporary recording; larger PSRAM capacities are not used. Other boards retain the internal buffer. Extra recording RAM does not increase flash-log storage.
 
 ### Backups
 

@@ -1,5 +1,7 @@
+const {openConfigFinder} = require('./save_controls_helper.cjs');
 const {clickSaveControls}=require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
+const { waitForEditorBaseline } = require('./save_controls_helper.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -176,7 +178,7 @@ async function goto(page, route, waitSelector) {
     results.push('hardware page does not expose unsupported low-fuel flow safety');
 
     const safetyMatrix = await page.evaluate(() => {
-      const sst = key => ({ disabled: !safetyAvailability(key).ok, checked: !!cfg.safety[key] });
+      const sst = key => ({ checked: !!cfg.safety[key] });
       const cst = key => ({ disabled: !controllerAvailability(key).ok, checked: !!cfg.controllers[key] });
       function setSensor(key, enabled) {
         cfg.sensors[key].enabled = enabled;
@@ -245,11 +247,11 @@ async function goto(page, route, waitSelector) {
     assert.equal(await page.locator('#f-saf-titovertemp').count(), 0);
     for (const [groupName, group] of Object.entries(safetyMatrix)) {
       for (const [stateName, state] of Object.entries(group)) {
-        assert.equal(state.disabled, true, `${groupName}.${stateName} should be disabled`);
+        if ('disabled' in state) assert.equal(state.disabled, true, `${groupName}.${stateName} should be disabled`);
         assert.equal(state.checked, false, `${groupName}.${stateName} should be unchecked`);
       }
     }
-    results.push('hardware safety cards disable and uncheck when required sensors disappear');
+    results.push('hardware switches off protections when required sensors disappear');
 
     const hardwareDeps = await page.evaluate(() => {
       cfg.has_two_shaft = false;
@@ -397,7 +399,8 @@ async function goto(page, route, waitSelector) {
     const configuredCount = await page.locator('.cfg-field').count();
     assert.ok(configuredCount > 0, 'Configured system should expose applicable settings');
     assert.match(await page.locator('#cf-lm_mt').evaluate(el => el.closest('.cfg-field')?.textContent || ''),
-      /automatically because feedback used by an enabled protection\/controller becomes unhealthy/i);
+      /the ECU does after losing a needed sensor\. A high value also allows high fuel/);
+    await openConfigFinder(page);
     await page.locator('#cfg-search').fill('relight');
     assert.match(await page.locator('#cfg-result-count').textContent(), /^\d+ settings?$/);
     assert.equal(await shown(page, '[data-built-in="relight"]'), true);
@@ -713,6 +716,8 @@ async function goto(page, route, waitSelector) {
         }));
         throw new Error(`${error.message}\nControllers runtime state=${JSON.stringify(state)}`);
       });
+    // Settings that load after live data must be drawn locked, never briefly editable.
+    await waitForEditorBaseline(page, 'controllers');
     assert.equal(await disabled(page, '#cf-th_ru'), true);
     assert.equal(await disabled(page, '#cf-rpm_limit'), true);
     await patchData(page, { mode:'SHUTDOWN', dev_mode:true, config_locked:true });
@@ -757,7 +762,7 @@ async function goto(page, route, waitSelector) {
 
     await reset(page);
     await goto(page, 'tools.html', '#tool-area');
-    assert.equal(await page.locator('#card-AB_SOL_TEST').isVisible(), true);
+    await page.locator('#card-AB_SOL_TEST').waitFor({ state: 'visible' });
     await patchHardware(page, {
       has_afterburner: false,
       controllers: { dynamic_idle: false },

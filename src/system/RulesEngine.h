@@ -170,7 +170,7 @@ public:
                               REQUEST_SHUTDOWN=13, REQUEST_FAULT=14, AIRSTARTER=15,
                               GLOW_PLUG=16, PROP_PITCH=17 };
 
-    using ShutdownCallback = void (*)();
+    using ShutdownCallback = void (*)(const char* controllerName);
     using FaultCallback = void (*)(const char*);
     static void begin(ShutdownCallback shutdownCb, FaultCallback faultCb) {
         _shutdownCb = shutdownCb;
@@ -197,7 +197,9 @@ public:
         if (!strcmp(name,"Spool")) return (1u<<THROTTLE)|(1u<<STARTER)|(1u<<STARTER_ENABLE);
         if (!strcmp(name,"StarterSpin") || !strcmp(name,"SafetyHold")) return (1u<<STARTER)|(1u<<STARTER_ENABLE);
         if (!strcmp(name,"OilPrime")) return (1u<<OIL_PUMP)|(1u<<OIL_SCAVENGE);
-        if (!strcmp(name,"ABIgnite")) return (1u<<AB_PUMP)|(1u<<AB_SOL)|(1u<<IGNITER2)|(1u<<THROTTLE)|(1u<<GLOW_PLUG);
+        // The torch adds abFuelOffset on top of the main-fuel demand, so a
+        // main-fuel controller keeps its output while the afterburner lights.
+        if (!strcmp(name,"ABIgnite")) return (1u<<AB_PUMP)|(1u<<AB_SOL)|(1u<<IGNITER2);
         return 0;
     }
     static bool sequenceBlockConflict(const char* name) {
@@ -378,7 +380,14 @@ public:
             // can contain yesterday's idle floor and prevent an idle source
             // from backing down.
             const bool remapIdle = applies && r.kind == 1 && r.useIdleAsMappingMinimum;
-            if (r.actuator == THROTTLE && (remapIdle || (r.activateEvents == 0 && ed.mode == SysMode::RUNNING))) {
+            // A scheduled throttle map gets the floor of a chosen idle source
+            // too. Setups that only retain the startup idle keep their fuel
+            // map, and a lost input keeps its safe demand.
+            const bool idleChosen = Config::fuelIdleMode != 0 || HardwareConfig::hasDynamicIdle ||
+                HardwareConfig::hasIdleInput;
+            const bool floorIdle = ed.mode == SysMode::RUNNING &&
+                (r.activateEvents == 0 || (applies && r.kind == 1 && idleChosen));
+            if (r.actuator == THROTTLE && (remapIdle || floorIdle)) {
                 int8_t idleSensor = IDLE_INPUT;
                 const bool explicitInput = Config::fuelIdleMode == 3 && Config::fuelIdleInputId[0];
                 if (explicitInput)
@@ -760,7 +769,7 @@ private:
             case AB_SOL:      ed.abSolOpen      = (dem >= 0.5f); break;
             case AB_PUMP:     ed.abPumpDemand   = constrain(dem, 0.0f, 1.0f); break;
             case REQUEST_SHUTDOWN:
-                if (dem >= 0.5f && _shutdownCb) _shutdownCb();
+                if (dem >= 0.5f && _shutdownCb) _shutdownCb(ruleName);
                 break;
             case REQUEST_FAULT:
                 if (dem >= 0.5f && _faultCb) {

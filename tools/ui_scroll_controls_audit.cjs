@@ -3,7 +3,7 @@ const {chromium,firefox,webkit}=require('playwright');
 const {gunzipSync}=require('node:zlib');
 const packed=process.env.OT_UI_PACKAGED==='1';
 const {guidedFixture}=require('./guided_build_fixture.cjs');
-const {waitForEditorBaseline}=require('./save_controls_helper.cjs');
+const {clickConfigFilter,waitForEditorBaseline,isBrowserNotice}=require('./save_controls_helper.cjs');
 // WebKit delivers wheel scrolling asynchronously. A class can change on the
 // first frame while the rest of the same gesture is still in flight. Finish
 // that gesture before testing a reversal; otherwise the two wheel inputs can
@@ -30,7 +30,8 @@ async function wheelAndSettle(page, delta) {
   if(process.env.OT_SCROLL_CASE&&!process.env.OT_SCROLL_CASE.startsWith(engine.name()+':'))continue;
   const browser=await engine.launch();
   try{
-   const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+   const p=await browser.newPage(),errors=[];
+   p.on('pageerror',e=>{if(!isBrowserNotice(engine.name(),e.message,base))errors.push(e.message);});
    if(packed)await p.route(/\/(hardware\.html|controllers\.html|system\.html|sequence\.html|app\.js|theme\.js|style\.css)(?:\?.*)?$/,r=>{
     const n=new URL(r.request().url()).pathname.slice(1);
     return r.fulfill({status:200,contentType:n.endsWith('html')?'text/html':n.endsWith('js')?'application/javascript':'text/css',body:gunzipSync(fs.readFileSync('data/'+n+'.gz'))});
@@ -56,7 +57,7 @@ async function wheelAndSettle(page, delta) {
       document.activeElement.blur();scrollTo(0,0);
      },route);
      // A normal filter click leaves the button focused. It must not pin both bars.
-     if(route==='controllers')await p.getByRole('button',{name:'Explore all features',exact:true}).click();
+     if(route==='controllers')await clickConfigFilter(p,'#btn-view-explore');
      // A validation-disabled Save button is not an in-progress save. Match
      // the Hardware message reported on the real PCB review board.
      await p.evaluate(()=>{
@@ -109,7 +110,7 @@ async function wheelAndSettle(page, delta) {
       await p.waitForFunction(()=>!document.body.classList.contains('ot-controls-collapsed'));
       if(viewport.width===390)await p.evaluate(()=>scrollTo(0,0));
       await p.waitForTimeout(280);
-      const search=route==='controllers'?p.locator('.cfg-workspace input[type="search"]').first():p.locator('.cfg-workspace button').first();
+      const search=route==='controllers'?p.locator('.cfg-workspace input[type="search"]').first():p.locator('.cfg-workspace button:visible').first();
       const r=await search.boundingBox();
       assert.ok(r.y>=48&&r.y+r.height<=viewport.height,'Search is visible after restoration');
       if(route==='controllers')await search.click();

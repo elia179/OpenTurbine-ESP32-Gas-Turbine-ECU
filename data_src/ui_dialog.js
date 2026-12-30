@@ -557,6 +557,33 @@
     setTimeout(() => location.assign(target.href), 200);
   });
 
+  // Phones: focus on a text field opens the keyboard. Tapping away must close
+  // it, and nothing but a tap on a field may open it again.
+  const touchOnly=()=>matchMedia('(pointer:coarse)').matches;
+  const typing=el=>!!el?.matches?.('textarea,input:not([type=checkbox],[type=radio],[type=button],[type=range],[type=color],[type=file])');
+  function returnFocus(el) {
+    if(touchOnly()&&typing(el))document.activeElement?.blur();
+    else el?.focus?.({preventScroll:true});
+  }
+  let tappedAway=null,tappedAt=0;
+  document.addEventListener('pointerdown',event=>{
+    const active=document.activeElement;
+    tappedAway=event.pointerType==='touch'&&typing(active)&&!typing(event.target)?active:null;
+    tappedAt=Date.now();
+  },true);
+  const justLeft=()=>tappedAway&&Date.now()-tappedAt<1000;
+  // pointerup follows a tap, not a scroll.
+  document.addEventListener('pointerup',event=>{
+    if(justLeft()&&!event.target.closest('button,a,select,summary,input'))tappedAway.blur();
+  },true);
+  document.addEventListener('click',event=>{
+    // Free space inside a label belongs to its field and would focus it again.
+    if(justLeft()&&!event.target.closest('button,a,select,summary,input')&&typing(event.target.closest('label')?.control))event.preventDefault();
+  },true);
+  document.addEventListener('focusin',event=>{
+    if(justLeft()&&typing(event.target)&&!event.target.closest('.ot-dialog-overlay'))event.target.blur();
+  });
+
   // One keyboard-focus rule for confirmations and the existing page modals.
   const modalSelector='.ot-dialog-overlay,.save-recap-backdrop,.registry-add-backdrop,#block-picker-dlg,#custom-dlg,[role="dialog"][aria-modal="true"]';
   const watchedModals=new WeakSet();
@@ -570,7 +597,9 @@
       .filter(el=>!el.disabled&&el.tabIndex>=0&&!el.closest('[inert]')&&visibleModal(el));
   }
   function focusModal(modal,last=false) {
-    const targets=modalTargets(modal),target=last?targets[targets.length-1]:targets[0];
+    const targets=modalTargets(modal);
+    let target=last?targets[targets.length-1]:targets[0];
+    if(touchOnly()&&typing(target)&&!modal.matches('.ot-dialog-overlay'))target=null;
     if(!target)modal.tabIndex=-1;
     (target||modal).focus({preventScroll:true});
   }
@@ -583,7 +612,7 @@
     new MutationObserver(()=>{
       const shown=!!visibleModal(modal);
       if(shown&&!open){previous=document.activeElement;if(topModal()===modal&&!modal.contains(previous))focusModal(modal);}
-      else if(!shown&&open&&(modal.contains(document.activeElement)||document.activeElement===document.body)&&previous?.isConnected&&!previous.closest('[inert]')&&visibleModal(previous))previous.focus({preventScroll:true});
+      else if(!shown&&open&&(modal.contains(document.activeElement)||document.activeElement===document.body)&&previous?.isConnected&&!previous.closest('[inert]')&&visibleModal(previous))returnFocus(previous);
       open=shown;
     }).observe(modal,{attributes:true,attributeFilter:['style','class']});
   }
@@ -612,12 +641,12 @@
       .ot-dialog-overlay{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;padding:1rem;background:rgba(0,0,0,.76)}
       .ot-dialog-overlay.show{display:flex}
       .ot-dialog-card{width:min(620px,96vw);max-height:88vh;display:flex;flex-direction:column;background:var(--surface,#17171a);color:var(--text,#f5f5f7);border:1px solid var(--border-light,#42424a);border-radius:10px;box-shadow:0 20px 70px rgba(0,0,0,.55)}
-      .ot-dialog-header{padding:1rem 1.1rem .7rem;font-size:.9rem;font-weight:800;letter-spacing:.04em}
+      .ot-dialog-header{padding:1rem 1.1rem .7rem;font-size:.9rem;font-weight:800}
       .ot-dialog-message{padding:.25rem 1.1rem 1rem;color:var(--text-2,#cecdd4);font-size:.82rem;line-height:1.55;white-space:pre-wrap;overflow:auto}
       .ot-dialog-links{display:none;flex-wrap:wrap;gap:.45rem;padding:0 1.1rem 1rem}
-      .ot-dialog-links button{min-height:36px;padding:.35rem .65rem;font-size:.75rem;background:transparent;color:var(--cyan,#36dfe8);border:1px solid var(--border-light,#42424a)}
+      .ot-dialog-links button{min-height:36px;padding:.35rem .65rem;font-size:.8rem;background:transparent;color:var(--cyan,#36dfe8);border:1px solid var(--border-light,#42424a)}
       .ot-dialog-input{box-sizing:border-box;margin:0 1.1rem 1rem;width:calc(100% - 2.2rem);max-width:calc(100% - 2.2rem);min-width:0;min-height:44px;padding:.55rem .7rem;background:var(--bg,#101012);color:var(--text,#f5f5f7);border:1px solid var(--border-light,#42424a);border-radius:6px;font:inherit}
-      .ot-dialog-check{display:none;align-items:center;gap:.5rem;margin:0 1.1rem 1rem;color:var(--text-2,#cecdd4);font-size:.76rem;line-height:1.4}
+      .ot-dialog-check{display:none;align-items:center;gap:.5rem;margin:0 1.1rem 1rem;color:var(--text-2,#cecdd4);font-size:.8rem;line-height:1.4}
       .ot-dialog-check input{flex:0 0 auto}
       .ot-dialog-actions{display:flex;justify-content:flex-end;gap:.6rem;padding:.85rem 1.1rem;border-top:1px solid var(--border,#313135)}
       .ot-dialog-actions button{min-height:44px}
@@ -664,7 +693,7 @@
       try { localStorage.setItem(activeOptions.rememberKey, '1'); } catch (_) {}
     }
     overlay.classList.remove('show');
-    if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus();
+    returnFocus(previousFocus);
     const resolve = activeResolve;
     activeResolve = null;
     activeOptions = null;
@@ -756,6 +785,10 @@
   };
 
   const validationRoutes = [
+    [/^Temperature fuel reduction/,'#cf-pb_egte','Temperature fuel reduction'],
+    [/^Pressure 1 fuel reduction/,'#cf-pb_p1e','Pressure 1 fuel reduction'],
+    [/^Pressure 2 fuel reduction/,'#cf-pb_p2e','Pressure 2 fuel reduction'],
+    [/^Torque fuel reduction/,'#cf-pb_tqe','Torque fuel reduction'],
     [/Windmilling/i,'#cf-so_en','Windmilling oil'],
     [/custom controller|operating state|fitted input|feedback signal|output is unavailable|owns this output|mapped input|target-source/i,'#controller-overview','Custom controllers'],
     [/N2 Pullback Full|N2 pullback should/i,'#cf-pb_n2e','N2 pullback'],
@@ -790,6 +823,32 @@
     [/Normal Running Oil Pressure.*Running Low-Pressure (?:Limit|Shutdown)/i,'/safety.html#oil-pressure-protection','Running low-pressure limit'],
     [/Governor target plus/i,'#controller-overview','N2 controller']
   ];
+  // Make a setup area read-only while the engine is active. Cards can still be
+  // opened to look at them, and controls drawn later are covered as well.
+  window.OTLockControls = (root, locked, buttons = '') => {
+    if (!root || !!root._otLock === !!locked) return;
+    const apply = root._otApplyLock = () => root.querySelectorAll('input,select,textarea' + (buttons && ',' + buttons)).forEach(el => {
+      if (root._otLock && !el.closest('[data-lock-keep],[data-applies-live]')) {
+        if (!el.disabled) { el.disabled = true; el.dataset.otLocked = ''; }
+      } else if ('otLocked' in el.dataset) { el.disabled = false; delete el.dataset.otLocked; }
+    });
+    root._otLock?.disconnect();
+    root._otLock = locked ? new MutationObserver(apply) : null;
+    root._otLock?.observe(root, {childList:true, subtree:true});
+    apply();
+  };
+  window.OTToggleLiveTuning = async on => {
+    if (on && !await OTDialog.confirm(
+      'Each save reaches the running engine at once. Change one value in small steps and keep STOP within reach.\n\nShutdown limits stay active. Live tuning turns off when the engine stops.',
+      {title:'Allow live tuning?', confirmText:'Allow live tuning'})) return;
+    try {
+      const response = await fetch('/api/command', {method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({cmd:'SET_LIVE_TUNING', iParam:on ? 1 : 0}), signal:AbortSignal.timeout(2500)});
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || body.ok !== true) throw new Error(body.error || body.reason || 'HTTP ' + response.status);
+      await new Promise(done => setTimeout(done, 200));
+    } catch (error) { alert('Live tuning was not changed: ' + error.message); }
+  };
   window.OTValidationLinks = messages => {
     const seen = new Set();
     return messages.flatMap(message => [validationRoutes.find(route => route[0].test(message)),
@@ -889,3 +948,38 @@
   // while making every message persistent and immune to browser suppression.
   window.alert = function (message) { window.OTDialog.alert(message); };
 })();
+
+// Where a fault is fixed. Beside the setting links above, and here because
+// app.js would otherwise need another flash block. Used by the Dashboard only.
+function faultSettingsDestination(data,context) {
+  if(context?.oil)return {url:'/safety.html#protection-low_oil',label:'Open oil switch settings'};
+  if(context)return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
+  const raw=String(data?.fault_description || ''),code=raw.split(':',1)[0];
+  const index=Number.isInteger(data?.oil_fault_loop)&&data.oil_fault_loop>=0&&data.oil_fault_loop<6?data.oil_fault_loop:null;
+  if(code==='OIL_PRESSURE_LOW'||code==='OIL_FEEDBACK_LOST')return {
+    url:index!==null?(code==='OIL_FEEDBACK_LOST'?'/controllers.html#oil-loop-controller-':'/safety.html#oil-loop-protection-')+index:code==='OIL_FEEDBACK_LOST'?'/controllers.html#oil-pressure-control':'/safety.html#oil-pressure-protection',
+    label:code==='OIL_FEEDBACK_LOST'?'Open oil feedback settings':'Open oil pressure limit'};
+  if(code==='STARTUP_ABORT'||code==='STARTUP_WAIT_FAULT')return {url:'/sequence.html#step-startup-'+encodeURIComponent(raw.slice(raw.indexOf(':')+1).split('\n',1)[0].trim()),label:'Open this startup step'};
+  const tit=selectedEgtKey(data)==='tit';
+  const fields={OVERSPEED:['rpm_limit','N1 speed limit'],N2_OVERSPEED:['n2_rpm_limit','N2 speed limit'],P1_HIGH:['sf_p1t','P1 limit'],P2_HIGH:['sf_p2t','P2 limit'],TORQUE_HIGH:['sf_tqt','torque limit'],
+    OVERTEMP:tit?['sf_tit','TIT limit']:['tot_limit','TOT limit'],TIT_OVERTEMP:['sf_tit','TIT limit'],OIL_TEMP_HIGH:['sf_ot','oil temperature limit'],FUEL_PRESS_LOW:['sf_fp','fuel pressure limit'],BATT_LOW:['sf_bv','voltage limit'],
+    UNDERSPEED:['min_rpm','minimum N1 speed'],FLAMEOUT:['sf_fo','flameout settings'],RELIGHT_FAILED:['rl_en','relight settings'],HOT_START:['sf_hs','start temperature limit'],SURGE:['sf_sg','surge settings'],
+    STARTUP_OVERTEMP:['sf_st','startup temperature limit'],STARTUP_TEMP_DWELL:['sf_sd','startup temperature limit'],OIL_FLOW_LOW:['oil_ufd','oil flow settings']};
+  const field=fields[code]||(raw.startsWith('Hot-start prevention')&&fields.HOT_START);
+  if(field)return {url:(code==='RELIGHT_FAILED'?'/controllers.html#cf-':'/safety.html#cf-')+field[0],label:'Open '+field[1]};
+  if(code==='LOW_OIL'||code==='OIL_ZERO')return {url:'/safety.html#protection-low_oil',label:'Open oil pressure limit'};
+  if(code==='PCB_OUTPUT_STAGE_FAULT'||code==='PCB output stage')return {url:'/hardware.html#hardware-buses-editor',label:'Check PCB devices'};
+  if(code==='OUTPUT_OVERCURRENT'||code==='I2C_OUTPUT_LOST'||raw.startsWith('I2C output '))return {url:'/hardware.html#hardware-outputs-panel',label:'Check output hardware'};
+  if(code==='STARTUP_TEMP_SENSOR'||code==='MULTIPLE_SENSOR_FAILURE'||code==='STOP_INPUT_LOST'||raw.startsWith('STOP input device ')||data?.limited_start_allowed)
+    return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
+  if(code==='STARTUP_SEQUENCE_FAULT'||raw.startsWith('Startup sequence fault at '))return {url:'/sequence.html',label:'Review startup sequence'};
+  if(code==='SHUTDOWN_SEQ_FAULT'||/^Cannot start: sequence (setup|requires)/.test(raw))return {url:'/sequence.html',label:'Open Sequence'};
+  if(/^Cannot start: (Extra Cooldown|an actuator test)/.test(raw))return {url:'/tools.html',label:'Open Tools'};
+  if(/^Cannot start: fitted PCB device/.test(raw))return {url:'/hardware.html#hardware-buses-editor',label:'Check PCB devices'};
+  if(/^Cannot start: I2C output/.test(raw))return {url:'/hardware.html#hardware-outputs-panel',label:'Check output hardware'};
+  if(/^Cannot start: .*(STOP switch|safety input|unhealthy or stale|Hardware page)/.test(raw)||code==='I2C_INTERLOCK_LOST')
+    return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
+  if(/^Cannot start: (the stored configuration|factory reset)/.test(raw))return {url:'/system.html#system-backup-restore',label:'Open Backup & restore'};
+  if(data?.config_storage_fault||data?.profile_match===false)return {url:'/system.html#system-backup-restore',label:'Open Backup & restore'};
+  return {url:'/log.html?view=events',label:'Open event log'};
+}

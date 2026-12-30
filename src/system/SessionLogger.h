@@ -45,6 +45,7 @@ public:
     static uint32_t lastEvictedSession();
     static size_t freeBytes();
     static size_t reserveBytes();
+    static size_t eventLogLimit(); // Classic with run logging: the event log's part
     static void makeRoomForEvents(); // Core 0, only in a safe storage window
     static bool healthy();
     static uint8_t errorCode();  // 0=ok, 1=queue, 2=open, 3=header, 4=backlog, 5=space, 6=write, 7=identity

@@ -36,15 +36,17 @@ public:
     // Log specific events
     static void logBoot();
     static uint32_t lastRunSeconds() { return _lastRunSeconds.load(std::memory_order_relaxed); }
-    static void logStartAttempt();
+    static void logStartAttempt(const char* by);
     static void logBlockEnter(const char* blockName, const char* command = nullptr);
     static void logBlockExit(const char* blockName, const char* result, const char* detail = nullptr);
     static void logRunningEntry();
     static void logFault(const char* code);
-    static void logNormalShutdown();
+    // by: web, switch, mavlink, input or controller; name identifies the last two.
+    static void logNormalShutdown(const char* by, const char* name = nullptr);
     static void logFaultShutdown(const char* code);
     static void logAbort(const char* blockName, const char* reason);
     static void logConfigChange(const char* field, float oldVal, float newVal);
+    static void logWifiRestart(uint32_t count);
     static void logRelight(uint8_t attemptNum);
     static void logRunSummary();   // called automatically by shutdown handlers
 

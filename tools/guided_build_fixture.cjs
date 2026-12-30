@@ -15,7 +15,7 @@ function guidedFixture(original, level, {board='esp32', workshop='', fuelShutoff
   const classic={n1_main:27,n2_main:22,operator_throttle:34,oil_pressure_main:35,p1_main:36,starter:32,main_fuel:25,igniter:33,oil_pump:26,fuel_shutoff:21,oil_temperature:4,battery_voltage:39,torque_main:16,cooling_fan:21};
   const pins=board==='esp32'?classic:s3;
   h.platform=board;h.profile_id=`guide-build-${level}`;h.profile_desc=`${e.name}, Build ${level}`;
-  h.labels={...h.labels,n1:'N1 Speed',n2:'N2 Power Shaft',tot:'Main TOT',p1:'Combustor Pressure'};
+  h.labels={...h.labels,n1:'N1 Speed',n2:'N2 Power Shaft',tot:'TOT',p1:'Combustor Pressure'};
   h.channel_registry.inputs=h.channel_registry.inputs.filter(c=>ids.has(c.id));
   h.channel_registry.outputs=h.channel_registry.outputs.filter(c=>outs.has(c.id));
   h.channel_registry.bindings=h.channel_registry.bindings.filter(b=>ids.has(b.channel)||outs.has(b.channel));
@@ -27,7 +27,7 @@ function guidedFixture(original, level, {board='esp32', workshop='', fuelShutoff
   if(input('p1_main'))input('p1_main').name='Combustor Pressure';
   if(input('n2_main'))input('n2_main').name='N2 Power Shaft';
   const spi=board==='esp32'?{sck_pin:18,miso_pin:19,cs:23}:{sck_pin:12,miso_pin:13,cs:14};
-  Object.assign(input('tot_main'),{spi_clk:spi.sck_pin,spi_miso:spi.miso_pin,spi_cs:spi.cs,spi_mosi:-1,temp_interface:2});
+  Object.assign(input('tot_main'),{name:'TOT',spi_clk:spi.sck_pin,spi_miso:spi.miso_pin,spi_cs:spi.cs,spi_mosi:-1,temp_interface:2});
   h.spi={enabled:true,sck_pin:spi.sck_pin,miso_pin:spi.miso_pin,mosi_pin:-1};
   h.controls={start_pin:board==='esp32'?13:9,stop_pin:board==='esp32'?14:10,start_active_h:false,stop_active_h:false,start_pullup:true,stop_pullup:true};
   h.di_channels=[];h.i2c={enabled:workshop==='thrust',sda_pin:workshop==='thrust'?16:-1,scl_pin:workshop==='thrust'?17:-1,interrupt_pin:-1,frequency_hz:100000};
@@ -58,7 +58,7 @@ function guidedFixture(original, level, {board='esp32', workshop='', fuelShutoff
   Object.assign(s.oil,{startup_pressure:e.oil_target_bar,startup_min_bar:e.oil_min_bar,running_min:e.oil_min_bar,map_min:e.oil_target_bar,map_max:e.oil_target_bar});
   Object.assign(s.throttle,{fuel_pump_min_pct:e.fuel_min_pct,idle_max_pct:e.fuel_idle_ceiling_pct,pullback_p1:level>=2,pullback_p1_mode:0,pullback_p1_soft_bar:e.p1_soft_bar,pullback_p1_hard_bar:e.p1_full_reduction_bar,pullback_egt:level>=2,pullback_egt_mode:0,pullback_egt_soft_c:e.tot_soft_c,pullback_egt_hard_c:e.tot_full_reduction_c});
   Object.assign(s.dynamic_idle,{fuel_mode:level===2?4:1,source:0,target_rpm:e.n1_idle_rpm,rpm_limit:e.n1_idle_cutoff_rpm,deadband_rpm:e.n1_idle_deadband_rpm,max_multiplier:1,idle_mode:0});
-  Object.assign(s.sequence.startup,{startup_oil_demand:e.oil_target_bar,oil_arm_min_bar:e.oil_min_bar,oil_startup_min_bar:e.oil_min_bar,oil_arm_timeout_ms:e.prime_timeout_ms,pre_ign_rpm:e.n1_crank_rpm,starter_demand:e.starter_pct/100,ramp_pct_per_s:e.starter_ramp_pct_s,starter_timeout_ms:e.crank_timeout_ms,temp_confirm_target:e.tot_lightoff_c,temp_confirm_timeout:e.lightoff_timeout_ms,safety_hold_ms:e.stable_ms,safety_hold_timeout_ms:e.stable_timeout_ms,final_check_n1_enabled:true,final_check_rpm:e.n1_final_min_rpm,final_check_oil_enabled:true,final_check_egt_enabled:true,final_check_egt_c:e.tot_lightoff_c,safety_turn_off_starter:false,safety_turn_off_igniter:false,startup_egt_guard_enabled:level>=2,startup_egt_immediate_enabled:level>=2,startup_egt_dwell_enabled:level>=2,startup_egt_limit_c:e.tot_start_trip_c,startup_egt_dwell_c:e.tot_start_dwell_c,startup_egt_dwell_ms:e.tot_start_dwell_ms,pre_start_egt_limit_c:e.tot_prestart_c});
+  Object.assign(s.sequence.startup,{startup_oil_demand:e.oil_target_bar,oil_arm_min_bar:e.oil_min_bar,oil_startup_min_bar:e.oil_min_bar,oil_arm_timeout_ms:e.prime_timeout_ms,pre_ign_rpm:e.n1_crank_rpm,starter_demand:e.starter_pct,ramp_pct_per_s:e.starter_ramp_pct_s,starter_timeout_ms:e.crank_timeout_ms,temp_confirm_target:e.tot_lightoff_c,temp_confirm_timeout:e.lightoff_timeout_ms,safety_hold_ms:e.stable_ms,safety_hold_timeout_ms:e.stable_timeout_ms,final_check_n1_enabled:true,final_check_rpm:e.n1_final_min_rpm,final_check_oil_enabled:true,final_check_egt_enabled:true,final_check_egt_c:e.tot_lightoff_c,safety_turn_off_starter:false,safety_turn_off_igniter:false,startup_egt_guard_enabled:level>=2,startup_egt_immediate_enabled:level>=2,startup_egt_dwell_enabled:level>=2,startup_egt_limit_c:e.tot_start_trip_c,startup_egt_dwell_c:e.tot_start_dwell_c,startup_egt_dwell_ms:e.tot_start_dwell_ms,pre_start_egt_limit_c:e.tot_prestart_c});
   Object.assign(s.sequence.shutdown,{cooldown_use_starter:false,cooldown_use_oil:true,cooldown_oil_pressure_bar:e.oil_target_bar,cooldown_target_tot:e.tot_cooldown_c});
   s.starter_control||={};Object.assign(s.starter_control,{pulsed_assist_enabled:false,startup_ramp_pct_per_s:e.starter_ramp_pct_s});
   Object.assign(s.calibration,{throttle_min_raw:0,throttle_max_raw:4095});s.relight.enabled=false;

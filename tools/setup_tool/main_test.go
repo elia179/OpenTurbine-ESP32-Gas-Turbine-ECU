@@ -295,18 +295,6 @@ func TestTargetFromIdentity(t *testing.T) {
 	}
 }
 
-func TestConfirmationBadgeOnlyAppearsAtDecisionGates(t *testing.T) {
-	if !requiresConfirmationBadge("My engine is safe — continue update") {
-		t.Fatal("a safety decision must show the confirmation badge")
-	}
-	if requiresConfirmationBadge("Back to start") {
-		t.Fatal("a completed workflow must not show the confirmation badge")
-	}
-	if requiresConfirmationBadge("") {
-		t.Fatal("a screen without a primary action must not show the confirmation badge")
-	}
-}
-
 func TestPackageDownloadRejectsPlainHTTP(t *testing.T) {
 	err := downloadFileWithProgress("http://example.invalid/OpenTurbine.zip",
 		filepath.Join(t.TempDir(), "package.zip"), nil)

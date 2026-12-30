@@ -96,7 +96,9 @@ async function text(page, selector) {
     assert.equal(response.status(), 400);
 
     await page.goto(`${base}/sequence.html`);
-    await page.waitForSelector('#sequence-save-bar');
+    // The save bar appears only once there is something to save.
+    await page.waitForSelector('#sequence-save-bar', {state:'attached'});
+    await page.waitForFunction(() => typeof window.OTShowRebootOverlay === 'function');
     await page.evaluate(() => startRebootCountdown());
     assert.match(await page.locator('#reboot-overlay').getAttribute('class'), /rebooting-overlay.*show/);
     assert.match(await text(page, '#reboot-overlay'), /ECU restarting.*Checking connection in \d+s/is);
@@ -122,7 +124,7 @@ async function text(page, selector) {
     assert.match(usage, /Controller: Bench Fan/);
     assert.doesNotMatch(usage, /Core firmware|custom controller reference|Simple control: input or output/);
     await page.goto(`${base}/log.html`);
-    await page.waitForFunction(() => typeof evBadge === 'function');
+    await page.waitForFunction(() => typeof evBadge === 'function' && typeof escapeHtmlText === 'function');
     assert.equal(await page.locator('details').filter({hasText:'About event and session logs'}).evaluate(el => el.open), false);
     const logLabels = await page.evaluate(() => ({
       badge:evBadge('BLOCK_ENTER'),

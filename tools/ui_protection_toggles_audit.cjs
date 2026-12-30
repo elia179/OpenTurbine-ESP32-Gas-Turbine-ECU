@@ -39,10 +39,10 @@ const {chromium,firefox,webkit}=require('playwright');
    }
    for(const [id,key] of [['n1','pb_n1e'],['n2','pb_n2e'],['egt','pb_egte'],['p1','pb_p1e'],['p2','pb_p2e'],['torque','pb_tqe']]){
     await open(id);assert.equal(await p.locator('#cf-'+key+' option').count(),2);
-    await p.locator('#cf-'+key).selectOption('1');await toggle('#cf-'+key+'_on', true);
-    assert.match(await p.locator(`[data-protection="${id}"] .protection-modes`).innerText(),/ON.*Predictive/);
+    await toggle('#cf-'+key+'_on', true);await p.locator('#cf-'+key).selectOption('1');
+    assert.match(await p.locator(`[data-protection="${id}"] .protection-modes`).textContent(),/ON.*Predictive/);
     await toggle('#cf-'+key+'_on', false);assert.equal(await p.locator('#cf-'+key).inputValue(),'1');
-    assert.ok(await p.locator('#cf-'+key).isEnabled());assert.match(await p.locator(`[data-protection="${id}"] .protection-modes`).innerText(),/Fuel limiting: OFF/);
+    assert.ok(await p.locator('#cf-'+key).isEnabled());assert.match(await p.locator(`[data-protection="${id}"] .protection-modes`).textContent(),/Fuel limiting: OFF/);
    }
    await open('egt');assert.ok(await p.locator('#cf-sf_st').isEnabled());
    await toggle('#cf-sf_sg_en', true);await toggle('#cf-sf_st_en', false);await toggle('#cf-sf_sd_en', true);
@@ -53,7 +53,8 @@ const {chromium,firefox,webkit}=require('playwright');
    assert.equal(await p.locator('#cf-sf_sd_en').isChecked(),true);
    assert.equal(collected.throttle.pullback_p1,undefined,'An off/on/off edit must not materialize an unchanged legacy disabled flag');assert.equal(collected.throttle.pullback_p1_mode,1);
    assert.ok(collected.changes.some(c=>c.key==='pb_p1e'));assert.ok(collected.changes.some(c=>c.key==='sf_st_en'));
-   await p.locator('[data-protection="egt"] a[href="#cf-tot_limit"]').click();assert.ok(await p.locator('#cf-tot_limit').isVisible());
+   assert.ok(await p.locator('[data-protection="egt"] #cf-tot_limit').isVisible());
+   assert.match(await p.locator('[data-protection="egt"] .cfg-field[data-key="tot_limit"]').textContent(),/Also sets the Dashboard bar/);
    await p.setViewportSize({width:390,height:844});await open('p1');
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
    console.log(engine.name(),gzip?'gzip':'source','all six limiter toggles, trip toggles, retained values/methods, legacy state, startup subguards, review tracking, links and mobile passed');

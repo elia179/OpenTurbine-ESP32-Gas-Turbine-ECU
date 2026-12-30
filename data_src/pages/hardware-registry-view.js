@@ -15,6 +15,17 @@ function toggleRegistryEdit(direction, index) {
   renderRegistryInventory();
 }
 function revealHardwareSafeDemand() {
+  // Fault links name the job of an input, because its ID differs per engine.
+  const purpose = /^#input-(\w+)$/.exec(location.hash)?.[1];
+  if (purpose && cfg && !_hwLoading) {
+    const row = registryRoot().inputs.findIndex(input => input.purpose === purpose);
+    if (row < 0) return;
+    if (!_registryEditOpen.has(registryEditKey('input', row))) toggleRegistryEdit('input', row);
+    const input = [...document.querySelectorAll('[data-registry-direction="input"]')].find(el => el.dataset.registryId === registryRoot().inputs[row].id);
+    input?.classList.add('deep-link-target');
+    input?.scrollIntoView({block:'center'});
+    return;
+  }
   const id = new URLSearchParams(location.hash.slice(1)).get('safe-demand');
   if (!id || !cfg || _hwLoading) return;
   const index = registryRoot().outputs.findIndex(output => output.id === id);
@@ -29,12 +40,15 @@ function toggleWorkflowEditor(key) {
   if (_workflowEditOpen.has(key)) _workflowEditOpen.delete(key); else _workflowEditOpen.add(key);
   renderHardwareWorkflowSummaries();
 }
+function openSpiBus() {
+  _workflowEditOpen.add('buses:spi');
+  renderHardwareWorkflowSummaries();
+  document.getElementById('en-spi').scrollIntoView({behavior:'smooth', block:'center'});
+}
 function updateWorkflowEditButtons() {
   const map = {
     buses: ['btn-edit-buses', 'Edit buses', 'Done editing'],
     comms: ['btn-edit-comms', 'Edit devices', 'Done editing'],
-    controllers: ['btn-edit-controllers', 'Edit controllers', 'Done editing'],
-    safety: ['btn-edit-safety', 'Edit safeties', 'Done editing'],
   };
   Object.entries(map).forEach(([key, [id, closed, open]]) => {
     const btn = document.getElementById(id);
@@ -136,7 +150,7 @@ function registryStatus(c) {
     if (!availabilityWarning && !device?.present) availabilityWarning={kind:'warn', text:'Disconnected — assignment preserved'};
   }
   if (thermocouple && !profileBacked) {
-    if (!cfg.spi?.enabled) return {kind:'error', text:'Enable the shared SPI bus first'};
+    if (!cfg.spi?.enabled) return {kind:'error', text:'Set up the SPI bus first'};
     if (Number(cfg.spi.sck_pin) < 0 || Number(cfg.spi.miso_pin) < 0 ||
         Number(c.spi_cs) < 0 || (Number(c.temp_interface) === 3 && Number(cfg.spi.mosi_pin) < 0))
       return {kind:'error', text:'Complete the shared SPI bus and CS pin'};
@@ -286,7 +300,7 @@ function registryPinSummary(c) {
     return `Reference GPIO${c.pin} / phase GPIO${c.phase_pin ?? 'not set'}`;
   if (registryLoadCellIsHx711(c)) return `DOUT GPIO${c.pin} / SCK GPIO${c.hx711_clk ?? 'not set'}`;
   if (registryTemperatureIsSpi(c)) {
-    return `Shared SPI bus / CS GPIO${c.spi_cs}`;
+    return (c.spi_cs ?? -1) >= 0 ? `SPI · CS GPIO ${c.spi_cs}` : 'SPI · CS not set';
   }
   if (String(c.role||'') === 'temperature' && Number(c.temp_interface) === 5)
     return (c.pin ?? -1) >= 0 ? `OneWire GPIO ${c.pin}` : 'OneWire GPIO not set';
@@ -460,9 +474,6 @@ function registryInvalidDetails() {
   }
   return out;
 }
-function registryInvalidChannels() {
-  return registryInvalidDetails().map(e => e.text);
-}
 function registryOriginalChannel(direction, index) {
   return _registrySnap?.[direction + 's']?.[index] || null;
 }
@@ -528,12 +539,12 @@ function registryCurrentUsers(direction, id) {
 }
 function registryBlockLabel(block) {
   const labels = {
-    OilPrime:'Build Oil Pressure', StarterSpin:'Set Starter',
-    FuelOpen:'Open Main Fuel Shutoff', FlameConfirm:'Wait for Flame Signal', TempConfirm:'Wait for Temperature Threshold',
+    OilPrime:'Build Oil Pressure', StarterSpin:'Spin Up Starter',
+    FuelOpen:'Open Main Fuel Shutoff', FlameConfirm:'Wait for Flame', TempConfirm:'Wait for Temperature',
     FuelPumpIdle:'Set Main Fuel for Idle', ModifiedIdle:'Set Main Fuel for Raised Idle', Spool:'Accelerate to Idle',
     SafetyHold:'Final Startup Checks', OilPumpOn:'Oil Pump On', OilPumpOff:'Oil Pump Off',
     OilScavengeOn:'Scavenge On', OilScavengeOff:'Scavenge Off', StarterOff:'Starter Off',
-    ImmediateCut:'Immediate Fuel and Ignition Cut', RPMDrop:'Wait for Rotor to Slow',
+    ImmediateCut:'Cut Fuel and Ignition', RPMDrop:'Wait for Rotor to Slow',
     CooldownSpin:'Cooldown', FinalStop:'Wait for Complete Stop', ThrottleSet:'Set Main Fuel Demand',
     FuelPumpRamp:'Secondary / Auxiliary Fuel Pump Ramp', FuelPump2Set:'Secondary / Auxiliary Fuel Pump Set',
     FuelPump2On:'Secondary / Auxiliary Fuel Pump On', FuelPump2Off:'Secondary / Auxiliary Fuel Pump Off',
@@ -545,7 +556,7 @@ function registryBlockLabel(block) {
     IgniterOn:'Igniter On', IgniterOff:'Igniter Off',
     ABPumpOn:'Afterburner Fuel Pump On', ABPumpOff:'Afterburner Fuel Pump Off', ABIgnOn:'Afterburner Igniter On',
     ABIgnOff:'Afterburner Igniter Off', ABSolOpen:'Afterburner Fuel Valve Open', ABSolClose:'Afterburner Fuel Valve Close',
-    ABCheckReady:'Check Afterburner Entry Conditions', ABFlameConfirm:'Confirm Afterburner Flame', ABStabilize:'Stabilize Afterburner'
+    ABCheckReady:'Check Afterburner Entry Conditions', ABFlameConfirm:'Wait for Afterburner Flame', ABStabilize:'Stabilize Afterburner'
   };
   return labels[block] || String(block || '').replace(/([a-z])([A-Z])/g, '$1 $2');
 }
@@ -833,7 +844,8 @@ function renderBuiltinInputSummary() {
   if (pcbProfileActive()) {
     if (note) note.hidden = registryRoot().inputs.some(c => c.installed !== false &&
       registryDerivedPurpose('input', c) === 'stop_switch' && registryStatus(c).kind === 'ok');
-    box.innerHTML = '<div class="registry-empty"><strong>Configure switches under Inputs.</strong><div class="hw-desc">Choose a compatible PCB connector, or use Advanced to connect a switch to a free GPIO.</div></div>';
+    const hasSwitch = registryRoot().inputs.some(c => c.installed !== false && /_switch$/.test(registryDerivedPurpose('input', c)));
+    box.innerHTML = hasSwitch ? '' : '<div class="registry-empty"><strong>Add your switches with Add input.</strong><div class="hw-desc">Choose a compatible PCB connector, or use Advanced to connect a switch to a free GPIO.</div></div>';
     return;
   }
   const rows = [];
@@ -896,12 +908,17 @@ function renderBuiltinInputSummary() {
     ${_workflowEditOpen.has(row.key) && !row.target ? digitalSwitchEditor(row) : ''}
   </div>`).join('') + abTriggerWorkflowCard();
 }
-function workflowCard(title, detail, state) {
+function workflowEditButton(key, title) {
+  const open = _workflowEditOpen.has(key);
+  return `<button type="button" data-card-edit aria-expanded="${open}" aria-label="${open ? 'Done editing' : 'Edit'} ${escapeHtmlText(title)}" onclick="toggleWorkflowEditor('${key}')">${open ? 'Done' : 'Edit'}</button>`;
+}
+function workflowCard(title, detail, state, key) {
   const ok = state === 'Enabled' || state === 'Ready';
-  return `<div class="hw-item-card workflow-card">
+  return `<div class="hw-item-card workflow-card ${_workflowEditOpen.has(key) ? 'registry-card-open' : ''}" data-workflow-key="${key}">
     <div class="registry-card-summary">
       <div><strong>${escapeHtmlText(title)}</strong><div class="hw-desc">${escapeHtmlText(detail)}</div></div>
       <span class="registry-status ${ok ? 'registry-status-ok' : ''}">${escapeHtmlText(state)}</span>
+      ${workflowEditButton(key, title)}
     </div>
   </div>`;
 }
@@ -916,6 +933,10 @@ function renderBusSummary() {
   if(diagnosticJump)requestAnimationFrame(()=>editor.scrollIntoView({behavior:'smooth',block:'center'}));
   editor.style.display = editing ? '' : 'none';
   box.style.display = editing ? 'none' : '';
+  // Each row opens its own card. The cards are static, so move them.
+  const active = document.activeElement;
+  const cards = ['i2c', 'spi'].map(bus => document.getElementById(`hardware-${bus}-card`));
+  editor.append(...cards);
   if (editing) return;
   const profileOwned = pcbProfileActive();
   const i2c = cfg.i2c || {};
@@ -940,8 +961,13 @@ function renderBusSummary() {
     ? (profileOwned ? 'Wiring is fixed by the flashed PCB profile' : spiParts.join(', ')) + ` · ${spiCount}`
     : 'No shared SPI sensor bus enabled';
   box.innerHTML =
-    workflowCard('I2C bus', i2cDetail, i2c.enabled ? 'Enabled' : 'Disabled') +
-    workflowCard('SPI bus', spiDetail, spi.enabled ? 'Enabled' : 'Disabled');
+    workflowCard('I2C bus', i2cDetail, i2c.enabled ? 'Enabled' : 'Disabled', 'buses:i2c') +
+    workflowCard('SPI bus', spiDetail, spi.enabled ? 'Enabled' : 'Disabled', 'buses:spi');
+  ['i2c', 'spi'].forEach((bus, i) => {
+    if (!_workflowEditOpen.has('buses:' + bus)) return;
+    box.children[i].append(cards[i]);
+    if (cards[i].contains(active)) active.focus({preventScroll:true});
+  });
 }
 function workflowFieldChanged(group, key) {
   return JSON.stringify((_workflowSnap?.[group] || {})[key]) !== JSON.stringify((cfg?.[group] || {})[key]);
@@ -958,99 +984,10 @@ function workflowDeviceFieldClass(device, key) {
   const after = workflowDeviceObject(device)[key];
   return JSON.stringify(before) !== JSON.stringify(after) ? 'field-changed' : '';
 }
-function controllerLabel(key) {
-  return ({
-    oil_loop: 'oil pressure loop',
-    dynamic_idle: 'automatic idle speed control',
-    governor: 'automatic N2 speed control'
-  })[key] || key;
-}
 function oilLoopChannels(direction, purpose) {
   return (registryRoot()[direction + 's'] || []).filter(c => c && c.installed !== false &&
     (registryDerivedPurpose(direction, c) === purpose ||
      (direction === 'output' && purpose === 'oil_pump' && c.role === 'oil_pump')));
-}
-function ensureOilLoops() {
-  if (!Array.isArray(cfg.oil_loops)) cfg.oil_loops = [];
-  if (!cfg.oil_loops.length) {
-    const pressure = oilLoopChannels('input', 'oil_pressure')[0];
-    const pump = oilLoopChannels('output', 'oil_pump')[0];
-    if (pressure && pump) cfg.oil_loops.push({enabled:true,id:'main',pressure_input:pressure.id,pump_output:pump.id,target_source:0,target_bar:2.5,target_high_bar:2.5,speed_min_rpm:0,speed_max_rpm:20000,deadband_bar:.2,response_gain:1.8,failsafe_delay_ms:1500,failsafe_demand:.6,min_demand:.18,max_demand:1,low_pressure_bar:1,low_pressure_confirm_ms:500,low_pressure_response:2,feedback_loss_response:2,immediate_pump_run_s:10});
-  }
-  return cfg.oil_loops;
-}
-function updateOilLoop(index, key, value) {
-  const loop = ensureOilLoops()[index];
-  if (!loop) return;
-  loop[key] = value;
-  dirty();
-  renderHardwareWorkflowSummaries();
-}
-function addOilLoop() {
-  const loops = ensureOilLoops();
-  const maxLoops = Math.max(1, Number(cfg?._capabilities?.max_oil_loops || 6));
-  if (loops.length >= maxLoops) return;
-  const used = new Set(loops.map(l => l.pump_output));
-  const pressure = oilLoopChannels('input', 'oil_pressure')[0];
-  const pump = oilLoopChannels('output', 'oil_pump').find(c => !used.has(c.id));
-  if (!pressure || !pump) return;
-  loops.push({enabled:true,id:`oil${loops.length+1}`,pressure_input:pressure.id,pump_output:pump.id,target_source:0,target_bar:2.5,target_high_bar:2.5,speed_min_rpm:0,speed_max_rpm:20000,deadband_bar:.2,response_gain:1.8,failsafe_delay_ms:1500,failsafe_demand:.6,min_demand:.18,max_demand:1,low_pressure_bar:1,low_pressure_confirm_ms:500,low_pressure_response:2,feedback_loss_response:2,immediate_pump_run_s:10});
-  dirty();
-  renderHardwareWorkflowSummaries();
-}
-function removeOilLoop(index) {
-  ensureOilLoops().splice(index, 1);
-  dirty();
-  renderHardwareWorkflowSummaries();
-}
-function oilLoopInlineEditor() {
-  const loops = ensureOilLoops();
-  const pressures = oilLoopChannels('input', 'oil_pressure');
-  const pumps = oilLoopChannels('output', 'oil_pump');
-  const hasN1 = registryHasPurpose('input','n1_speed');
-  const hasN2 = registryHasPurpose('input','n2_speed');
-  const options = (rows, selected) => rows.map(c => `<option value="${escapeHtmlText(c.id)}"${c.id===selected?' selected':''}>${escapeHtmlText(c.name||c.id)}</option>`).join('');
-  const num = (i,key,label,value,step,min=0,max='') => `<label class="hw-field"><span class="hw-label">${label}</span><input type="number" min="${min}" ${max!==''?`max="${max}"`:''} step="${step}" value="${Number(value)}" onchange="updateOilLoop(${i},'${key}',+this.value)"></label>`;
-  const cards = loops.map((loop,i) => {
-    const source = Number(loop.target_source || 0);
-    const lowResponse = Number(loop.low_pressure_response ?? 2);
-    const feedbackResponse = Number(loop.feedback_loss_response ?? 2);
-    const responseOptions = selected => `<option value="0"${selected===0?' selected':''}>Disabled</option><option value="1"${selected===1?' selected':''}>Warning only</option><option value="2"${selected===2?' selected':''}>Normal fault shutdown</option><option value="3"${selected===3?' selected':''}>Immediate dry-oil stop</option>`;
-    const pump = pumps.find(c => c.id === loop.pump_output);
-    const binary = pump && outputDriverIsOnOff(pump.driver);
-    const loopWarnings = [];
-    const lowTarget = Number(loop.target_bar ?? 2.5);
-    const highTarget = Number(loop.target_high_bar ?? lowTarget);
-    const runningMinimum = Number(settingsCfg?.oil?.running_min || 0);
-    if (source > 0 && source < 4 && highTarget < lowTarget) loopWarnings.push('Pressure decreases as fuel/speed increases. Keep this only if intentional.');
-    if (runningMinimum > 0 && (source === 4 ? Number((cfg.variables||[]).find(v=>v.id===loop.target_variable)?.minimum) : Math.min(lowTarget, source === 0 ? lowTarget : highTarget)) < runningMinimum)
-      loopWarnings.push(`A target is below the running low-oil fault threshold (${runningMinimum} bar).`);
-    return `<div class="hw-item-card" style="grid-column:1/-1"><div class="registry-card-summary"><div><strong>Oil pressure loop ${i+1}</strong><div class="hw-desc">${binary?'On/off oil-pressure control. Requires a suitable accumulator or relief arrangement.':'Proportional oil-pump pressure control.'}</div></div>${loops.length>1?`<button class="btn-sm danger" onclick="removeOilLoop(${i})">Remove</button>`:''}</div><div class="registry-card-editor" style="display:grid">
-      ${pressures.length>1?`<label class="hw-field"><span class="hw-label">Pressure input</span><select onchange="updateOilLoop(${i},'pressure_input',this.value)">${options(pressures,loop.pressure_input)}</select></label>`:''}
-      ${pumps.length>1?`<label class="hw-field"><span class="hw-label">Pump output</span><select onchange="updateOilLoop(${i},'pump_output',this.value)">${options(pumps,loop.pump_output)}</select></label>`:''}
-      <label class="hw-field"><span class="hw-label">Pressure target source</span><select onchange="updateOilLoop(${i},'target_source',+this.value)"><option value="0"${source===0?' selected':''}>Fixed pressure</option><option value="1"${source===1?' selected':''}>Effective core-fuel demand</option>${hasN1?`<option value="2"${source===2?' selected':''}>${escapeHtmlText(registryDisplayName('input',(cfg.channel_registry?.inputs || []).find(c=>c.purpose==='n1_speed') || {}))} (N1 shaft speed)</option>`:''}${hasN2?`<option value="3"${source===3?' selected':''}>${escapeHtmlText(registryDisplayName('input',(cfg.channel_registry?.inputs || []).find(c=>c.purpose==='n2_speed') || {}))} (N2 shaft speed)</option>`:''}${source===4?'<option value="4" selected>Internal variable (Controllers)</option>':''}</select></label>
-      ${source===4?`<div class="hw-desc">Pressure target: ${escapeHtmlText((cfg.variables||[]).find(v=>v.id===loop.target_variable)?.name||'Unavailable')} · <a href="/controllers.html">Edit in Controllers</a></div>`:''}
-      ${source===4?'':num(i,'target_bar',source===0?'Pressure target (bar)':'Low pressure target (bar)',loop.target_bar??2.5,.01)}
-      ${source!==0&&source!==4?num(i,'target_high_bar','High pressure target (bar)',loop.target_high_bar??loop.target_bar??2.5,.01):''}
-      ${source>=2&&source<=3?num(i,'speed_min_rpm','Low shaft speed (RPM)',loop.speed_min_rpm??0,100):''}
-      ${source>=2&&source<=3?num(i,'speed_max_rpm','High shaft speed (RPM)',loop.speed_max_rpm??20000,100):''}
-      ${num(i,'deadband_bar','Pressure deadband (bar)',loop.deadband_bar??.2,.01)}
-      ${binary?'':num(i,'response_gain','Response gain',loop.response_gain??1.8,.05)}
-      ${binary?'':`<label class="hw-field"><span class="hw-label">Minimum pump output (%)</span><input type="number" min="0" max="100" step="1" value="${Math.round(Number(loop.min_demand??.18)*100)}" onchange="updateOilLoop(${i},'min_demand',+this.value/100)"></label>`}
-      ${binary?'':`<label class="hw-field"><span class="hw-label">Maximum pump output (%)</span><input type="number" min="0" max="100" step="1" value="${Math.round(Number(loop.max_demand??1)*100)}" onchange="updateOilLoop(${i},'max_demand',+this.value/100)"></label>`}
-      ${num(i,'failsafe_delay_ms','Feedback-loss delay (ms)',loop.failsafe_delay_ms??1500,100)}
-      <label class="hw-field"><span class="hw-label">Feedback-loss pump output (%)</span><input type="number" min="0" max="100" step="1" value="${Math.round(Number(loop.failsafe_demand??.6)*100)}" onchange="updateOilLoop(${i},'failsafe_demand',+this.value/100)"></label>
-      <label class="hw-field"><span class="hw-label">Feedback-loss response</span><select onchange="updateOilLoop(${i},'feedback_loss_response',+this.value)">${responseOptions(feedbackResponse)}</select></label>
-      ${num(i,'low_pressure_bar','Low-pressure threshold (bar)',loop.low_pressure_bar??1,.01,0,20)}
-      ${num(i,'low_pressure_confirm_ms','Low-pressure confirmation (ms)',loop.low_pressure_confirm_ms??500,50,0,60000)}
-      <label class="hw-field"><span class="hw-label">Low-pressure response</span><select onchange="updateOilLoop(${i},'low_pressure_response',+this.value)">${responseOptions(lowResponse)}</select></label>
-      ${lowResponse===3||feedbackResponse===3?num(i,'immediate_pump_run_s','Pump-only time after immediate stop (s)',loop.immediate_pump_run_s??10,.5,0,120):''}
-      ${loopWarnings.length?`<div class="workflow-prerequisite" style="grid-column:1/-1">Warning: ${escapeHtmlText(loopWarnings.join(' '))}</div>`:''}
-    </div></div>`;
-  }).join('');
-  const maxLoops = Math.max(1, Number(cfg?._capabilities?.max_oil_loops || 6));
-  const canAdd = loops.length < maxLoops && pumps.some(p => !loops.some(l => l.pump_output === p.id));
-  return `<div class="registry-card-editor" style="display:grid">${cards}${canAdd?'<button class="btn-sm" onclick="addOilLoop()">Add another oil system</button>':''}</div>`;
 }
 function controllerAvailability(key) {
   const hasN1 = registryHasPurpose('input','n1_speed');
@@ -1071,141 +1008,12 @@ function controllerAvailability(key) {
   const [ok, reason] = map[key] || [true, ''];
   return {ok, reason};
 }
-function controllerInlineEditor() {
-  const c = cfg.controllers || {};
-  const throttle = oilLoopChannels('output','main_fuel')[0];
-  const hasThrottle = !!throttle;
-  const hasMeteringThrottle = !!throttle && outputDriverIsProportional(throttle.driver);
-  const cb = (key, label, desc, checked, handler) => {
-    const availability = controllerAvailability(key);
-    const enabled = availability.ok;
-    const changed = workflowFieldChanged('controllers', key);
-    const target = {oil_loop:'cf-oil_mm', dynamic_idle:'cf-di_src', governor:'cf-gv_tr'}[key];
-    return `<div class="hw-item-card ${enabled ? '' : 'disabled-safety'} ${changed ? 'field-changed' : ''}" title="${enabled ? '' : escapeHtmlText(availability.reason)}">
-    <div class="registry-card-summary">
-      <div><strong>${escapeHtmlText(label)}</strong><div class="hw-desc">${escapeHtmlText(desc)}</div>${enabled ? '' : `<div class="workflow-prerequisite">Not available yet: ${escapeHtmlText(availability.reason)}</div>`}</div>
-      <label class="hw-toggle"><input class="${changed ? 'field-changed' : ''}" type="checkbox" ${checked && enabled ? 'checked' : ''} ${enabled ? '' : 'disabled'} onchange="${handler}"><span></span> Enable</label>
-    </div>
-    ${target ? `<div class="context-links"><a href="/controllers.html#${target}">Open its Controller settings &rarr;</a></div>` : ''}
-  </div>`;
-  };
-  return `<div class="registry-card-editor" style="display:block">
-    ${cb('oil_loop', 'Oil pressure loop', 'Closed-loop oil pressure control. Requires oil pressure input and oil pump output.', !!c.oil_loop, "setController('oil_loop',this.checked)")}
-    ${c.oil_loop ? oilLoopInlineEditor() : ''}
-    ${hasThrottle ? `<div class="hw-item-card" style="grid-column:1/-1"><div class="registry-card-summary"><div><strong>Fuel response &amp; limit protection</strong><div class="hw-desc">Automatic with Main Fuel. Configure normal opening/closing response and N1, N2, temperature, P1, P2 or torque protection in <a href="/safety.html#engine-limits">Controllers → Engine Limits &amp; Protection</a>.</div></div><span class="registry-status registry-status-ok">Ready</span></div></div>` : ''}
-    ${cb('dynamic_idle', 'Automatic idle control', 'Regulates the Running fuel floor using shaft speed or experimental pressure feedback. Configure it under Controllers > Fuel-metering support > Idle.', !!c.dynamic_idle, "setController('dynamic_idle',this.checked)")}
-    ${cb('governor', 'Automatic N2 speed control', 'Generator/turboshaft: proportional main fuel controls N2. Prop Pitch uses proportional control or deliberate relay fine/coarse control. Set its target and response under Controllers -> Automatic N2 Speed Control.', !!c.governor, "setController('governor',this.checked)")}
-  </div>`;
-}
-function renderControllerSummary() {
-  const box = document.getElementById('hardware-controllers-summary');
-  if (!box || !cfg) return;
-  const c = cfg.controllers || {};
-  const rows = [
-    ['oil_loop', 'Oil pressure loop', 'Closed-loop oil pressure control', !!c.oil_loop],
-    [null, 'Fuel response & limit protection', 'Automatic with Main Fuel; limits and response are configured in Controllers', registryHasPurpose('output','main_fuel')],
-    ['dynamic_idle', 'Automatic idle speed control', 'Automatically holds the configured idle speed', !!c.dynamic_idle],
-    ['governor', 'Automatic N2 speed control', 'Holds power-turbine speed using fuel or propeller pitch', !!c.governor],
-  ];
-  const enabledRows = rows.filter(r => r[3]);
-  const available = rows.filter(r => r[0] && !r[3] && controllerAvailability(r[0]).ok).length;
-  const availability = available ? `<div class="workflow-availability">${available} more available to enable from the fitted hardware.</div>` : '';
-  const editing = _workflowEditOpen.has('controllers');
-  box.innerHTML = editing ? controllerInlineEditor() : (enabledRows.length
-    ? enabledRows.map(r => workflowCard(r[1], r[2], 'Enabled')).join('') + availability
-    : `<div class="registry-empty"><div>No optional controllers enabled.${available ? ` ${available} available to enable.` : ''}</div></div>`);
-}
-function safetyAvailability(key) {
-  const hasSpeed = registryHasPurpose('input','n1_speed');
-  const hasN2Speed = registryHasPurpose('input','n2_speed');
-  const hasTot = registryHasPurpose('input','tot');
-  const hasTit = registryHasPurpose('input','tit');
-  const hasEgt = hasTot || hasTit;
-  const hasOilPress = registryHasPurpose('input','oil_pressure');
-  const hasLowOilSwitch = hardwareHasDiRole('low_oil_switch') || registryHasPurpose('input','low_oil_switch');
-  const hasOilZeroSwitch = hardwareHasDiRole('oil_zero_switch') || registryHasPurpose('input','oil_zero_switch');
-  const hasOilTemp = registryHasPurpose('input','oil_temperature');
-  const hasFuelPress = registryHasPurpose('input','fuel_pressure');
-  const hasBattery = registryHasPurpose('input','battery_voltage');
-  const hasFlameConfirm = registryHasPurpose('input','flame') || hasSpeed || hasEgt;
-  const map = {
-    overspeed: [hasSpeed, 'Requires primary N1 speed input.'],
-    n2_overspeed: [hasN2Speed, 'Requires N2 power-turbine speed input.'],
-    overtemp: [hasEgt, 'Requires a TOT or TIT temperature input.'],
-    low_oil: [hasOilPress || hasLowOilSwitch || hasOilZeroSwitch, 'Requires oil-pressure input or low-oil switch.'],
-    oil_zero: [hasOilPress || hasOilZeroSwitch, 'Requires oil-pressure input or zero-oil switch.'],
-    flameout: [hasFlameConfirm, 'Requires flame, N1, TOT or TIT confirmation.'],
-    hot_start: [hasEgt, 'Requires turbine temperature input.'],
-    oil_temp_high: [hasOilTemp, 'Requires oil-temperature input.'],
-    fuel_press_low: [hasFuelPress, 'Requires fuel-pressure input.'],
-    batt_low: [hasBattery, 'Requires battery-voltage input.'],
-    surge: [hasSpeed, 'Requires N1 input.']
-  };
-  const [ok, reason] = map[key] || [true, ''];
-  return {ok, reason};
-}
-function safetyInlineEditor() {
-  const s = cfg.safety || {};
-  const cb = (key, label, desc, checked) => {
-    const availability = safetyAvailability(key);
-    const enabled = availability.ok;
-    const changed = workflowFieldChanged('safety', key);
-    const target = {
-      overspeed:'cf-rpm_limit', n2_overspeed:'cf-n2_rpm_limit',
-      overtemp:'cf-eg_src', low_oil:'protection-low_oil', oil_zero:'protection-low_oil',
-      flameout:'cf-sf_fs', hot_start:'cf-sf_hs', oil_temp_high:'cf-sf_ot',
-      fuel_press_low:'cf-sf_fp', batt_low:'cf-sf_bv', surge:'cf-sf_sg'
-    }[key];
-    return `<div class="hw-item-card ${enabled ? '' : 'disabled-safety'} ${changed ? 'field-changed' : ''}" title="${enabled ? '' : escapeHtmlText(availability.reason)}">
-    <div class="registry-card-summary">
-      <div><strong>${escapeHtmlText(label)}</strong><div class="hw-desc">${escapeHtmlText(desc)}</div>${enabled ? '' : `<div class="workflow-prerequisite">Not available yet: ${escapeHtmlText(availability.reason)}</div>`}</div>
-      <label class="hw-toggle"><input class="${changed ? 'field-changed' : ''}" type="checkbox" ${checked && enabled ? 'checked' : ''} ${enabled ? '' : 'disabled'} onchange="setSafety('${key}',this.checked,null)"><span></span> Enable</label>
-    </div>
-    <div class="context-links"><a href="/safety.html#${target}">Open its limit and timing &rarr;</a></div>
-  </div>`;
-  };
-  return `<div class="registry-card-editor" style="display:block">
-    ${cb('overspeed', 'N1 overspeed', 'Requires primary N1 speed input.', s.overspeed !== false)}
-    ${cb('n2_overspeed', 'N2 overspeed', 'Independent hard shutdown for the free power-turbine/output shaft. Set its RPM limit under Controllers -> Engine Limits & Protection.', !!s.n2_overspeed)}
-    ${cb('overtemp', 'Turbine gas overtemperature', 'Watches the configured TOT/TIT temperature limits.', s.overtemp !== false)}
-    ${cb('low_oil', 'Oil pressure protection', 'Requires oil-pressure input or oil-pressure switch.', s.low_oil !== false)}
-    ${cb('flameout', 'Flameout', 'Requires flame, N1, TOT or TIT confirmation.', s.flameout !== false)}
-    ${cb('hot_start', 'Pre-start hot-engine interlock', 'Blocks START when fitted TOT/TIT is already above the configured pre-start maximum.', !!s.hot_start)}
-    ${cb('oil_temp_high', 'Oil temperature high', 'Requires oil-temperature input.', !!s.oil_temp_high)}
-    ${cb('fuel_press_low', 'Fuel pressure low', 'Requires fuel-pressure input.', !!s.fuel_press_low)}
-    ${cb('batt_low', 'Battery undervoltage', 'Requires battery-voltage input.', !!s.batt_low)}
-    ${cb('surge', 'Surge / compressor instability', 'Requires N1 input.', !!s.surge)}
-  </div>`;
-}
-function renderSafetySummary() {
-  const box = document.getElementById('hardware-safety-summary');
-  if (!box || !cfg) return;
-  const s = cfg.safety || {};
-  const rows = [
-    ['overspeed', 'N1 overspeed', 'Requires primary N1 speed input', s.overspeed !== false],
-    ['n2_overspeed', 'N2 overspeed', 'Hard power-turbine shaft shutdown; limit is set in Safety', !!s.n2_overspeed],
-    ['overtemp', 'Turbine gas overtemperature', 'Watches configured TOT/TIT limits', s.overtemp !== false],
-    ['low_oil', 'Low oil pressure', 'Requires oil-pressure input or low-oil switch', s.low_oil !== false],
-    ['flameout', 'Flameout', 'Requires flame, N1, TOT or TIT confirmation', s.flameout !== false],
-    ['hot_start', 'Pre-start hot-engine interlock', 'Requires turbine temperature input', !!s.hot_start],
-    ['oil_temp_high', 'Oil temperature high', 'Requires oil-temperature input', !!s.oil_temp_high],
-    ['fuel_press_low', 'Fuel pressure low', 'Requires fuel-pressure input', !!s.fuel_press_low],
-    ['batt_low', 'Battery undervoltage', 'Requires battery-voltage input', !!s.batt_low],
-    ['surge', 'Surge / compressor instability', 'Requires N1 input', !!s.surge],
-  ];
-  const enabledRows = rows.filter(r => r[3]);
-  const available = rows.filter(r => !r[3] && safetyAvailability(r[0]).ok).length;
-  const availability = available ? `<div class="workflow-availability">${available} more available to enable from the fitted hardware.</div>` : '';
-  const editing = _workflowEditOpen.has('safety');
-  box.innerHTML = editing ? safetyInlineEditor() : (enabledRows.length
-    ? enabledRows.map(r => workflowCard(r[1], r[2], 'Enabled')).join('') + availability
-    : `<div class="registry-empty"><div>No safety interlocks enabled.${available ? ` ${available} available to enable.` : ''}</div></div>`);
-}
 function pcbConfigurableIndicators() {
   return pcbProfileActive() && ((pcbProfile.ports||[]).some(p=>p.modes?.some(m=>['status_led','fault_led'].includes(m.default?.purpose))) || registryRoot().outputs.some(c=>['status_led','fault_led'].includes(c.purpose)));
 }
 const _pcbIndicatorRemoved = new Map();
-function pcbIndicatorCard(purpose,editing) {
+function pcbIndicatorCard(purpose,all) {
+  const key='comms:'+purpose,editing=all||_workflowEditOpen.has(key);
   const rows=registryRoot().outputs, c=rows.find(c=>c.purpose===purpose), index=rows.indexOf(c);
   const title=purpose==='status_led'?'Status LED':'Fault LED';
   const choices=pcbConnectorChoices(pcbCompatibleChoices('output',purpose,'indicator',c?.physical_port||'',c),c,4);
@@ -1214,8 +1022,8 @@ function pcbIndicatorCard(purpose,editing) {
   const connectionChange=c?`updateRegistryProfilePort('output',${index},this.value)`:`if(this.value)setPcbIndicator('${purpose}',true,this.value)`;
   let options=(!c?'<option value="">Choose connection</option>':'')+choices.map(choice=>`<option value="${choice.port.id}|${choice.mode.id}"${choice.port.id===c?.physical_port?' selected':''}>${escapeHtmlText(choice.port.label+(choice.mode.available===false?' — device not responding':''))}</option>`).join('');
   options+=pcbGpioHeaderChoices('output',4,c).map(g=>`<option value="gpio|${g.pin}"${c&&!c.physical_port&&Number(c.pin)===g.pin?' selected':''}${g.available?'':' disabled'}>${escapeHtmlText(g.label)}${g.available?'':' — '+escapeHtmlText(g.status)}</option>`).join('');
-  return `<div class="hw-item-card" data-pcb-indicator="${purpose}">
-    <div class="registry-card-summary"><div><strong>${title}</strong><div class="hw-desc">${c?escapeHtmlText(connected||'Connection missing'):'Disabled'} · ${purpose==='status_led'?'Engine status blink pattern':'Dedicated fault blinking'}</div></div><span class="registry-status registry-status-${status.kind==='warn'?'error':status.kind}">${escapeHtmlText(c?status.text:'Disabled')}</span></div>
+  return `<div class="hw-item-card ${editing?'registry-card-open':''}" data-pcb-indicator="${purpose}" data-workflow-key="${key}">
+    <div class="registry-card-summary"><div><strong>${title}</strong><div class="hw-desc">${c?escapeHtmlText(connected||'Connection missing'):'Disabled'} · ${purpose==='status_led'?'Engine status blink pattern':'Dedicated fault blinking'}</div></div><span class="registry-status registry-status-${status.kind==='warn'?'error':status.kind}">${escapeHtmlText(c?status.text:'Disabled')}</span>${all?'':workflowEditButton(key,title)}</div>
     ${editing?`<div class="registry-card-editor" style="display:block"><div class="hw-grid">
       <div class="hw-field"><label class="hw-toggle"><input type="checkbox" ${c?'checked':''} onchange="setPcbIndicator('${purpose}',this.checked)"><span></span> Enable ${title}</label></div>
       <div class="hw-field"><span class="hw-label">Connected to</span><select data-pcb-source-direction="output" data-pcb-source-id="${escapeHtmlText(c?.id||'')}" data-pcb-purpose="${purpose}" data-pcb-role="indicator" onchange="${connectionChange}">${options}</select><span class="hw-desc">Disable this indicator to use its connection for another output function.${!c?' Choosing a connection enables the indicator.':''}</span></div>
@@ -1255,15 +1063,16 @@ function renderCommsIndicatorSummary() {
   const fixed = pcbProfile?.fixed_functions || {};
   const profileAllows = key => !pcbProfileActive() || fixed[key]?.available === true;
   const statusClass = status => status==='Disabled'?'registry-status-disabled':status==='Ready'?'registry-status-ok':'registry-status-error';
-  const optionList = (values, selected) => values.map(v => `<option value="${v}"${Number(selected)===v?' selected':''}>${v}</option>`).join('');
   const card = (device, title, detail, status, installed, editor) => {
-    if (!installed && !editing) return '';
-    return `<div class="hw-item-card ${editing ? 'registry-card-open' : ''} ${workflowDeviceChanged(device) ? 'field-changed' : ''}">
+    const key = 'comms:' + device, open = editing || _workflowEditOpen.has(key);
+    if (!installed && !open) return '';
+    return `<div class="hw-item-card ${open ? 'registry-card-open' : ''} ${workflowDeviceChanged(device) ? 'field-changed' : ''}" data-workflow-key="${key}">
       <div class="registry-card-summary">
         <div><strong>${escapeHtmlText(title)}</strong><div class="hw-desc">${escapeHtmlText(detail)}</div></div>
         <span class="registry-status ${statusClass(status)}">${escapeHtmlText(status)}</span>
+        ${editing ? '' : workflowEditButton(key, title)}
       </div>
-      ${editing ? editor : ''}
+      ${open ? editor : ''}
     </div>`;
   };
   const mavStatus = mav.enabled ? ((mav.tx_pin ?? -1) >= 0 ? 'Ready' : 'TX pin missing') : 'Disabled';
@@ -1329,8 +1138,6 @@ function renderHardwareWorkflowSummaries() {
   renderHardwareBoardSummary();
   renderBusSummary();
   renderCommsIndicatorSummary();
-  renderControllerSummary();
-  renderSafetySummary();
   applyContextTooltips(document);
 }
 function registryContextLinks(direction, c) {
@@ -1436,6 +1243,35 @@ function registryContextLinks(direction, c) {
   return `<div class="context-links"><strong>Continue setup:</strong>${links.map(link =>
     `<a href="${link.href}">${escapeHtmlText(link.label)} &rarr;</a>`).join('')}</div>`;
 }
+// The page list in the header: every card, under its section.
+function hardwareJumpCards() {
+  return [...document.querySelectorAll('main .hw-section')].filter(section => section.offsetHeight).flatMap(section => {
+    const cards = [...section.querySelectorAll(':scope > [id^="registry-"] > .hw-item-card,#builtin-inputs > .hw-item-card')];
+    return cards.length && section.closest('.hardware-pair') ? cards : [section];
+  });
+}
+function refreshHardwareJump() {
+  const select = document.getElementById('hw-jump'), groups = new Map();
+  hardwareJumpCards().forEach((card, index) => {
+    const pair = card.matches('.hw-item-card');
+    const name = pair ? card.closest('.hw-section').querySelector('.hw-title').firstChild.textContent : 'Wiring and board';
+    if (!groups.has(name)) groups.set(name, Object.assign(document.createElement('optgroup'), {label:name}));
+    groups.get(name).append(new Option(pair ? card.querySelector('strong').textContent : card.querySelector('.hw-title').firstChild.textContent, index));
+  });
+  const html = [...groups.values()].map(group => group.outerHTML).join('');
+  if (select.dataset.shown === html) return;
+  select.dataset.shown = html;
+  select.replaceChildren(new Option('Jump to device…', ''), ...groups.values());
+}
+function jumpToHardware(select) {
+  const card = select.value && hardwareJumpCards()[select.value];
+  select.value = '';
+  if (!card) return;
+  document.querySelectorAll('.deep-link-target').forEach(el => el.classList.remove('deep-link-target'));
+  card.classList.add('deep-link-target');
+  card.scrollIntoView({behavior:'smooth', block:'center'});
+}
+
 function renderRegistryInventory() {
   const r = registryRoot();
   const openAdvancedOutputs = new Set(Array.from(
@@ -1536,9 +1372,9 @@ function renderRegistryInventory() {
         </div>
         </div>
       </div>`;
-      }).join('') : `<div class="registry-empty"><div>No installed ${direction} channels.</div></div>`);
+      }).join('') : `<div class="registry-empty"><div>No ${direction}s added yet.</div></div>`);
   };
-  render('input', 'registry-inputs'); render('output', 'registry-outputs'); renderRegistryBindings(); renderHardwareWorkflowSummaries();
+  render('input', 'registry-inputs'); render('output', 'registry-outputs'); renderRegistryBindings(); renderHardwareWorkflowSummaries(); refreshHardwareJump();
   if (focusedOverride && openAdvancedOutputs.has(focusedOverride))
     document.querySelector(`#registry-outputs [data-registry-id="${CSS.escape(focusedOverride)}"] [data-registry-fault-override]`)
       ?.focus({preventScroll:true});

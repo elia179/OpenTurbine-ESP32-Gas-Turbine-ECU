@@ -75,6 +75,12 @@ def main() -> int:
     )
     parser.add_argument("--filesystem-source", type=Path, help="source directory used to build LittleFS")
     parser.add_argument("--minimum-filesystem-free", type=number, default=0x28000)
+    parser.add_argument(
+        "--minimum-filesystem-block-free",
+        type=number,
+        default=0,
+        help="space left when every web file fills whole 4 KiB blocks, as LittleFS stores them",
+    )
     parser.add_argument("--minimum-dram-headroom", type=number, default=0x100)
     parser.add_argument("--minimum-iram-headroom", type=number, default=0x8000)
     parser.add_argument("--minimum-rtc-headroom", type=number, default=0x60)
@@ -123,13 +129,22 @@ def main() -> int:
                 f"LittleFS source payload {payload_bytes} leaves only {payload_headroom} bytes; "
                 f"required working/log reserve is {args.minimum_filesystem_free}"
             )
+        block_headroom = littlefs[1] - sum(
+            -(-path.stat().st_size // 4096) * 4096
+            for path in args.filesystem_source.rglob("*") if path.is_file()
+        )
+        if block_headroom < args.minimum_filesystem_block_free:
+            raise SystemExit(
+                f"LittleFS web files leave only {block_headroom} bytes in whole blocks; "
+                f"required space for settings, events and run logs is {args.minimum_filesystem_block_free}"
+            )
 
     summary = (
         f"OK: firmware={firmware_size}, OTA slot={app0[1]}, headroom={headroom}, "
         f"LittleFS={littlefs[1]}"
     )
     if args.filesystem_source:
-        summary += f", source payload={payload_bytes} ({payload_headroom} free before filesystem overhead)"
+        summary += f", source payload={payload_bytes} ({payload_headroom} free, {block_headroom} in whole blocks)"
     if args.map:
         minimums = {
             "static DRAM": args.minimum_dram_headroom,

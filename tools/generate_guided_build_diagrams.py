@@ -245,7 +245,7 @@ def main():
         d.box(360,115,280,370,'OpenTurbine ECU')
         d.text(500,260,'Hardware', '', 'middle');d.text(500,308,'Controllers + protection','','middle');d.text(500,356,'Sequence + calibration','','middle')
         d.text(500,415,'Start and Stop buttons','','middle')
-        inputs=[('N1 speed',1),('Main TOT',1),('Throttle input',1),('Oil pressure',1),('Combustor pressure',2)]
+        inputs=[('N1 speed',1),('TOT',1),('Throttle input',1),('Oil pressure',1),('Combustor pressure',2)]
         outputs=[('Starter ESC command',1),('Spark ignition command',1),('Fuel pump PWM',1),('Oil pump PWM',1)]
         for column,items in ((0,inputs),(1,outputs)):
             for i,(label,added) in enumerate(items):

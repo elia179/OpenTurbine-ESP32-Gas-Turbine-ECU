@@ -681,11 +681,12 @@ display/download.
 
 ### Event types logged
 - `BOOT` — boot count, profile ID
-- `START_ATTEMPT` — timestamp, initial sensor values
+- `START_ATTEMPT` — timestamp, who asked (`by`: `web`, `switch` or `mavlink`), initial sensor values
 - `BLOCK_ENTER` / `BLOCK_EXIT` — sequence step transitions with sensor snapshot
 - `RUNNING_ENTRY` — N1, TOT, oil at moment of entering RUNNING
 - `FAULT` — fault type, sensor values at fault, mode at fault
-- `NORMAL_SHUTDOWN` — initiated by stop switch or web UI
+- `NORMAL_SHUTDOWN` — who asked (`by`: `web`, `switch`, `mavlink`, `input` or `controller`) and, for an input
+  or controller, its `name`
 - `FAULT_SHUTDOWN` — fault code, values
 - `ABORT` — which block aborted, why, sensor values
 - `CONFIG_CHANGE` — which field changed, old value, new value, who (web/boot)

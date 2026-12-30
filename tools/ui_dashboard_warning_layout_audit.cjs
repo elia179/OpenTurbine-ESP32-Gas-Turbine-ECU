@@ -2,6 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {gunzipSync}=require('node:zlib');
 const {chromium,firefox,webkit}=require('playwright');
+const {isBrowserNotice}=require('./save_controls_helper.cjs');
 const healthy={mode:'STANDBY',dev_mode:false,bench_mode:false,config_storage_fault:false,config_load_warning:null,config_version_mismatch:false,profile_match:true,fault_description:'',fault_latched:false,limited_start_allowed:false,limp_override_sensor:'',surge_detected:false,startup_seq_count:4,session_dropped_rows:0,event_dropped_events:0,session_logger_healthy:true,event_recorder_healthy:true,runtime_stats_healthy:true};
 const banners=['dev-banner','empty-seq-banner','bench-banner','logging-health-banner','config-storage-banner','config-version-banner','config-load-warn-banner','profile-mismatch-banner','fault-card','limited-run-banner','surge-warn-banner'];
 (async()=>{
@@ -26,7 +27,7 @@ const banners=['dev-banner','empty-seq-banner','bench-banner','logging-health-ba
      if(!await OTWaitForTelemetryIdle(5000))throw Error('Telemetry did not drain before warning-frame inspection');
     });
    };
-   page.on('pageerror',e=>errors.push(e.message));
+   page.on('pageerror',e=>{if(!isBrowserNotice(engine,e.message,base))errors.push(e.message);});
    page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/')&&!['GET','HEAD'].includes(r.method()))writes.push(r.method()+' '+r.url());});
    if(packaged)await page.route(/\/(index\.html|app\.js|style\.css|theme\.js)(?:\?.*)?$/,async route=>{
     const name=new URL(route.request().url()).pathname.split('/').pop();

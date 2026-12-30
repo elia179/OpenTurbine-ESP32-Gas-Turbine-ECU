@@ -7,6 +7,8 @@
 
 static std::vector<OTCommand> handled;
 static void capture(const OTPacket& packet) { handled.push_back(packet.cmd); }
+static std::vector<int> repeats;
+static void captureRepeat(const OTPacket& packet) { repeats.push_back(packet.iParam); }
 static void refill(const OTPacket& packet) {
     capture(packet);
     assert(CommandQueue::push(packet));
@@ -51,6 +53,17 @@ int main() {
     assert(CommandQueue::pushEmergencyStop({OTCommand::STOP}));
     CommandQueue::drain(capture);
     assert(handled.size() == CommandQueue::QUEUE_DEPTH + 1 && handled.back() == OTCommand::STOP);
+
+    // An automatic repeat stops the engine, but never hides a pressed STOP.
+    assert(CommandQueue::pushEmergencyStop({OTCommand::STOP, 0.0f, 1}));
+    CommandQueue::drain(captureRepeat);
+    assert(CommandQueue::pushEmergencyStop({OTCommand::STOP}));
+    assert(CommandQueue::pushEmergencyStop({OTCommand::STOP, 0.0f, 1}));
+    CommandQueue::drain(captureRepeat);
+    assert(CommandQueue::pushEmergencyStop({OTCommand::STOP, 0.0f, 1}));
+    assert(CommandQueue::pushEmergencyStop({OTCommand::STOP}));
+    CommandQueue::drain(captureRepeat);
+    assert((repeats == std::vector<int>{1, 0, 0}));
 
     // Background storage and the final START decision exclude each other.
     assert(ConfigApplyGate::tryBeginBackgroundStorage());

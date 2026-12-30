@@ -504,18 +504,15 @@ async function saveHardware() {
   const wifiPassword = String(cfg.wifi_password || '');
   if (!profileId || utf8Bytes(profileId) > 63) {
     alert('Engine profile name must be 1–63 bytes. Shorten it and try again.');
-    document.getElementById('f-profile-id')?.focus();
     return;
   }
   if (utf8Bytes(profileDesc) > 63) {
     alert('Engine description must be at most 63 bytes. Symbols and accented characters can use more than one byte. Shorten it and try again.');
-    document.getElementById('f-profile-desc')?.focus();
     return;
   }
   if (wifiPassword !== '__KEEP_PASSWORD__' && wifiPassword &&
       (utf8Bytes(wifiPassword) < 8 || utf8Bytes(wifiPassword) > 63)) {
     alert('Wi-Fi password must be empty for an open hotspot or 8–63 bytes long.');
-    document.getElementById('f-wifi-password')?.focus();
     return;
   }
   const igniterModeConversions = [];
@@ -689,7 +686,7 @@ async function saveHardware() {
   });
   const registryErrors = registryInvalidDetails();
   if (registryErrors.length) {
-    alert('Fix hardware registry channel(s) before saving:\n\n' + registryErrors.map(e => '• ' + e.text).join('\n'));
+    alert('Fix these inputs or outputs before saving:\n\n' + registryErrors.map(e => '• ' + e.text).join('\n'));
     focusRegistryInvalid(registryErrors[0]);
     updateSaveButton();
     return;
@@ -982,7 +979,7 @@ function applyContextTooltips(root) {
     'Pulse at 0% command (µs)': 'Pulse width at zero output demand.',
     'Pulse at 100% command (µs)': 'Pulse width at full output demand.',
     'Post-boot initialization demand': 'Output demand written after firmware gains control; reset and bootloader state depend on external wiring.',
-    'Boot safe demand (%)': 'Proportional demand written when outputs initialize or a registry output test ends.',
+    'Boot safe demand (%)': 'Proportional demand written when outputs initialize or a output test ends.',
     'Minimum reliable command (%)': 'Lowest nonzero normalized command that reliably keeps this motor or fan running. It is applied inside the electrical PWM/servo range.',
     'Current sensor ADC': 'ADC-capable pin connected to the current sensor output.',
     'Current sensor ADC GPIO': 'ADC-capable GPIO connected to the current sensor output.',

@@ -17,14 +17,14 @@ Use the [User Guide]({{ '/user-guide/' | relative_url }}) for controller setting
 
 Use a Classic ESP32 with at least 4 MB flash, or an ESP32-S3 DevKitC-1-compatible board with at least 8 MB flash. The universal S3 image runs on 8 MB and 16 MB modules and does not require PSRAM. ESP32-C3 and other unlisted families are not supported by the normal Windows setup path. Select the exact target in Hardware before assigning pins, and never copy a classic-ESP32 pin assignment to an S3 without rechecking it.
 
-## OpenTurbine PCB v1.0
+## OpenTurbine PCB v1.0 and V2
 
-The 2.7.1 profile targets **ESP32-S3-WROOM-1-N8R2 (8 MB flash, 2 MB Quad PSRAM)**.
-Only 2 MB PSRAM is supported; larger capacities are not used. The universal S3 image keeps PSRAM disabled.
-Use its matching N8R2 firmware and Setup Tool 0.8.0 package; the
-older 2.7.0 profile describes the earlier N8 choice. Bare development boards use the
-**Development board** installation choice and need no profile. Older PCB
-routings are archived and excluded from the Setup Tool catalogue.
+Choose your board revision in the Setup Tool. It installs the matching firmware and connector names. The connectors are the same on both revisions.
+
+- **V2** uses DRV8353S drivers and the ESP32-S3 firmware for 8 MB flash. PSRAM is not needed.
+- **v1.0** uses DRV8350S drivers and an **ESP32-S3-WROOM-1-N8R2** (8 MB flash, 2 MB Quad PSRAM) with its own firmware. Larger PSRAM is not used.
+
+Bare development boards use the **Development board** choice and need no profile.
 
 Hardware works through the normal Add input/output workflow. Choose a named
 connector, then its supported signal type and engine purpose. Start/Stop and
@@ -48,7 +48,7 @@ missing-device warnings remain until the hardware responds.
 PCB support is prototype support. Maximum load current and switching/thermal
 margins await assembled-board qualification. Driver overcurrent protection is
 not an accurate current measurement or an amp-rating guarantee. See the
-[profile, wiring and recovery notes](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/blob/main/pcb_profiles/official/openturbine-s3-20261102.md).
+profile, wiring and recovery notes for [V2](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/blob/main/pcb_profiles/official/openturbine-s3-20261125.md) and [v1.0](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/blob/main/pcb_profiles/official/openturbine-s3-20261102.md).
 
 ## Installed Channel Inventory
 

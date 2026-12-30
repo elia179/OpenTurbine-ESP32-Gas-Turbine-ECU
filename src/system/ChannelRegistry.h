@@ -947,6 +947,7 @@ public:
         if (!strcmp(purpose, "warning_indicator")) return output("indicator", true, true, false, true);
         return false;
     }
+    static bool calibrationValid(const Channel& c) { return rangeValid(c) && demandsValid(c); }
 private:
     static bool driverMatches(Direction d, Driver v) {
         return d == Input

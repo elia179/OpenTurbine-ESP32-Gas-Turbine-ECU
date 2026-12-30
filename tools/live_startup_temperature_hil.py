@@ -17,7 +17,12 @@ class Campaign(ClassicTemperatureSafety):
  def patch(self,**values):
   if 'startup_egt_dwell_c' in values:values['startup_egt_dwell_enabled']=values['startup_egt_dwell_c']>0
 
-  boot=self.dut.data().get('boot_count');code,reply=self.dut.patch('/api/config',{'sequence':{'startup':values}})
+  boot=self.dut.data().get('boot_count')
+  # Right after a trip the ECU still saves that run and refuses before writing.
+  for _ in range(20):
+   code,reply=self.dut.patch('/api/config',{'sequence':{'startup':values}})
+   if code!=409 or 'START transition' not in str(reply):break
+   time.sleep(.4)
   assert code==200,(code,reply)
   assert self.dc._wait_reboot(boot),'Expected Classic save/reboot did not settle'
   self.dut._data_base=None;self.temperature(120)

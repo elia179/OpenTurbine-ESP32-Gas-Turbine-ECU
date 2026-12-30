@@ -1,3 +1,4 @@
+const {openConfigFinder} = require('./save_controls_helper.cjs');
 const assert=require('node:assert/strict');
 const {chromium,firefox,webkit}=require('playwright');
 const {guidedFixture}=require('./guided_build_fixture.cjs');
@@ -34,6 +35,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
    await page.locator('#built-in-subsystems:not([open])').waitFor({timeout:4000});
    // WebKit retains geometry for descendants clipped by closed details.
    assert.ok(await shared.evaluate(el=>el.offsetHeight<=el.querySelector('summary').offsetHeight+4));
+   await openConfigFinder(page);
    await page.locator('#cfg-search').fill('oil');
    await page.locator('#built-in-subsystems[open]').waitFor();
    await page.locator('#cfg-search').fill('');

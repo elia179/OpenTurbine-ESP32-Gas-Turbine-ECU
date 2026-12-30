@@ -79,7 +79,7 @@ async function returned(previousBoot,predicate) {
     await idle(); const beforeBoot=(await read('/api/data')).boot_count;
     assert.ok(await page.locator('#btn-save').isEnabled(),JSON.stringify(await page.evaluate(()=>({
       dirty:_hwDirty,mode:engineMode,pinConflict:_pinConflictBlocking,
-      invalid:registryInvalidChannels(),inputs:registryRoot().inputs,
+      invalid:registryInvalidDetails().map(row=>row.text),inputs:registryRoot().inputs,
       footer:document.querySelector('#save-msg')?.textContent
     }))));
     await page.locator('#btn-save').click();

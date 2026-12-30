@@ -48,7 +48,7 @@ class BuildSetupPackageTests(unittest.TestCase):
             self.assertEqual(manifest["package_schema"], 5)
             self.assertEqual(manifest["pcb_profile_max_format_major"],2)
             self.assertTrue(manifest["pcb_profile_drv8353s"])
-            self.assertEqual(manifest["setup_tool_version"], "0.8.0")
+            self.assertEqual(manifest["setup_tool_version"], "0.9.0")
             self.assertEqual(manifest["minimum_setup_tool_version"], "0.8.0")
             self.assertTrue((stage / "LICENSE").exists())
             self.assertTrue((stage / "THIRD_PARTY_NOTICES.md").exists())

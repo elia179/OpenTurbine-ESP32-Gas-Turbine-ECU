@@ -48,7 +48,7 @@ function setPumpFlowSensorEnabled(outputIndex, enabled) {
   let {channel} = pumpFlowInput(output);
   if (enabled && !channel) {
     if ((registryRoot().inputs || []).length >= registryCapacity('input')) {
-      alert('Input registry capacity is full. Remove an unused input before adding this flow sensor.');
+      alert('All input places are used. Remove an unused input before adding this flow sensor.');
       return;
     }
     const main = purpose === 'oil_flow';
@@ -355,7 +355,7 @@ function updateRegistryChannel(direction, index, key, value) {
     }
     const companion = registryPhaseSpeedCompanion(c);
     if (value === 3 && !companion && registryRoot().inputs.length >= registryCapacity('input')) {
-      alert('Input registry capacity is full. Remove an unused input before enabling Torque shaft speed.');
+      alert('All input places are used. Remove an unused input before enabling Torque shaft speed.');
       renderRegistryInventory(); return;
     }
   }
@@ -654,7 +654,8 @@ function openRegistryAddDialog(direction) {
   const panel = document.querySelector('#registry-add-modal .registry-add-panel');
   if (panel) panel.scrollTop = 0;
   renderRegistryAddCatalog();
-  setTimeout(() => search?.focus(), 0);
+  // On a phone the keyboard would cover the list.
+  if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => search?.focus(), 0);
 }
 function closeRegistryAddDialog() {
   const modal = document.getElementById('registry-add-modal');
@@ -715,7 +716,7 @@ function selectRegistryAddPreset(index) {
   const max = registryCapacity(_registryAddDirection);
   const requiredSlots = 1;
   if (rows.length + requiredSlots > max)
-    return registryAddError(`Registry capacity is full (${rows.length}/${max}). Remove an unused ${_registryAddDirection} first.`);
+    return registryAddError(`All places are used (${rows.length}/${max}). Remove an unused ${_registryAddDirection} first.`);
   const purpose = preset.purpose || registryDerivedPurpose(_registryAddDirection,preset);
   if (_registryAddDirection === 'input' && ['n1_speed','n2_speed'].includes(purpose) &&
       registryPhaseShaftOwner(purpose === 'n1_speed' ? 1 : 2))
@@ -801,7 +802,7 @@ function createRegistryChannelFromPreset(index, pcbChoice, bareGpio = false) {
   const rows = r[_registryAddDirection + 's'];
   const requiredSlots = 1;
   if (rows.length + requiredSlots > registryCapacity(_registryAddDirection))
-    return registryAddError('Registry capacity is full.');
+    return registryAddError('All places are used.');
   const purpose = preset.purpose || registryDerivedPurpose(_registryAddDirection,preset);
   const existing = rows.filter(c=>registryDerivedPurpose(_registryAddDirection,c)===purpose).length;
   const name = existing > 0 && purpose !== 'generic' ? `${preset.name} ${existing + 1}` : preset.name;
@@ -1128,7 +1129,7 @@ function duplicateRegistryChannel(index) {
   const src = r.outputs[index];
   if (!src) return;
   const max = registryCapacity('output');
-  if (r.outputs.length >= max) return alert(`Output registry capacity is full (${r.outputs.length}/${max}). Remove an unused output first.`);
+  if (r.outputs.length >= max) return alert(`All output places are used (${r.outputs.length}/${max}). Remove an unused output first.`);
   const role = src.role || 'generic';
   const n = registryRoleNumber('output', role);
   const baseName = registryDisplayName('output', src, 'Output').replace(/\s+\d+$/, '');
@@ -1237,7 +1238,6 @@ function confirmRegistryRemoveChannel() {
     cleanupOilFlowShutdownDependency();
     closeRegistryRemoveDialog();
     updateHardwarePrerequisites(true);
-    applyEnableDependencyTooltips();
     renderRegistryInventory(); renderI2cDiscovery(); dirty(); updateSaveButton();
     return;
   }
@@ -1261,6 +1261,5 @@ function confirmRegistryRemoveChannel() {
   cleanupOilFlowShutdownDependency();
   closeRegistryRemoveDialog();
   updateHardwarePrerequisites(true);
-  applyEnableDependencyTooltips();
   renderRegistryInventory(); dirty(); updateSaveButton();
 }

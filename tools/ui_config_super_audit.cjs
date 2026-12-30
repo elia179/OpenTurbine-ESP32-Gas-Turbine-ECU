@@ -1,3 +1,4 @@
+const {clickConfigFilter, openConfigFinder} = require('./save_controls_helper.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -247,16 +248,17 @@ async function sectionVisible(page, title) {
       }
     });
     await gotoConfig(page);
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     assert.equal(await page.locator('#starter-support-section').count(), 0, 'starter settings belong to the Set Starter sequence block');
     assert.equal(await page.locator('#glow-cfg-section').count(), 0, 'shared glow settings were replaced by each device card');
     assert.equal(await shown(page, '#rc-pwm-section'), false, 'RC PWM section should hide without servo PWM inputs');
-    await page.locator('#btn-view-explore').click();
+    await clickConfigFilter(page, '#btn-view-explore');
     assert.equal(await page.locator('#starter-support-section').count(), 0,
       'an output-owned starter controller should not clutter builds without a starter output');
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     assert.equal(await page.locator('#starter-support-section').count(), 0, 'Config should not duplicate Set Starter settings');
-    await page.locator('#btn-view-explore').click();
+    await clickConfigFilter(page, '#btn-view-explore');
+    await openConfigFinder(page);
     await page.locator('#cfg-search').fill('Bendix starter');
     assert.equal(await page.locator('#cf-sa_en').count(), 0, 'search must not recreate a controller whose output is not fitted');
     await page.locator('#cfg-search').fill('');
@@ -273,7 +275,7 @@ async function sectionVisible(page, title) {
       }
     });
     await gotoConfig(page);
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     assert.equal(await page.locator('#starter-support-section').count(), 0, 'starter support stays consolidated in Set Starter');
     assert.equal(await page.locator('#glow-cfg-section').count(), 0, 'glow behavior belongs to the exact Hardware device card');
     assert.equal(await shown(page, '#rc-pwm-section'), true, 'RC PWM section should show with servo PWM throttle input');
@@ -281,7 +283,7 @@ async function sectionVisible(page, title) {
       sensors: { n1_rpm: { enabled: false } }
     });
     await gotoConfig(page);
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     assert.equal(await page.locator('#starter-support-section').count(), 0, 'starter support remains absent from Config without N1 feedback');
     results.push('starter setup stays in Set Starter while glow and RC PWM sections follow fitted hardware');
 
@@ -359,12 +361,12 @@ async function sectionVisible(page, title) {
       relight: { confirm_source: 3 }
     });
     await gotoConfig(page);
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     assert.equal(await shown(page, '#cf-sf_fn'), false);
     assert.equal(await disabled(page, '#cf-sf_fn'), true);
     assert.equal(await shown(page, '#cf-rl_tr'), false);
     assert.equal(await disabled(page, '#cf-rl_tr'), true);
-    await page.locator('#btn-view-explore').click();
+    await clickConfigFilter(page, '#btn-view-explore');
     assert.equal(await shown(page, '#cf-sf_fn'), true);
     assert.equal(await disabled(page, '#cf-sf_fn'), false);
     assert.equal(await shown(page, '#cf-rl_tr'), true);
@@ -401,7 +403,7 @@ async function sectionVisible(page, title) {
     await gotoConfig(page);
     assert.equal(await page.locator('#cf-di_tr').count(), 0,
       'automatic-idle tuning should be absent when there is no Main Fuel output to control');
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     const oilCard = page.locator('[data-purpose="oil_pump"]');
     assert.equal(await oilCard.getByText('Oil Pressure Control', {exact:true}).count() > 0, true);
     assert.equal(await oilCard.getByLabel('High pressure target (bar)').count(), 1);
@@ -428,7 +430,7 @@ async function sectionVisible(page, title) {
       has_two_shaft: false
     });
     await gotoConfig(page);
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     assert.equal(await disabled(page, '#cf-di_src'), false, 'P1-only profile should make Automatic Idle available');
     assert.equal(await page.locator('#cf-di_src').inputValue(), '2');
     assert.equal(await shown(page, '#cf-di_tp'), true);
@@ -441,7 +443,7 @@ async function sectionVisible(page, title) {
     await patchConfig(page, { dynamic_idle: { source: 3 } });
     await patchHardware(page, { sensors: { p1: { enabled: false }, p2: { enabled: true } } });
     await gotoConfig(page);
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     assert.equal(await disabled(page, '#cf-di_src'), false, 'P2-only profile should make Automatic Idle available');
     assert.equal(await page.locator('#cf-di_src').inputValue(), '3');
     assert.equal(await shown(page, '#cf-di_tp'), true);
@@ -471,7 +473,7 @@ async function sectionVisible(page, title) {
     await gotoConfig(page);
     assert.equal(await disabled(page, '#cf-lm_mt'), false);
     assert.equal(await disabled(page, '#cf-ms_is'), false);
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     assert.equal(await page.locator('#cf-gv_tr').count(), 0);
 
     await patchHardware(page, {
@@ -481,7 +483,7 @@ async function sectionVisible(page, title) {
       controllers: { governor: true }
     });
     await gotoConfig(page);
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     assert.equal(await page.locator('#cf-gv_tr').count(), 0);
     assert.equal(await page.locator('#new-controller-output option[value="prop_pitch"]').count(), 1,
       'a fitted unowned pitch output should be offered by the unified controller creator');
@@ -500,7 +502,7 @@ async function sectionVisible(page, title) {
       ab_trigger: { input_pin: -1 }
     });
     await gotoConfig(page);
-    await page.locator('#btn-view-expert').click();
+    await clickConfigFilter(page, '#btn-view-expert');
     for (const selector of ['#cf-ab_mn','#cf-ab_mx','#cf-ab_tt','#cf-ab_tpct','#cf-ab_tms','#cf-ab_ui','#cf-ab_ut','#cf-ab_mt','#cf-ab_tr','#cf-ab_tw','#cf-ab_pcm','#cf-ab_fm'])
       assert.equal(await page.locator(selector).count(), 0, `${selector} should be absent without an owning AB output`);
     results.push('stale afterburner flags cannot reveal settings without canonical AB hardware');

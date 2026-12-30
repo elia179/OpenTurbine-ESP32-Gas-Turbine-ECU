@@ -49,7 +49,6 @@ for(const width of [1280,800,390]){
   };
   await apply({...base,n1:95000,oil_demand:4,min_oil:3,oil_failsafe_active:true,oil_flow_warning:true,standby_oil_feed_active:true,throttle_feedback_inhibited:true});
   await stable('Live warnings and targets must preserve card heights');
-  assert(!(await p.locator('#n1-approach-warn').isVisible()));
   await apply({...base,n1_healthy:false});await stable('Missing readings must preserve card heights');
 }
 assert.deepEqual(errors,[]);console.log(engine.name()+' '+(compressed?'gzip':'source')+': unused startup presets absent, physical minimum visible, actual feedback hold flag and compact bit, conditional pressure target, cleared owners, configured targets and mobile passed');

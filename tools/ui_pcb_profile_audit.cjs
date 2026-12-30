@@ -79,6 +79,7 @@ function installedBrowser() {
     };
     await post(page, '/api/hardware', hardware);
 
+    await page.request.post(`${base}/__sim/data`, {data:{mode:'STANDBY',config_locked:false}});
     await page.goto(`${base}/hardware.html`);
     await page.waitForFunction(() => /Test S3 Turbine ECU/.test(document.querySelector('#hardware-board-summary')?.textContent || ''));
     assert.match(await page.locator('#hardware-board-summary').textContent(), /revision B/i);
@@ -122,7 +123,7 @@ function installedBrowser() {
     assert.equal(await page.evaluate(()=>cfg.mavlink.enabled),true);
     assert.doesNotMatch(await page.locator('#hardware-comms-summary').textContent(),/OT Cluster serial/);
     await page.locator('#btn-edit-comms').click();
-    assert.match(await page.locator('#builtin-inputs').textContent(), /Configure switches under Inputs/);
+    assert.match(await page.locator('#builtin-inputs').textContent(), /Add your switches with Add input/);
     assert.match(await page.locator('#builtin-inputs').textContent(), /Advanced.*free GPIO/);
     assert.equal(await page.locator('#f-stop-pin').isVisible(), false);
     assert.match(await page.locator('#hardware-comms-summary').textContent(), /built-in PCB indicator/i);

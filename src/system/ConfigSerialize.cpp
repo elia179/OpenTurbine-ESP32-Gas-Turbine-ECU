@@ -2,6 +2,7 @@
 #include "ConfigInternal.h"
 #include "RuleFields.h"
 #include "HardwareConfig.h"
+#include "LiveValues.h"
 #include "RulesEngine.h"
 #include "hardware_profile.h"
 #include <cstring>
@@ -232,6 +233,7 @@ const ConfigField<float> GOVERNOR_FLOAT_FIELDS[] = {
 const ConfigField<float> LIVE_THROTTLE_FLOAT_FIELDS[] = {
     CONFIG_FIELD(throttleRampUpMs, "ramp_up_ms"),
     CONFIG_FIELD(throttleRampDownMs, "ramp_down_ms"),
+    CONFIG_FIELD(throttleIdleMaxPct, "idle_max_pct"),
 };
 const ConfigField<float> CAL_FLOAT_FIELDS[] = {
     CONFIG_FIELD(p1ValMax, "p1_val_max"), CONFIG_FIELD(p2ValMax, "p2_val_max"),
@@ -487,7 +489,7 @@ bool Config::applyJsonLivePatch(const JsonDocument& patch) {
     JsonObjectConst root = patch.as<JsonObjectConst>();
     if (root.isNull() || root.size() == 0) return false;
 
-    // The HTTP gate accepts only these three sections and their explicitly
+    // The HTTP gate accepts only these sections and their explicitly
     // live-safe scalar fields. Recheck the section envelope on Core 1 so a
     // future producer cannot turn this narrow transaction into a full config
     // replacement while an engine is active.
@@ -501,15 +503,26 @@ bool Config::applyJsonLivePatch(const JsonDocument& patch) {
             if (!liveSectionKeysValid(values, GOVERNOR_FLOAT_FIELDS)) return false;
         } else if (!strcmp(name, "dynamic_idle")) {
             if (!liveSectionKeysValid(values, IDLE_FLOAT_FIELDS)) return false;
-        } else return false;
+        } else if (!strcmp(name, "live")) {
+            if (LiveValues::apply(values, false)) return false;
+        } else if (strcmp(name, "afterburner") && strcmp(name, "limp_mode")) return false;
     }
 
     JsonVariantConst throttle = root["throttle"];
     JsonVariantConst governor = root["governor"];
     JsonVariantConst idle = root["dynamic_idle"];
+    JsonVariantConst afterburner = root["afterburner"];
+    JsonVariantConst limp = root["limp_mode"];
+    LiveValues::apply(root["live"], true);
+    if (!afterburner.isNull()) {
+        readConfigFields(afterburner, AFTERBURNER_FLOAT_FIELDS);
+        readConfigFields(afterburner, AFTERBURNER_INT_FIELDS);
+    }
+    if (!limp.isNull()) readConfigFields(limp, LIMP_FLOAT_FIELDS);
     if (!throttle.isNull()) readConfigFields(throttle, LIVE_THROTTLE_FLOAT_FIELDS);
     if (!governor.isNull()) readConfigFields(governor, GOVERNOR_FLOAT_FIELDS);
     if (!idle.isNull()) readConfigFields(idle, IDLE_FLOAT_FIELDS);
+    throttleIdleMaxPct = constrain(throttleIdleMaxPct, fuelPumpMinPct, 100.0f);
     return true;
 }
 
@@ -522,7 +535,7 @@ bool Config::persistJsonCandidateReleasing(JsonDocument& doc, char*& outJson,
     const char* id = doc["profile_id"] | "";
     if (!id[0] || strcmp(id, HardwareConfig::profileId) != 0) return false;
     const size_t required = measureJson(doc);
-    if (required == 0 || required > 32768) return false;
+    if (required == 0 || required > MAX_SETTINGS_BYTES) return false;
 #if defined(OT_PLATFORM_ESP32) || defined(OT_PLATFORM_ESP32S3)
     // The web server owns two fixed transfer buffers already. Serialize into
     // its unused response buffer, release the complete merged ArduinoJson tree,
@@ -537,7 +550,7 @@ bool Config::persistJsonCandidateReleasing(JsonDocument& doc, char*& outJson,
     doc.clear();
     doc.shrinkToFit();
     delay(0);
-    if (ESP.getMaxAllocHeap() < 4096) {
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) < 4096) {
         Serial.println("[Config] Candidate staging deferred - low contiguous heap after release");
         return false;
     }
@@ -699,7 +712,7 @@ void Config::_applyDefaults() {
     toolAbSolTestMs = 1000; toolAbPumpTestMs = 2000; toolAbPumpTestPct = 30.0f;
     toolRegistryOutputTestMs=toolStatusLedTestMs=toolFaultLedTestMs=3000;
     toolStarterEnTestMs = 1000; toolPropPitchTestMs = 3000; toolPropPitchTestPct = 50.0f;
-    wsIntervalMs = 333; snapshotIntervalMs = 10000; controlLoopHz = 400; logStandby = false;
+    wsIntervalMs = 333; snapshotIntervalMs = 10000; controlLoopHz = 300; logStandby = false;
     strcpy(uiTheme, "carbon");
     dashboardAccents = true;
     starterAssistEnabled = false; starterAssistPwmPct = 15.0f; starterAssistUntilRpm = 1000.0f;
@@ -1230,7 +1243,7 @@ void Config::_fromDoc(JsonVariantConst doc, bool resolveRuleHandles) {
     // so an accepted value survives a reboot unchanged — keep the two in sync.
     if (wsIntervalMs < 333u || wsIntervalMs > 60000u) wsIntervalMs = 333u;
     if (snapshotIntervalMs < 500u || snapshotIntervalMs > 3600000u) snapshotIntervalMs = 10000u;
-    if (controlLoopHz < 50u || controlLoopHz > 1000u) controlLoopHz = 400u;
+    if (controlLoopHz < 50u || controlLoopHz > 1000u) controlLoopHz = 300u;
     if (sessionLogIntervalMs < 100u || sessionLogIntervalMs > 60000u) sessionLogIntervalMs = 1000u;
     if (cooldownSkipHoldMs < 0) cooldownSkipHoldMs = 0;
     if (fp2RampMs < 0) fp2RampMs = 0;

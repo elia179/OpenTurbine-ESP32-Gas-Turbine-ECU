@@ -65,6 +65,30 @@ int main() {
         JsonDocument snapshot(&allocator);snapshot["large"]=std::string(4096,'x');
         assert(snapshot.overflowed()); // No successful truncated snapshot.
     }
+    {
+        // Parsing gives back the unused tail of every string it reads.
+        uint8_t storage[4096];
+        JsonWorkspaceAllocator allocator(storage,sizeof(storage),[](size_t) { return false; });
+        void* text=allocator.allocate(200);const size_t before=allocator.used();
+        assert(allocator.reallocate(text,20)==text);assert(allocator.used()==before-180);
+        assert(allocator.reallocate(text,400)==text);            // the last block grows in place
+        void* next=allocator.allocate(16);const size_t both=allocator.used();
+        assert(allocator.reallocate(text,8)==text);assert(allocator.used()==both);  // an inner block stays
+        allocator.deallocate(next);assert(allocator.used()<both);
+        assert(allocator.reallocate(allocator.allocate(16),8192)==nullptr);
+    }
+    {
+        static uint8_t storage[65536];
+        JsonWorkspaceAllocator allocator(storage,sizeof(storage),[](size_t) { return false; });
+        std::string source="{";
+        for(int i=0;i<200;i++) source+=(i?",\"setting_name_":"\"setting_name_")+std::to_string(i)+"\":\"value "+std::to_string(i)+"\"";
+        source+="}";
+        JsonDocument parsed(&allocator);
+        assert(deserializeJson(parsed,source)==DeserializationError::Ok);
+        std::string copy;serializeJson(parsed,copy);assert(copy==source);
+        parsed["setting_name_7"]="a longer replacement value";
+        assert(parsed["setting_name_7"]=="a longer replacement value"&&parsed["setting_name_8"]=="value 8");
+    }
     assert(!LargeReadBudget::busy());
     {
         LargeReadBudget::Lease first;

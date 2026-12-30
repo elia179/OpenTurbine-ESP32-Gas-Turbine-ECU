@@ -61,8 +61,16 @@ const { chromium, firefox, webkit } = require('playwright');
             });
             await pressureUnit.click();
             assert.match(await number.textContent(), /72\.519 PSI/);
-            const upperP1 = await page.evaluate(() => ((cfg.calibration?.p1_val_max ?? 10) * 14.5038).toFixed(1) + ' PSI');
-            assert.equal(await page.locator('#p1-bar-max-label').textContent(), upperP1);
+            if (!await page.locator('#p1-cal-row .cal-graph').isVisible()) await page.locator('#p1-cal-name').click();
+            const drawn = await page.locator('#p1-cal-row .cal-graph').evaluate(host => ({
+              shown: [...host.querySelectorAll('.point title')].map(title => title.textContent.split(' = ')[1]),
+              saved: savedCalPoints(registryInputForPurpose('p1_pressure')).filter(point => !point.derived).map(point => point.value * 14.5038)
+            }));
+            assert.equal(drawn.shown.length, drawn.saved.length);
+            drawn.shown.forEach((text, i) => {
+              assert.match(text, / PSI$/);
+              assert.ok(Math.abs(parseFloat(text) - drawn.saved[i]) < .06, `${text} is not ${drawn.saved[i]}`);
+            });
             assert.ok(Math.abs(Number(await page.locator('#oil-pval').inputValue()) - 3.5 * 14.5038) < 1e-8);
             assert.match(await page.locator('#oil-zero-reference option').last().textContent(), /PSI/);
             const savedReference = await page.evaluate(() => {
@@ -96,8 +104,7 @@ const { chromium, firefox, webkit } = require('playwright');
               saveCalibrationPatch = (_registry, _apply, patch) => writes.push(patch.calibration);
               try {
                 const wizards = [
-                  ['fuel_press_raw', 'fuelpress-zero-reference', 'fp-ref-bar', 'fuel_press_val_max', fpCapZero, fpCapRef, fpSaveCal],
-                  ...['p1','p2'].map(ch => [ch+'_raw',ch+'-zero-reference',ch+'-ref-bar',ch+'_val_max',
+                  ...['fuelpress','p1','p2'].map(ch => [ch==='fuelpress'?'fuel_press_raw':ch+'_raw',ch+'-zero-reference',ch+'-ref-bar',(ch==='fuelpress'?'fuel_press':ch)+'_val_max',
                     () => p12CaptureZero(ch), () => p12CaptureRef(ch), () => p12Save(ch)]),
                 ];
                 for (const [raw, ambientId, refId, key, captureZero, captureRef, save] of wizards) {
@@ -129,10 +136,12 @@ const { chromium, firefox, webkit } = require('playwright');
               cfg.hardware.channel_registry = {inputs:[],outputs:[],bindings:[]};
               document.getElementById('p1-ref-bar').value = '3';
               document.getElementById('p2-ref-bar').value = '3';
+              document.getElementById('fuelpress-ref-bar').value = '3';
               document.getElementById('ff-ref-val').value = '3';
               document.getElementById('ign-cur-ref-a').value = '3';
               const wizards = [
-                ['fuel_press_raw', fpCapZero, fpCapRef, fpSaveCal, () => [fpRawZero, fpRawRef]],
+                ['fuel_press_raw', () => p12CaptureZero('fuelpress'), () => p12CaptureRef('fuelpress'), () => p12Save('fuelpress'),
+                  () => [_p12State.fuelpress.zeroRaw, _p12State.fuelpress.refRaw]],
                 ['p1_raw', () => p12CaptureZero('p1'), () => p12CaptureRef('p1'), () => p12Save('p1'),
                   () => [_p12State.p1.zeroRaw, _p12State.p1.refRaw]],
                 ['p2_raw', () => p12CaptureZero('p2'), () => p12CaptureRef('p2'), () => p12Save('p2'),
@@ -165,8 +174,8 @@ const { chromium, firefox, webkit } = require('playwright');
               const afterRestart = wizards.slice(0,4).map(wizard => wizard[4]().map(value => value ?? null));
               calibrationFrameAt = -Infinity;
               live.fuel_press_raw = 600;
-              fpCapZero();
-              return {results,afterRestart,stalledFuelPressure:fpRawZero};
+              p12CaptureZero('fuelpress');
+              return {results,afterRestart,stalledFuelPressure:_p12State.fuelpress.zeroRaw ?? null};
             });
             assert.deepEqual(results.afterRestart,Array.from({length:4},()=>[null,null]));
             assert.equal(results.stalledFuelPressure,null);

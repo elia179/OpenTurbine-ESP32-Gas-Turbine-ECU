@@ -30,6 +30,7 @@ enum class OTCommand : uint8_t {
     TOGGLE_DYNAMIC_IDLE,
     TOGGLE_SAFETY_CHECKS, // DEV_MODE only
     TOGGLE_DEV_MODE,      // standby-only toggle; enables live Config edits and bench diagnostics
+    SET_LIVE_TUNING,      // RUNNING only, iParam 1/0; ends with the run
     TOGGLE_BENCH_MODE,    // bench/debug: all sequencer waits proceed on timer, safety skipped
     EXTRA_COOLDOWN,       // toggle: run configured cooldown actuators in standby until timeout
     PULSED_STARTER_ASSIST_TEST, // one configured ON pulse; STANDBY only
@@ -61,8 +62,14 @@ struct OTPacket {
     int       iParam = 0;
     uint32_t  requestId = 0;
     bool remote = false; // request requires a core result for the MAVLink operation
+    bool switchInput = false; // physical START or STOP input; otherwise the web page
     uint32_t expiresAtMs = 0; // remote queued operations cannot survive a long loop stall
 };
+
+// Recorded with each start and normal stop so the Log can say who asked.
+inline const char* commandSource(const OTPacket& pkt) {
+    return pkt.remote ? "mavlink" : pkt.switchInput ? "switch" : "web";
+}
 
 using CommandHandler = void(*)(const OTPacket&);
 

@@ -43,9 +43,6 @@ function registryLabel(c, fallback) {
 function hasIgnitionOutput(hw = hwCfg) {
   return !!(registryOutputPurpose('igniter') || registryOutputPurpose('ab_igniter') || registryOutputPurpose('glow_plug'));
 }
-function demandText(key, pct, label = 'on') {
-  return actuatorIsRelay(key) ? label : `${pct}%`;
-}
 
 // ── Display-unit helpers (this page does not load app.js) ────
 // Read-only mirror of app.js's unit preference: same localStorage key
@@ -412,14 +409,21 @@ async function loadAll() {
     syncControllerSequenceBlocks();
     migrateLegacyDeviceTargets();
     buildParamVals();
+    // Draw from the stored setup first. The live snapshot only adds the idle
+    // input reading, so a slow or missing snapshot must not hold back the page.
+    const drawSequences = () => {
+      renderStartupOilProtection();
+      render('startup', lastIdleRaw);
+      render('shutdown', lastIdleRaw);
+      render('afterburner', lastIdleRaw);
+      render('ab-shut', lastIdleRaw);
+      populateAddSelects();
+      renderPendingControllers();
+    };
+    drawSequences();
+    const drawnIdleRaw = lastIdleRaw;
     await refreshSequenceLiveData();
-    renderStartupOilProtection();
-    render('startup', lastIdleRaw);
-    render('shutdown', lastIdleRaw);
-    render('afterburner', lastIdleRaw);
-    render('ab-shut', lastIdleRaw);
-    populateAddSelects();
-    renderPendingControllers();
+    if (lastIdleRaw !== drawnIdleRaw) drawSequences();
     buildAbCriteriaHtml();
     // Show/hide afterburner tab based on hardware feature flag
     const abTabBtn = document.getElementById('tab-btn-afterburner');
@@ -434,9 +438,6 @@ async function loadAll() {
   }
 }
 
-async function fetchJsonWithTimeout(url, ms = 8000) {
-  return window.OTReadJson(url, {attempts:1, timeoutMs:ms});
-}
 
 // Build paramVals from the settings section using each block's configKey mapping.
 function buildParamVals() {
@@ -611,7 +612,7 @@ function render(tab, idleRaw, openKeys = new Set()) {
   const key = seqKey(tab);
   const seq  = hwCfg[key] || [];
   const count = document.getElementById('count-' + tab);
-  if (count) count.textContent = seq.length + (seq.length === 1 ? ' step' : ' steps');
+  if (count) count.textContent = !seq.length ? 'No steps yet. Add them in the order they should run.' : seq.length + (seq.length === 1 ? ' step' : ' steps');
   ensureDelaySlots(tab);
   ensureIgnitionTargetSlots(tab);
   ensureDeviceTargetSlots(tab);
@@ -729,7 +730,7 @@ function buildFinalStateCard(tab, seq, idleRaw) {
     if(!source&&hwCfg.controllers?.dynamic_idle)source='Automatic Idle — Controllers';
     if(!source&&hwCfg.controllers?.governor&&!cfg.governor?.use_prop_pitch)source='N2 governor — Controllers';
     if(!source&&Number(cfg.controller_schema??0)===0&&(hwCfg.sensors?.throttle_input?.enabled||registryInputPurpose('throttle')))source='Operator throttle input — Controllers';
-    if(source)commands.set(fuel.target,{label:fuel.label,val:last&&!last.controller?`Sequence command: ${last.val}; ${source}`:source,href:'/controllers.html',meta:fuel});
+    if(source)commands.set(fuel.target,{label:fuel.label,val:last&&!last.controller?`${last.val}, then ${source[0].toLowerCase()+source.slice(1)}`:source,href:'/controllers.html',meta:fuel});
     else if(!last||last.controller)commands.set(fuel.target,{label:fuel.label,val:last?`${last.val}; no active controller — check Controllers`:'No active main-fuel controller — check Controllers',href:'/controllers.html',meta:fuel});
   }
   for(const row of commands.values()){
@@ -745,7 +746,7 @@ function buildFinalStateCard(tab, seq, idleRaw) {
   const title={startup:'Startup complete (RUNNING)',shutdown:'Shutdown complete (STANDBY)',afterburner:'Light Up complete (AB Running)','ab-shut':'Light Off complete (AB Off)'}[tab];
   const rows=[...commands.values()].map(row=>`<div class="fs-row"><span class="fs-label">${esc(row.label)}</span><span class="fs-val">${row.href?`<a href="${row.href}">${esc(row.val)}</a>`:esc(row.val)}</span></div>`).join('');
   const card=document.createElement('div');card.className='final-state-card';card.id='final-state-'+tab;
-  card.innerHTML=`<div class="fs-header">Final state after ${title}</div>${tab==='shutdown'?'<div class="hw-desc" style="padding:.55rem 1rem 0">Entering STANDBY applies the safe/off boundary; any configured Standby controllers then take over. Only sequence-commanded outputs and main fuel are listed.</div>':''}<div class="fs-grid">${rows}</div>`;
+  card.innerHTML=`<div class="fs-header">Final state after ${title}</div>${tab==='shutdown'?'<div class="hw-desc" style="padding:.55rem 1rem 0">Standby then turns every output off, unless a controller is set to run in Standby.</div>':''}<div class="fs-grid">${rows}</div>`;
   return card;
 }
 
@@ -808,7 +809,7 @@ function buildAbCriteriaHtml() {
   const upBox = document.getElementById('ab-lightup-criteria');
   if (upBox) {
     if (upLines.length) {
-      upBox.innerHTML = '<span style="font-size:.7rem;font-weight:600;color:var(--text);text-transform:uppercase;letter-spacing:.06em">Light-up entry conditions</span> &nbsp;-&nbsp; ' + upLines.join(' &nbsp;*&nbsp; ');
+      upBox.innerHTML = '<span style="font-size:.8rem;font-weight:600;color:var(--text)">Light-up entry conditions</span> &nbsp;-&nbsp; ' + upLines.join(' &nbsp;*&nbsp; ');
       upBox.style.display = '';
     } else {
       upBox.style.display = 'none';
@@ -825,7 +826,7 @@ function buildAbCriteriaHtml() {
   const offBox = document.getElementById('ab-shutoff-criteria');
   if (offBox) {
     if (offLines.length) {
-      offBox.innerHTML = '<span style="font-size:.7rem;font-weight:600;color:var(--text);text-transform:uppercase;letter-spacing:.06em">Light-off trigger</span> &nbsp;-&nbsp; ' + offLines.join(' &nbsp;*&nbsp; ');
+      offBox.innerHTML = '<span style="font-size:.8rem;font-weight:600;color:var(--text)">Light-off trigger</span> &nbsp;-&nbsp; ' + offLines.join(' &nbsp;*&nbsp; ');
       offBox.style.display = '';
     } else {
       offBox.style.display = 'none';

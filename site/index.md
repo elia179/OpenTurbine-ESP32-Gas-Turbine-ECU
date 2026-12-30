@@ -28,14 +28,24 @@ description: OpenTurbine is experimental ESP32 turbine ECU software with Windows
 <section class="section"><div class="shell"><h2>Interface preview</h2>
 <div class="ui-gallery">
 <figure><img class="screenshot" src="{{ '/assets/images/hardware-page.png' | relative_url }}" width="1800" height="1050" loading="lazy" alt="OpenTurbine Hardware page with fitted inputs and outputs"><figcaption><strong>Hardware</strong> — add and configure fitted devices.</figcaption></figure>
-<figure><img class="screenshot" src="{{ '/assets/images/controllers-page.png' | relative_url }}" width="1800" height="1050" loading="lazy" alt="OpenTurbine Controllers page with configurable turbine controls"><figcaption><strong>Controllers</strong> — assign output control and protection.</figcaption></figure>
+<figure><img class="screenshot" src="{{ '/assets/images/controllers-page.png' | relative_url }}" width="1800" height="1050" loading="lazy" alt="OpenTurbine Controllers page with configurable turbine controls"><figcaption><strong>Controllers</strong> — choose what drives each output.</figcaption></figure>
+<figure><img class="screenshot" src="{{ '/assets/images/safety-page.png' | relative_url }}" width="1800" height="1050" loading="lazy" alt="OpenTurbine Safety page with speed, temperature and pressure limits"><figcaption><strong>Safety</strong> — set limits, warnings and automatic shutdowns.</figcaption></figure>
 <figure><img class="screenshot" src="{{ '/assets/images/calibration-page.png' | relative_url }}" width="1800" height="1050" loading="lazy" alt="OpenTurbine Calibration page with sensor and actuator tools"><figcaption><strong>Calibration</strong> — measure sensor endpoints and output ranges.</figcaption></figure>
 <figure><img class="screenshot" src="{{ '/assets/images/sequence-page.png' | relative_url }}" width="1800" height="1050" loading="lazy" alt="OpenTurbine Sequence page with editable startup blocks"><figcaption><strong>Sequence</strong> — order startup and shutdown actions.</figcaption></figure>
-<figure><img class="screenshot" src="{{ '/assets/images/system-page.png' | relative_url }}" width="1800" height="1050" loading="lazy" alt="OpenTurbine System page with device and interface settings"><figcaption><strong>System</strong> — manage connections, backups and updates.</figcaption></figure>
 <figure><img class="screenshot" src="{{ '/assets/images/tools-page.png' | relative_url }}" width="1800" height="1050" loading="lazy" alt="OpenTurbine Tools page with diagnostics and bench controls"><figcaption><strong>Tools</strong> — run bounded output tests and inspect diagnostics.</figcaption></figure>
 </div></div></section>
 
-<section class="section alt"><div class="shell">
+<section class="section alt"><div class="shell phone-tour"><div>
+<h2>On a phone or a computer</h2>
+<p>Join the ECU Wi-Fi and open the pages in a browser. No app is needed. START and STOP, live readings, calibration and every setting work on a phone too.</p>
+<p>Red stripes on a bar show where a limit shuts the engine down. A fault message has a button that opens the setting behind it.</p>
+<p><a href="{{ site.data.project.repository_url }}/blob/main/docs/releases/{{ site.data.project.version }}.md">What is new in {{ site.data.project.version }} →</a></p>
+</div><div class="phone-shots">
+<img class="screenshot" src="{{ '/assets/images/phone-dashboard.png' | relative_url }}" width="780" height="1688" loading="lazy" alt="OpenTurbine Dashboard on a phone with N1 speed, temperature and oil pressure">
+<img class="screenshot" src="{{ '/assets/images/phone-safety.png' | relative_url }}" width="780" height="1688" loading="lazy" alt="OpenTurbine Safety page on a phone with speed and temperature limits">
+</div></div></section>
+
+<section class="section"><div class="shell">
 <h2>Before connecting an engine</h2>
 <p>OpenTurbine is experimental, not certified. Use rated drivers, fusing, signal conditioning and an independent physical fuel/power stop. Keep fuel, ignition energy and starter/load power isolated while configuring and dry-testing.</p>
 <p><a href="{{ '/safety/' | relative_url }}">Safety requirements</a> · <a href="{{ '/user-guide/' | relative_url }}">Complete User Guide</a> · <a href="{{ site.data.project.repository_url }}">Source and releases on GitHub</a></p>

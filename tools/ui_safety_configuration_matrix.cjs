@@ -11,6 +11,7 @@ const {chromium,firefox,webkit}=require('playwright');
    const statusResponse = page.waitForResponse(base + '/api/status');
    await page.goto(base+'/safety.html');await page.waitForFunction(()=>document.querySelector('#cf-sf_p1en'));
    const matrix=await page.evaluate(()=>{
+    const menuCards=()=>[...document.querySelectorAll('#cfg-jump option')].filter(o=>o.value&&!document.getElementById('cfg-jump-wrap').hidden).map(o=>configCards()[o.value]);
     const originalHw=JSON.parse(JSON.stringify(hwCfg)),originalCfg=JSON.parse(JSON.stringify(cfg));
     const purposes=[...new Set(originalHw.channel_registry.inputs.map(r=>r.purpose))];
     const cases=[{name:'all',inputs:purposes},{name:'none',inputs:[]},{name:'removed',inputs:[],remove:true},{name:'unassigned channels',inputs:[],invalid:true},...purposes.map(p=>({name:p,inputs:[p]})),
@@ -39,13 +40,16 @@ const {chromium,firefox,webkit}=require('playwright');
       const fitted=p=>item.inputs.includes(p);
       const expected={n1:fitted('n1_speed'),n2:fitted('n2_speed'),egt:fitted('tot')||fitted('tit'),p1:fitted('p1_pressure'),p2:fitted('p2_pressure'),torque:fitted('torque')};
       for(const [key,available] of Object.entries(expected)){
-       const button=group.querySelector(`[data-protection-target="${key}"]`),card=group.querySelector(`[data-protection="${key}"]`);
-       check(button.hidden===(mode==='configured'&&!available),item.name+'/'+mode+': shortcut '+key);
-       check(card.classList.contains('filter-hidden')===button.hidden,item.name+': shortcut/card mismatch '+key);checks++;
+       const card=group.querySelector(`[data-protection="${key}"]`),hidden=card.classList.contains('filter-hidden');
+       // A shutdown left on without its sensor stays visible, says why, and can be turned off.
+       const orphan=card.querySelector('[data-safety-available="false"]:has(input:checked)');
+       check(hidden===(mode==='configured'&&!available&&!orphan),item.name+'/'+mode+': card '+key);
+       if(orphan)check(!available&&orphan.textContent.includes('Not available: ')&&!orphan.querySelector('input').disabled,item.name+': enabled protection without hardware '+key);
+       check(menuCards().includes(card)===!hidden,item.name+': menu/card mismatch '+key);checks++;
       }
       for(const input of group.querySelectorAll('.cfg-field[data-hardware-unavailable="1"] input[type="checkbox"]')){check(input.checked||input.disabled,item.name+': unfitted activation editable '+input.id);checks++;}
       if(mode==='configured')for(const field of group.querySelectorAll('.cfg-field[data-hardware-unavailable="1"]')){check(field.classList.contains('filter-hidden'),item.name+': unavailable field visible '+field.dataset.key);checks++;}
-      for(const part of group.querySelectorAll('.protection-part:not(.filter-hidden),.startup-trip-card:not(.filter-hidden)')){check(!!part.querySelector('.cfg-field:not(.filter-hidden)'),item.name+': empty subsection');checks++;}
+      for(const part of group.querySelectorAll('.protection-part:not(.filter-hidden),.startup-trip-card:not(.filter-hidden)')){check(!!part.querySelector('.cfg-field:not(.filter-hidden),[data-safety-available="false"] input:checked'),item.name+': empty subsection');checks++;}
       check(document.querySelector('#cf-rh_jt').closest('.cfg-field').dataset.hardwareUnavailable===String(!(fitted('n1_speed')||fitted('n2_speed'))?1:0),item.name+': RPM-health availability');
       if(item.name.includes('oil switch')&&mode==='configured'){
        const key='low_oil',card=group.querySelector(`[data-protection="${key}"]`);
@@ -53,23 +57,29 @@ const {chromium,firefox,webkit}=require('playwright');
        check(!card.querySelector('[data-safety-key] input').disabled,item.name+': switch toggle unavailable');
        check(card.textContent.includes('20 ms debounce'),item.name+': switch guidance missing');
       }
+      if(mode==='configured'&&pressureOwned&&!fitted('low_oil_switch')&&!fitted('oil_zero_switch')){
+       const was=hwCfg.safety.low_oil;hwCfg.safety.low_oil=true;renderForm(true);refreshFeatureCachesFromHardware();_applyAllVisibility();setWorkspaceFilter(mode);
+       check(document.querySelector('[data-protection="low_oil"]').classList.contains('filter-hidden'),item.name+': unused oil switch protection shown');checks++;
+       hwCfg.safety.low_oil=was;renderForm(true);refreshFeatureCachesFromHardware();_applyAllVisibility();setWorkspaceFilter(mode);
+      }
       if(item.secondFlow)check(document.querySelector('#cf-oil_ufs').closest('.cfg-field').dataset.hardwareUnavailable==='0','second pump monitor missed');
      }
     }
     return {cases:cases.length,fields:expectedFields.length,checks};
    });
    const staged=await page.evaluate(()=>{
+    const menuCards=()=>[...document.querySelectorAll('#cfg-jump option')].filter(o=>o.value&&!document.getElementById('cfg-jump-wrap').hidden).map(o=>configCards()[o.value]);
     hwCfg.channel_registry.inputs.push({id:'review_tot',name:'Review TOT',purpose:'tot',role:'temperature',driver:1,pin:34,installed:true});
     cfg.sequence.startup.startup_egt_guard_enabled=true;cfg.sequence.startup.startup_egt_immediate_enabled=false;cfg.sequence.startup.startup_egt_dwell_enabled=false;
     renderForm(true);refreshFeatureCachesFromHardware();_applyAllVisibility();setWorkspaceFilter('configured');
     const missing=document.querySelector('[data-startup-guard-state]').textContent,before=document.querySelector('[data-protection-active-count]').textContent;
     document.getElementById('cf-sf_st_en').checked=true;document.getElementById('cf-sf_st').value='900';refreshStartupGuardUi();
     const ready=document.querySelector('[data-startup-guard-state]').textContent,after=document.querySelector('[data-protection-active-count]').textContent;
-    setConfigSearch('nothing-matches-this-search');const emptyShortcuts=Array.from(document.querySelectorAll('[data-protection-target]')).every(b=>b.hidden);
-    setConfigSearch('');setWorkspaceFilter('changed');const changedShortcuts=Array.from(document.querySelectorAll('[data-protection-target]')).filter(b=>!b.hidden).every(b=>!document.querySelector(`[data-protection="${b.dataset.protectionTarget}"]`).classList.contains('filter-hidden'));
-    setWorkspaceFilter('explore');return {missing,before,ready,after,emptyShortcuts,changedShortcuts};
+    setConfigSearch('nothing-matches-this-search');const emptyMenu=menuCards().length===0;
+    setConfigSearch('');setWorkspaceFilter('changed');const changedMenu=menuCards().every(card=>!card.classList.contains('filter-hidden'));
+    setWorkspaceFilter('explore');return {missing,before,ready,after,emptyMenu,changedMenu};
    });
-   assert.match(staged.missing,/needs setup/);assert.match(staged.ready,/ON/);assert.equal(parseInt(staged.after),parseInt(staged.before)+1);assert.ok(staged.emptyShortcuts&&staged.changedShortcuts);
+   assert.match(staged.missing,/needs setup/);assert.match(staged.ready,/ON/);assert.equal(parseInt(staged.after),parseInt(staged.before)+1);assert.ok(staged.emptyMenu&&staged.changedMenu);
    await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{setWorkspaceFilter('explore');document.querySelector('[data-group="safety"]').open=true;});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile overflow');
    // Finish the controller heartbeat before WebKit tears down this document.
@@ -91,6 +101,23 @@ const {chromium,firefox,webkit}=require('playwright');
     return {rows,psi,manual,unhealthy,auto};
    });
    for(const row of bars.rows){assert.equal(row.color,row.expected,JSON.stringify(row));assert.equal(row.marker,'90%');assert.ok(row.visible&&row.advisory);}
+   // Stripes mark the shutdown side: above a maximum, below a monitored minimum.
+   const zones=await page.evaluate(()=>{
+    _sensorRanges={};const d={has_p1:true,p1:5,p1_healthy:true,p1_trip_bar:10,trip_enabled:1,has_oil_press:true,oil:3,oil_healthy:true,
+     oil_running_min:2,oil_running_min_active:true,oil_running_min_modes:2,has_batt_voltage:true,batt_voltage:12,batt_healthy:true,batt_volt_min:10,batt_volt_min_active:true};
+    const zone=id=>{const z=document.querySelector(id+' .sensor-limit-zone');return z.hidden?null:[parseFloat(z.style.left),100-parseFloat(z.style.right)];};
+    const marker=id=>{const m=document.querySelector(id+' .sensor-limit-marker');return m.hidden?null:parseFloat(m.style.left);};
+    const out={};for(const mode of ['STANDBY','STARTUP','RUNNING','SHUTDOWN']){renderAdditionalSensorViews({...d,mode},false);out[mode]={oil:zone('#oil-card'),oilMarker:marker('#oil-card'),p1:zone('#p1-card'),batt:zone('#batt-card'),battMarker:marker('#batt-card')};}
+    renderAdditionalSensorViews({...d,mode:'RUNNING',trip_enabled:0},false);out.advisory=zone('#p1-card');return out;
+   });
+   await page.waitForFunction(()=>_lastData?.has_oil_temp!==undefined); // the first complete reading has arrived
+   const oilTemperature=await page.evaluate(()=>{const d={mode:'STANDBY',has_oil_temp:true,oil_temp:78,oil_temp_limit:115,oil_temp_limit_active:true};
+    const read=()=>document.getElementById('oil-temp').textContent;applyData({...d,oil_temp_healthy:true});const good=read();applyData({...d,oil_temp_healthy:false});return [good,read()];});
+   assert.deepEqual(oilTemperature,['78','—'],'a failed oil temperature sensor must not leave a plausible reading');
+   for(const mode of ['STANDBY','STARTUP','RUNNING','SHUTDOWN']){assert.deepEqual(zones[mode].p1,[90,100]);assert.equal(zones[mode].batt[0],0);assert.ok(Math.abs(zones[mode].batt[1]-zones[mode].battMarker)<.01);}
+   assert.equal(zones.STARTUP.oil[0],0);assert.ok(Math.abs(zones.STARTUP.oil[1]-zones.STARTUP.oilMarker)<.01);
+   assert.equal(zones.STANDBY.oilMarker,null);assert.equal(zones.RUNNING.oil,null,'a minimum that is not monitored while running is advisory');
+   assert.ok(zones.RUNNING.oilMarker>0);assert.equal(zones.SHUTDOWN.oilMarker,null,'pressure falls normally while the engine stops');assert.equal(zones.advisory,null);
    assert.equal(bars.psi.position,'90%');assert.match(bars.psi.text,/PSI/);assert.equal(bars.manual,'50%');assert.equal(bars.unhealthy,'0%');assert.ok(bars.auto.hidden);assert.match(bars.auto.text,/auto/);assert.deepEqual(errors,[]);
    console.log(engine.name(),compressed?'compressed':'source',JSON.stringify(matrix),'pressure/torque colours, marker positions, advisory state, manual/auto range, unhealthy readings and mobile passed');
   }finally{await browser.close();}

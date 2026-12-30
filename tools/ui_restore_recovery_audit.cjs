@@ -263,6 +263,7 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
         await page.locator('#ot-dialog-confirm').click();
         await page.unroute('**/api/telemetry',pausedTelemetry);
         await page.waitForResponse(r=>r.url().endsWith('/api/telemetry')&&r.ok());
+        await page.waitForFunction(()=>calibrationConnected());
         await page.locator('#btn-'+prefix+'-cap-max').click();await captured([3000,true]);
 
         if (role==='throttle') {
@@ -276,6 +277,7 @@ const executablePath=roots.flatMap(root=>[path.join(root,'Google','Chrome','Appl
           await page.locator('#ot-dialog-confirm').click();
           await page.unroute('**/api/telemetry',repeated);
           await page.waitForResponse(r=>r.url().endsWith('/api/telemetry')&&r.ok());
+          await page.waitForFunction(()=>calibrationSnapshotId!==42&&calibrationConnected());
           await page.locator('#btn-th-cap-max').click();await captured([3000,true]);
 
           const nextBoot=await page.evaluate(()=>live.boot_count+1);

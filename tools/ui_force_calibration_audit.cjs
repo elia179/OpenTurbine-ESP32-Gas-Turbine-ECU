@@ -44,6 +44,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
       await drainPolling();
       externalAdcId=channel.driver===9?channel.id:null;
       await page.request.post(base+'/__sim/reset');
+      await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY'}});
       assert.ok((await page.request.patch(base+'/api/hardware',{data:{channel_registry:{inputs:[channel],outputs:[],bindings:[]}}})).ok());
       await page.request.post(base+'/__sim/data',{data:forceSample(kind,raw,healthy)});
       await open('/calibration.html');
@@ -203,6 +204,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
         calibration_points:[{raw:819,value:0},{raw:3686,value:95}]},
       adc('tla_oil','oil_pressure','pressure',5)];
     await page.request.post(base+'/__sim/reset');
+    await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY'}});
     await page.request.patch(base+'/api/hardware',{data:{channel_registry:{inputs:channels,outputs:[],bindings:[]}}});
     await page.request.post(base+'/__sim/data',{data:{batt_voltage_raw:2048,batt_voltage_healthy:true,torque_raw:819,torque_healthy:true,
       registry_inputs:[{id:'tla_battery',raw:2048,raw_fresh:true},{id:'tla_torque',raw:819,raw_fresh:true}]}});
@@ -364,6 +366,7 @@ const close = (a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(b)),`${a} 
     const additionalTorque = {...hx,id:'aux_torque',name:'Auxiliary torque',purpose:'general_torque'};
     const additionalThrust = {...nau,id:'aux_thrust',name:'Auxiliary thrust',purpose:'general_thrust'};
     await page.request.post(base+'/__sim/reset');
+    await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY'}});
     await page.request.patch(base+'/api/hardware',{data:{
       channel_registry:{inputs:[additionalTorque,additionalThrust],outputs:[],bindings:[]}
     }});

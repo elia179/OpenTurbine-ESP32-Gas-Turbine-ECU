@@ -362,10 +362,20 @@ class DUT:
         return self._get("/api/config")
 
     def command(self, cmd, fParam=0.0, iParam=0):
-        return self._post("/api/command", {"cmd": cmd, "fParam": fParam, "iParam": iParam})
+        return self._retry_while_saving(
+            "/api/command", {"cmd": cmd, "fParam": fParam, "iParam": iParam})
 
     def start(self):
-        return self._post("/api/start")
+        return self._retry_while_saving("/api/start")
+
+    def _retry_while_saving(self, path, *body, attempts=8):
+        """The ECU refuses commands while it writes flash and asks the caller to retry."""
+        for attempt in range(attempts):
+            code, resp = self._post(path, *body)
+            error = str((resp or {}).get("error", ""))
+            if code != 409 or "ECU is saving" not in error or attempt == attempts - 1:
+                return code, resp
+            time.sleep(0.5)
 
     def stop(self):
         return self._post("/api/stop")

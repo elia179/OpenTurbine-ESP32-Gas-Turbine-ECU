@@ -35,7 +35,7 @@ class AcceptReservePatchTests(unittest.TestCase):
             "  AsyncClient *c = new (std::nothrow) AsyncClient(pcb);\n")
         self.patch(self.env)
         patched = self.source.read_text()
-        self.assertLess(patched.index("ESP.getFreeHeap()"), patched.index("AsyncClient *c"))
+        self.assertLess(patched.index("heap_caps_get_free_size(dataMemory)"), patched.index("AsyncClient *c"))
         self.assertIn("tcp_abort(pcb);\n    return ERR_ABRT;", patched)
         self.patch(self.env)
         self.assertEqual(self.source.read_text(), patched)
@@ -53,8 +53,11 @@ class AcceptReservePatchTests(unittest.TestCase):
         self.patch(self.env)
         text = self.source.read_text()
         self.assertNotIn("32768", text)
-        self.assertIn("minimumHeap = 8192, minimumBlock = 2048", text)
-        self.assertIn("minimumHeap = 16384, minimumBlock = 4096", text)
+        self.assertEqual(text.count("minimumHeap = 8192, minimumBlock = 2048"), 1)
+        # Classic: STOP and OFF must connect while a save holds the heap.
+        self.assertIn("minimumHeap = 3072, minimumBlock = 768", text)
+        # Instruction RAM must not count: with it the limit never applied.
+        self.assertNotIn("if (ESP.getFreeHeap()", text)
         self.patch(self.env)
         self.assertEqual(text, self.source.read_text())
 
@@ -66,6 +69,96 @@ class AcceptReservePatchTests(unittest.TestCase):
     def test_missing_optional_library_is_untouched(self):
         self.patch(self.env)
         self.assertFalse(self.source.exists())
+
+
+class KeepFinalEventsPatchTests(unittest.TestCase):
+    """The end of a connection must reach the server even without memory."""
+
+    HEADER = """struct tcp_pcb;
+class AsyncTCP_detail;
+class AsyncClient {
+  tcp_pcb *_pcb;
+};
+class AsyncServer {
+  tcp_pcb *_pcb;
+};
+"""
+    SOURCE = """static size_t _remove_events_for_client(AsyncClient *client) {
+    removed_event_chain = _async_queue.remove_if([=](lwip_tcp_event_packet_t &pkt) {
+      return pkt.client == client;
+    });
+}
+int8_t AsyncTCP_detail::tcp_recv() {
+  if (!e) {
+    async_tcp_log_e("Failed to allocate event packet");
+    return ERR_MEM;
+  }
+  if (pb) {
+}
+void AsyncTCP_detail::tcp_error(void *arg, int8_t err) {
+    // The pcb has already been freed by LwIP; do not attempt to clear the callbacks!
+    _remove_events_for_client(client);
+    client->_pcb = nullptr;
+  }
+  lwip_tcp_event_packet_t *e = new (std::nothrow) lwip_tcp_event_packet_t{LWIP_TCP_ERROR, client};
+}
+AsyncClient::~AsyncClient() {
+  if (_pcb) {
+    _close();
+  }
+}
+int8_t AsyncTCP_detail::tcp_accept() {
+      lwip_tcp_event_packet_t *e = new (std::nothrow) lwip_tcp_event_packet_t{LWIP_TCP_ACCEPT, c};
+      if (e) {
+      }
+      c->_pcb = nullptr;
+      tcp_abort(pcb);
+      async_tcp_log_e("_accept failed: couldn't accept client");
+}
+"""
+
+    def setUp(self):
+        self.patch = load_patch("patch_asynctcp_keep_final_events")
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.env = FakeEnvironment(root=self.directory.name, PIOENV="fixture")
+        library = Path(self.directory.name) / "fixture/AsyncTCP/src"
+        library.mkdir(parents=True)
+        self.header, self.source = library / "AsyncTCP.h", library / "AsyncTCP.cpp"
+        self.header.write_text(self.HEADER)
+        self.source.write_text(self.SOURCE)
+
+    def test_error_event_is_reserved_before_the_client_is_accepted(self):
+        self.patch(self.env)
+        header, text = self.header.read_text(), self.source.read_text()
+        self.assertEqual(header.count("*_reserved_error"), 1)
+        self.assertLess(header.index("*_reserved_error"), header.index("class AsyncServer"))
+        error = text[text.index("::tcp_error("):text.index("AsyncClient::~AsyncClient")]
+        self.assertLess(error.index("client->_reserved_error"), error.index("new (std::nothrow)"))
+        accept = text[text.index("::tcp_accept("):]
+        self.assertLess(accept.index("c->_reserved_error = new"), accept.index("LWIP_TCP_ACCEPT"))
+        self.assertIn("  delete _reserved_error;", text)
+
+    def test_unqueued_fin_ends_the_connection_but_data_is_retried(self):
+        self.patch(self.env)
+        text = self.source.read_text()
+        self.assertIn("if (!pb) {", text)
+        self.assertIn("tcp_abort(pcb);\n      return ERR_ABRT;\n    }\n    return ERR_MEM;", text)
+
+    def test_client_lost_before_accept_is_deleted(self):
+        self.patch(self.env)
+        text = self.source.read_text()
+        self.assertIn("if (never_accepted) {", text)
+        self.assertIn("_reset_tcp_callbacks(pcb, c);\n      c->_pcb = nullptr;\n      delete c;", text)
+
+    def test_repeat_is_stable_and_a_changed_dependency_requires_review(self):
+        self.patch(self.env)
+        once = self.header.read_text(), self.source.read_text()
+        self.patch(self.env)
+        self.assertEqual(once, (self.header.read_text(), self.source.read_text()))
+        self.source.write_text("unrecognized event handling")
+        with self.assertRaises(RuntimeError):
+            self.patch(self.env)
 
 
 class AbandonedWebRequestPatchTests(unittest.TestCase):
@@ -105,6 +198,14 @@ void AsyncWebServerRequest::_onTimeout(uint32_t time) {
             self.assertNotIn("_client->close();", timeout)
             patch(env)
             self.assertEqual(source.read_text(), text)
+            # A later build runs both patches again on the finished file.
+            timeout_patch = load_patch("patch_async_webserver_finished_timeout")
+            timeout_patch(env)
+            finished = source.read_text()
+            self.assertEqual(finished.count("_client->setRxTimeout(10);"), 1)
+            patch(env)
+            timeout_patch(env)
+            self.assertEqual(source.read_text(), finished)
 
 
 if __name__ == "__main__":

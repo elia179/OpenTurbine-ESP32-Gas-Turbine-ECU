@@ -17,6 +17,11 @@ public:
         begin();
     }
 
+    void setCalibration(float nmPerCount, long zeroCount) {
+        _scale = nmPerCount;
+        _zero = zeroCount;
+    }
+
     void begin() override {
         _healthy = false;
         _lastSampleMs = 0;

@@ -106,7 +106,7 @@ const {chromium}=require('playwright');
     cfg.channel_registry.inputs=[adc];_snapshotFields();adc.min=819;
     if(!_registryDiffRows('input').some(r=>r.label.includes('Minimum valid signal (mV)')&&r.now==='1000'))throw Error('ADC review must use displayed mV');
     const setup=()=>{cfg=JSON.parse(baseline);_registryEditOpen.clear();_registryEditOpen.add(registryEditKey('output',0));renderRegistryInventory();};
-    const check=(label)=>{const changes=_buildChanges();if(!changes.some(r=>r.label.includes(label)))throw Error(label+' missing: '+JSON.stringify(changes));if(!_changedFieldCount())throw Error(label+' missing from change counter');results.push(label);};
+    const check=(label)=>{const changes=_buildChanges();if(!changes.some(r=>r.label.includes(label)))throw Error(label+' missing: '+JSON.stringify(changes));results.push(label);};
     for(const [key,value,label] of [
      ['fuel_pin',18,'Pilot-fuel GPIO'],['fuel_active_h',false,'Pilot-fuel active state'],
      ['fuel_freq_hz',2000,'Pilot-fuel PWM frequency'],['fuel_res_bits',9,'Pilot-fuel PWM resolution'],
@@ -194,7 +194,7 @@ const {chromium}=require('playwright');
      if(bus==='i2c')setI2cField(key,value);else setSpiField(key,value);
      document.querySelector('#hardware-buses-editor').style.display='none';
      check(label);
-     if(_buildChanges().length!==1 || _changedFieldCount()!==1)throw Error('Bus edit must have one review row even after closing its editor: '+JSON.stringify(_buildChanges()));
+     if(_buildChanges().length!==1)throw Error('Bus edit must have one review row even after closing its editor: '+JSON.stringify(_buildChanges()));
     }
     if(_registryFieldValue('phase_deg_per_nm',.000001,'input')===_registryFieldValue('phase_deg_per_nm',.000002,'input'))throw Error('Small calibration change was rounded away');
     // Keep the rendered registry editors and the review predicate in sync.

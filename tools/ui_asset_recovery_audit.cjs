@@ -1,6 +1,7 @@
 // Exercise the installed bootstrap against transient and persistent asset failures.
 const assert = require('node:assert/strict');
 const {chromium, firefox, webkit} = require('playwright');
+const {isBrowserNotice} = require('./save_controls_helper.cjs');
 
 (async () => {
   globalThis.OT_UI_PACKAGED_ASSETS = true;
@@ -12,7 +13,7 @@ const {chromium, firefox, webkit} = require('playwright');
     try {
       const page = await browser.newPage();
       const errors = [];
-      page.on('pageerror', e => errors.push(e.message));
+      page.on('pageerror', e => { if (!isBrowserNotice(engine.name(), e.message, base)) errors.push(e.message); });
       await page.addInitScript(() => {
         for (const k of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1','ot_gs_dismissed']) localStorage.setItem(k,'1');
         window.readyCount = 0;

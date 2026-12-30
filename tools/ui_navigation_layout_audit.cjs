@@ -5,7 +5,9 @@ const {chromium, firefox, webkit} = require('playwright');
   globalThis.OT_UI_SIM_PORT = 17550 + Math.floor(Math.random()*80);
   await import('./ui_mock_server.mjs');
   const base = 'http://127.0.0.1:' + OT_UI_SIM_PORT;
-  const routes = ['Dashboard','Hardware','Calibration','Controllers','Safety','Sequence','Tools','Log','System'];
+  const main = ['Dashboard','Tools','Log','System'];
+  const setup = ['Hardware','Calibration','Controllers','Safety','Sequence'];
+  const routes = [main[0],...setup,...main.slice(1)];
   for (const engine of [chromium, firefox, webkit]) {
     const browser = await engine.launch();
     try {
@@ -22,7 +24,7 @@ const {chromium, firefox, webkit} = require('playwright');
       const more = page.locator('.ot-more');
       const panel = page.locator('#ot-more-pages');
       await more.tap();
-      assert.deepEqual(await panel.locator('a').allTextContents(),['Calibration','Controllers','Safety','Log','System']);
+      assert.deepEqual(await panel.locator('a').allTextContents(),setup);
       await page.keyboard.press('Escape');
       assert.equal(await panel.isVisible(),false);
       for(const name of [...routes.slice(1),'Dashboard']) {
@@ -32,7 +34,8 @@ const {chromium, firefox, webkit} = require('playwright');
         await page.locator('nav.ot-nav a[aria-current="page"]').filter({hasText:name}).waitFor({state:'attached'});
         await page.waitForLoadState('load');
         await page.waitForTimeout(300);
-        assert.equal(await panel.isVisible(),false);
+        // Setup pages keep their siblings in view. Other pages open them on demand.
+        assert.equal(await panel.isVisible(),setup.includes(name));
         if(name==='Calibration'){
           await page.locator('.cal-groups section:visible').first().waitFor();
           const sections=await page.evaluate(()=>[...document.querySelectorAll('.cal-groups section:not([hidden])')].map(section=>[
@@ -44,39 +47,61 @@ const {chromium, firefox, webkit} = require('playwright');
             groups.map(g=>[g.label,[...g.children].map(o=>o.value)])),'Calibration menu and visible groups must match');
           await page.locator('#calibration-jump-wrap button').click();
         }
+        if(setup.includes(name)){
+          // On a phone, Setup opens the page menu here too, and the page stays where it is.
+          const top=()=>page.evaluate(()=>[Math.round(document.querySelector('main').getBoundingClientRect().top),Math.round(document.querySelector('nav').getBoundingClientRect().height)]);
+          const sheet=()=>panel.evaluate(e=>getComputedStyle(e).position==='fixed'&&e.getBoundingClientRect().bottom<=document.querySelector('.ot-links').getBoundingClientRect().top+1);
+          const rest=await top();
+          assert.equal(await sheet(),false);
+          for(const close of [()=>more.tap(),()=>page.keyboard.press('Escape'),()=>page.touchscreen.tap(195,130)]){
+            await more.tap();
+            assert.equal(await sheet(),true,name+': Setup must open the page menu');
+            assert.equal(await more.getAttribute('aria-expanded'),'true');
+            assert.deepEqual(await top(),rest,name+': the page must not jump');
+            await close();
+            assert.equal(await sheet(),false,name+': the page menu must close');
+          }
+        }
         for (const width of [320,390,820,980,1280,390]) {
           await page.setViewportSize({width,height:width===820?480:844});
-          await page.waitForFunction(w=>document.querySelectorAll('nav .ot-links > a').length===(w<=960?4:9),width);
+          const dock=await page.evaluate(()=>matchMedia('(max-width:520px),(max-width:960px) and (pointer:coarse)').matches);
+          assert.equal(dock||width>520,true);
+          assert.deepEqual(await page.locator('nav .ot-links > a').allTextContents(),main);
+          assert.deepEqual(await panel.locator('a').allTextContents(),setup);
           assert.equal(await page.locator('nav a').count(),9);
-          assert.equal(await page.locator('.ot-page-name').isVisible(),width<=960);
+          assert.equal(await page.locator('.ot-page-name').isVisible(),dock);
           assert.equal(await page.locator('.ot-page-name').textContent(),name);
-          if(width>960)assert.deepEqual(await page.locator('nav a').allTextContents(),routes);
-          const issues=await page.evaluate(()=>{
+          const issues=await page.evaluate(dock=>{
             const links=document.querySelector('.ot-links').getBoundingClientRect();
             const save=document.querySelector('.ot-managed-save');
             const problems=[];
             if(document.documentElement.scrollWidth>innerWidth+1)problems.push('overflow');
-            if(innerWidth<=960&&save&&getComputedStyle(save).visibility==='visible'&&getComputedStyle(save).position==='fixed'&&save.getBoundingClientRect().bottom>links.top+1)problems.push('save overlap');
+            if(dock&&save&&getComputedStyle(save).visibility==='visible'&&getComputedStyle(save).position==='fixed'&&save.getBoundingClientRect().bottom>links.top+1)problems.push('save overlap');
             for(const a of document.querySelectorAll('nav .ot-links > a,nav .ot-more')){
               const r=a.getBoundingClientRect();
               if(r.left<0||r.right>innerWidth+1||r.height<42||a.scrollWidth>a.clientWidth+1)problems.push(a.textContent);
             }
             return problems;
-          });
+          },dock);
           assert.deepEqual(issues,[],engine.name()+' '+name+' '+width+' '+issues.join(','));
         }
         console.log(engine.name(), name, 'navigation, rotation and widths passed');
       }
       await page.setViewportSize({width:390,height:844});
-      await page.locator('nav a').filter({hasText:'Hardware'}).tap();
-      for(const section of ['outputs','comms','buses','inputs']){
-        const id='#hardware-'+section+'-panel';
-        await page.locator('.hw-jump a[href="'+id+'"]').tap();
-        await page.waitForFunction(id=>{
-          const rect=document.querySelector(id).getBoundingClientRect();
-          return rect.top>=document.querySelector('nav').getBoundingClientRect().bottom-1 &&
+      await more.tap();
+      await panel.locator('a').filter({hasText:'Hardware'}).tap();
+      await page.waitForFunction(()=>document.querySelectorAll('#hw-jump optgroup').length>1);
+      const devices=await page.locator('#hw-jump option').allTextContents();
+      assert.deepEqual(devices.slice(1),await page.evaluate(()=>hardwareJumpCards().map(card=>
+        card.querySelector(card.matches('.hw-item-card')?'strong':'.hw-title').firstChild.textContent)),'Hardware menu and cards must match');
+      for(const index of [devices.length-2,0,Math.floor(devices.length/2)]){
+        await page.locator('#hw-jump').selectOption(String(index));
+        await page.waitForFunction(index=>{
+          const rect=hardwareJumpCards()[index].getBoundingClientRect();
+          return hardwareJumpCards()[index].matches('.deep-link-target') &&
+            rect.bottom>document.querySelector('nav').getBoundingClientRect().bottom &&
             rect.top+50<document.querySelector('.ot-links').getBoundingClientRect().top;
-        },id);
+        },index);
       }
       await page.locator('nav a').filter({hasText:'Sequence'}).tap();
       const steps=page.locator('#list-startup .block-card');
@@ -90,6 +115,7 @@ const {chromium, firefox, webkit} = require('playwright');
       const rect=await delay.boundingBox();
       assert.ok(rect.y>40&&rect.y+rect.height<780,'new delay should be in view');
       await more.tap();
+      assert.equal(await panel.evaluate(e=>getComputedStyle(e).position),'fixed');
       await panel.locator('a').filter({hasText:'Controllers'}).tap();
       await page.locator('#ot-app-dialog.show').waitFor();
       await page.locator('#ot-dialog-cancel').tap();

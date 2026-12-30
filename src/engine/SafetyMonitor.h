@@ -52,8 +52,7 @@ public:
     uint32_t      fuelPressConfirmMs   = 500;
     uint32_t      battLowConfirmMs     = 1000;
 
-    void begin(ShutdownFn enterShutdown, ShutdownFn enterFault) {
-        _enterShutdown    = enterShutdown;
+    void begin(ShutdownFn enterFault) {
         _enterFault       = enterFault;
         _lastCheckMs      = 0;
         _flameoutMs       = 0;
@@ -493,7 +492,6 @@ private:
     // invalidates EGT rate history and any in-progress detection timestamps.
     static constexpr unsigned long CHECK_GAP_RESET_MS = 1500;
 
-    ShutdownFn    _enterShutdown  = nullptr;
     ShutdownFn    _enterFault     = nullptr;
     RelightFn     _relight;
     unsigned long _lastCheckMs    = 0;

@@ -79,8 +79,8 @@ const { chromium } = require('playwright');
       }));
       assert.equal(cards[0].editableFields,0);
       assert.equal(cards[1].editableFields,0);
-      assert.match(cards[0].summary,/ms overall deadline/);
-      assert.match(cards[1].summary,/Hold .* ms/);
+      assert.equal(cards[0].summary,'Until lit, within 4 s');
+      assert.match(cards[1].summary,/^Hold [\d.]+ s/);
       assert.deepEqual(cards[0].links,['/controllers.html#ab-flame-section']);
       assert.deepEqual(cards[1].links,['/controllers.html#cf-ab_sms','/safety.html#cf-ab_smt']);
     }
@@ -218,6 +218,20 @@ const { chromium } = require('playwright');
       assert.equal(retained.dirty, true);
       assert.equal(retained.value, pullbackLimit);
     }
+    // The other gradual fuel reductions must also act before their shutdown.
+    const late = await page.evaluate(() => {
+      const before = {hw:hwCfg, cfg};
+      const throttle = {pullback_egt:true, pullback_egt_soft_c:700, pullback_egt_hard_c:750,
+        pullback_p1:true, pullback_p1_soft_bar:4, pullback_p1_hard_bar:6, pullback_torque:true, pullback_torque_soft_nm:30, pullback_torque_hard_nm:50};
+      const safety = {egt_source:1, p1_trip_enabled:true, p1_trip_bar:5, torque_trip_enabled:false, torque_trip_nm:20};
+      hwCfg = {...hwCfg, safety:{...hwCfg.safety, overtemp:true}, channel_registry:{outputs:[], inputs:['tot','p1_pressure','torque']
+        .map((purpose, i) => ({id:purpose, name:purpose, purpose, role:purpose, driver:1, pin:32 + i, installed:true}))}};
+      const keys = tot_limit => lateFuelReductionWarnings({engine:{tot_limit}, throttle, safety}).map(w => w.key);
+      const result = {equal:keys(750), late:keys(740), links:OTValidationLinks(lateFuelReductionWarnings({engine:{tot_limit:740}, throttle, safety}).map(w => w.msg)).map(l => l.target)};
+      hwCfg = before.hw;
+      return result;
+    });
+    assert.deepEqual(late, {equal:['warn-p1-pullback-trip'], late:['warn-egt-pullback-trip','warn-p1-pullback-trip'], links:['#cf-pb_egte','#cf-pb_p1e']});
     await page.locator('[data-protection="n1"]').evaluate(card => { card.open = false; });
     const inline = page.locator('[data-warnkey="warn-n1-pullback-trip"]');
     await inline.click();
@@ -242,6 +256,7 @@ const { chromium } = require('playwright');
       cfg.controls.start_pin = cfg.controls.stop_pin; checkPinConflicts();
     });
     const conflict = page.locator('#pin-conflict-banner a[data-ot-warning-link]').first();
+    if (!await conflict.isVisible()) await page.locator('#pin-conflict-banner summary').click();
     await conflict.click();
     await page.waitForFunction(() => location.hash === '#hardware-inputs-panel');
     await page.goto(base + `/index.html?v=${webRevision}`);

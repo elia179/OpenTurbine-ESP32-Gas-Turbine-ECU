@@ -84,12 +84,12 @@ const {chromium} = require('playwright');
     assert.match(await page.locator('#p2-cal-name').textContent(),/Jetpipe pressure/);
     assert.equal(await page.locator('#oil-press-cal-row .configured-channel-name').textContent(),'oil_feed <test>');
     assert.equal(await page.locator('#oil-h-cal').count(),1,'Calibration health dot was lost');
-    assert.match(await page.locator('#oil-press-cal-row .wizard-title').textContent(),/oil_feed <test>/);
+    assert.match(await page.locator('#oil-press-cal-row .sensor-name').textContent(),/oil_feed <test>/);
     assert.match(await page.locator('#oilpump-current-cal-row .sensor-name').textContent(),/bearing_feed <test>/);
 
     await page.request.post(base+'/__sim/data',{data:{mode:'STANDBY',config_locked:false}});
     await page.goto(base+'/sequence.html');
-    await page.waitForFunction(()=>typeof hwCfg!=='undefined' && !!hwCfg?.channel_registry);
+    await page.waitForFunction(()=>typeof hwCfg!=='undefined' && !!hwCfg?.channel_registry && !document.querySelector('main').inert);
     assert.equal(await page.evaluate(()=>registryLabel({id:'x',name:'generic_user_pressure'},'Input')),'generic_user_pressure');
     await page.evaluate(()=>openCustomBlockDialog('startup'));
     await page.locator('#cblk-type').selectOption('while');

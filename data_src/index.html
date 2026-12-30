@@ -65,14 +65,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 </head>
 <body data-page="dashboard">
 <nav>
-  <a href="/" class="active" title="Live dashboard, start/stop controls, mode, faults, and fitted sensor cards.">Dashboard</a>
-  <a href="/hardware.html" title="Define fitted sensors, actuators, switches, GPIO wiring, shared buses, and communication hardware.">Hardware</a>
-  <a href="/controllers.html" title="Choose what controls each output and configure related safety limits.">Controllers</a>
-  <a href="/calibration.html" title="Calibrate fitted sensors, operator inputs, and servo/ESC and fuel-metering outputs.">Calibration</a>
-  <a href="/sequence.html" title="Edit startup, shutdown, and afterburner sequences, actions, and wait conditions.">Sequence</a>
-  <a href="/log.html" title="View fault/event history and per-run CSV session logs.">Log</a>
-  <a href="/tools.html" title="Run standby commissioning, actuator tests, and explicitly enabled developer controls.">Tools</a>
-  <a href="/system.html" title="Manage engine identity, Wi-Fi, appearance, communications, runtime diagnostics, backups, updates, and reset.">System</a>
+  <a href="/" class="active" title="State, START and STOP, live readings">Dashboard</a>
+  <a href="/hardware.html" title="Sensors, outputs and wiring">Hardware</a>
+  <a href="/controllers.html" title="What drives each output">Controllers</a>
+  <a href="/calibration.html" title="Match readings to the real engine">Calibration</a>
+  <a href="/sequence.html" title="Startup and shutdown steps">Sequence</a>
+  <a href="/log.html" title="Past runs, faults and graphs">Log</a>
+  <a href="/tools.html" title="Test outputs while the engine is stopped">Tools</a>
+  <a href="/system.html" title="Wi-Fi, appearance, backup and updates">System</a>
   <span id="conn" class="conn-dot loading" title="ECU connection"></span><span id="conn-label" class="conn-label" aria-live="polite">Loading…</span>
 </nav>
 
@@ -81,7 +81,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <!-- Captive portal browser warning — shown when the page is opened via the OS auto-popup.
        CNA/WebViews can throttle live requests heavily; use a full browser for responsive data. -->
   <div id="captive-banner" style="display:none;background:color-mix(in srgb, var(--yellow) 10%, transparent);border:1px solid color-mix(in srgb, var(--yellow) 50%, transparent);border-radius:7px;padding:.6rem 1rem;margin-bottom:.6rem;font-size:.84rem;color:var(--yellow);align-items:center;justify-content:space-between">
-    <span>&#9888; Live updates need a real browser &mdash; open <strong>Safari</strong> or <strong>Chrome</strong> and go to <strong>192.168.4.1</strong></span>
+    <span id="captive-text">For steady live updates, open your browser and go to <strong>192.168.4.1</strong></span>
   <button onclick="dismissCaptiveBanner()" style="background:none;border:none;color:var(--yellow);font-size:1.2rem;cursor:pointer;margin-left:.8rem;line-height:1">&times;</button>
   </div>
 
@@ -130,9 +130,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     <strong>Storage fault - engine operations locked.</strong>
     The ECU could not load or save its engine file. Use Backup &amp; restore in System to download a copy or restore a complete engine file.
   </div>
-  <!-- Config schema mismatch banner -->
+  <!-- Settings from another firmware version banner -->
   <div id="config-version-banner" style="display:none;background:color-mix(in srgb, var(--yellow) 7%, transparent);border:1px solid color-mix(in srgb, var(--yellow) 40%, transparent);border-radius:7px;padding:.75rem 1rem;margin-bottom:1rem;font-size:.82rem;color:var(--yellow);line-height:1.6">
-    <strong>⚠ Config schema mismatch</strong> — this engine file was written for a different firmware settings schema.
+    <strong>⚠ Settings from another firmware version</strong> — this engine file was written for a different firmware settings schema.
     Missing or unsupported settings may use built-in defaults and may not match your engine.<br>
     <b>Recommended:</b> Go to <a href="/calibration.html" style="color:var(--yellow);text-decoration:underline">Calibration</a> and re-run sensor calibration, then review <a href="/controllers.html">Controllers</a> and <a href="/safety.html">Safety</a> before starting the engine.
   </div>
@@ -160,11 +160,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div class="fault-title" id="fault-title">⚠ Startup locked — exact reason</div>
     <div class="fault-desc" id="fault-desc-text"></div>
     <div class="fault-actions" aria-label="Fault investigation">
-      <a id="fault-event-link" href="/log.html?view=events">Open event log</a>
-      <a id="fault-hardware-link" href="/hardware.html" hidden>Review switch input</a>
-      <a id="fault-calibration-link" href="/calibration.html">Check calibration</a>
-      <a id="fault-limits-link" href="/safety.html">Review limits</a>
-      <a id="fault-tools-link" href="/tools.html">Standby diagnostics</a>
+      <a id="fault-limits-link" href="/safety.html">Open limit</a>
+      <a id="fault-calibration-link" href="/calibration.html" hidden>Check sensor</a>
+      <a id="fault-tools-link" href="/tools.html" hidden>Run test</a>
+      <a id="fault-hardware-link" href="/hardware.html#hardware-inputs-panel" hidden>Review switch input</a>
+      <a id="fault-event-link" href="/log.html?view=events">Event log</a>
       <button id="btn-clear-fault" type="button" style="display:none" onclick="clearFault()" title="Correct the cause and verify the engine and outputs are stopped before acknowledging the fault.">Clear fault</button>
     </div>
   </div>
@@ -185,7 +185,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div class="card" style="padding:.75rem 1rem">
       <div class="label">Sequence step <span id="seq-step-text" style="color:var(--text);font-size:.85rem;margin-left:.5rem"></span></div>
       <div style="font-size:1rem;font-weight:600;margin:.2rem 0;color:var(--yellow)" id="seq-block-name">—</div>
-      <div id="seq-wait-reason" style="font-size:.77rem;color:var(--dim);margin-bottom:.3rem;min-height:1em"></div>
+      <div id="seq-wait-reason" style="font-size:.8rem;color:var(--dim);margin-bottom:.3rem;min-height:1em"></div>
       <div class="seq-progress-bar-wrap">
         <div class="seq-progress-bar" id="seq-progress-bar" style="width:0%"></div>
       </div>
@@ -194,17 +194,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   </section>
 
   <!-- Post-run summary (auto-populated after each run, dismissed by user) -->
-  <section id="run-summary-card" style="display:none;margin-bottom:1rem">
-    <div class="card" style="padding:.75rem 1rem;border-color:var(--border)">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.5rem">
+  <section id="run-summary-card" style="display:none">
+    <div class="card">
+      <div class="run-summary-head">
         <a class="label" id="run-summary-title" href="/log.html#latest" title="View latest run in Log">Last Run Summary</a>
-        <button onclick="dismissRunSummary()" style="background:none;border:none;color:var(--dim);cursor:pointer;font-size:1.1rem;padding:0;line-height:1" title="Dismiss">×</button>
+        <button onclick="dismissRunSummary()" title="Dismiss" aria-label="Dismiss run summary">×</button>
       </div>
-      <div id="run-summary-stats" style="display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;font-size:.83rem;margin-bottom:.5rem"></div>
-      <div id="run-summary-timeline" style="display:none;margin-top:.4rem">
-        <div style="font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--dim);margin-bottom:.3rem">Sequence</div>
-        <div id="run-summary-timeline-strip" style="display:flex;flex-wrap:wrap;gap:.3rem"></div>
-      </div>
+      <div id="run-summary-stats"></div>
+      <details id="run-summary-timeline"><summary></summary><div id="run-summary-timeline-strip"></div></details>
     </div>
   </section>
 
@@ -248,7 +245,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="peak-val">max <span id="max-n1">—</span> · rate <span id="n1-rate-val">—</span></div>
       <div class="gauge-bar-wrap"><div class="gauge-bar" id="n1-gauge-bar" style="width:0%"></div></div>
       <span id="n1-abs-label" class="gauge-abs-label">— / — RPM</span>
-      <span id="n1-approach-warn" class="gauge-approach-warn" style="display:none">⚠ approaching limit</span>
       <canvas class="sparkline" id="n1-sparkline"></canvas>
     </div>
     <div class="card big" id="tot-card" style="display:none" title="Turbine Outlet Temperature — exhaust gas temperature measured downstream of the turbine wheel. It is the primary thermal limit only when Engine Temp Source selects TOT; TIT-primary setups use the configured TIT limit instead.">
@@ -257,7 +253,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="peak-val">max <span id="max-tot">—</span> · rate <span id="tot-rise-rate-val">—</span></div>
       <div class="gauge-bar-wrap"><div class="gauge-bar" id="tot-gauge-bar" style="width:0%"></div></div>
       <span id="tot-abs-label" class="gauge-abs-label">— / — °C</span>
-      <span id="tot-approach-warn" class="gauge-approach-warn" style="display:none">⚠ approaching limit</span>
       <canvas class="sparkline" id="tot-sparkline"></canvas>
     </div>
   </section>
@@ -270,14 +265,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="peak-val">max <span id="max-n2">—</span> · rate <span id="n2-rate-val">—</span></div>
       <div class="gauge-bar-wrap"><div class="gauge-bar" id="n2-gauge-bar" style="width:0%"></div></div>
       <span id="n2-abs-label" class="gauge-abs-label">— / — RPM</span>
-      <span id="n2-approach-warn" class="gauge-approach-warn" style="display:none">⚠ approaching hard limit</span>
       <canvas class="sparkline" id="n2-sparkline"></canvas>
     </div>
     <div class="card" id="oil-card" style="display:none" title="Bearing oil pressure. Pressure target is the requested pressure when an oil-pressure controller is active. Tap for targets and settings.">
       <div class="label"><span id="lbl-oil">Oil Press</span> <span data-unit="press">bar</span> <span id="oil-health" class="dot"></span></div>
       <div class="value small" id="oil">—</div>
       <span id="oil-abs-label" class="gauge-abs-label">— / — bar</span>
-      <span id="oil-approach-warn" class="gauge-approach-warn" style="display:none">⚠ approaching limit</span>
       <details class="command-details dashboard-card-details"><summary>Pressure settings</summary>
         <div class="oil-sub" id="oil-target-row" hidden>pressure target: <span id="oil-demand-val">—</span> <span data-unit="press">bar</span></div>
         <div class="oil-sub" id="oil-min-bar-row" hidden>run minimum: <span id="oil-min-bar-val">—</span> <span data-unit="press">bar</span></div>
@@ -372,7 +365,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="peak-val">max <span id="max-tit">—</span> · rate <span id="tit-rise-rate-val">—</span></div>
       <div class="gauge-bar-wrap"><div class="gauge-bar" id="tit-gauge-bar" style="width:0%"></div></div>
       <span class="gauge-abs-label" id="tit-abs-label">— / — °C</span>
-      <span id="tit-approach-warn" class="gauge-approach-warn" style="display:none">⚠ approaching limit</span>
       <canvas class="sparkline" id="tit-sparkline"></canvas>
     </div>
     <div class="card" id="fuel-press-card" style="display:none">
@@ -394,7 +386,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <!-- Governor status (shown only when governor enabled) -->
   <section id="governor-section" style="display:none;margin-bottom:.5rem">
     <div class="card small" id="governor-card">
-      <div class="label">Automatic <span data-input-name="n2_speed">N2 Speed</span> Control <span id="gov-mode" style="display:none;font-size:.6rem;padding:.05rem .4rem;border-radius:999px;border:1px solid var(--border);color:var(--dim);vertical-align:middle;letter-spacing:.03em"></span></div>
+      <div class="label">Automatic <span data-input-name="n2_speed">N2 Speed</span> Control <span id="gov-mode" style="display:none;font-size:.8rem;padding:.05rem .4rem;border-radius:999px;border:1px solid var(--border);color:var(--dim);vertical-align:middle"></span></div>
       <div class="oil-sub"><span data-input-name="n2_speed">N2</span> configured target: <span id="gov-target-rpm">—</span> RPM &nbsp;|&nbsp; <span data-input-name="n2_speed">N2</span> actual: <span id="gov-n2-actual">—</span> RPM &nbsp;|&nbsp; <span id="gov-state">Off</span></div>
     </div>
   </section>
@@ -403,7 +395,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <section id="adv-act-section" style="display:none;margin-bottom:.5rem">
     <div class="card small" id="actuator-outputs-card" style="gap:.45rem">
       <div class="label">Actuator Outputs</div>
-      <div style="display:flex;gap:1.2rem;flex-wrap:wrap;font-size:.78rem;color:var(--dim)">
+      <div style="display:flex;gap:1.2rem;flex-wrap:wrap;font-size:.8rem;color:var(--dim)">
         <div id="adv-starter" style="display:none">
           <span data-output-name="starter">Starter</span> <span id="starter-pct" style="color:var(--text);font-weight:600">0</span><span id="starter-unit">%</span>
           <div class="gauge-bar-wrap" style="width:80px;display:inline-block;vertical-align:middle;margin-left:.3rem">
@@ -478,8 +470,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
   <!-- Custom arrangement appears only after the user chooses Arrange cards. -->
-  <section id="dashboard-custom-section" class="telemetry-group" hidden>
-    <div class="telemetry-group-title">Your dashboard</div>
+  <section id="dashboard-custom-section" class="telemetry-group" aria-label="Your dashboard" hidden>
     <div class="dashboard-arrange-hint">Drag a card by its grip to change order; arrow keys also work. Saved in this browser.</div>
     <div id="dashboard-custom-cards" class="grid-2 telemetry"></div>
   </section>
@@ -535,9 +526,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="oil-sub dashboard-card-warning dashboard-status-slot" id="standby-oil-feed-note" style="visibility:hidden;color:var(--accent)" title="Windmilling protection is running the oil pump because a shaft is still turning while the engine is in standby.">● windmilling oil protection active</div>
       <details class="command-details dashboard-card-details"><summary>Command details</summary><div class="oil-sub" id="oil-command-details">Owner unavailable</div></details>
     </div>
-    <div class="card small" id="last-event-card" style="grid-column:1/-1" title="Most recent state transition or ECU event. Full event history with timestamps is available on the Log page.">
-      <div class="label">Last Event</div>
-      <div class="last-event-val" id="last-event">—</div>
+    <div class="card small" id="last-event-card" style="grid-column:1/-1" title="Events seen by this browser, newest first. Every recorded event is on the Log page.">
+      <div class="label">Latest events</div>
+      <div class="last-event-val"><span id="last-event">—</span><time id="last-event-at"></time></div>
+      <ul id="event-history"></ul>
     </div>
     <div class="card small" id="uptime-card" title="Time since the ECU last started or restarted.">
       <div class="label">Uptime</div>
@@ -619,8 +611,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     <p id="start-confirm-text">This will begin the startup sequence. Make sure the area is clear and the engine is ready to run.</p>
     <div id="start-confirm-checks" class="start-confirm-checks" aria-live="polite"></div>
     <div class="btns">
-      <button class="danger" onclick="cancelStart()">Cancel</button>
-      <button id="btn-confirm-start" onclick="confirmStart()">Confirm Start</button>
+      <button onclick="cancelStart()">Cancel</button>
+      <button id="btn-confirm-start" class="save" onclick="confirmStart()">Confirm Start</button>
     </div>
   </div>
 </div>
@@ -639,6 +631,62 @@ document.addEventListener('DOMContentLoaded', async () => {
 </div>
 
 <script>
+async function clearFault() {
+  if (!await OTDialog.confirm(
+      'Clear the latched ECU fault?\n\nOnly continue after the cause has been inspected. The ECU will re-check fitted hardware, sensors, interlocks, and start conditions before it can run again.',
+      {title:'Clear ECU fault', confirmLabel:'Clear fault'})) return;
+  const result = await fetch('/api/command', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({cmd:'CLEAR_FAULT'}), signal:AbortSignal.timeout(2500)
+  }).then(async response => {
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body?.ok !== true) throw new Error(body?.error || body?.reason ||
+      (response.ok ? 'The response did not confirm the command. Check the live fault state.' : `HTTP ${response.status}`));
+    return body;
+  }).catch(error => {
+    alert(error instanceof TypeError || ['AbortError','TimeoutError'].includes(error.name)
+      ? 'Fault clear unconfirmed. Check the live fault state before trying again.'
+      : 'Fault clear: ' + error.message);
+    return null;
+  });
+  if (result) requestTelemetryNow();
+  return !!result;
+}
+
+function sendAbCmd(cmd) {
+  if (cmd === 'AB_STOP') return sendCmd('/api/ab-stop');
+  fetch('/api/command', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cmd })
+  })
+    .then(async r => {
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) throw new Error(d.error || d.reason || ('HTTP ' + r.status));
+    })
+    .catch(e => alert('Afterburner command failed: ' + e.message));
+}
+
+// Clear all session peak values (max N1/N2/TOT/TIT/pressures/battery) — the
+// firmware command existed but had no web control, so a bench spike could
+// only be cleared by reboot or cluster command.
+async function resetPeaks() {
+  if (!await OTDialog.confirm('Reset all session peak values (max RPM, temperatures, pressures)?', {
+    title:'Reset session peaks', confirmLabel:'Reset peaks'
+  })) return;
+  fetch('/api/command', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cmd: 'RESET_PEAKS' })
+  })
+    .then(async r => {
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) throw new Error(d.error || d.reason || ('HTTP ' + r.status));
+      requestTelemetryNow();
+    })
+    .catch(e => alert('Peak reset failed: ' + e.message));
+}
+
 const BETA_ACK_KEY = 'ot_beta_notice_ack_v1';
 const CP_BANNER_KEY = 'cpBannerDismissed';
 let betaAckSession = false;
@@ -793,11 +841,13 @@ function renderStartChecks(changed = false) {
       escapeHtmlText(String(sensor || 'Required sensor')) +
       ' feedback is unavailable.</strong> ' +
       (failures & 4096 ? 'Idle starts at the pump minimum. ' : '') +
-      'The fuel cap' + cap + ' applies. The afterburner is disabled. Temperature and flame waits still time out. Final checks must pass. Every unrelated interlock remains active.</div>'
+      'The fuel cap' + cap + ' applies. The afterburner is disabled. Temperature and flame waits still time out. Final checks must pass. All other protections and start conditions still apply.</div>'
     : '';
   box.innerHTML = '<div class="start-confirm-checks-title">Live ECU start checks</div>' +
     rows.map(([name, value]) => `<div class="start-confirm-checks-row"><span>${escapeHtmlText(name)}</span><span>${value}</span></div>`).join('') +
-    limitedNote + '<div class="start-confirm-checks-note">' +
+    limitedNote + (_uncalibratedInputs.length ? '<div class="start-confirm-checks-note" style="color:var(--yellow)"><strong>Not calibrated: ' +
+      escapeHtmlText(_uncalibratedInputs.join(', ')) + '.</strong> At full travel this can read as a lost signal, which can cut the fuel. ' +
+      '<a href="/calibration.html">Calibrate it first</a>.</div>' : '') + '<div class="start-confirm-checks-note">' +
     (changed ? '<strong>Start conditions changed. Review and confirm again.</strong>' : 'Live state is checked again when you confirm.') + '</div>';
 }
 function confirmStart() {
@@ -872,6 +922,7 @@ document.getElementById('start-confirm-overlay').addEventListener('keydown', eve
 
 // Getting Started banner — show on first visit, hide once dismissed. Shared
 // app helpers are installed after the complete HTML document is received.
+let setupGuideSettled = false;
 function renderSetupProgress() {
   try {
     const progress = window.OTSetup ? OTSetup.state() : {};
@@ -887,6 +938,11 @@ function renderSetupProgress() {
         status.textContent = done ? row.dataset.setupDone : row.dataset.setupPending;
       }
     });
+    // A first-time user of this ECU sees the steps without having to find them.
+    if (!setupGuideSettled && window.OTConnectedEcuId?.()) {
+      setupGuideSettled = true;
+      document.querySelector('#getting-started-banner details').open = !complete;
+    }
     const label = document.getElementById('gs-progress');
     if (label) label.textContent = complete === rows.length
       ? 'All setup activities recorded in this browser. Physical verification is still required.'
@@ -924,6 +980,9 @@ function dismissCaptiveBanner() {
   const androidWv = /Android/.test(ua) && /; ?wv\)/.test(ua);
   if (iosCna || androidWv) {
     const banner = document.getElementById('captive-banner');
+    // Leaving the iOS sign-in window with Cancel drops the Wi-Fi.
+    if (iosCna) document.getElementById('captive-text').textContent =
+      'You can use the ECU in this window. To use Safari, tap ✓ or Done at the top first, then open 192.168.4.1. If you see ✕ or Cancel, stay here, because it disconnects the Wi-Fi.';
     if (banner) banner.style.display = 'flex';
   }
 })();

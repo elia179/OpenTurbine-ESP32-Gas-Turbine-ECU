@@ -74,26 +74,26 @@ function selectedEgtKey(d) {
     : (d?.egt_source === 1 ? 'tot' : (d?.has_tot ? 'tot' : (d?.has_tit ? 'tit' : null)));
 }
 const SEQUENCE_BLOCK_LABELS = {
-  OilPrime:'Build Oil Pressure', StarterSpin:'Starter Spin to Light-Off Speed',
-  FuelOpen:'Open Main Fuel Shutoff', FlameConfirm:'Wait for Flame Signal',
-  TempConfirm:'Wait for Temperature Threshold', TimedDelay:'Timed Delay',
+  OilPrime:'Build Oil Pressure', StarterSpin:'Spin Up Starter',
+  FuelOpen:'Open Main Fuel Shutoff', FlameConfirm:'Wait for Flame',
+  TempConfirm:'Wait for Temperature', TimedDelay:'Timed Delay',
   FuelPumpIdle:'Set Main Fuel for Idle', ModifiedIdle:'Set Main Fuel for Raised Idle', Spool:'Accelerate to Idle',
   SafetyHold:'Final Startup Checks', AirstarterOn:'Air Starter Valve Open', AirstarterOff:'Air Starter Valve Close',
   CoolFanOn:'Cooling Fan On', CoolFanOff:'Cooling Fan Off', IgniterOn:'Ignition Output On', IgniterOff:'Ignition Output Off',
   FuelSolClose:'Close Main Fuel Shutoff', StarterEnOn:'Starter Enable On', StarterEnOff:'Starter Enable Off',
   OilPumpOn:'Oil Pump On', OilPumpOff:'Oil Pump Off', OilScavengeOn:'Scavenge On', OilScavengeOff:'Scavenge Off',
-  StarterOff:'Starter Off', ImmediateCut:'Immediate Fuel and Ignition Cut', RPMDrop:'Wait for Rotor to Slow',
+  StarterOff:'Starter Off', ImmediateCut:'Cut Fuel and Ignition', RPMDrop:'Wait for Rotor to Slow',
   CooldownSpin:'Cooldown', FinalStop:'Wait for Complete Stop', FuelPulse:'Pulse Main Fuel Shutoff',
   WaitTOTCool:'Wait for Safe Restart Temperature', ThrottleSet:'Set Main Fuel Demand', SetOutput:'Set Output',
-  WaitForInput:'Wait for External Input', WaitForInputOff:'Wait for External Input to Release',
+  WaitForInput:'Wait for Input', WaitForInputOff:'Wait for Input to Release',
   ABPumpOn:'Afterburner Fuel Pump On', ABPumpOff:'Afterburner Fuel Pump Off', ABIgnOn:'Afterburner Igniter On',
   ABIgnOff:'Afterburner Igniter Off', ABSolOpen:'Afterburner Fuel Valve Open', ABSolClose:'Afterburner Fuel Valve Close',
   ABCheckReady:'Check Afterburner Entry Conditions', ABIgnite:'Ignite Afterburner',
-  ABFlameConfirm:'Confirm Afterburner Flame', ABStabilize:'Stabilize Afterburner',
+  ABFlameConfirm:'Wait for Afterburner Flame', ABStabilize:'Stabilize Afterburner',
   BleedOpen:'Bleed Valve Open', BleedClose:'Bleed Valve Close',
   FuelPumpRamp:'Secondary / Auxiliary Fuel Pump Ramp', FuelPump2Set:'Secondary / Auxiliary Fuel Pump Set',
   FuelPump2On:'Secondary / Auxiliary Fuel Pump On', FuelPump2Off:'Secondary / Auxiliary Fuel Pump Off',
-  GovernorHold:'Verify Power-Turbine Governor'
+  GovernorHold:'Wait for N2 Speed Control'
 };
 function sequenceBlockLabel(id) { return /^custom_/.test(id) ? 'Custom step' : SEQUENCE_BLOCK_LABELS[id] || id || '—'; }
 function friendlyEventText(text) {
@@ -470,7 +470,7 @@ function applyDashboardCardView(card) {
   const graph=card.querySelector('[data-dashboard-setting="chart"]');
   if(graph){
     graph.disabled=view.detail!=='normal';
-    card.dataset.chart=view.detail==='reduced'?'bar':view.chart||'trend';
+    card.dataset.chart=view.detail==='reduced'?'bar':view.chart||'both';
   }
   card.querySelectorAll('[data-dashboard-setting]').forEach(select => {
     select.value = select===graph ? card.dataset.chart : view[select.dataset.dashboardSetting];
@@ -661,6 +661,32 @@ function persistSparklineHistory(force = false) {
   } catch {}
 }
 
+// Recent events are remembered here as they arrive, so the ECU never has to read its log.
+let _events = null;
+function showEvents(text) {
+  setText('last-event', text || '—');
+  if (!text || !_sparkStorageKey) return;
+  const key = _sparkStorageKey + ':events', first = !_events;
+  if (first) { try { _events = JSON.parse(localStorage.getItem(key)) || []; } catch { _events = []; } }
+  if (_events[0]?.text === text) { if (!first) return; }
+  else {
+    // An event already present when the page opened has no known time.
+    _events.unshift({text, at: first ? 0 : Date.now()});
+    _events.length = Math.min(_events.length, 5);
+    try { localStorage.setItem(key, JSON.stringify(_events)); } catch {}
+  }
+  const today = new Date().toDateString();
+  const when = at => !at ? '—' : new Date(at).toDateString() === today
+    ? new Date(at).toLocaleTimeString([], {hour12:false}) : new Date(at).toLocaleDateString([], {day:'numeric',month:'short'});
+  setText('last-event-at', _events[1] ? when(_events[0].at) : '');
+  document.getElementById('event-history').replaceChildren(..._events.slice(1).map(event => {
+    const row = document.createElement('li'), time = document.createElement('time');
+    time.textContent = when(event.at);
+    row.append(event.text, time);
+    return row;
+  }));
+}
+
 function scopeSparklineHistory(profileId) {
   const profile = String(profileId || '').trim();
   if (!profile || _sparkStorageKey) return;
@@ -845,7 +871,7 @@ function renderCalibrationCoverage(container, channel, healthy, formatRaw = null
   note.title=outside?'Continues the end of the calibration curve as a straight line. Check against a known reference.'
     :'Range covered by the saved calibration points.';
 }
-function renderSensorView(card, key, name, value, healthy, kind, sample, reference = 0, canvasId = '', limit = 0, shutdownEnabled = false, channel = null) {
+function renderSensorView(card, key, name, value, healthy, kind, sample, reference = 0, canvasId = '', limit = 0, shutdownEnabled = false, channel = null, low = false) {
   if (!card) return;
   renderCalibrationCoverage(card,channel,healthy);
   const arr = registryInputSparkSeries('view:' + key);
@@ -854,7 +880,9 @@ function renderSensorView(card, key, name, value, healthy, kind, sample, referen
   else if (sample) pushSparkline(arr,Number(value));
   const values = valid ? [...arr,Number(value)] : arr;
   const hasLimit=Number.isFinite(limit)&&limit>0;
-  const range = sensorViewRange(key,values,reference,kind === 'generic',limit);
+  // A minimum needs room above it, so it only joins the automatic scale.
+  if (low && hasLimit) values.push(limit*1.5);
+  const range = sensorViewRange(key,values,reference,kind === 'generic',low?0:limit);
   _sensorViews.set(key,{name,kind,range});
   let wrap = card.querySelector('.sensor-view');
   if (!wrap) {
@@ -881,18 +909,30 @@ function renderSensorView(card, key, name, value, healthy, kind, sample, referen
     ? Math.max(0,Math.min(100,(Number(value)-range.min)/(range.max-range.min)*100))+'%' : '0%';
   const fill=track.querySelector('.gauge-bar'),reading=card.querySelector('.value');
   const ratio=hasLimit&&valid?Number(value)/limit:0;
-  fill.style.background=hasLimit&&valid?shutdownGaugeColor(ratio):'';
+  fill.style.background=!hasLimit||!valid?'':low?limitReadingColor(ratio,true)||'var(--green)':shutdownGaugeColor(ratio);
   if(reading&&['p1','p2','torque'].includes(key))reading.style.color=limitReadingColor(ratio);
   let marker=track.querySelector('.sensor-limit-marker');
   if(!marker){marker=document.createElement('span');marker.className='sensor-limit-marker';marker.setAttribute('aria-hidden','true');track.appendChild(marker);}
   const markerPosition=(limit-range.min)/(range.max-range.min)*100;
   marker.hidden=!hasLimit||markerPosition<0||markerPosition>100;
   marker.style.left=markerPosition+'%';
-  track.title=hasLimit?(shutdownEnabled?'Shutdown limit':'Advisory limit — automatic shutdown off')+': '+Number(sensorDisplayValue(limit,kind).toPrecision(4))+' '+sensorDisplayUnit(kind)+'. Setting: Safety.':'Display range only — no shutdown limit set.';
+  marker.classList.toggle('advisory',!shutdownEnabled);
+  let zone=track.querySelector('.sensor-limit-zone');
+  if(!zone){zone=document.createElement('span');zone.className='sensor-limit-zone';zone.setAttribute('aria-hidden','true');track.insertBefore(zone,marker);}
+  // Stripes cover the side of the limit that shuts the engine down.
+  const edge=Math.max(0,Math.min(100,markerPosition));
+  zone.hidden=!hasLimit||!shutdownEnabled||(low?edge<=0:edge>=100);
+  zone.classList.toggle('low',low);
+  zone.style.left=low?'0':edge+'%';
+  zone.style.right=low?100-edge+'%':'0';
+  track.classList.toggle('has-limit',hasLimit);
+  track.title=hasLimit?(shutdownEnabled?(low?'Minimum shutdown limit':'Shutdown limit'):'Advisory limit — automatic shutdown off')+': '+Number(sensorDisplayValue(limit,kind).toPrecision(4))+' '+sensorDisplayUnit(kind)+'. Setting: Safety.':'Display range only — no shutdown limit set.';
   const outside = valid && (Number(value) < range.min || Number(value) > range.max);
   const format = val => Number(sensorDisplayValue(val,kind).toPrecision(4));
   const scaleButton = wrap.querySelector('button');
-  scaleButton.textContent = `${format(range.min)}–${format(range.max)} ${sensorDisplayUnit(kind)} · ${range.manual?'fixed':range.limited?'limit scale':'auto'}${hasLimit?' · limit '+format(limit)+(shutdownEnabled?'':' (advisory)'):''}${hasLimit&&marker.hidden?' · limit outside view':''}${outside?' · outside view':''}`;
+  // An automatic scale needs no more than three digits; a saved one stays exact.
+  const end = val => range.manual?format(val):Number(sensorDisplayValue(val,kind).toPrecision(3));
+  scaleButton.textContent = `${end(range.min)}–${end(range.max)} ${sensorDisplayUnit(kind)} · ${range.manual?'fixed':range.limited?'limit scale':'auto'}${hasLimit?(low?' · minimum ':' · limit ')+format(limit)+(shutdownEnabled?'':' (advisory)'):''}${hasLimit&&marker.hidden?' · limit outside view':''}${outside?' · outside view':''}`;
   scaleButton.title = hasLimit?'Saved limit controls warning colours and the marker. Select to change the display range; Use auto range restores the saved-limit scale.':'Display scale only—not a safe operating range. Select to set a fixed range or restore automatic scaling.';
   scaleButton.setAttribute('aria-label',`Set ${name} display range`);
   scaleButton.dataset.sensorRangeKey = key;
@@ -902,6 +942,17 @@ function renderSensorView(card, key, name, value, healthy, kind, sample, referen
   canvas.setAttribute('aria-label',`${name}: up to 30 recent valid samples, sampled once per second`);
   canvas.title = 'Recent trend, about 30 seconds while connected. Sensor faults clear the trace.';
   drawSparkline(canvas.id,arr,'var(--accent)',range);
+}
+// Pressure minimums apply only in the engine modes chosen on Safety. RUNNING
+// still shows the value as advisory when it is not monitored there.
+function lowLimitState(key,d) {
+  const [field,byState]={oil:['oil_running_min',true],'fuel-press':['fuel_press_min',true],batt:['batt_volt_min']}[key]||[];
+  const limit=Number(d[field]||0);
+  if(!(limit>0))return null;
+  const enabled=d[field+'_active']===true;
+  if(!byState)return {limit,active:enabled};
+  const active=enabled&&!!(Number(d[field+'_modes']??4)&({STARTUP:2,RUNNING:4}[d.mode]||0));
+  return active||d.mode==='RUNNING'?{limit,active}:null;
 }
 function renderAdditionalSensorViews(d,sample) {
   if (!isDashboardPage()) return;
@@ -923,6 +974,7 @@ function renderAdditionalSensorViews(d,sample) {
     const card = document.getElementById(id);
     if (!card || !d[fitted]) return;
     const trip={p1:['p1_trip_bar',1],p2:['p2_trip_bar',2],torque:['torque_trip_nm',4]}[key];
+    const minimum=lowLimitState(key,d);
     const purpose={oil:'oil_pressure','oil-temp':'oil_temperature',p1:'p1_pressure',p2:'p2_pressure',
       'fuel-press':'fuel_pressure',batt:'battery_voltage',torque:'torque',thrust:'thrust',
       'fuel-flow':'fuel_flow','glow-current':'glow_current','igniter-current':'igniter_current',
@@ -930,7 +982,8 @@ function renderAdditionalSensorViews(d,sample) {
     const channel=sensorCalibrationChannel(d.registry_inputs,purpose);
     const reading = kind === 'current' && !(d[health] === true && Number.isFinite(d[field])) ? null : d[field];
     renderSensorView(card,key,name,reading,d[health],kind,sample,reference?Number(d[reference]):0,canvas,
-      trip?Number(d[trip[0]]||0):0,trip?!!(Number(d.trip_enabled||0)&trip[1]):false,channel);
+      minimum?minimum.limit:trip?Number(d[trip[0]]||0):0,
+      minimum?minimum.active:trip?!!(Number(d.trip_enabled||0)&trip[1]):false,channel,!!minimum);
     if (d[health] === false && kind !== 'current') {
       const value = card.querySelector('.value');
       if (value) { value.textContent = kind === 'torque' || kind === 'thrust' ? 'N/A' : '—'; value.style.color = ''; }
@@ -1159,6 +1212,7 @@ async function pollStatusHeartbeat() {
     if (!r.ok) throw new Error('ECU status unavailable');
     const status = await r.json();
     setConnectionState(true, 'Connected');
+    window.OTShowMode?.(status.mode);
     if (isConfigPage()) applyData(status);
     window.OTUpdateLogLock?.(status, r.headers.get('X-OpenTurbine-ECU'));
   } catch (_) {
@@ -1223,7 +1277,7 @@ function decodeCompactTelemetry(frame, previous) {
     ri_on:frame.io, ri_ok:frame.ih, ro_on:frame.oo, di_on:frame.di,
     torque_phase_rpm:frame.pr,
     uptime_s:frame.u, boot_count:frame.bc, reset_reason:frame.rr,
-    pcb_reset_required:frame.pbr === true,
+    pcb_reset_required:frame.pbr === true, live_tuning:frame.lt === true,
     session_dropped_rows:frame.lg, session_queued_rows:frame.lq,
     session_logger_error:frame.lc,
     ab_mode:['Off','Arming','Igniting','Running','ShuttingDown','Fault'][Number(frame.am)] || 'Off'
@@ -1502,7 +1556,7 @@ function applyData(d) {
   if (temperatureGroup) temperatureGroup.style.display =
     (d.has_tot || d.has_tit || d.has_n1 || d.has_n2) ? '' : 'none';
   setText('uptime',      d.uptime_s !== undefined ? formatUptime(d.uptime_s)  : '—');
-  setText('last-event',  friendlyEventText(d.last_event) || '—');
+  showEvents(friendlyEventText(d.last_event));
 
   // Fuel-output sub-labels: calibrated minimum pump output + automatic idle target.
   // Non-standby commands below min-spin are displayed as zero after firmware
@@ -1532,12 +1586,12 @@ function applyData(d) {
   const throttleCard = document.getElementById('throttle-output-card');
   if (throttleCard) {
     throttleCard.title = `Final command owner: ${d.throttle_command_owner || 'Unavailable'}. Actual fuel output remains subject to protection and calibrated hardware limits.`;
-    setText('throttle-command-details', `Owner: ${d.throttle_command_owner || 'Unavailable'}. Safety limits and the calibrated hardware range remain authoritative.`);
+    setText('throttle-command-details', `Owner: ${d.throttle_command_owner || 'Unavailable'}. Safety limits and the calibrated output range still apply.`);
   }
   const oilOwnerCard = document.getElementById('oil-output-card');
   if (oilOwnerCard) {
-    oilOwnerCard.title = `Final command owner: ${d.oil_command_owner || 'Unavailable'}. Bearing oil pressure and configured fault protection remain authoritative.`;
-    setText('oil-command-details', `Owner: ${d.oil_command_owner || 'Unavailable'}. Oil-pressure protection and the configured output range remain authoritative.`);
+    oilOwnerCard.title = `Final command owner: ${d.oil_command_owner || 'Unavailable'}. Bearing oil pressure and configured fault protection still apply.`;
+    setText('oil-command-details', `Owner: ${d.oil_command_owner || 'Unavailable'}. Oil-pressure protection and the configured output range still apply.`);
   }
   const pitchStatus = document.getElementById('adv-pitch');
   if (pitchStatus)
@@ -1671,6 +1725,7 @@ function applyData(d) {
     (d.has_flame || d.has_fuel_press || d.has_fuel_flow) ? '' : 'none';
 
   // Mode badge
+  window.OTShowMode?.(d.mode);
   const badge = document.getElementById('mode-badge');
   if (badge) {
     badge.textContent = d.limp_override_sensor || d.auto_limp ? ((d.mode || '—') + ' · REDUCED POWER') : (d.mode || '—');
@@ -1799,8 +1854,10 @@ function applyData(d) {
     // would leave the reason invisible even while START is disabled.
     sbr.style.display = show ? 'block' : 'none';
     if (show) {
-      sbr.textContent = startBlock ? (acknowledgeToStart ? '⚠ Acknowledge fault before starting: ' : '⚠ START unavailable: ') + startBlock : '⚠ ' + setupWarnings.map(i=>i.msg).join('; ');
-      const next = d.mode === 'FAULT' ? faultSettingsDestination(d, inputFaultContext(d)) :
+      // The fault card above already gives the cause and the links.
+      const explained = d.mode === 'FAULT' && !!d.fault_description;
+      sbr.textContent = explained ? (acknowledgeToStart ? 'Clear the fault before starting.' : 'START is locked until the fault can be cleared.') : startBlock ? (acknowledgeToStart ? '⚠ Acknowledge fault before starting: ' : '⚠ START unavailable: ') + startBlock : '⚠ ' + setupWarnings.map(i=>i.msg).join('; ');
+      const next = explained ? null : d.mode === 'FAULT' ? faultSettingsDestination(d, inputFaultContext(d)) :
         d.config_storage_fault || d.profile_match === false ? {url:'/system.html#system-backup-restore', label:'Open Backup & restore'} :
         d.extra_cooldown_active ? null :
         sequenceBlocksStart || setupWarnings.length ? {url:'/sequence.html#seq-validation-banner', label:'Review Sequence'} :
@@ -1865,11 +1922,17 @@ function applyData(d) {
       const context = inputFaultContext(d);
       setText('fault-title', limitedAllowed ? 'Reduced-power start available' :
         d.fault_latched ? (d.mode === 'SHUTDOWN' ? 'Fault shutdown' : 'Fault latched') :
-        d.fault_description?.startsWith('STARTUP_ABORT:') ? (d.mode === 'SHUTDOWN' ? 'Startup aborted — shutting down' : 'Startup aborted') : '⚠ Startup locked — exact reason');
+        d.fault_description?.startsWith('STARTUP_ABORT:') ? (d.mode === 'SHUTDOWN' ? 'Startup aborted — shutting down' : 'Startup aborted') : d.mode === 'FAULT' ? 'Fault' : 'Cannot start');
       faultCard.classList.toggle('reduced-start-available', limitedAllowed);
       const hardwareLink = document.getElementById('fault-hardware-link');
       if (hardwareLink) hardwareLink.hidden = !context;
-      for (const id of ['fault-calibration-link','fault-tools-link']) { const link=document.getElementById(id);if(link)link.hidden=!!context; }
+      const checks=context?{}:faultChecks(d);
+      for (const [id,check] of [['fault-calibration-link',checks.sensor],['fault-tools-link',checks.tool]]) {
+        const link=document.getElementById(id);
+        if(!link)continue;
+        link.hidden=!check;
+        if(check){link.href=check.url;link.textContent=check.label;}
+      }
       const limitsLink=document.getElementById('fault-limits-link');
       if(limitsLink){
         const destination=faultSettingsDestination(d,context);
@@ -1931,8 +1994,6 @@ function applyData(d) {
       label.textContent = 'N/A';
       label.title = 'Sensor reading unavailable';
     }
-    const warning = document.getElementById(key + '-approach-warn');
-    if (warning) warning.style.display = 'none';
   }
   function showUnavailableGauge(key) {
     setShutdownGaugeBar(key + '-gauge-bar', NaN, 0);
@@ -1982,8 +2043,9 @@ function applyData(d) {
     showUnavailableReading('oil');
   } else if (d.oil !== undefined) {
     const oilMin = Number(d.oil_running_min || 0);
-    const oilAdvisory = oilMin > 0 && (d.mode === 'RUNNING' || d.mode === 'SHUTDOWN');
-    const oilLimitActive = d.oil_running_min_active === true && oilAdvisory;
+    const oilState = lowLimitState('oil', d);
+    const oilAdvisory = !!oilState;
+    const oilLimitActive = oilState?.active === true;
     setLowLimitStatus('oil', d.oil, oilMin, oilAdvisory, oilLimitActive);
     const absLbl = document.getElementById('oil-abs-label');
     if (absLbl?.title === 'Sensor reading unavailable') absLbl.removeAttribute('title');
@@ -2021,10 +2083,10 @@ function applyData(d) {
       pushSparkline(_sparkTit, Number(d.tit));
       drawSparkline('tit-sparkline', _sparkTit, 'var(--accent)');
     } else if (d.tit_healthy === false) drawSparkline('tit-sparkline', [], 'var(--accent)');
-    if (d.has_oil_temp && d.oil_temp !== undefined) {
+    if (d.has_oil_temp && d.oil_temp !== undefined && d.oil_temp_healthy !== false) {
       pushSparkline(_sparkOilTemp, Number(d.oil_temp));
       drawSparkline('oil-temp-sparkline', _sparkOilTemp, 'var(--accent)');
-    }
+    } else if (d.oil_temp_healthy === false) drawSparkline('oil-temp-sparkline', [], 'var(--accent)');
     if (d.has_batt_voltage && d.batt_voltage !== undefined) {
       pushSparkline(_sparkBattVolt, Number(d.batt_voltage));
       drawSparkline('batt-sparkline', _sparkBattVolt, 'var(--accent)');
@@ -2055,10 +2117,11 @@ function applyData(d) {
   if (oilTempCard) {
     oilTempCard.style.display = d.has_oil_temp ? '' : 'none';
     if (d.has_oil_temp) {
-      setText('oil-temp', d.oil_temp !== undefined ? toDispTemp(Number(d.oil_temp)).toFixed(0) : '—');
+      setText('oil-temp', d.oil_temp !== undefined && d.oil_temp_healthy !== false ? toDispTemp(Number(d.oil_temp)).toFixed(0) : '—');
       setText('max-oil-temp', d.max_oil_temp !== undefined ? toDispTemp(Number(d.max_oil_temp)).toFixed(0) : '—');
       setDot('oil-temp-health', d.oil_temp_healthy, lbl('oil_temp'));
-      if (d.oil_temp !== undefined) {
+      if (d.oil_temp_healthy === false) showUnavailableGauge('oil-temp');
+      else if (d.oil_temp !== undefined) {
         const oilTempLimit = Number(d.oil_temp_limit || 0);
         const oilTempLimitActive = d.oil_temp_limit_active === true;
         setShutdownGaugeBar('oil-temp-gauge-bar', d.oil_temp, oilTempLimit,
@@ -2106,8 +2169,9 @@ function applyData(d) {
       setDot('fuel-press-health', d.fuel_press_healthy, lbl('fuel_press'));
       if (d.fuel_press !== undefined) {
         const fuelPressMin = Number(d.fuel_press_min || 0);
-        const fuelAdvisory = fuelPressMin > 0 && d.mode === 'RUNNING';
-        const fuelLimitActive = d.fuel_press_min_active === true && fuelAdvisory;
+        const fuelState = lowLimitState('fuel-press', d);
+        const fuelAdvisory = !!fuelState;
+        const fuelLimitActive = fuelState?.active === true;
         setLowLimitStatus('fuel-press', d.fuel_press, fuelPressMin, fuelAdvisory, fuelLimitActive);
         const absLbl = document.getElementById('fuel-press-abs-label');
         if (absLbl) absLbl.textContent = fuelAdvisory
@@ -2701,7 +2765,7 @@ function _showRunSummary(d, durationMs) {
   const durStr = mins > 0 ? mins + 'm ' + secs + 's' : secs + 's';
 
   const stats = [
-    { label: 'Duration', value: Number.isFinite(seconds) ? durStr : 'N/A' },
+    Number.isFinite(seconds) ? { label: 'Running time', value: durStr } : null,
     (d.has_n1 && d.max_n1 !== undefined) ? { label: 'Peak ' + lbl('n1'),  value: fmtInt(d.max_n1) + ' RPM' } : null,
     (d.has_n2 && d.max_n2 !== undefined) ? { label: 'Peak ' + lbl('n2'),  value: fmtInt(d.max_n2) + ' RPM' } : null,
     (d.has_tot && d.max_tot !== undefined) ? { label: 'Peak ' + lbl('tot'), value: toDispTemp(Number(d.max_tot)).toFixed(0) + ' ' + dispTempUnit() } : null,
@@ -2718,7 +2782,7 @@ function _showRunSummary(d, durationMs) {
     if (isFault && faultText.length > 0) {
       const line = faultText.split('\n')[0];
       const faultEl = document.createElement('div');
-      faultEl.style.cssText = 'width:100%;color:var(--red);font-size:.78rem;margin-top:.3rem';
+      faultEl.style.cssText = 'width:100%;color:var(--red);font-size:.8rem;margin-top:.3rem';
       faultEl.textContent = (isAbort ? 'Abort: ' : 'Fault: ') + line;
       statsEl.appendChild(faultEl);
     }
@@ -2730,6 +2794,8 @@ function _showRunSummary(d, durationMs) {
   if (tlSection && tlStrip) {
     if (_seqTimeline.length > 0) {
       tlStrip.innerHTML = _seqTimeline.map(_timelinePill).join('');
+      tlSection.open = false;
+      tlSection.firstElementChild.textContent = `Startup steps (${_seqTimeline.length})`;
       tlSection.style.display = '';
     } else {
       tlSection.style.display = 'none';
@@ -2738,7 +2804,7 @@ function _showRunSummary(d, durationMs) {
 
   card.style.cursor = 'pointer';
   card.onclick = e => {
-    if (!e.target.closest('button,a')) titleEl.click();
+    if (!e.target.closest('button,a,details')) titleEl.click();
   };
   card.style.display = '';
 }
@@ -2836,6 +2902,7 @@ function setShutdownGaugeBar(id, value, limit, safetyActive = false) {
   const hasScale = Number.isFinite(threshold) && threshold > 0 && Number.isFinite(reading);
   wrap.style.visibility = hasScale ? 'visible' : 'hidden';
   wrap.classList.toggle('shutdown-limit-high', hasScale && safetyActive);
+  wrap.classList.toggle('has-limit', hasScale);
   if (!hasScale) {
     bar.style.width = '0%';
     bar.style.background = '';
@@ -2873,6 +2940,11 @@ function formatUptime(s) {
 }
 
 // ── REST helpers ──────────────────────────────────────────────
+// STOP and OFF are safe to repeat, START is not.
+function fetchCommand(url, options, repeatable) {
+  // STOP must also work when theme.js did not load.
+  return (repeatable && window.OTRepeatCommand || fetch)(url, options);
+}
 function sendCmd(url, expectedEcu = '', failures = 0) {
   const stopLabel = url === '/api/stop' ? 'STOP' : url === '/api/ab-stop' ? 'Afterburner STOP' : '';
   const stopUnconfirmed = `${stopLabel} unconfirmed. Check the ECU state or use physical STOP.`;
@@ -2880,7 +2952,8 @@ function sendCmd(url, expectedEcu = '', failures = 0) {
   const startUnconfirmed = 'START unconfirmed. Check the live ECU state before trying again.';
   let target = startCommand && expectedEcu ? url + '?ecu_id=' + encodeURIComponent(expectedEcu) : url;
   if (url === '/api/start-limited') target += (expectedEcu ? '&' : '?') + 'feedback=' + failures;
-  return fetch(target, {method:'POST', ...((stopLabel || startCommand) ? {signal:AbortSignal.timeout(2500)} : {})})
+  const options = {method:'POST', ...((stopLabel || startCommand) ? {signal:AbortSignal.timeout(2500)} : {})};
+  return fetchCommand(target, options, stopLabel)
     .then(async r => {
       let d = {};
       try { d = await r.json(); } catch {}
@@ -2898,62 +2971,6 @@ function sendCmd(url, expectedEcu = '', failures = 0) {
       alert(stopLabel ? stopUnconfirmed : startCommand ? startUnconfirmed : 'Network error: ' + e.message);
       return { ok:false, error:e.message };
     });
-}
-
-async function clearFault() {
-  if (!await OTDialog.confirm(
-      'Clear the latched ECU fault?\n\nOnly continue after the cause has been inspected. The ECU will re-check fitted hardware, sensors, interlocks, and start conditions before it can run again.',
-      {title:'Clear ECU fault', confirmLabel:'Clear fault'})) return;
-  const result = await fetch('/api/command', {
-    method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({cmd:'CLEAR_FAULT'}), signal:AbortSignal.timeout(2500)
-  }).then(async response => {
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok || body?.ok !== true) throw new Error(body?.error || body?.reason ||
-      (response.ok ? 'The response did not confirm the command. Check the live fault state.' : `HTTP ${response.status}`));
-    return body;
-  }).catch(error => {
-    alert(error instanceof TypeError || ['AbortError','TimeoutError'].includes(error.name)
-      ? 'Fault clear unconfirmed. Check the live fault state before trying again.'
-      : 'Fault clear: ' + error.message);
-    return null;
-  });
-  if (result) requestTelemetryNow();
-  return !!result;
-}
-
-function sendAbCmd(cmd) {
-  if (cmd === 'AB_STOP') return sendCmd('/api/ab-stop');
-  fetch('/api/command', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cmd })
-  })
-    .then(async r => {
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || d.ok === false) throw new Error(d.error || d.reason || ('HTTP ' + r.status));
-    })
-    .catch(e => alert('Afterburner command failed: ' + e.message));
-}
-
-// Clear all session peak values (max N1/N2/TOT/TIT/pressures/battery) — the
-// firmware command existed but had no web control, so a bench spike could
-// only be cleared by reboot or cluster command.
-async function resetPeaks() {
-  if (!await OTDialog.confirm('Reset all session peak values (max RPM, temperatures, pressures)?', {
-    title:'Reset session peaks', confirmLabel:'Reset peaks'
-  })) return;
-  fetch('/api/command', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cmd: 'RESET_PEAKS' })
-  })
-    .then(async r => {
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || d.ok === false) throw new Error(d.error || d.reason || ('HTTP ' + r.status));
-      requestTelemetryNow();
-    })
-    .catch(e => alert('Peak reset failed: ' + e.message));
 }
 
 // ── Boot: prime the dashboard, then continue bounded REST telemetry polling ─
@@ -3021,6 +3038,7 @@ function setDashboardSnapshotLoading(loading) {
     if (stop) stop.disabled = false;
   }
 }
+let _uncalibratedInputs = [];
 async function loadDashboardSnapshot(attempt = 0) {
   if (!isDashboardPage() || document.hidden) return false;
   if (_dashboardSnapshotRequest) return _dashboardSnapshotRequest;
@@ -3039,7 +3057,7 @@ async function loadDashboardSnapshot(attempt = 0) {
   _dashboardSnapshotRequest = (async () => {
   try {
     const response = await fetch('/api/data', {
-      cache:'no-store', headers:{'X-OpenTurbine-Dashboard':'1'}, signal:AbortSignal.timeout(10000)
+      cache:'no-store', signal:AbortSignal.timeout(10000)
     });
     if (!response.ok) {
       const retrySeconds = Number(response.headers.get('Retry-After')) || 0;
@@ -3053,6 +3071,9 @@ async function loadDashboardSnapshot(attempt = 0) {
       retry(); return false;
     }
     _dashboardSnapshotEcu = response.headers.get('X-OpenTurbine-ECU') || '';
+    // Without a calibrated range the ECU takes a reading at the very end as a lost signal.
+    _uncalibratedInputs = data.registry_inputs.filter(row => row.role === 'operator' && ['throttle','idle'].includes(row.purpose) &&
+      [1,9].includes(row.driver) && row.min <= 0 && row.max >= 4095).map(row => row.name || row.id);
     applyData(data);
     return true;
   } catch (_) {
@@ -3093,7 +3114,7 @@ function setTelemetryStale(stale, ageMs = 0) {
   if (!banner) {
     banner = document.createElement('div');
     banner.id = 'telemetry-stale-banner';
-    banner.style.cssText = 'display:none;position:sticky;top:48px;z-index:95;padding:.65rem 1rem;text-align:center;background:#7f1d1d;color:#fff;border-bottom:2px solid #ef4444;font-weight:800;letter-spacing:.04em';
+    banner.style.cssText = 'display:none;position:sticky;top:var(--nav,48px);z-index:95;padding:.65rem 1rem;text-align:center;background:#7f1d1d;color:#fff;border-bottom:2px solid #ef4444;font-weight:800';
     const nav = document.querySelector('nav');
     if (nav) nav.insertAdjacentElement('afterend', banner);
     else document.body.prepend(banner);
@@ -3533,28 +3554,23 @@ function inputFaultContext(data) {
   const channel=data?.di_channels?.[Number(legacy[1])-1];
   return {name:channel?.label||('Digital input '+legacy[1]),oil:['oil_zero_switch','low_oil_switch'].includes(channel?.role),pin:channel?.pin};
 }
-function faultSettingsDestination(data,context) {
-  if(context?.oil)return {url:'/safety.html#protection-low_oil',label:'Review oil-switch protection'};
-  if(context)return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
-  const raw=String(data?.fault_description || ''),code=raw.split(':',1)[0];
-  const index=Number.isInteger(data?.oil_fault_loop)&&data.oil_fault_loop>=0&&data.oil_fault_loop<6?data.oil_fault_loop:null;
-  if(code==='OIL_PRESSURE_LOW'||code==='OIL_FEEDBACK_LOST')return {
-    url:index!==null?(code==='OIL_FEEDBACK_LOST'?'/controllers.html#oil-loop-controller-':'/safety.html#oil-loop-protection-')+index:code==='OIL_FEEDBACK_LOST'?'/controllers.html#oil-pressure-control':'/safety.html#oil-pressure-protection',
-    label:code==='OIL_FEEDBACK_LOST'?'Review oil feedback settings':'Review oil protection'};
-  if(code==='STARTUP_ABORT'||code==='STARTUP_WAIT_FAULT')return {url:'/sequence.html#step-startup-'+encodeURIComponent(raw.slice(raw.indexOf(':')+1).split('\n',1)[0].trim()),label:'Review affected startup step'};
-  const fields={OVERSPEED:'rpm_limit',N2_OVERSPEED:'n2_rpm_limit',P1_HIGH:'sf_p1t',P2_HIGH:'sf_p2t',TORQUE_HIGH:'sf_tqt',
-    OVERTEMP:selectedEgtKey(data)==='tit'?'sf_tit':'tot_limit',TIT_OVERTEMP:'sf_tit',OIL_TEMP_HIGH:'sf_ot',FUEL_PRESS_LOW:'sf_fp',BATT_LOW:'sf_bv',
-    UNDERSPEED:'min_rpm',FLAMEOUT:'sf_fo',RELIGHT_FAILED:'rl_en',HOT_START:'sf_hs',SURGE:'sf_sg',
-    STARTUP_OVERTEMP:'sf_st',STARTUP_TEMP_DWELL:'sf_sd',OIL_FLOW_LOW:'oil_ufd'};
-  if(fields[code])return {url:(code==='RELIGHT_FAILED'?'/controllers.html#cf-':'/safety.html#cf-')+fields[code],label:'Review '+(code.startsWith('STARTUP_')?'startup protection':'fault setting')};
-  if(code==='LOW_OIL'||code==='OIL_ZERO')return {url:'/safety.html#protection-low_oil',label:'Review general oil protection'};
-  if(code==='PCB_OUTPUT_STAGE_FAULT'||code==='PCB output stage')return {url:'/hardware.html#hardware-buses-editor',label:'Check PCB devices'};
-  if(code==='OUTPUT_OVERCURRENT'||code==='I2C_OUTPUT_LOST'||raw.startsWith('I2C output '))return {url:'/hardware.html#hardware-outputs-panel',label:'Check output hardware'};
-  if(code==='STARTUP_TEMP_SENSOR'||code==='MULTIPLE_SENSOR_FAILURE'||code==='STOP_INPUT_LOST'||raw.startsWith('STOP input device ')||data?.limited_start_allowed)
-    return {url:'/hardware.html#hardware-inputs-panel',label:'Check input hardware'};
-  if(code==='STARTUP_SEQUENCE_FAULT'||raw.startsWith('Startup sequence fault at '))return {url:'/sequence.html',label:'Review startup sequence'};
-  if(data?.config_storage_fault||data?.profile_match===false)return {url:'/system.html#system-backup-restore',label:'Open Backup & restore'};
-  return {url:'/log.html?view=events',label:'Open event log'};
+// The sensor behind a fault and the test that proves the repair. Only parts
+// fitted to this engine are offered.
+function faultChecks(data) {
+  const raw=String(data?.fault_description||''),[code,detail='']=raw.split('\n',1)[0].split(': '),egt=selectedEgtKey(data)==='tit'?'tit':'tot';
+  const step={OilPrime:'LOW_OIL',OilPump:'LOW_OIL',FlameConfirm:'FLAMEOUT',Spool:'SPOOL',StarterSpin:'SPOOL',TempConfirm:'LIGHTOFF'}[detail.trim()];
+  const [sensor,tool]={OVERSPEED:['n1'],UNDERSPEED:['n1'],SURGE:['n1'],SPOOL:['n1','starter'],N2_OVERSPEED:['n2'],P1_HIGH:['p1'],P2_HIGH:['p2'],TORQUE_HIGH:['torque'],
+    OVERTEMP:[egt],HOT_START:[egt],STARTUP_OVERTEMP:[egt],STARTUP_TEMP_DWELL:[egt],STARTUP_TEMP_SENSOR:[egt],LIGHTOFF:[egt,'igniter'],TIT_OVERTEMP:['tit'],
+    OIL_TEMP_HIGH:['oil_temp'],FUEL_PRESS_LOW:['fuel_press','fuel_sol'],BATT_LOW:['batt_voltage'],OIL_FLOW_LOW:['','oil_pump'],FLAMEOUT:['flame','igniter'],RELIGHT_FAILED:['flame','igniter'],
+    LOW_OIL:['oil_press','oil_pump'],OIL_ZERO:['oil_press','oil_pump'],OIL_PRESSURE_LOW:['oil_press','oil_pump'],OIL_FEEDBACK_LOST:['oil_press']}[step||code]||[];
+  const sensors={n1:['N1 sensor','input-n1_speed'],n2:['N2 sensor','input-n2_speed'],tot:['TOT sensor','input-tot'],tit:['TIT sensor','input-tit'],p1:['P1 sensor','p1-cal-row'],p2:['P2 sensor','p2-cal-row'],
+    torque:['torque sensor','torque-cal-row'],oil_temp:['oil temperature sensor','oiltemp-cal-row'],fuel_press:['fuel pressure sensor','fuelpress-cal-row'],batt_voltage:['voltage reading','battvolt-cal-row'],
+    flame:['flame sensor','flame-cal-row'],oil_press:['oil pressure sensor','oil-press-cal-row']};
+  const tools={starter:['starter','START_TEST'],igniter:['igniter','IGN_TEST'],oil_pump:['oil pump','OIL_PRIME'],fuel_sol:['fuel supply','FUEL_PRIME']};
+  const fitted=key=>key&&data?.['has_'+key]!==false;
+  const s=fitted(sensor)&&sensors[sensor],t=fitted(tool)&&tools[tool];
+  return {sensor:s&&{label:'Check '+s[0],url:(s[1].startsWith('input-')?'/hardware.html#':'/calibration.html#')+s[1]},
+    tool:t&&{label:'Test '+t[0],url:'/tools.html#card-'+t[1]}};
 }
 function faultDescriptionText(data) {
   const input=inputFaultContext(data);
@@ -3573,7 +3589,7 @@ function faultDescriptionText(data) {
     return `Startup aborted at sequence step: ${sequenceBlockLabel(block)}.\nWhat to do: ${help[block]||'Check the Event Log, sensors and actuators before retrying.'}`;
   }
 
-  const messages={"PCB_OUTPUT_STAGE_FAULT":"PCB output stage stopped: inspect the reported driver/output fault and its wiring or load, then acknowledge the fault. Firmware clears and verifies recoverable driver faults with outputs off. Hard failures that stop the heartbeat, or hardware rail/heartbeat latch trips, require physical RESET (EN) or power-cycle.","STARTUP_OVERTEMP":"Startup overtemperature: the immediate starting temperature limit was reached. Inspect the fuel schedule, airflow and temperature settings before another start.","STARTUP_TEMP_DWELL":"Startup temperature stayed above its sustained limit for the allowed time. Check acceleration, airflow and fuel delivery before another start.","STARTUP_TEMP_SENSOR":"Startup temperature protection lost its selected sensor. Check wiring and sensor health before another start.","OVERSPEED":"Engine over-speed: RPM exceeded the safety limit.\nWhat to do: Wait for the engine to cool down fully. Check your RPM limit setting in Controllers and verify throttle calibration before the next start.","N2_OVERSPEED":"N2 over-speed: power-turbine RPM exceeded its hard shutdown limit.\nWhat to do: Do not restart until the driven load, shaft, coupling, N2 pickup, governor or propeller control, and configured N2 limit have been inspected.","P1_HIGH":"P1 pressure remained above its hard shutdown limit.\nWhat to do: Inspect the pressure pickup and calibration, compressor system, fuel schedule, and configured P1 trip before restarting.","P2_HIGH":"P2 pressure remained above its hard shutdown limit.\nWhat to do: Inspect the pressure pickup and calibration, downstream restriction, fuel schedule, and configured P2 trip before restarting.","TORQUE_HIGH":"Shaft torque remained above its hard shutdown limit.\nWhat to do: Inspect the driven load, coupling and torque calibration, then verify the configured torque trip before restarting.","OVERTEMP":"Over-temperature: selected engine temperature source (TOT/TIT) exceeded the limit.\nWhat to do: Allow the engine to cool. Check your fuel flow, throttle calibration, and configured EGT limit. Inspect the turbine for damage if this was severe.","LOW_OIL":"Low oil pressure during operation.\nWhat to do: Do not restart until you have checked the oil level, oil pump, oil lines, and fittings for leaks. Verify oil pressure sensor calibration.","OIL_ZERO":"Oil pressure read near zero - possible pump failure or broken fitting.\nWhat to do: Inspect oil pump, lines, and fittings before any restart. Do not run the engine until oil supply is confirmed.","OIL_FLOW_LOW":"A monitored oil pump did not produce the configured minimum flow for the confirmation time.\nWhat to do: Check oil level, pump operation, filters, lines and flow-meter calibration before restarting.","FLAMEOUT":"Combustion-loss shutdown: the independent monitor confirmed loss for its configured time.\nWhat to do: Check fuel supply, fuel valve, and the selected flameout sensor/source. Inspect the cause before another start.","RELIGHT_FAILED":"Automatic relight failed: combustion did not recover within the configured relight window, or N1 fell below the safe firing speed.\nWhat to do: Check fuel delivery, the selected relight trigger and confirmation sensors, and the selected ignition device before restarting.","UNDERSPEED":"Under-speed: RPM dropped below the minimum running threshold.\nWhat to do: Check fuel supply and throttle settings. Verify the RPM sensor is reading correctly.","HOT_START":"Hot start aborted: exhaust temperature was still too high to start safely.\nWhat to do: Wait for the engine to cool further before attempting another start. Increase the cool-down time if this keeps happening.","TIT_OVERTEMP":"Turbine inlet temperature (TIT) exceeded the safety limit.\nWhat to do: Allow full cool-down. Check combustion system, fuel flow, and verify TIT limit is correct for your engine. Inspect turbine wheel for damage.","OIL_TEMP_HIGH":"Engine oil temperature too high.\nWhat to do: Allow the engine to cool down. Check oil cooler (if fitted), oil level, and flow rate. Reduce run duration until the cause is found.","FUEL_PRESS_LOW":"Fuel pressure dropped below the minimum threshold during operation.\nWhat to do: Check fuel tank level, fuel filter, pump, and lines. Inspect for leaks or blockages before attempting another run.","BATT_LOW":"Battery / bus voltage too low - risk of control system brownout.\nWhat to do: Charge or replace the battery. Check power wiring for resistance. Do not run the engine until the voltage is stable above the limit.","SURGE":"Compressor surge detected: N1 RPM is oscillating abnormally.\nWhat to do: The engine has been shut down to prevent compressor damage. Check throttle slew rate settings, compressor inlet for blockage, and reduce throttle advance rate to prevent recurrence.","OUTPUT_OVERCURRENT":"%s current remained above its configured shutdown limit.\nWhat to do: Check that output's load, driver, wiring and current-sensor calibration before restarting.","OIL_PRESSURE_LOW":"%s pressure remained below this oil loop's configured minimum.\nWhat to do: Check oil level, pump, lines, relief/accumulator arrangement and pressure-sensor calibration before clearing the fault.","OIL_FEEDBACK_LOST":"%s pressure feedback was lost for longer than this oil loop permits.\nWhat to do: Check the selected pressure sensor, wiring and calibration before clearing the fault."};
+  const messages={"PCB_OUTPUT_STAGE_FAULT":"PCB output stage stopped: inspect the reported driver/output fault and its wiring or load, then acknowledge the fault. Firmware clears and verifies recoverable driver faults with outputs off. Hard failures that stop the heartbeat, or hardware rail/heartbeat latch trips, require physical RESET (EN) or power-cycle.","STARTUP_OVERTEMP":"Startup overtemperature: the immediate starting temperature limit was reached. Inspect the fuel schedule, airflow and temperature settings before another start.","STARTUP_TEMP_DWELL":"Startup temperature stayed above its sustained limit for the allowed time. Check acceleration, airflow and fuel delivery before another start.","STARTUP_TEMP_SENSOR":"Startup temperature protection lost its selected sensor. Check wiring and sensor health before another start.","OVERSPEED":"Engine over-speed: RPM exceeded the safety limit.\nWhat to do: Wait for the engine to cool down fully. Check the N1 limit in Safety and verify throttle calibration before the next start.","N2_OVERSPEED":"N2 over-speed: power-turbine RPM exceeded its hard shutdown limit.\nWhat to do: Do not restart until the driven load, shaft, coupling, N2 pickup, governor or propeller control, and configured N2 limit have been inspected.","P1_HIGH":"P1 pressure remained above its hard shutdown limit.\nWhat to do: Inspect the pressure pickup and calibration, compressor system, fuel schedule, and configured P1 trip before restarting.","P2_HIGH":"P2 pressure remained above its hard shutdown limit.\nWhat to do: Inspect the pressure pickup and calibration, downstream restriction, fuel schedule, and configured P2 trip before restarting.","TORQUE_HIGH":"Shaft torque remained above its hard shutdown limit.\nWhat to do: Inspect the driven load, coupling and torque calibration, then verify the configured torque trip before restarting.","OVERTEMP":"Over-temperature: selected engine temperature source (TOT/TIT) exceeded the limit.\nWhat to do: Allow the engine to cool. Check your fuel flow, throttle calibration, and configured EGT limit. Inspect the turbine for damage if this was severe.","LOW_OIL":"Low oil pressure during operation.\nWhat to do: Do not restart until you have checked the oil level, oil pump, oil lines, and fittings for leaks. Verify oil pressure sensor calibration.","OIL_ZERO":"Oil pressure read near zero - possible pump failure or broken fitting.\nWhat to do: Inspect oil pump, lines, and fittings before any restart. Do not run the engine until oil supply is confirmed.","OIL_FLOW_LOW":"A monitored oil pump did not produce the configured minimum flow for the confirmation time.\nWhat to do: Check oil level, pump operation, filters, lines and flow-meter calibration before restarting.","FLAMEOUT":"Combustion-loss shutdown: the independent monitor confirmed loss for its configured time.\nWhat to do: Check fuel supply, fuel valve, and the selected flameout sensor/source. Inspect the cause before another start.","RELIGHT_FAILED":"Automatic relight failed: combustion did not recover within the configured relight window, or N1 fell below the safe firing speed.\nWhat to do: Check fuel delivery, the selected relight trigger and confirmation sensors, and the selected ignition device before restarting.","UNDERSPEED":"Under-speed: RPM dropped below the minimum running threshold.\nWhat to do: Check fuel supply and throttle settings. Verify the RPM sensor is reading correctly.","HOT_START":"Hot start aborted: exhaust temperature was still too high to start safely.\nWhat to do: Wait for the engine to cool further before attempting another start. Increase the cool-down time if this keeps happening.","TIT_OVERTEMP":"Turbine inlet temperature (TIT) exceeded the safety limit.\nWhat to do: Allow full cool-down. Check combustion system, fuel flow, and verify TIT limit is correct for your engine. Inspect turbine wheel for damage.","OIL_TEMP_HIGH":"Engine oil temperature too high.\nWhat to do: Allow the engine to cool down. Check oil cooler (if fitted), oil level, and flow rate. Reduce run duration until the cause is found.","FUEL_PRESS_LOW":"Fuel pressure dropped below the minimum threshold during operation.\nWhat to do: Check fuel tank level, fuel filter, pump, and lines. Inspect for leaks or blockages before attempting another run.","BATT_LOW":"Battery / bus voltage too low - risk of control system brownout.\nWhat to do: Charge or replace the battery. Check power wiring for resistance. Do not run the engine until the voltage is stable above the limit.","SURGE":"Compressor surge detected: N1 RPM is oscillating abnormally.\nWhat to do: The engine has been shut down to prevent compressor damage. Check throttle slew rate settings, compressor inlet for blockage, and reduce throttle advance rate to prevent recurrence.","OUTPUT_OVERCURRENT":"%s current remained above its configured shutdown limit.\nWhat to do: Check that output's load, driver, wiring and current-sensor calibration before restarting.","OIL_PRESSURE_LOW":"%s pressure remained below this oil loop's configured minimum.\nWhat to do: Check oil level, pump, lines, relief/accumulator arrangement and pressure-sensor calibration before clearing the fault.","OIL_FEEDBACK_LOST":"%s pressure feedback was lost for longer than this oil loop permits.\nWhat to do: Check the selected pressure sensor, wiring and calibration before clearing the fault."};
   const text=messages[match[1]];
   if(!text)return `Safety fault: ${raw}. Review the event log, wiring, calibration and limits before restarting.`;
   if(text.includes('%s'))return text.replace('%s',match[2]||(match[1]==='OUTPUT_OVERCURRENT'?'An output':'Oil system'));

@@ -260,10 +260,16 @@ int main() {
             assert(std::fabs(value-expected)<0.0001f);
         }
         analog.minValue=0; analog.maxValue=4095; analog.inverted=false;
-        Wire.tlaSamples[0]=4095; tick(6); assert(!read(0,4095));
+        // A short bad reading keeps the last good position, a lasting one is a fault.
+        Wire.tlaSamples[0]=4095; tick(6); assert(read(0,0));
+        tick(110); assert(!read(0,4095));
         Wire.tlaSamples[0]=0; tick(6); assert(read(0,0));
+        Wire.tlaSamples[0]=4095; tick(20); assert(read(0,0));
+        Wire.tlaSamples[0]=10; tick(6); assert(read(0,10));
+        Wire.tlaSamples[0]=0; tick(6);
         analog.minValue=500; analog.maxValue=3500;
-        tick(6); assert(!read(0,0));
+        tick(6); assert(read(0,0));
+        tick(110); assert(!read(0,0));
     }
     std::cout << "TLA2528 throttle/idle deadbands, reversed mapping, raw endpoints and fault windows passed\n";
     for(const char* purpose:{"low_oil_switch","flame","ab_flame"}) {

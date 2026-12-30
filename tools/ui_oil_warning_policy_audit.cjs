@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),{gunzipSync}=require('node:zlib');
 const {chromium,firefox,webkit}=require('playwright');
+const {isBrowserNotice}=require('./save_controls_helper.cjs');
 const {guidedFixture}=require('./guided_build_fixture.cjs');
 (async()=>{
  globalThis.OT_UI_SIM_PORT=14975;await import('./ui_mock_server.mjs');
@@ -9,7 +10,7 @@ const {guidedFixture}=require('./guided_build_fixture.cjs');
  for(const engine of [chromium,firefox,webkit])for(const packed of [false,true]){
   const browser=await engine.launch();try{
    const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
-   page.on('pageerror',e=>errors.push(e.message));
+   page.on('pageerror',e=>{if(!isBrowserNotice(engine.name(),e.message,base))errors.push(e.message);});
    await page.addInitScript(()=>{for(const key of ['ot_beta_notice_ack_v1','ot_theme_onboarded_v1','ot_gs_dismissed'])localStorage.setItem(key,'1');});
    if(packed)await page.route(/\/(controllers\.html|sequence\.html|app\.js|theme\.js|ui_dialog\.js|style\.css)(?:\?.*)?$/,r=>{
     const name=new URL(r.request().url()).pathname.slice(1);

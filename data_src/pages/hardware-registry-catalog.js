@@ -223,8 +223,8 @@ const REGISTRY_INPUT_PRESETS=[
   {group:'Engine sensors',purpose:'n1_speed',role:'speed',label:'N1 speed',id:'n1_main',name:'N1 Speed',driver:2},
   {group:'Engine sensors',purpose:'n2_speed',role:'speed',label:'N2 speed',id:'n2_main',name:'N2 Speed',driver:2},
   {group:'General-purpose sensors',purpose:'shaft_speed',role:'speed',label:'General / additional shaft speed',id:'shaft_speed',name:'Shaft Speed',driver:2},
-  {group:'Engine sensors',purpose:'tot',role:'temperature',label:'TOT / EGT',id:'tot_main',name:'Main TOT',driver:1,temp_interface:2},
-  {group:'Engine sensors',purpose:'tit',role:'temperature',label:'TIT',id:'tit_main',name:'Main TIT',driver:1,temp_interface:2},
+  {group:'Engine sensors',purpose:'tot',role:'temperature',label:'TOT / EGT',id:'tot_main',name:'TOT',driver:1,temp_interface:2},
+  {group:'Engine sensors',purpose:'tit',role:'temperature',label:'TIT',id:'tit_main',name:'TIT',driver:1,temp_interface:2},
   {group:'Engine sensors',purpose:'oil_pressure',role:'pressure',label:'Oil pressure',id:'oil_pressure_main',name:'Oil Pressure',driver:1},
   {group:'Engine sensors',purpose:'p1_pressure',role:'pressure',label:'Pressure 1',id:'p1_main',name:'Pressure 1',driver:1},
   {group:'Engine sensors',purpose:'p2_pressure',role:'pressure',label:'Pressure 2',id:'p2_main',name:'Pressure 2',driver:1},
@@ -302,25 +302,25 @@ const REGISTRY_PRESET_HELP = {
   input: {
     n1_speed:'Core or gas-generator shaft RPM. Used for overspeed protection, startup and idle control.',
     n2_speed:'Free power-turbine or propeller shaft RPM. Required by the power-turbine governor.',
-    shaft_speed:'A repeatable user-named shaft-speed channel for dashboard data, logging, controllers, rules and sequencing. Pulse inputs use scarce ESP32 PCNT hardware; the ECU rejects configurations that exceed the board limit.',
-    tot:'Turbine-outlet thermocouple or temperature transmitter. A K-type thermocouple with MAX31855 is the default starting point; other supported interfaces remain selectable. Used for temperature limits and hot-start protection.',
-    tit:'Turbine-inlet thermocouple or temperature transmitter. A K-type thermocouple with MAX31855 is the default starting point; other supported interfaces remain selectable. Use when the engine limit is specified as TIT rather than exhaust temperature.',
+    shaft_speed:'Speed of any other shaft. You name it.',
+    tot:'Turbine-outlet (exhaust) temperature. Used for temperature limits and hot-start protection.',
+    tit:'Turbine-inlet temperature. Use it when the engine limit is given as TIT.',
     oil_pressure:'Oil-system pressure feedback for protection and optional closed-loop pump control.',
     fuel_pressure:'Fuel-manifold pressure feedback for low-pressure protection and diagnostics.',
-    p1_pressure:'General calibrated pressure channel 1. Rename it for the actual measurement; it can feed display, logging, rules, idle feedback, fuel limiting, or shutdown protection.',
-    p2_pressure:'General calibrated pressure channel 2. Rename it for the actual measurement; it can feed display, logging, rules, idle feedback, fuel limiting, or shutdown protection.',
+    p1_pressure:'Any pressure, such as combustor or compressor. Can limit fuel, hold idle or shut down. Rename it after adding.',
+    p2_pressure:'A second pressure with the same uses as Pressure 1.',
     coolant_pressure:'Liquid-cooling circuit pressure for custom rules, sequencing and logging.',
     oil_temperature:'Oil or gearbox temperature for overtemperature protection and calibration.',
     coolant_temp:'Liquid-cooling temperature for fan/pump rules and protection logic.',
     intake_temperature:'Ambient or compressor-inlet air temperature for logging and custom rules.',
     fuel_flow:'Fuel flow-meter signal for consumption logging and custom limits.',
-    general_temperature:'A repeatable user-named temperature measurement with temperature units and calibration. Available to dashboard data, logging, controllers, rules and sequencing.',
-    general_pressure:'A repeatable user-named pressure measurement with pressure units and calibration. Available to dashboard data, logging, controllers, rules and sequencing.',
-    general_flow:'A repeatable user-named flow measurement for coolant, air, auxiliary fluids, or any other circuit. It does not imply a pump link and is available to dashboard data, logging, controllers, rules and sequencing.',
-    general_current:'A repeatable user-named current measurement for a bus or accessory. It is not tied to an output and creates no automatic shutdown; use a controller or protection rule when an action is required.',
-    general_voltage:'A repeatable user-named voltage measurement with voltage-divider calibration. Available to dashboard data, logging, controllers, rules and sequencing.',
-    general_torque:'A repeatable user-named additional torque measurement. It does not replace or combine with the primary shaft torque used for power.',
-    general_thrust:'A repeatable user-named thrust or load measurement. Available to dashboard data, logging, controllers, rules and sequencing.',
+    general_temperature:'Any other temperature. You name it.',
+    general_pressure:'Any other pressure. You name it.',
+    general_flow:'Any other flow, such as coolant or air. You name it.',
+    general_current:'Current of a bus or accessory. It causes no shutdown by itself.',
+    general_voltage:'Any other voltage, with voltage-divider calibration.',
+    general_torque:'An additional torque. Shaft power still uses the main torque sensor.',
+    general_thrust:'Any other thrust or load. You name it.',
     oil_flow:'Flow meter for the main oil-pump circuit. It can warn about low or missing flow while that pump is commanded on.',
     scavenge_flow:'Flow meter for the scavenge/return circuit. It can warn about low or missing flow while that pump is commanded on.',
     flame:'Main combustor flame detector used to confirm light-off and detect flameout.',
@@ -421,11 +421,6 @@ function registryHumanizeIdentifier(raw, direction) {
     const upper = {n1:'N1', n2:'N2', tot:'TOT', tit:'TIT', egt:'EGT', ab:'AB', rc:'RC', pwm:'PWM', adc:'ADC', esc:'ESC', gpio:'GPIO', rpm:'RPM'};
     return upper[part] || (part.charAt(0).toUpperCase() + part.slice(1));
   }).join(' ') || text;
-}
-function registryNameLooksInternal(name) {
-  const s = String(name || '').trim();
-  if (!s) return false;
-  return s.includes('_') || /^[a-z0-9_-]+$/.test(s);
 }
 function registryDisplayName(direction, c, fallback) {
   const raw = String(c?.name || '').trim();
@@ -613,7 +608,7 @@ function registryRangeMeta(direction, c) {
     }
     if (d === 2) {
       if (role === 'speed') return {min:'Minimum speed (RPM)', max:'Maximum speed (RPM)', step:'100', limitMin:0, limitMax:1000000000,
-        note:'N1/N2 speed registry cards are claimed by the ESP32 PCNT RPM path, not the low-rate generic interrupt counter. Set pulses/rev below.'};
+        note:'N1 and N2 speed inputs use the fast pulse counter of the ESP32. Set pulses/rev below.'};
       if (role === 'flow') return {min:'Minimum flow (L/min)', max:'Maximum flow (L/min)', step:'0.01', limitMin:0,
         note:'Fuel-flow pulse cards use pulses/litre below; displayed flow is litres/min before any page-level unit conversion.'};
       return {min:'Minimum frequency (Hz)', max:'Maximum frequency (Hz)', step:'0.01', limitMin:0,
@@ -670,7 +665,7 @@ function registryRangeEditor(direction, c, index) {
     return `<div class="hw-field"><span class="hw-label">Flame calibration</span><span class="hw-desc">${c.active_high === false ? 'Below' : 'Above'} ${millivolts(threshold)} mV means flame present. Hysteresis: ${millivolts(hysteresis)} mV.</span><a href="/calibration.html#${calAnchor}">Open flame calibration</a></div>`;
   }
   if (direction === 'input' && Number(c.driver) === 2 && String(c.role) === 'speed')
-    return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Speed plausibility range</span><span class="hw-desc">Automatic: up to twice the applicable N1 or N2 hard shutdown speed set under Controllers -> Engine Limits &amp; Protection. This avoids a second conflicting RPM limit here.</span></div>`;
+    return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Speed plausibility range</span><span class="hw-desc">Automatic: up to twice the applicable N1 or N2 hard shutdown speed set under Safety. This avoids a second conflicting RPM limit here.</span></div>`;
   if (direction === 'input' && Number(c.driver) === 9 &&
       (registryIsSwitchRole(c.role) || ['start_switch','stop_switch'].includes(registryDerivedPurpose(direction,c)))) return '';
   if (direction === 'input' && String(c.role||'') === 'temperature' &&
@@ -714,7 +709,7 @@ function registryAnalogScaleEditor(direction, c, index) {
       ['start_switch','stop_switch'].includes(registryDerivedPurpose(direction,c))) return '';
   if (String(c.role||'') === 'temperature' && Number(c.temp_interface||0) !== 0) return '';
   if (Array.isArray(c.calibration_points) && c.calibration_points.length >= 2)
-    return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Analog conversion</span><span class="hw-desc">The multi-point sensor curve below is authoritative. Choose Use linear calibration there to edit the normal offset/scale fields again.</span></div>`;
+    return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Analog conversion</span><span class="hw-desc">The multi-point sensor curve below is in use. Choose Use linear calibration there to edit the normal offset/scale fields again.</span></div>`;
   const role = String(c.role || '');
   if (role === 'generic' || role === 'operator' || role === 'flame') return '';
   const cal = registryDefaultAnalogCalibration(role);
@@ -782,7 +777,7 @@ function registryTemperatureInterfaceEditor(c, index) {
     : lowTemperature ? 'Choose the actual low-temperature sensor interface. NTC and DS18B20 must never be used for turbine-gas temperatures.'
     : 'Calibrated analog transmitter. Choose a MAX thermocouple amplifier for turbine-gas temperature probes.';
   let details = '';
-  if (!c.physical_port && iface >= 1 && iface <= 3) details = `<div class="hw-field"><span class="hw-label">Shared SPI bus</span><span class="hw-desc">${cfg.spi?.enabled ? `SCK GPIO ${Number(cfg.spi.sck_pin ?? -1)}, MISO GPIO ${Number(cfg.spi.miso_pin ?? -1)}${iface===3?`, MOSI GPIO ${Number(cfg.spi.mosi_pin ?? -1)}`:''}. Change these once under Shared sensor buses.` : 'SPI bus is disabled. Enable it under Shared sensor buses before this device can work.'}</span></div>${pin('spi_cs','out')}${iface===3?`<div class="hw-field"><span class="hw-label">Thermocouple type</span><span class="hw-desc">Select the probe alloy fitted to this MAX31856 channel.</span><select onchange="updateRegistryChannel('input',${index},'tc_type',this.value)">${['K','J','N','T','E','R','S','B'].map(v=>`<option value="${v}"${String(c.tc_type||'K')===v?' selected':''}>${v}</option>`).join('')}</select></div>`:''}`;
+  if (!c.physical_port && iface >= 1 && iface <= 3) details = `<div class="hw-field"><span class="hw-label">Shared SPI bus</span><span class="hw-desc">${cfg.spi?.enabled ? `SCK GPIO ${Number(cfg.spi.sck_pin ?? -1)}, MISO GPIO ${Number(cfg.spi.miso_pin ?? -1)}${iface===3?`, MOSI GPIO ${Number(cfg.spi.mosi_pin ?? -1)}`:''}. Change these once under Shared sensor buses.` : 'This sensor needs the shared SPI bus.'}</span>${cfg.spi?.enabled ? '' : `<button type="button" onclick="openSpiBus()">Set up SPI bus</button>`}</div>${pin('spi_cs','out')}${iface===3?`<div class="hw-field"><span class="hw-label">Thermocouple type</span><span class="hw-desc">Select the probe alloy fitted to this MAX31856 channel.</span><select onchange="updateRegistryChannel('input',${index},'tc_type',this.value)">${['K','J','N','T','E','R','S','B'].map(v=>`<option value="${v}"${String(c.tc_type||'K')===v?' selected':''}>${v}</option>`).join('')}</select></div>`:''}`;
   if (iface === 4) details = `<div class="hw-field"><span class="hw-label">Divider orientation</span><span class="hw-desc">This is the external calibrated resistor, not an internal GPIO pull.</span><select onchange="updateRegistryChannel('input',${index},'ntc_pullup',this.value==='1')"><option value="1"${c.ntc_pullup!==false?' selected':''}>Fixed resistor to 3.3 V, NTC to ground</option><option value="0"${c.ntc_pullup===false?' selected':''}>NTC to 3.3 V, fixed resistor to ground</option></select></div><div class="hw-field"><span class="hw-label">NTC beta coefficient</span><span class="hw-desc">Beta value from the thermistor datasheet, normally specified between 25 °C and 50 °C.</span><input type="number" min="1" step="1" value="${registryFormatValue(c.ntc_beta ?? 3950)}" oninput="updateRegistryChannel('input',${index},'ntc_beta',registryParseValue(this.value))"></div><div class="hw-field"><span class="hw-label">NTC resistance at 25 °C (Ω)</span><span class="hw-desc">Nominal thermistor resistance at 25 °C from its datasheet.</span><input type="number" min="1" step="1" value="${registryFormatValue(c.ntc_r0 ?? 10000)}" oninput="updateRegistryChannel('input',${index},'ntc_r0',registryParseValue(this.value))"></div><div class="hw-field"><span class="hw-label">Fixed divider resistor (Ω)</span><span class="hw-desc">Measured value of the external fixed resistor paired with the thermistor.</span><input type="number" min="1" step="1" value="${registryFormatValue(c.ntc_r_fixed ?? 10000)}" oninput="updateRegistryChannel('input',${index},'ntc_r_fixed',registryParseValue(this.value))"></div>`;
   if (iface === 5) details = `<div class="hw-field"><span class="hw-label">DS18B20 resolution</span><span class="hw-desc">Uses one data GPIO and an external 4.7 kΩ pull-up to 3.3 V. The 10-bit default updates in about 188 ms; higher resolution is slower.</span><select onchange="updateRegistryChannel('input',${index},'temp_resolution',+this.value)">${[9,10,11,12].map(v=>`<option value="${v}"${Number(c.temp_resolution ?? 10)===v?' selected':''}>${v}-bit</option>`).join('')}</select></div>`;
   return `<div class="hw-field" style="grid-column:1/-1"><span class="hw-label">Sensor interface</span><span class="hw-desc">${heading}</span><select onchange="updateRegistryChannel('input',${index},'temp_interface',+this.value)">${choices}</select></div>${details}`;
@@ -883,11 +878,6 @@ function registryPinIsAdc(pin) {
   const p = Number(pin);
   return p >= 0 && !!GPIO_DB?.[p]?.adc1;
 }
-const REGISTRY_CORE_INPUT_IDS = new Set([
-  'n1_main','primary_n1','n2_main','primary_n2','tot_main','primary_egt',
-  'oil_pressure_main','p1_main','p1','p2_main','p2','operator_throttle','operator_idle',
-  'battery_voltage','batt_voltage_main','ab_flame_main'
-]);
 const REGISTRY_CORE_OUTPUT_IDS = new Set([
   'main_fuel_output','main_fuel',
   'main_starter','starter','starter_main',
@@ -899,12 +889,6 @@ const REGISTRY_CORE_OUTPUT_IDS = new Set([
   'igniter','ab_igniter','igniter2_main',
   'main_fuel_shutoff','fuel_shutoff',
   'ab_solenoid','air_starter','fuel_pump','ab_pump','prop_pitch','glow_plug'
-]);
-const REGISTRY_CORE_OUTPUT_BINDING_KEYS = new Set([
-  'main_fuel_output','main_fuel_shutoff','main_starter','starter_enable_output','primary_oil_pump',
-  'primary_scavenge_pump','primary_cooling_fan','primary_bleed_valve','primary_aux_fuel_pump',
-  'primary_igniter','primary_secondary_igniter','primary_ab_valve','primary_glow_plug','primary_ab_pump',
-  'primary_prop_pitch','primary_air_starter'
 ]);
 function ensureActuatorObject(key) {
   if (!cfg.actuators) cfg.actuators = {};
@@ -1205,7 +1189,7 @@ function registryOilFlowMonitorEditor(c, index) {
       ${connection}${pinEditor}${deviceEditor}${calibration}
       <div class="hw-field"><span class="hw-label">Low-flow monitoring</span><span class="hw-desc">Check this sensor whenever the pump is commanded on.</span><label class="hw-toggle"><input type="checkbox" ${c.has_flow_monitor?'checked':''} onchange="updateRegistryChannel('output',${index},'has_flow_monitor',this.checked)"><span></span> Monitor low flow</label></div>
       <div class="hw-field"><span class="hw-label">Minimum flow (L/min)</span><span class="hw-desc">Flow below this value is considered a fault while this pump is on.</span><input type="number" min="0.001" max="10000" step="0.01" value="${registryFormatValue(c.minimum_flow_l_min ?? 0.1)}" onchange="updateRegistryChannel('output',${index},'minimum_flow_l_min',Math.max(0.001,+this.value||0.1))"></div>
-      <div class="hw-field"><span class="hw-label">Protection behavior</span><span class="hw-desc">Confirmation time and optional shutdown are in <a href="/controllers.html#oil-config-section">Controllers → Safety &amp; Limits → Oil Pressure Safety</a>.</span></div>
+      <div class="hw-field"><span class="hw-label">Protection behavior</span><span class="hw-desc">Confirmation time and optional shutdown are in <a href="/safety.html#oil-pressure-protection">Safety → Oil pressure</a>.</span></div>
     </div></div>` : `<div class="hw-desc" style="margin-top:.45rem">Enable this subcard to add and calibrate the pump's matching flow meter.</div>`}
   </div>`;
 }
