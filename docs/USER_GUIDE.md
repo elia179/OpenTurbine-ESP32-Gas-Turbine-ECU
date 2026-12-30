@@ -8,7 +8,21 @@ Configure only fitted hardware, then its controllers, calibration and sequences.
 
 ## Download and install
 
-### Windows—the easy path
+### From your browser
+
+**[Open the browser installer](https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/install/)** in a current version of Chrome, Edge, Opera or Firefox (151 or newer) on a Windows, macOS or Linux computer. Safari, iPhone and iPad cannot connect to USB boards.
+
+1. Connect an ESP32 or supported ESP32-S3 board by USB.
+2. Select **Find my board** and choose it in the browser's list.
+3. Choose **ESP32 development board** or your official OpenTurbine PCB revision.
+4. Confirm the erase. This deletes everything on the board, including settings and calibration. To keep a working setup, update the ECU instead.
+5. Join the board's Wi-Fi and open `http://192.168.4.1`. Fresh defaults have no Wi-Fi password until you set one.
+
+The page writes the files of the official release and has the board confirm them.
+
+### With the Windows Setup Tool
+
+Use the Setup Tool for a custom PCB profile, for guided USB driver help, or for a Wi-Fi update with an automatic backup.
 
 **[Download OpenTurbine Setup Tool](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/download/v2.7.16/OpenTurbineSetupTool.exe)**
 
@@ -37,9 +51,8 @@ Only continue when you used the official OpenTurbine download link above. In Sma
 
 **Smart App Control** in Windows 11 is stricter. It blocks the tool with a message that an application control policy blocked the file, and it offers no **Run anyway**. Windows has no exception for a single app, and the tool is not signed yet. You can:
 
-- run the Setup Tool on another Windows computer where Smart App Control is not on, or
-- update an ECU that already runs OpenTurbine in the browser, as described below, or
-- install with PlatformIO, as described under [Linux, macOS, or manual PlatformIO installation](#linux-macos-or-manual-platformio-installation).
+- [install from your browser](https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/install/), which needs no program, or
+- update an ECU that already runs OpenTurbine in the browser, as described below.
 
 #### Update in the browser without the Setup Tool
 
@@ -56,9 +69,9 @@ Normal installation does not require understanding checksums or file hashes. The
 
 If a USB driver is missing, the tool identifies the connected CP210x or WCH bridge and opens the matching official vendor download page. Install that vendor driver yourself, reconnect the board, then choose **Try again**. The tool does not install drivers silently. A busy COM port may instead mean a serial monitor or another program is using it.
 
-### Linux, macOS, or manual PlatformIO installation
+### Manual PlatformIO installation
 
-The graphical setup tool is currently Windows-only. Developers and users comfortable with PlatformIO can install manually:
+Developers and users comfortable with PlatformIO can install manually:
 
 ```bash
 git clone https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU.git
@@ -80,7 +93,7 @@ Use only the environment matching the board. The filesystem upload is required b
 
 ### Development boards and PCB profiles
 
-Choose the PCB revision in Setup Tool. [OpenTurbine PCB V2](../pcb_profiles/official/openturbine-s3-20261125.md) uses DRV8353S drivers and an ESP32-S3 build for 8 MB flash without a PSRAM requirement. [OpenTurbine PCB v1.0](../pcb_profiles/official/openturbine-s3-20261102.md) uses DRV8350S and the N8R2 firmware. Select Development board for a bare module, using the N8R2 option only when that module is fitted.
+Choose the PCB revision in the installer. [OpenTurbine PCB V2](../pcb_profiles/official/openturbine-s3-20261125.md) uses DRV8353S drivers and an ESP32-S3 build for 8 MB flash without a PSRAM requirement. [OpenTurbine PCB v1.0](../pcb_profiles/official/openturbine-s3-20261102.md) uses DRV8350S and the N8R2 firmware. Select Development board for a bare module, using the N8R2 option only when that module is fitted.
 
 A development-board install leaves the dedicated PCB-profile partition erased. Hardware setup then works exactly as the normal manual workflow: choose electrical interfaces, GPIOs, buses, addresses, polarity, and calibration.
 
@@ -98,7 +111,7 @@ The Hardware board summary has **Connector guide & electrical limits**. ADC 1–
 
 ### To install and explore without running an engine
 
-- Windows computer for the setup tool
+- Windows, macOS or Linux computer for the browser installer
 - ESP32 development board with at least 4 MB flash, or an ESP32-S3 DevKitC-1-compatible board with at least 8 MB flash
 - Data-capable USB cable
 - A phone or computer with Wi-Fi and a browser
@@ -363,7 +376,7 @@ Settings that cannot apply to the fitted hardware are hidden or ghosted in norma
 
 This is the literal path from an unopened board to a dry-tested ECU.
 
-1. **Install the firmware.** Download the official setup tool, connect the board with a data-capable USB cable, and choose **Clean install / reinstall**. This erases the selected board, so use it only for a blank board or an intentional fresh installation. The tool detects the ESP32 target; if several connected boards are listed, choose the intended board and confirm the detected target. Choose Development board, a compatible official PCB, or a chip-matched custom PCB profile as appropriate. Wait for firmware, web files, and any selected profile to finish.
+1. **Install the firmware.** Connect the board with a data-capable USB cable and use the browser installer or the Setup Tool's **Clean install / reinstall**. Both erase the selected board, so use them only for a blank board or an intentional fresh installation. They detect the ESP32 target; if several connected boards are listed, choose the intended board and confirm the detected target. Choose Development board, a compatible official PCB, or a chip-matched custom PCB profile as appropriate. Wait for firmware, web files, and any selected profile to finish.
 2. **Power only the ECU.** Keep every actuator/load power supply disconnected. Leave fuel and ignition energy physically isolated.
 3. **Join the ECU Wi-Fi.** A fresh default installation advertises `OpenTurbine` with no password. Join it and open `http://192.168.4.1`. If you later change the profile id, the Wi-Fi name changes with it.
 4. **Acknowledge the safety notice and choose a theme.** Confirm that the Dashboard loads and remains connected.

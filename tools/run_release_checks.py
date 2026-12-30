@@ -121,6 +121,7 @@ def logic_checks(python: str, node: str, go: str) -> None:
             "-m",
             "unittest",
             "tools/test_build_setup_package.py",
+            "tools/test_prepare_web_installer.py",
             "tools/test_verify_published_release.py",
             "tools/test_pcb_profile.py",
             "tools/test_run_native_behavior_tests.py",

@@ -13,6 +13,17 @@ included in the package as `tools/esptool-LICENSE`.
 The corresponding source and license terms are available at the source link.
 OpenTurbine itself is licensed under the MIT License in `LICENSE`.
 
+## Browser installer
+
+The website serves Espressif's `esptool-js` 0.8.1 bundle unchanged from
+`site/assets/vendor/esptool-js/`. It contains pako, atob-lite and Espressif's
+flasher stubs.
+
+- Source: https://github.com/espressif/esptool-js/tree/v0.8.1 (Apache-2.0, see `LICENSE` beside the bundle)
+- pako: https://github.com/nodeca/pako (MIT and Zlib)
+- atob-lite: https://github.com/hughsk/atob-lite (MIT)
+- esp-flasher-stub: https://github.com/espressif/esp-flasher-stub (Apache-2.0 or MIT)
+
 ## Generated MAVLink bindings
 
 `libraries/OpenTurbineMavlink/src/protocol/` and `protocol/openturbine.py` are

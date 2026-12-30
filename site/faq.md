@@ -1,13 +1,13 @@
 ---
 layout: document
 title: "OpenTurbine FAQ: boards, installation and updates"
-description: Answers about supported ESP32 boards, Windows installation, hardware channels, controllers, updates, backups, wiring, logs, and experimental-use limits for OpenTurbine.
-lede: Quick answers for the normal Windows installation path.
+description: Answers about supported ESP32 boards, installation, hardware channels, controllers, updates, backups, wiring, logs, and experimental-use limits for OpenTurbine.
+lede: Quick answers for the normal installation path.
 ---
 
 ## Do I need programming experience? Do I download the source ZIP?
 
-No. Download `OpenTurbineSetupTool.exe` from the official release. Do not use GitHub’s **Download ZIP** source-code button for normal Windows setup.
+No. [Install from your browser]({{ '/install/' | relative_url }}). Do not use GitHub’s **Download ZIP** source-code button for a normal installation.
 
 ## Which boards are supported?
 
@@ -19,7 +19,7 @@ Usually not. The Setup Tool rescans after installing a driver and shows when Win
 
 ## What does Clean install erase? How does Update keep my setup?
 
-Clean install/reinstall erases the selected board. **Update and keep my setup** is the normal Wi-Fi update path for a working controller; it backs up the engine file first. Keep backups private because they can contain Wi-Fi credentials.
+The browser installer and **Clean install / reinstall** erase the selected board. **Update and keep my setup** is the normal Wi-Fi update path for a working controller; it backs up the engine file first. Keep backups private because they can contain Wi-Fi credentials.
 
 ## Can I reuse a pre-2.0 engine file?
 
@@ -44,7 +44,7 @@ Simple controls live with the other output owners on **Controllers**. A control 
 
 ## Why does Windows warn about the Setup Tool?
 
-Use the official OpenTurbine download link and choose **More info → Run anyway** when Windows offers it. If Windows blocks the tool without that choice, **Smart App Control** is on. It does not allow unsigned tools and has no exception for a single app. Use another Windows computer, or if the ECU already runs OpenTurbine, [update it in the browser]({{ '/troubleshooting/' | relative_url }}#update-in-the-browser-without-the-setup-tool). Do not disable Windows security or use an installer from another website. Normal installation does not require understanding checksums; the Setup Tool automatically verifies the firmware package it downloads.
+Use the official OpenTurbine download link and choose **More info → Run anyway** when Windows offers it. If Windows blocks the tool without that choice, **Smart App Control** is on. It does not allow unsigned tools and has no exception for a single app. [Install from your browser]({{ '/install/' | relative_url }}) instead, or if the ECU already runs OpenTurbine, [update it in the browser]({{ '/troubleshooting/' | relative_url }}#update-in-the-browser-without-the-setup-tool). Do not disable Windows security or use an installer from another website. Normal installation does not require understanding checksums; the Setup Tool automatically verifies the firmware package it downloads.
 
 ## Where are logs and complete instructions?
 
@@ -52,4 +52,4 @@ Setup Tool diagnostics are under `%LOCALAPPDATA%\OpenTurbine\SetupTool\logs`. Th
 
 ## Is OpenTurbine certified or inherently safe? Does it work on macOS/Linux?
 
-No. It is experimental and requires independently verified limits, drivers, and physical shutdown protection. There is no graphical macOS/Linux installer; manual PlatformIO builds are an advanced/developer path.
+No. It is experimental and requires independently verified limits, drivers, and physical shutdown protection. The [browser installer]({{ '/install/' | relative_url }}) is made for Windows, macOS and Linux. It has been tested on Windows.
