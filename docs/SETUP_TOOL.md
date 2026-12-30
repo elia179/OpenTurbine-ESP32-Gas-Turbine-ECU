@@ -166,7 +166,7 @@ WINDOWS_SIGNING_CERT_BASE64   base64-encoded PFX file
 WINDOWS_SIGNING_CERT_PASSWORD PFX password
 ```
 
-Set the repository variable `WINDOWS_SIGNING_REQUIRED=true` to require signing before publication. Leave it unset or set it to `false` to allow an unsigned release when neither secret is configured. A partial secret configuration fails before the build. The workflow summary and published release notes record the signing mode. When both secrets are configured, the workflow signs the EXE, verifies Authenticode, and then generates its SHA-256 checksum. Use the same order if signing with a cloud HSM or USB token.
+Set the repository variable `WINDOWS_SIGNING_REQUIRED=true` to require signing before publication. Leave it unset or set it to `false` to allow a release without signing when neither secret is configured. Such a release does not include the Setup Tool, because Windows Smart App Control can block an unsigned one; the website then keeps linking to the tool of release 2.7.16 (`windows_download_url` in `site/_data/project.yml`). Point that link to the new release when a signed tool is published. A partial secret configuration fails before the build. The workflow summary and published release notes record the signing mode. When both secrets are configured, the workflow signs the EXE, verifies Authenticode, and then generates its SHA-256 checksum. Use the same order if signing with a cloud HSM or USB token.
 
 References:
 

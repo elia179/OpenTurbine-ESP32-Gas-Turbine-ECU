@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import zipfile
 
-from tools.verify_published_release import verify_checksum, verify_manifest
+from tools.verify_published_release import PACKAGE, SETUP_TOOL, expected_downloads, verify_checksum, verify_manifest
 
 
 class PublishedReleaseTests(unittest.TestCase):
@@ -37,6 +37,15 @@ class PublishedReleaseTests(unittest.TestCase):
                             verify_manifest(bundle, "v2.7.10", "example-commit")
                     else:
                         verify_manifest(bundle, "v2.7.10", "example-commit")
+
+    def test_only_a_signed_setup_tool_is_published(self):
+        package = {PACKAGE, PACKAGE + ".sha256"}
+        both = package | {SETUP_TOOL, SETUP_TOOL + ".sha256"}
+        self.assertEqual(expected_downloads(package, False), (PACKAGE,))
+        self.assertEqual(expected_downloads(both, True), (PACKAGE, SETUP_TOOL))
+        for assets, signed in ((both, False), (package, True), ({PACKAGE}, False)):
+            with self.subTest(assets=assets, signed=signed), self.assertRaises(ValueError):
+                expected_downloads(assets, signed)
 
 
 if __name__ == "__main__":
