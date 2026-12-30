@@ -632,7 +632,7 @@ Output cards show actual commanded demand and current command owner. A configure
 
 ### Recording capacity
 
-Select the channels you need on **Log** and use its capacity estimate for the chosen interval. The 2.7.1 N8R2 image supports exactly 2 MB of Quad PSRAM and can use up to 1 MiB for temporary recording; larger PSRAM capacities are not used. Other boards retain the internal buffer. Extra recording RAM does not increase flash-log storage.
+Select the channels you need on **Log** and use its capacity estimate for the chosen interval. The N8R2 image supports exactly 2 MB of Quad PSRAM and can use up to 1 MiB for temporary recording; larger PSRAM capacities are not used. Other boards retain the internal buffer. Extra recording RAM does not increase flash-log storage.
 
 ### Backups
 

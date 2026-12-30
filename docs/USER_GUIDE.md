@@ -506,7 +506,7 @@ Opening a session preview selects all recorded chart channels. Clear individual 
 
 Select named switches and generic automation inputs under **Additional readings** on the **Graphs** tab. Switches record `0` for OFF and `1` for ON. Generic numeric inputs record their normalized 0–1 value. An unavailable input leaves an empty CSV cell.
 
-The **2.7.1 N8R2 build** supports exactly 2 MB of Quad PSRAM and can use up to 1 MiB of it for session capture, with memory reserved for other work. Larger PSRAM capacities are not used; without supported PSRAM it retains the internal recording buffer. This extra RAM is temporary recording space, not extra flash storage. After stopping, the ECU measures the CSV size, makes room by removing older sessions when needed, and keeps the newest captured tail if the whole run cannot fit. Dropped samples are reported. Export important logs before resetting or reinstalling.
+The **N8R2 build** supports exactly 2 MB of Quad PSRAM and can use up to 1 MiB of it for session capture, with memory reserved for other work. Larger PSRAM capacities are not used; without supported PSRAM it retains the internal recording buffer. This extra RAM is temporary recording space, not extra flash storage. After stopping, the ECU measures the CSV size, makes room by removing older sessions when needed, and keeps the newest captured tail if the whole run cannot fit. Dropped samples are reported. Export important logs before resetting or reinstalling.
 
 ### 3. Calibration
 

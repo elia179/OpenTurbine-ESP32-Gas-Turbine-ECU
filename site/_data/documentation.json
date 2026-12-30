@@ -343,8 +343,8 @@
           "id": "supported-esp32-targets"
         },
         {
-          "title": "OpenTurbine PCB v1.0",
-          "id": "openturbine-pcb-v10"
+          "title": "OpenTurbine PCB v1.0 and V2",
+          "id": "openturbine-pcb-v10-and-v2"
         },
         {
           "title": "Installed Channel Inventory",
@@ -1235,10 +1235,10 @@
       "text": "Use a Classic ESP32 with at least 4 MB flash, or an ESP32-S3 DevKitC-1-compatible board with at least 8 MB flash. The universal S3 image runs on 8 MB and 16 MB modules and does not require PSRAM. ESP32-C3 and other unlisted families are not supported by the normal Windows setup path. Select the exact target in Hardware before assigning pins, and never copy a classic-ESP32 pin assignment to an S3 without rechecking it."
     },
     {
-      "title": "OpenTurbine PCB v1.0",
+      "title": "OpenTurbine PCB v1.0 and V2",
       "context": "OpenTurbine hardware and wiring guide",
-      "url": "/hardware/#openturbine-pcb-v10",
-      "text": "The 2.7.1 profile targets ESP32-S3-WROOM-1-N8R2 (8 MB flash, 2 MB Quad PSRAM). Only 2 MB PSRAM is supported; larger capacities are not used. The universal S3 image keeps PSRAM disabled. Use its matching N8R2 firmware and Setup Tool 0.8.0 package; the older 2.7.0 profile describes the earlier N8 choice. Bare development boards use the Development board installation choice and need no profile. Older PCB routings are archived and excluded from the Setup Tool catalogue. Hardware works through the normal Add input/output workflow. Choose a named connector, then its supported signal type and engine purpose. Start/Stop and Status/Fault LED are configurable defaults. Unused exposed GPIO/UART connections can be reassigned; the interface prevents double assignment of shared pins. | Connection | What it is for | | --- | --- | | Thermocouple 1–2 | Fitted MAX31856 converters; select probe alloy, use ungrounded probes | | ADC 1–8 | 0–5 V voltage-output sensors or voltage-threshold switches | | IN 1–6 | Conditioned speed/flow, RC/PWM or switch inputs with selectable external pull-ups | | OUT 1–6 | Buffered 5 V servo/ESC, PWM or on/off control signals | | PWM 1–6 | Switched VIN-positive load outputs; PWM or on/off, up to 20 kHz | | Exposed GPIO / UART | 3.3 V logic only; inspect the profile's fixed-bias notes | Open Hardware → board summary → Connector guide & electrical limits for connection details. Edit buses shows onboard chips and independent checks for the two MOSFET drivers. Known onboard connectors can be configured offline; missing-device warnings remain until the hardware responds. PCB support is prototype support. Maximum load current and switching/thermal margins await assembled-board qualification. Driver overcurrent protection is not an accurate current measurement or an amp-rating guarantee. See the profile, wiring and recovery notes."
+      "url": "/hardware/#openturbine-pcb-v10-and-v2",
+      "text": "Choose your board revision in the Setup Tool. It installs the matching firmware and connector names. The connectors are the same on both revisions. - V2 uses DRV8353S drivers and the ESP32-S3 firmware for 8 MB flash. PSRAM is not needed. - v1.0 uses DRV8350S drivers and an ESP32-S3-WROOM-1-N8R2 (8 MB flash, 2 MB Quad PSRAM) with its own firmware. Larger PSRAM is not used. Bare development boards use the Development board choice and need no profile. Hardware works through the normal Add input/output workflow. Choose a named connector, then its supported signal type and engine purpose. Start/Stop and Status/Fault LED are configurable defaults. Unused exposed GPIO/UART connections can be reassigned; the interface prevents double assignment of shared pins. | Connection | What it is for | | --- | --- | | Thermocouple 1–2 | Fitted MAX31856 converters; select probe alloy, use ungrounded probes | | ADC 1–8 | 0–5 V voltage-output sensors or voltage-threshold switches | | IN 1–6 | Conditioned speed/flow, RC/PWM or switch inputs with selectable external pull-ups | | OUT 1–6 | Buffered 5 V servo/ESC, PWM or on/off control signals | | PWM 1–6 | Switched VIN-positive load outputs; PWM or on/off, up to 20 kHz | | Exposed GPIO / UART | 3.3 V logic only; inspect the profile's fixed-bias notes | Open Hardware → board summary → Connector guide & electrical limits for connection details. Edit buses shows onboard chips and independent checks for the two MOSFET drivers. Known onboard connectors can be configured offline; missing-device warnings remain until the hardware responds. PCB support is prototype support. Maximum load current and switching/thermal margins await assembled-board qualification. Driver overcurrent protection is not an accurate current measurement or an amp-rating guarantee. See the profile, wiring and recovery notes for V2 and v1.0."
     },
     {
       "title": "Installed Channel Inventory",
@@ -1796,7 +1796,7 @@
       "title": "Recording capacity",
       "context": "OpenTurbine user guide and reference",
       "url": "/user-guide/#recording-capacity",
-      "text": "Select the channels you need on Log and use its capacity estimate for the chosen interval. The 2.7.1 N8R2 image supports exactly 2 MB of Quad PSRAM and can use up to 1 MiB for temporary recording; larger PSRAM capacities are not used. Other boards retain the internal buffer. Extra recording RAM does not increase flash-log storage."
+      "text": "Select the channels you need on Log and use its capacity estimate for the chosen interval. The N8R2 image supports exactly 2 MB of Quad PSRAM and can use up to 1 MiB for temporary recording; larger PSRAM capacities are not used. Other boards retain the internal buffer. Extra recording RAM does not increase flash-log storage."
     },
     {
       "title": "Backups",

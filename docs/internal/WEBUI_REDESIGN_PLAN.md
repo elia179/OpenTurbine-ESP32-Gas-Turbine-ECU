@@ -1,5 +1,7 @@
 # OpenTurbine WebUI Redesign & Implementation Plan
 
+> Kept as a record. This plan led to the 3.0.0 interface. The preview pictures it mentions are only in the Git history.
+
 This document reviews the current browser interface on `dev/ui-preview-1` and defines an **operator-first, jargon-free, clutter-free** UI design and implementation specification for OpenTurbine.
 
 > [!IMPORTANT]
@@ -11,7 +13,7 @@ This document reviews the current browser interface on `dev/ui-preview-1` and de
 
 ## 1. Review of the Current WebUI (`dev/ui-preview-1`)
 
-Reference baseline screenshots on this branch: [`preview/README.md`](preview/README.md) (`index1440.png` / `index390.png` through `system1440.png` / `system390.png`).
+Reference baseline screenshots on this branch: `preview/README.md` (`index1440.png` / `index390.png` through `system1440.png` / `system390.png`).
 
 ### 1.1 What Already Works Well (Preserve These Foundations)
 1. **Zero-Dependency Offline Architecture**: Pure HTML/CSS/vanilla JS served directly as `.gz` files from ESP32 LittleFS over AP Wi-Fi (`192.168.4.1`) with shared sequential asset boot (`data_src/pages/boot.css`, `data_src/pages/boot.js`, `data_src/theme.js`).

@@ -48,7 +48,7 @@ CURRENT_GUIDANCE_SOURCES = [
 ]
 REQUIRED_IMAGES = [
     "hero-dashboard.png", "hardware-page.png", "controllers-page.png", "safety-page.png",
-    "calibration-page.png", "sequence-page.png", "tools-page.png",
+    "calibration-page.png", "sequence-page.png", "tools-page.png", "phone-dashboard.png", "phone-safety.png",
     "social-preview.png", "system-overview.svg",
 ]
 

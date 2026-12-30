@@ -181,7 +181,9 @@ async function capture(page, route, file, selector, scrollToSelector = false) {
     // The dashboard itself is 920 px wide; avoid blank margins in its preview.
     await page.setViewportSize({width:1000,height:936});
     await capture(page, 'index.html', 'hero-dashboard.png', '#n1-card');
-    await page.locator('#oil-card').screenshot({path:path.join(output,'guided-builds','dashboard-oil-trend.png')});
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'en-US' });
+    await prepare(phone);
+    await capture(phone, 'index.html', 'phone-dashboard.png', '#n1-card');
     // Page previews use an ordinary small-window layout at a higher density, so
     // that the text stays readable when the site shows them side by side.
     const preview = await browser.newPage({ viewport: { width: 960, height: 560 }, deviceScaleFactor: 1.875, locale: 'en-US' });
@@ -190,6 +192,7 @@ async function capture(page, route, file, selector, scrollToSelector = false) {
     await capture(preview, 'hardware.html', 'hardware-page.png', '#hardware-inputs-panel');
     await capture(preview, 'controllers.html', 'controllers-page.png', '.cfg-workspace-card');
     await capture(preview, 'safety.html', 'safety-page.png', '[data-protection="n1"]');
+    await capture(phone, 'safety.html', 'phone-safety.png', '[data-protection="n1"]');
     await capture(preview, 'calibration.html', 'calibration-page.png', '#throttle-cal-row');
     await capture(preview, 'sequence.html', 'sequence-page.png', '#list-startup .block-card');
     await page.setViewportSize({ width: 1800, height: 1050 });
@@ -208,7 +211,7 @@ async function capture(page, route, file, selector, scrollToSelector = false) {
     const heroData = fs.readFileSync(path.join(output, 'hero-dashboard.png')).toString('base64');
     const logoData = fs.readFileSync(path.join(output, 'openturbine-logo.png')).toString('base64');
     const social = await browser.newPage({ viewport: { width: 1280, height: 640 }, deviceScaleFactor: 1 });
-    await social.setContent(`<!doctype html><style>body{margin:0;background:#0c1218;color:#eef4f8;font:700 48px Arial,sans-serif;overflow:hidden}.copy{position:absolute;z-index:1;left:48px;top:82px;width:470px}.identity{display:flex;align-items:center;gap:24px}.logo{width:92px;height:92px;border-radius:50%}.copy p{font-size:26px;line-height:1.35;color:#c8d3dd;font-weight:400}.rule{width:88px;height:7px;background:#ff6a00;margin:28px 0 24px}.shot{position:absolute;right:36px;top:60px;width:660px;max-height:520px;object-fit:contain;object-position:top right;border:2px solid #354553;border-radius:18px;box-shadow:0 30px 80px #000}</style><div class="copy"><div class="identity"><img class="logo" src="data:image/png;base64,${logoData}"><span>OpenTurbine</span></div><div class="rule"></div><p>Open-source turbine ECU for ESP32</p></div><img class="shot" src="data:image/png;base64,${heroData}"></html>`);
+    await social.setContent(`<!doctype html><style>body{margin:0;background:#0c1218;color:#eef4f8;font:700 48px Arial,sans-serif;overflow:hidden}.copy{position:absolute;z-index:1;left:48px;top:82px;width:470px}.identity{display:flex;align-items:center;gap:24px}.logo{width:92px;height:92px;border-radius:50%}.copy p{font-size:26px;line-height:1.35;color:#c8d3dd;font-weight:400}.rule{width:88px;height:7px;background:#ff6a00;margin:28px 0 24px}.shot{position:absolute;right:36px;top:60px;height:520px;border:2px solid #354553;border-radius:18px;box-shadow:0 30px 80px #000}</style><div class="copy"><div class="identity"><img class="logo" src="data:image/png;base64,${logoData}"><span>OpenTurbine</span></div><div class="rule"></div><p>Open-source turbine ECU for ESP32</p></div><img class="shot" src="data:image/png;base64,${heroData}"></html>`);
     await social.screenshot({ path: path.join(output, 'social-preview.png'), type: 'png' });
   } finally {
     await browser.close();

@@ -85,7 +85,6 @@ const port=12100+Math.floor(Math.random()*300),base=`http://127.0.0.1:${port}`;
     for(const level of [1,2,3]){
       await load(level,'hardware');
       const body=await page.locator('body').innerText();assert.ok(!/Pin conflict:|Pin missing/.test(body),`Build ${level} valid pins`);
-      await shot(`level-${level}-hardware`,'#hardware-inputs-panel');
       if(level===1){
         for(const name of ['start','stop']){
           const row=page.locator(`[data-workflow-key="${name}"]`);await row.locator('[data-card-edit]').click();await shot(name+'-configured',row);await row.getByRole('button',{name:'Done',exact:true}).click();
@@ -109,7 +108,8 @@ const port=12100+Math.floor(Math.random()*300),base=`http://127.0.0.1:${port}`;
       state.hardware.safety.low_oil=true;
     }});
     await openSafety();await open('#protection-low_oil');assert.equal(await page.locator('#protection-low_oil [data-safety-key] input').isChecked(),true);await shot('oil-switch-protection','#protection-low_oil');
-    await load(1,'tools');await page.locator('#card-START_TEST').waitFor();await shot('manual-tests','#tool-area');
+    await load(1,'system');await open('#system-backup-restore');await shot('engine-backup-restore','#system-backup-restore');
+    await load(1,'tools');await page.locator('#card-START_TEST').waitFor();await page.waitForFunction(()=>!/connection unavailable/.test(document.querySelector('#tool-area').innerText));await shot('manual-tests','#tool-area');
     await page.locator('#edit-START_TEST').click();
     assert.equal(await page.locator('.test-setting[data-key="start_test_pct"]').inputValue(),'30');
     await shot('tool-settings','#card-START_TEST');

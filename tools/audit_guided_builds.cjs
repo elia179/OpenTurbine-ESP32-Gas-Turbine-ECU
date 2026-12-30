@@ -129,6 +129,9 @@ const server = http.createServer((req,res) => {
     await page.goto(`${base}/guided-builds/instruments/`);
     assert.equal(await page.locator('#challenge').textContent(),'Measure shaft torque with two pickups');
     assert.equal(await page.locator('#thrust').textContent(),'Measure thrust with an I²C load cell');
+    const wide=page.viewportSize();await page.setViewportSize({width:1280,height:800});
+    assert.equal(await page.locator('#site-nav').isVisible(),true,'a computer shows the menu links directly');
+    await page.setViewportSize({width:1030,height:800});
     await page.locator('.menu-button').click();
     assert.equal(await page.locator('#site-nav').isVisible(),true);
     await page.getByRole('link',{name:'Guided Builds',exact:true}).click();
@@ -194,6 +197,7 @@ const server = http.createServer((req,res) => {
     await page.locator('.menu-button').click();
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.menu-button').getAttribute('aria-expanded'),'false','menu escape works on image-free pages');
+    await page.setViewportSize(wide);
     const noJS = await browser.newContext({javaScriptEnabled:false,viewport:{width:390,height:844}});
     const plain = await noJS.newPage();
     await plain.goto(`${base}/guided-builds/basic/`);
