@@ -24,8 +24,7 @@ permalink: /install/
 <p>Does your board already run OpenTurbine? You can also <a href="{{ '/troubleshooting/' | relative_url }}#update-in-the-browser-without-the-setup-tool">update it over its own Wi-Fi</a>.</p>
 </div>
 
-<div class="installer-screen installer-start" data-screen="start">
-<div>
+<div class="installer-screen" data-screen="start">
 <h2 tabindex="-1">Connect your board</h2>
 <ol class="installer-todo">
 <li><strong>Unplug everything it controls:</strong> pumps, starter, igniter, valves, servos and relays. Outputs can switch briefly.</li>
@@ -34,8 +33,6 @@ permalink: /install/
 </ol>
 <div class="installer-actions"><button class="button" type="button" data-connect disabled>Find my board</button></div>
 <p class="installer-hint">The list often names the USB chip, such as CP2102, CH340 or USB JTAG, and not the word ESP32. <button class="installer-link" type="button" data-connect-any disabled>Board not in the list? Show every serial port</button></p>
-</div>
-<div class="installer-ring is-idle" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="52" pathLength="100"/></svg><img src="{{ '/assets/images/openturbine-logo.png' | relative_url }}" width="128" height="128" alt=""></div>
 </div>
 
 <div class="installer-screen" data-screen="choose" hidden>

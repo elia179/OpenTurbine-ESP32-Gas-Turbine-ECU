@@ -3,7 +3,7 @@
 .installer-header { margin-bottom:1.2rem; }
 .installer-page .installer-header h1 { margin:0; font-size:clamp(1.6rem,3.4vw,2.2rem); }
 .installer-header .lede { margin:.35rem 0 0; font-size:1.05rem; }
-.installer { --good:#3fac72; --bad:#e5484d; display:flex; flex-direction:column; min-height:500px; border:1px solid var(--line); border-radius:1.1rem; background:var(--surface); box-shadow:0 18px 50px #0003; overflow:hidden; scroll-margin-top:90px; }
+.installer { --good:#3fac72; --bad:#e5484d; display:flex; flex-direction:column; min-height:440px; border:1px solid var(--line); border-radius:1.1rem; background:var(--surface); box-shadow:0 18px 50px #0003; overflow:hidden; scroll-margin-top:90px; }
 .installer-top { display:flex; align-items:center; gap:1.5rem; padding:1rem 1.6rem; border-bottom:1px solid var(--line); background:color-mix(in srgb,var(--bg) 45%,var(--surface)); }
 .installer-steps { flex:1; display:flex; margin:0; padding:0; list-style:none; counter-reset:step; }
 .installer .installer-steps li { flex:1; display:flex; align-items:center; gap:.6rem; margin:0; color:var(--muted); font-size:.92rem; font-weight:600; white-space:nowrap; counter-increment:step; }
@@ -28,7 +28,6 @@
 .installer-link { padding:.3rem 0; border:0; background:none; color:var(--text); font:inherit; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 .installer-link:disabled { opacity:.5; cursor:default; }
 
-.installer-start { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr); gap:2rem; align-items:center; }
 .installer-todo { margin:0; padding:0; list-style:none; counter-reset:todo; }
 .installer .installer-todo li { position:relative; margin:0 0 .85rem; padding-left:2.3rem; counter-increment:todo; }
 .installer-todo li::before { content:counter(todo); position:absolute; left:0; top:.05rem; display:grid; place-items:center; width:1.55rem; height:1.55rem; border-radius:.45rem; background:color-mix(in srgb,var(--accent) 18%,var(--surface)); color:var(--accent); font-size:.85rem; font-weight:800; }
@@ -67,9 +66,6 @@
 .installer-ring svg { grid-area:1/1; width:100%; fill:none; stroke:var(--line); stroke-width:9; transform:rotate(-90deg); }
 .installer-ring circle:last-child { stroke:var(--accent); stroke-linecap:round; stroke-dasharray:var(--progress,0) 100; transition:stroke-dasharray .35s; }
 .installer-ring.is-waiting svg { animation:installer-turn 1.3s linear infinite; }
-.installer-ring img { grid-area:1/1; width:61%; height:auto; border-radius:50%; }
-.installer-ring.is-idle { justify-self:center; }
-.installer-ring.is-idle circle:last-child { stroke:none; }
 .installer-ring strong { grid-area:1/1; font-size:2.7rem; font-variant-numeric:tabular-nums; }
 @keyframes installer-turn { to { transform:rotate(270deg); } }
 .installer-working h2 { margin-bottom:.4rem; }
@@ -104,8 +100,7 @@
 .installer-help details > :last-child { margin-bottom:1.2rem; }
 
 @media (min-width:641px) { .installer-working { flex-direction:row; align-items:center; } .installer-working > div:last-child { width:22rem; } }
-@media (max-width:760px) { .installer-start { grid-template-columns:minmax(0,1fr); } .installer-start .installer-ring { display:none; } }
-@media (max-width:640px) {
+@media (max-width:760px) { @media (max-width:640px) {
   .installer:not([data-state="unsupported"]) { min-height:430px; }
   .installer-top { flex-wrap:wrap; gap:.6rem; padding:.9rem 1rem; }
   .installer-steps { flex-basis:100%; }
