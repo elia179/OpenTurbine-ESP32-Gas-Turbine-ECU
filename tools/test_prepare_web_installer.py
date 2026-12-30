@@ -8,7 +8,7 @@ import unittest
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.prepare_web_installer import CHIPS, prepare
+from tools.prepare_web_installer import CHIPS, choose, prepare, prepare_all
 
 
 def digest(data: bytes) -> str:
@@ -21,7 +21,7 @@ class PrepareWebInstallerTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         self.files = {}
-        self.manifest = {"project": "OpenTurbine", "version": "1.2.3", "targets": {}}
+        self.manifest = {"project": "OpenTurbine", "version": "1.2.3", "package_schema": 5, "targets": {}}
         for chip in ("esp32", "esp32-s3"):
             self.files[f"pcb_profiles/targets/{chip}.json"] = json.dumps({"chip": chip, "gpio": [1, 2]}).encode()
         profiles = []
@@ -53,7 +53,7 @@ class PrepareWebInstallerTest(unittest.TestCase):
         result = self.run_prepare()
         self.assertEqual(result["version"], "1.2.3")
         self.assertEqual(result["targets"]["esp32dev"]["images"][0]["address"], 0x10000)
-        self.assertEqual((self.root / "site/esp32dev/firmware.bin").read_bytes(), b"esp32dev")
+        self.assertEqual((self.root / "site/1.2.3/esp32dev/firmware.bin").read_bytes(), b"esp32dev")
         names = {target: [p["name"] for p in entry["profiles"]] for target, entry in result["targets"].items()}
         self.assertEqual(result["targets"]["esp32s3dev"]["profiles"][0]["id"], "id-V2")
         self.assertEqual(result["targets"]["esp32dev"]["profile_partition"], {"address": 0x610000, "size": 65536})
@@ -64,6 +64,32 @@ class PrepareWebInstallerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, message):
             self.run_prepare(**options)
         self.assertFalse((self.root / "site").exists(), "nothing is published after a failed check")
+
+    def test_offers_the_last_release_of_each_recent_series(self):
+        tags = "v3.0.0 ui-dev-1 v2.8.0 v2.7.16 v2.7.9 v2.7.17 v2.6.0 setup-tool-v0.5.24".split()
+        self.assertEqual(choose(tags), ["v3.0.0", "v2.8.0", "v2.7.17"])
+        self.assertEqual(choose(["v3.1.0", "v3.0.0", "v2.8.0", "v2.7.16"]), ["v3.1.0", "v3.0.0", "v2.8.0"])
+        self.assertEqual(choose(["v2.7.15"]), [])
+
+    def test_lists_the_versions_newest_first(self):
+        packages = []
+        for version in ("2.9.0", "2.10.0"):
+            self.manifest["version"] = version
+            self.run_prepare()
+            folder = self.root / version
+            folder.mkdir()
+            for name in ("OpenTurbine_Recommended.zip", "OpenTurbine_Recommended.zip.sha256"):
+                (self.root / name).rename(folder / name)
+            packages.append(folder / "OpenTurbine_Recommended.zip")
+        self.assertEqual(prepare_all(packages, self.root / "all"), ["2.10.0", "2.9.0"])
+        self.assertEqual(json.loads((self.root / "all/versions.json").read_text()), ["2.10.0", "2.9.0"])
+        self.assertTrue((self.root / "all/2.9.0/package.json").is_file())
+        with self.assertRaisesRegex(ValueError, "given twice"):
+            prepare_all([packages[0], packages[0]], self.root / "twice")
+
+    def test_refuses_a_package_of_an_older_schema(self):
+        self.manifest["package_schema"] = 4
+        self.assert_refused("too old")
 
     def test_refuses_a_changed_package(self):
         self.assert_refused("published checksum", checksum="0" * 64)

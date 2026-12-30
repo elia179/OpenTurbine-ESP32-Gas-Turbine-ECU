@@ -14,8 +14,9 @@ permalink: /install/
 <section class="installer" id="installer" aria-label="Installer" data-state="start" data-package="{{ '/install/package/' | relative_url }}" data-library="{{ '/assets/vendor/esptool-js/esptool-js-0.8.1.js' | relative_url }}" data-littlefs="{{ '/assets/vendor/littlefs/littlefs-image.wasm' | relative_url }}">
 <div class="installer-top">
 <ol class="installer-steps" data-steps aria-label="Steps"><li aria-current="step"><span>Connect</span></li><li><span>Choose</span></li><li><span>Install</span></li><li><span>Done</span></li></ol>
-<p class="installer-version" data-version hidden></p>
+<label class="installer-version" data-version-box hidden><span>Version</span> <select data-version></select></label>
 </div>
+<p class="installer-older" data-older hidden></p>
 <noscript><p>The installer needs JavaScript. You can also use the <a href="{{ '/get-started/' | relative_url }}#install-with-the-windows-setup-tool">Windows Setup Tool</a>.</p></noscript>
 
 <div class="installer-screen" data-screen="unsupported" hidden>
@@ -49,7 +50,7 @@ permalink: /install/
 <input id="own-profile" type="file" accept=".json,application/json" data-own-file>
 <p data-own-result role="status"></p>
 </div>
-<label class="installer-confirm"><input type="checkbox" data-confirm><span><strong>Erase everything on this board</strong><small>This removes any settings, calibration, logs, Wi-Fi password and PCB profile.</small></span></label>
+<label class="installer-confirm"><input type="checkbox" data-confirm><span><strong>Erase everything on this board</strong><small>This removes any settings, calibration, logs, Wi-Fi password and PCB profile.</small><small data-fresh-copy>A copy of your setup is saved to your Downloads folder first.</small></span></label>
 </div>
 <div class="installer-actions"><button class="button" type="button" data-update hidden>Update the board</button><button class="button" type="button" data-install disabled>Erase and install</button><button class="button secondary" type="button" data-cancel>Cancel</button></div>
 </div>
@@ -111,6 +112,10 @@ permalink: /install/
 <details><summary>What happens to my setup during an update?</summary>
 <p>The page reads the setup from the board, saves a copy to your Downloads folder and writes the new version with your setup already in place. The PCB profile is not touched. If the update is interrupted, keep the page open and select <strong>Try again</strong>.</p>
 <p>The copy can be restored later on the ECU's System page, under <strong>Backup and restore</strong>. It contains your Wi-Fi password, so look at it before you share it.</p>
+</details>
+<details><summary>Can I install an older version?</summary>
+<p>Yes. Choose it from the <strong>Version</strong> list before you install. The newest version has the latest fixes, so use an older one only if you have a reason.</p>
+<p>Going back to an older version means starting fresh, because it may not understand the setup of a newer one. The page saves a copy of your setup to your Downloads folder first, so you can restore it if you return to the newer version.</p>
 </details>
 <details><summary>Is my data sent anywhere?</summary>
 <p>No. The page downloads the files of the <a href="{{ site.data.project.releases_url }}/latest">official release</a> and checks them. What it reads from your board stays in your browser.</p>

@@ -42,7 +42,7 @@ https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/latest/dow
 ```
 
 Publish `OpenTurbine_Recommended.zip.sha256` beside it so the tool can verify
-the download. After publishing, the release workflow follows the public default URLs, verifies the downloaded ZIP and EXE against their checksums, and checks the package version, source commit, and three board targets. Branch and pull request CI remains separate from the release-tag gate.
+the download. After publishing, the release workflow follows the public default URLs, verifies the downloaded ZIP and EXE against their checksums, and checks the package version, source commit, and three board targets. The browser installer offers this release and the last release of the two series before it (`choose` in `tools/prepare_web_installer.py`). Branch and pull request CI remains separate from the release-tag gate.
 
 ## Firmware Support
 

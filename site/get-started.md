@@ -29,6 +29,8 @@ Connect the board, choose it in the browser's list and choose what kind of board
 
 For a PCB with its own `.otpcb.json` profile, choose **My own PCB** and select the file. The page checks the profile before anything is erased.
 
+The newest version is chosen for you. An older one is available from the **Version** list.
+
 <p class="expected"><strong>Expected:</strong> the page says <strong>OpenTurbine is installed</strong>.</p>
 
 <p class="inline-help">Board not in the list? <a href="{{ '/troubleshooting/#board-does-not-appear-as-a-com-port' | relative_url }}">Use board-detection help.</a> Installation failed? <a href="{{ '/troubleshooting/#flashing-fails' | relative_url }}">Open flashing help.</a></p>

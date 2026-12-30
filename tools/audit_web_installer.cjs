@@ -154,6 +154,7 @@ const server = http.createServer((req, res) => {
   const url = `http://127.0.0.1:${server.address().port}${prefix}/install/`;
   const browser = await chromium.launch({ headless: true, ...(process.env.OT_BROWSER_EXECUTABLE ? { executablePath: process.env.OT_BROWSER_EXECUTABLE } : {}) });
   const errors = [];
+  const fetched = []; // The version of every downloaded image.
 
   // flash: the contents of the simulated board. It outlives a reconnect, like a real one.
   async function open(board, { serial = true, corrupt, flash = Buffer.alloc((parseInt(board.size) || 4) * 1048576, 0xff), viewport = { width: 1280, height: 900 }, colorScheme = 'dark' } = {}) {
@@ -178,8 +179,12 @@ const server = http.createServer((req, res) => {
     await page.route('**/esptool-js-*.js', route => route.fulfill({ contentType: 'text/javascript', body: library }));
     await page.route('**/install/package/**', route => {
       const name = new URL(route.request().url()).pathname.split('/install/package/')[1];
-      if (name === 'package.json') return route.fulfill({ json: release });
-      return route.fulfill({ body: name === corrupt ? Buffer.alloc(packageFiles[name].length, 9) : packageFiles[name] });
+      if (name === 'versions.json') return route.fulfill({ json: ['9.8.7', '9.7.0'] });
+      const [version, ...rest] = name.split('/');
+      const file = rest.join('/');
+      if (file === 'package.json') return route.fulfill({ json: { ...release, version } });
+      fetched.push(version);
+      return route.fulfill({ body: file === corrupt ? Buffer.alloc(packageFiles[file].length, 9) : packageFiles[file] });
     });
     await page.goto(url);
     return page;
@@ -203,7 +208,8 @@ const server = http.createServer((req, res) => {
     await page.locator('[data-connect]:enabled').waitFor();
     assert.ok(await page.locator('[data-connect]').evaluate(button => button.getBoundingClientRect().bottom < innerHeight), 'the first button is on the first screen');
     await shot(page, 'start');
-    assert.match(await page.locator('[data-version]').innerText(), /9\.8\.7/);
+    assert.deepEqual(await page.locator('[data-version] option').allInnerTexts(), ['9.8.7 (newest)', '9.7.0']);
+    assert.equal(await page.locator('[data-version]').inputValue(), '9.8.7', 'the newest version is the default');
     await find(page); await screen(page, 'choose');
     assert.ok(await page.locator('[data-ways]').isHidden(), 'an empty board has nothing to keep');
     assert.equal(await page.locator('[data-boards] input').count(), 2, 'the board itself and an own PCB');
@@ -325,7 +331,7 @@ const server = http.createServer((req, res) => {
     }
 
     // What cannot be kept is never offered as an update.
-    for (const [version, files, message] of [['99.0.0', undefined, /newer than version/], ['2.8.0', new Uint8Array(0x90000), /could not be read/]]) {
+    for (const [version, files, message] of [['99.0.0', undefined, /can only be installed fresh/], ['2.8.0', new Uint8Array(0x90000), /could not be read/]]) {
       page = await open({ chip: 'ESP32', size: '4MB' }, { flash: await usedBoard('ESP32', 'esp32dev', version, { files }) });
       await find(page); await screen(page, 'choose');
       assert.match(await page.locator('[data-board-text]').innerText(), message);
@@ -344,6 +350,45 @@ const server = http.createServer((req, res) => {
     // Cancelling restarts the software that is still on the board.
     await page.locator('[data-cancel]').click(); await screen(page, 'start');
     assert.deepEqual((await calls(page)).slice(-2), ['hard_reset', 'disconnect']);
+    await page.close();
+
+    // An older version can be chosen. It never takes over the setup of a newer one, but a copy is saved before the erase.
+    flash = await usedBoard('ESP32', 'esp32dev', '9.8.7');
+    page = await open({ chip: 'ESP32', size: '4MB' }, { flash });
+    await find(page); await screen(page, 'choose');
+    await page.locator('[data-version]').selectOption('9.7.0');
+    await page.getByText(/9\.7\.0 is an older version/).waitFor();
+    assert.match(await page.locator('[data-board-text]').innerText(), /can only be installed fresh/);
+    assert.ok(await page.locator('[data-update]').isHidden());
+    assert.ok(await page.locator('[data-fresh-copy]').isVisible(), 'the saved copy is announced before the erase');
+    await shot(page, 'older');
+    fetched.length = 0;
+    const saved = page.waitForEvent('download');
+    await erase(page);
+    assert.equal(fs.readFileSync(await (await saved).path(), 'utf8'), SETUP);
+    await screen(page, 'done');
+    assert.match(await page.locator('[data-done-text]').innerText(), /Version 9\.7\.0/);
+    assert.ok(fetched.length === 5 && fetched.every(version => version === '9.7.0'), 'every file belongs to the chosen version');
+    await page.close();
+    // A board with an even older version can be updated to it.
+    page = await open({ chip: 'ESP32', size: '4MB', fail: 'write', failAt: 6 }, { flash: await usedBoard('ESP32', 'esp32dev', '2.8.0'), viewport: phone });
+    await page.locator('[data-connect]:enabled').waitFor();
+    await page.locator('[data-version]').selectOption('9.7.0');
+    await page.getByText(/9\.7\.0 is an older version/).waitFor();
+    await find(page); await screen(page, 'choose');
+    assert.match(await page.locator('[data-update-title]').innerText(), /Update to 9\.7\.0/);
+    await page.locator('[data-update]').click(); await screen(page, 'error');
+    // An interrupted update is only finished with the same version.
+    await page.evaluate(() => { board.fail = ''; });
+    await page.locator('[data-retry]').click();
+    await page.locator('[data-version]').selectOption('9.8.7');
+    await page.locator('[data-older]').waitFor({ state: 'hidden' });
+    await find(page); await screen(page, 'choose');
+    assert.match(await page.locator('[data-board-text]').innerText(), /Choose version 9\.7\.0/);
+    await page.locator('[data-version]').selectOption('9.7.0');
+    await page.getByText('Finish the update').waitFor();
+    await shot(page, 'finish-phone');
+    await page.locator('[data-update]').click(); await screen(page, 'done');
     await page.close();
 
     // Problems before a change say so. A failed write says what the board needs.

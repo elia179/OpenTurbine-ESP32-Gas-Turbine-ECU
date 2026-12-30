@@ -782,7 +782,7 @@
       "title": "2. Install from your browser",
       "context": "Install OpenTurbine",
       "url": "/get-started/#2-install-from-your-browser",
-      "text": "Open the browser installer Connect the board, choose it in the browser's list and choose what kind of board it is. The installer checks the files, writes them and has the board confirm what was written. If the board already runs OpenTurbine, the page offers to keep your setup. For a PCB with its own .otpcb.json profile, choose My own PCB and select the file. The page checks the profile before anything is erased. Expected: the page says OpenTurbine is installed . Board not in the list? Use board-detection help. Installation failed? Open flashing help."
+      "text": "Open the browser installer Connect the board, choose it in the browser's list and choose what kind of board it is. The installer checks the files, writes them and has the board confirm what was written. If the board already runs OpenTurbine, the page offers to keep your setup. For a PCB with its own .otpcb.json profile, choose My own PCB and select the file. The page checks the profile before anything is erased. The newest version is chosen for you. An older one is available from the Version list. Expected: the page says OpenTurbine is installed . Board not in the list? Use board-detection help. Installation failed? Open flashing help."
     },
     {
       "title": "3. Open the dashboard",

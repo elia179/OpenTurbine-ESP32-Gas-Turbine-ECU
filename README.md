@@ -44,7 +44,7 @@ Setup order: **Hardware → Calibration → Controllers → Safety → Sequence 
 3. Choose your development board, official OpenTurbine PCB or own PCB profile file, and confirm. This erases the board.
 4. Join the board Wi-Fi and open `http://192.168.4.1`.
 
-For a working controller, choose **Update and keep my setup** on the same page. You can also update [over Wi-Fi](https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/get-started/#update-a-board-that-already-runs-openturbine) or with the [Windows Setup Tool](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/download/v2.7.16/OpenTurbineSetupTool.exe).
+For a working controller, choose **Update and keep my setup** on the same page. The page can also install the last releases of the previous series. You can also update [over Wi-Fi](https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/get-started/#update-a-board-that-already-runs-openturbine) or with the [Windows Setup Tool](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/download/v2.7.16/OpenTurbineSetupTool.exe).
 
 Use one dashboard tab for the most responsive live readings, especially on
 Classic ESP32. If the dashboard reports that the ECU is busy, it retries on its

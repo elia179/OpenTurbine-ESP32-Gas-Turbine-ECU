@@ -18,7 +18,7 @@ Configure only fitted hardware, then its controllers, calibration and sequences.
 4. For a fresh installation, choose the board, your official OpenTurbine PCB revision or **My own PCB** with its `.otpcb.json` file. Confirm the erase. This deletes everything on the board, including settings and calibration.
 5. Join the Wi-Fi network that the page names and open `http://192.168.4.1`. Fresh defaults have no Wi-Fi password until you set one.
 
-The page writes the files of the official release and has the board confirm them.
+The page writes the files of the official release and has the board confirm them. An older version is available from its **Version** list. Going back to an older version means starting fresh, because it may not understand the setup of a newer one.
 
 ### With the Windows Setup Tool
 

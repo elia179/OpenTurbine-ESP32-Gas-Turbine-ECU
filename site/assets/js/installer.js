@@ -25,7 +25,8 @@ const SCREEN_STEPS = { start: 1, choose: 2, working: 3, done: 4 };
 
 let library;
 let littlefs;
-let release;
+let release; // The chosen version.
+let versions = []; // Newest first.
 let board = null; // The connected board: { port, loader, transport, chip, flash, mac, installed }.
 let busy = false;
 let changing = false; // The board has been erased or partly written.
@@ -42,6 +43,7 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 function show(name) {
   for (const screen of root.querySelectorAll('[data-screen]')) screen.hidden = screen.dataset.screen !== name;
   root.dataset.state = name;
+  $('version').disabled = name !== 'start' && name !== 'choose';
   if (SCREEN_STEPS[name]) step(SCREEN_STEPS[name]);
   const heading = root.querySelector(`[data-screen="${name}"] h2[tabindex]`);
   if (heading) heading.focus({ preventScroll: true });
@@ -119,7 +121,7 @@ const sha256 = async data => hex(new Uint8Array(await crypto.subtle.digest('SHA-
 const image = (target, name) => release.targets[target].images.find(({ file }) => file.endsWith(`/${name}`));
 
 async function download(entry) {
-  const response = await fetch(root.dataset.package + entry.file);
+  const response = await fetch(`${root.dataset.package}${release.version}/${entry.file}`);
   if (!response.ok) throw new Error(`${entry.file}: ${response.status}`);
   const data = new Uint8Array(await response.arrayBuffer());
   if (data.length !== entry.bytes || await sha256(data) !== entry.sha256) throw new Error(`${entry.file} does not match its checksum`);
@@ -249,11 +251,14 @@ const engineName = config => (typeof config?.hardware?.profile_id === 'string' ?
 
 function offer() {
   const { installed } = board;
-  const resume = unfinished?.mac === board.mac;
+  // An interrupted update can only be finished with the version that it was started with.
+  const resume = unfinished?.mac === board.mac && unfinished.version === release.version;
   const setup = installed?.config ? engineName(installed.config) : '';
   $('board-name').textContent = `${board.chip === 'ESP32' ? 'Classic ESP32' : board.chip} with ${board.size} flash`;
   const pcb = installed?.profile?.name;
-  $('board-text').textContent = resume ? 'Its update was interrupted. Your setup is still in this page.'
+  const other = unfinished?.mac === board.mac && !resume;
+  $('board-text').textContent = other ? `Its update to ${unfinished.version} was interrupted. Choose version ${unfinished.version} to finish it and keep your setup.`
+    : resume ? 'Its update was interrupted. Your setup is still in this page.'
     : installed ? [`Runs OpenTurbine ${installed.version}`, pcb, setup && `Engine: ${setup}`].filter(Boolean).join(' · ')
       : board.other ? 'Has other software, or an OpenTurbine too old for this page to update. This page cannot keep what is on it.'
         : 'OpenTurbine is not installed on this board yet.';
@@ -262,7 +267,7 @@ function offer() {
   let detail = 'Writes everything again and puts your setup back.';
   if (!resume && installed) {
     if (older(release.version, installed.version)) {
-      $('board-text').textContent += `. This is newer than version ${release.version} on this page, so it can only be replaced by starting fresh.`;
+      $('board-text').textContent += `. Version ${release.version} is older and may not understand this setup, so it can only be installed fresh.`;
     } else if (!installed.data) {
       $('board-text').textContent += '. Its saved files could not be read, so this page cannot keep them. Try a download from its System page before you start fresh.';
     } else {
@@ -276,7 +281,8 @@ function offer() {
   $('update-text').textContent = detail;
   $('update-copy').hidden = resume || !installed?.raw;
   $('update-card').hidden = !update;
-  $('fresh-text').textContent = installed || resume || board.other ? 'Erases everything on the board and installs a new, empty OpenTurbine.' : 'Installs OpenTurbine on this board.';
+  $('fresh-text').textContent = installed || unfinished?.mac === board.mac || board.other ? 'Erases everything on the board and installs a new, empty OpenTurbine.' : 'Installs OpenTurbine on this board.';
+  $('fresh-copy').hidden = !installed?.raw;
   $('ways').hidden = !update;
   $('choose-title').textContent = update ? 'What would you like to do?' : 'Which board is this?';
   listBoards();
@@ -415,6 +421,7 @@ async function install() {
   working('Preparing', 'Nothing is erased until every file is ready.', undefined, 0);
   const files = await downloadAll(entries);
   if (choice.own) files.push({ address: target.profile_partition.address, data: choice.data });
+  if (board.installed?.raw) saveCopy(board.installed);
   working('Erasing the board', KEEP, undefined, 1);
   changing = true;
   unfinished = null;
@@ -435,7 +442,7 @@ function saveCopy({ raw, config }) {
 
 async function update() {
   const { installed } = board;
-  let job = unfinished?.mac === board.mac ? unfinished : null;
+  let job = unfinished?.mac === board.mac && unfinished.version === release.version ? unfinished : null;
   if (!job && !installed?.data) return;
   plan(['Check the files', 'Copy your setup', 'Write and check', 'Start the board']);
   show('working');
@@ -454,7 +461,7 @@ async function update() {
     if (installed.raw) saveCopy(installed);
     if (moved.left.length) log(`Left out, no space: ${moved.left.join(', ')}`);
     // The start-up choice is written last, so an interruption while the first file is written can leave the old version running.
-    job = { mac: board.mac, saved: Boolean(installed.raw), config: installed.config, from: installed.version, left: moved.left.length,
+    job = { mac: board.mac, version: release.version, saved: Boolean(installed.raw), config: installed.config, from: installed.version, left: moved.left.length,
       files: [firmware, { address: files.address, data: moved.image }, boot] };
   }
   unfinished = job;
@@ -468,14 +475,38 @@ async function update() {
 
 // ---- Page ----------------------------------------------------------------
 
+async function useVersion(version) {
+  const response = await fetch(`${root.dataset.package}${version}/package.json`, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`${version}/package.json: ${response.status}`);
+  release = await response.json();
+}
+
+async function changeVersion() {
+  const before = release.version;
+  try {
+    await useVersion($('version').value);
+  } catch (error) {
+    log(String(error));
+    $('version').value = before;
+    $('older').textContent = 'This version could not be loaded. Check the internet connection and choose it again.';
+    $('older').hidden = false;
+    return;
+  }
+  const old = release.version !== versions[0];
+  $('older').textContent = old ? `${release.version} is an older version. It does not have the fixes and features of ${versions[0]}.` : '';
+  $('older').hidden = !old;
+  if (board) offer();
+}
+
 async function start() {
   if (!('serial' in navigator)) { show('unsupported'); return; }
   try {
     const [module, response, image] = await Promise.all([import(root.dataset.library),
-      fetch(root.dataset.package + 'package.json', { cache: 'no-store' }), fetch(root.dataset.littlefs)]);
-    if (!response.ok || !image.ok) throw new Error(`package.json: ${response.status}, littlefs: ${image.status}`);
+      fetch(root.dataset.package + 'versions.json', { cache: 'no-store' }), fetch(root.dataset.littlefs)]);
+    if (!response.ok || !image.ok) throw new Error(`versions.json: ${response.status}, littlefs: ${image.status}`);
     library = module;
-    release = await response.json();
+    versions = await response.json();
+    await useVersion(versions[0]);
     littlefs = await WebAssembly.compile(await image.arrayBuffer());
   } catch (error) {
     log(String(error));
@@ -484,14 +515,15 @@ async function start() {
     show('error');
     return;
   }
-  $('version').textContent = `Version ${release.version}`;
-  $('version').hidden = false;
+  $('version').replaceChildren(...versions.map((version, index) => new Option(index ? version : `${version} (newest)`, version)));
+  $('version-box').hidden = false;
   $('connect').disabled = $('connect-any').disabled = false;
   show('start');
 }
 
 $('connect').addEventListener('click', () => run(() => connect(USB_VENDORS.map(usbVendorId => ({ usbVendorId })))));
 $('connect-any').addEventListener('click', () => run(() => connect()));
+$('version').addEventListener('change', () => run(changeVersion));
 $('ways').addEventListener('change', event => way(event.target.value));
 $('boards').addEventListener('change', allowInstall);
 $('confirm').addEventListener('change', allowInstall);

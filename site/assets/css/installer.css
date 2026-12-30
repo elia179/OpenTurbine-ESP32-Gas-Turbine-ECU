@@ -14,7 +14,10 @@
 .installer-steps li[aria-current]::before { border-color:#ff8b3d; background:#ff8b3d; color:#17110d; }
 .installer-steps li.is-done::before { content:"✓"; border-color:var(--good); background:var(--good); color:#fff; }
 .installer-steps li.is-done:not(:last-child)::after { background:var(--good); }
-.installer-version { flex:none; margin:0; padding:.2rem .7rem; border:1px solid var(--line); border-radius:99px; color:var(--muted); font-size:.82rem; font-weight:700; }
+.installer-version { flex:none; margin:0; display:flex; align-items:center; gap:.5rem; color:var(--muted); font-size:.88rem; font-weight:600; }
+.installer-version select { min-height:38px; padding:.3rem .5rem; border:1px solid var(--line); border-radius:.5rem; background:var(--bg); color:var(--text); font:inherit; font-weight:700; cursor:pointer; }
+.installer-version select:disabled { opacity:.6; cursor:default; }
+.installer-older { margin:0; padding:.7rem 1.6rem; border-bottom:1px solid var(--line); background:color-mix(in srgb,#ff8b3d 12%,var(--surface)); font-size:.93rem; }
 .installer[data-state="unsupported"] .installer-top { display:none; }
 .installer[data-state="unsupported"] { min-height:0; }
 .installer-screen { flex:1; padding:2rem 1.6rem 1.6rem; }
@@ -106,7 +109,7 @@
   .installer-steps { flex-basis:100%; }
   .installer .installer-steps li:not([aria-current]) span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
   .installer .installer-steps li { gap:.4rem; }
-  .installer-version { display:none; }
+  .installer-older { padding:.7rem 1rem; }
   .installer-screen { padding:1.4rem 1rem 1.2rem; }
   .installer-ways,.installer-options { grid-template-columns:minmax(0,1fr); }
   .installer-actions .button { width:100%; }

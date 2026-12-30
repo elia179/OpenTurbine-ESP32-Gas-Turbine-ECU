@@ -6,6 +6,7 @@
 // node tools/live_web_installer.cjs SITE_DIRECTORY PORT ACTION [options]
 //   SITE_DIRECTORY  the built site, containing install/index.html
 //   ACTION          look | update | fresh=TEXT_OF_THE_BOARD | own=PROFILE_FILE | interrupt=PERCENT (stops an update there, then finishes it)
+//   --version X.Y.Z choose this version instead of the newest
 //   --shots DIR     save a picture of every screen
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
@@ -18,6 +19,7 @@ const [site, portName, action] = process.argv.slice(2);
 if (!action) { console.error('Usage: live_web_installer.cjs SITE_DIRECTORY PORT ACTION [--shots DIR]'); process.exit(2); }
 const [verb, value] = action.split(/=(.*)/s);
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
+const version = process.argv.includes('--version') ? process.argv[process.argv.indexOf('--version') + 1] : null;
 const prefix = '/OpenTurbine-ESP32-Gas-Turbine-ECU';
 const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
 const began = Date.now();
@@ -93,7 +95,9 @@ const server = http.createServer((req, res) => {
   };
   try {
     await page.goto(`http://127.0.0.1:${server.address().port}${prefix}/install/`);
-    await page.locator('[data-connect]:enabled').click();
+    await page.locator('[data-connect]:enabled').waitFor();
+    if (version) { await page.locator('[data-version]').selectOption(version); await page.waitForTimeout(500); }
+    await page.locator('[data-connect]').click();
     await until('choose');
     say(`${await page.locator('[data-board-name]').innerText()} | ${await page.locator('[data-board-text]').innerText()}`);
     if (verb === 'look') {
@@ -119,6 +123,7 @@ const server = http.createServer((req, res) => {
       if (await page.locator('[data-ways]').isVisible()) await page.locator('[name="way"][value="fresh"]').check();
       await page.locator('[data-boards]').getByText(verb === 'own' ? 'My own PCB' : value, { exact: true }).click();
       if (verb === 'own') { await page.locator('[data-own-file]').setInputFiles(value); await page.waitForTimeout(500); say(await page.locator('[data-own-result]').innerText()); }
+      page.once('download', save);
       await page.locator('[data-confirm]').check();
       await page.locator('[data-install]:enabled').click({ timeout: 5000 });
       await until('done');
