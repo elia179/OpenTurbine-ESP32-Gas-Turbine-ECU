@@ -474,13 +474,14 @@ async function update() {
     if (moved.left.length) log(`Left out, no space or damaged: ${moved.left.join(', ')}`);
     // The start-up choice is written last, so an interruption while the first file is written can leave the old version running.
     job = { mac: board.mac, version: release.version, saved: Boolean(installed.raw), config: installed.config, from: installed.version, left: moved.left.length, logs: installed.logs,
+      repair: installed.damaged && installed.version === release.version,
       files: [firmware, { address: files.address, data: moved.image }, boot] };
   }
   unfinished = job;
   changing = true;
   await write(job.files, 2);
   const lost = job.left ? ` ${plural(job.left, 'old or damaged run log')} could not be kept.` : '';
-  await finish(job.from === release.version ? 'OpenTurbine is reinstalled' : 'OpenTurbine is updated',
+  await finish(job.repair ? 'OpenTurbine is repaired' : job.from === release.version ? 'OpenTurbine is reinstalled' : 'OpenTurbine is updated',
     `Version ${release.version} is on the board with your setup, and the board has confirmed every file.${lost}`,
     wifiName(engineName(job.config)), Boolean(job.config?.hardware?.wifi_password), true);
 }

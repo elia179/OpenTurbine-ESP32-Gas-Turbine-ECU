@@ -342,6 +342,7 @@ const server = http.createServer((req, res) => {
         assert.match(await page.locator('[data-update-title]').innerText(), /Repair 9\.8\.7/);
         await shot(page, 'repair');
         await page.locator('[data-update]').click(); await screen(page, 'done');
+        assert.equal(await page.locator('[data-done-title]').innerText(), 'OpenTurbine is repaired');
       }
       await page.close();
     }
