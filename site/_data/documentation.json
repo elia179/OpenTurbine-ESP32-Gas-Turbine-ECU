@@ -781,7 +781,7 @@
       "title": "Is OpenTurbine certified or inherently safe? Does it work on macOS/Linux?",
       "context": "OpenTurbine FAQ: boards, installation and updates",
       "url": "/faq/#is-openturbine-certified-or-inherently-safe-does-it-work-on-macoslinux",
-      "text": "No. It is experimental and requires independently verified limits, drivers, and physical shutdown protection. The browser installer is made for Windows, macOS and Linux. So far it has been tested on Windows with Edge and an ESP32-S3 board."
+      "text": "No. It is experimental and requires independently verified limits, drivers, and physical shutdown protection. The browser installer is made for Windows, macOS and Linux. It has been tested on Windows with Edge, on a Classic ESP32 and an ESP32-S3. Other browsers, macOS and Linux have not had a full installation test yet."
     },
     {
       "title": "Install OpenTurbine",
@@ -1375,7 +1375,7 @@
       "title": "What the installer does",
       "context": "Install from your browser",
       "url": "/install/#what-the-installer-does",
-      "text": "The page checks every file against the published release before it erases the board, writes the files over USB and then has the board confirm what was written. The files are the same as in the official release. Nothing is read from your board or sent anywhere. So far it has been tested on Windows with Edge and an ESP32-S3 board. If it does not work with your browser or board, please tell us and include the technical details from the page."
+      "text": "The page checks every file against the published release before it erases the board, writes the files over USB and then has the board confirm what was written. The files are the same as in the official release. Nothing is read from your board or sent anywhere. It has been tested on Windows with Edge, on a Classic ESP32 and an ESP32-S3. Other browsers, macOS and Linux have not had a full installation test yet. If it does not work with your browser or board, please tell us and include the technical details from the page."
     },
     {
       "title": "When to use something else",
