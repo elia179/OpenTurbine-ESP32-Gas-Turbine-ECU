@@ -5,7 +5,7 @@
 <p align="center">OpenTurbine 3.0.0 — open-source ESP32 turbine ECU with guided Windows setup and a browser-based dashboard.</p>
 
 <p align="center">
-  <a href="https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/latest/download/OpenTurbineSetupTool.exe"><strong>Download for Windows</strong></a>
+  <a href="https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/download/v2.7.16/OpenTurbineSetupTool.exe"><strong>Download for Windows</strong></a>
   &middot; <a href="https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/get-started/">Get Started</a>
   &middot; <a href="https://elia179.github.io/OpenTurbine-ESP32-Gas-Turbine-ECU/hardware/">Hardware guide</a>
   &middot; <a href="docs/README.md">Developer documentation</a>
@@ -40,7 +40,7 @@ Setup order: **Hardware → Calibration → Controllers → Safety → Sequence 
 ## Start with a new board
 
 1. Connect a supported ESP32 board using a USB data cable.
-2. [Download OpenTurbine Setup Tool](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/latest/download/OpenTurbineSetupTool.exe).
+2. [Download OpenTurbine Setup Tool](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/download/v2.7.16/OpenTurbineSetupTool.exe). This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself.
 3. Choose **Clean install / reinstall** for a blank board, or **Update and keep my setup** for a working controller.
 4. For a clean install, choose **Development board**, a compatible bundled **Official OpenTurbine PCB**, or a chip-matched **Custom PCB profile** supplied with the PCB design.
 5. Follow the Setup Tool, then join the board Wi-Fi and open the address it shows (normally `http://192.168.4.1`).
@@ -49,7 +49,7 @@ Use one dashboard tab for the most responsive live readings, especially on
 Classic ESP32. If the dashboard reports that the ECU is busy, it retries on its
 own. Closing spare tabs can help if the message persists.
 
-If Windows warns about the Setup Tool, confirm that you used the official link above. Choose **More info → Run anyway** when Windows offers it. Do not disable Windows security or use an installer from another website. Normal installation does not require understanding or checking file hashes; [advanced verification](docs/WINDOWS_FLASHER_INSTALL.md#optional-advanced-checksum-verification) is optional.
+If Windows warns about the Setup Tool, confirm that you used the official link above. Choose **More info → Run anyway** when Windows offers it. If Windows blocks the tool without that choice, **Smart App Control** is on, and it does not allow unsigned tools. An ECU that already runs OpenTurbine can then be [updated in the browser](docs/USER_GUIDE.md#if-windows-blocks-the-installer). Do not disable Windows security or use an installer from another website. Normal installation does not require understanding or checking file hashes; [advanced verification](docs/WINDOWS_FLASHER_INSTALL.md#optional-advanced-checksum-verification) is optional.
 
 ## Supported targets
 

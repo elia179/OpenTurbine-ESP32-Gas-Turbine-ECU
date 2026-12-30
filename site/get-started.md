@@ -21,9 +21,9 @@ Keep fuel, ignition energy, starter power and actuator/load power physically dis
 
 ## 2. Download the Setup Tool
 
-[Download `OpenTurbineSetupTool.exe` for Windows]({{ site.data.project.windows_download_url }}).
+[Download `OpenTurbineSetupTool.exe` for Windows]({{ site.data.project.windows_download_url }}). This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself.
 
-Use the executable above, not GitHub's **Download ZIP** source-code button. If Windows displays a warning, confirm that the file came from the official [OpenTurbine Releases]({{ site.data.project.releases_url }}) page before using **More info → Run anyway**. Do not disable Windows protection globally.
+Use the executable above, not GitHub's **Download ZIP** source-code button. If Windows displays a warning, confirm that the file came from the official [OpenTurbine Releases]({{ site.data.project.releases_url }}) page before using **More info → Run anyway**. If there is no such choice, see [Windows blocks the Setup Tool]({{ '/troubleshooting/' | relative_url }}#windows-blocks-the-setup-tool). Do not disable Windows protection globally.
 
 <p class="expected"><strong>Expected:</strong> Windows opens the OpenTurbine Setup Tool.</p>
 

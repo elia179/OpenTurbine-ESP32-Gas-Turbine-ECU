@@ -9,7 +9,18 @@ Keep fuel, ignition, starter power, and other hazardous loads isolated while dia
 
 ## Windows blocks the Setup Tool
 
-Use the official OpenTurbine download link. Windows can warn about a new or unsigned application; choose **More info → Run anyway** when Windows offers it. Do not disable Windows protection globally or use a copy from another website. Normal installation does not require understanding checksums, and the Setup Tool automatically verifies the firmware package it downloads.
+Use the official OpenTurbine download link. Windows can warn about a new or unsigned application; choose **More info → Run anyway** when Windows offers it. If Windows blocks the tool without that choice, **Smart App Control** is on. It does not allow unsigned tools and has no exception for a single app. Use another Windows computer, or if the ECU already runs OpenTurbine, [update it in the browser](#update-in-the-browser-without-the-setup-tool). Do not disable Windows protection globally or use a copy from another website. Normal installation does not require understanding checksums, and the Setup Tool automatically verifies the firmware package it downloads.
+
+### Update in the browser without the Setup Tool
+
+This keeps your setup. The engine must be in STANDBY, with fuel and ignition isolated.
+
+1. On the [release page]({{ site.data.project.releases_url }}/latest), download `OpenTurbine_Recommended.zip` and extract it.
+2. Join the ECU Wi-Fi, open **System → Backup and restore** and select **Download backup**.
+3. Find the folder for your board: `esp32dev` for a classic ESP32, `esp32s3dev` for an ESP32-S3 and OpenTurbine PCB V2, `esp32s3n8r2` for an N8R2 module and OpenTurbine PCB v1.0.
+4. In **System → Manual update**, choose `firmware.bin` from that folder under **Firmware image**. Keep the power on and wait for the restart.
+5. Reload the page. Under **Web UI assets**, select all twelve `.gz` files in the `web_assets` folder together.
+6. Reload again and check the version and your setup before you use the engine.
 
 ## CP210x driver installation fails
 

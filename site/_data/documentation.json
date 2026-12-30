@@ -752,7 +752,7 @@
       "title": "Why does Windows warn about the Setup Tool?",
       "context": "OpenTurbine FAQ: boards, installation and updates",
       "url": "/faq/#why-does-windows-warn-about-the-setup-tool",
-      "text": "Use the official OpenTurbine download link and choose More info → Run anyway when Windows offers it. Do not disable Windows security or use an installer from another website. Normal installation does not require understanding checksums; the Setup Tool automatically verifies the firmware package it downloads."
+      "text": "Use the official OpenTurbine download link and choose More info → Run anyway when Windows offers it. If Windows blocks the tool without that choice, Smart App Control is on. It does not allow unsigned tools and has no exception for a single app. Use another Windows computer, or if the ECU already runs OpenTurbine, update it in the browser. Do not disable Windows security or use an installer from another website. Normal installation does not require understanding checksums; the Setup Tool automatically verifies the firmware package it downloads."
     },
     {
       "title": "Where are logs and complete instructions?",
@@ -782,7 +782,7 @@
       "title": "2. Download the Setup Tool",
       "context": "Install OpenTurbine from Windows",
       "url": "/get-started/#2-download-the-setup-tool",
-      "text": "Download OpenTurbineSetupTool.exe for Windows. Use the executable above, not GitHub's Download ZIP source-code button. If Windows displays a warning, confirm that the file came from the official OpenTurbine Releases page before using More info → Run anyway. Do not disable Windows protection globally. Expected: Windows opens the OpenTurbine Setup Tool."
+      "text": "Download OpenTurbineSetupTool.exe for Windows. This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself. Use the executable above, not GitHub's Download ZIP source-code button. If Windows displays a warning, confirm that the file came from the official OpenTurbine Releases page before using More info → Run anyway. If there is no such choice, see Windows blocks the Setup Tool. Do not disable Windows protection globally. Expected: Windows opens the OpenTurbine Setup Tool."
     },
     {
       "title": "3. Choose install or update",
@@ -1394,7 +1394,13 @@
       "title": "Windows blocks the Setup Tool",
       "context": "OpenTurbine troubleshooting: USB, flashing and Wi-Fi",
       "url": "/troubleshooting/#windows-blocks-the-setup-tool",
-      "text": "Use the official OpenTurbine download link. Windows can warn about a new or unsigned application; choose More info → Run anyway when Windows offers it. Do not disable Windows protection globally or use a copy from another website. Normal installation does not require understanding checksums, and the Setup Tool automatically verifies the firmware package it downloads."
+      "text": "Use the official OpenTurbine download link. Windows can warn about a new or unsigned application; choose More info → Run anyway when Windows offers it. If Windows blocks the tool without that choice, Smart App Control is on. It does not allow unsigned tools and has no exception for a single app. Use another Windows computer, or if the ECU already runs OpenTurbine, update it in the browser. Do not disable Windows protection globally or use a copy from another website. Normal installation does not require understanding checksums, and the Setup Tool automatically verifies the firmware package it downloads."
+    },
+    {
+      "title": "Update in the browser without the Setup Tool",
+      "context": "OpenTurbine troubleshooting: USB, flashing and Wi-Fi",
+      "url": "/troubleshooting/#update-in-the-browser-without-the-setup-tool",
+      "text": "This keeps your setup. The engine must be in STANDBY, with fuel and ignition isolated. 1. On the release page, download OpenTurbine_Recommended.zip and extract it. 2. Join the ECU Wi-Fi, open System → Backup and restore and select Download backup. 3. Find the folder for your board: esp32dev for a classic ESP32, esp32s3dev for an ESP32-S3 and OpenTurbine PCB V2, esp32s3n8r2 for an N8R2 module and OpenTurbine PCB v1.0. 4. In System → Manual update, choose firmware.bin from that folder under Firmware image. Keep the power on and wait for the restart. 5. Reload the page. Under Web UI assets, select all twelve .gz files in the web_assets folder together. 6. Reload again and check the version and your setup before you use the engine."
     },
     {
       "title": "CP210x driver installation fails",
