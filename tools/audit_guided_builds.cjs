@@ -101,6 +101,7 @@ const server = http.createServer((req,res) => {
           assert.ok(overflow <= 1,`${colorScheme} ${width} ${route}: overflow ${overflow}`);
           assert.equal(await page.locator('main img').evaluateAll(images=>images.every(img=>img.complete&&img.naturalWidth>0)),true,route+' images');
           assert.equal(await page.locator('main img').evaluateAll(images=>images.every(img=>img.alt.trim())),true,route+' image descriptions');
+          assert.deepEqual(await page.locator('.build-screen img').evaluateAll(images=>images.filter(img=>img.offsetWidth>img.closest('.build-screen-viewport').clientWidth+1||img.offsetWidth>img.naturalWidth/1.5+1).map(img=>img.currentSrc)),[],`${width} ${route}: pictures fit and are not blown up`);
         }
       }
       await page.close();
