@@ -140,6 +140,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     <div class="cfg-workspace-card">
       <div class="cfg-workspace-head">
         <h1 class="cfg-workspace-title">Configuration</h1>
+        <button type="button" id="cfg-find-toggle" aria-expanded="false" aria-controls="cfg-finder" onclick="toggleConfigFinder()">Search or filter</button>
         <span id="cfg-lock-badge" class="cfg-status">—</span>
         <span id="cfg-state-badge" class="cfg-status" aria-live="polite">Loading</span>
         <div class="cfg-header-actions">
@@ -153,8 +154,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           </div>
         </div>
       </div>
-      <div class="cfg-note"><span id="cfg-result-count" class="cfg-result-count" aria-live="polite">Loading settings…</span>
-        <button type="button" id="cfg-find-toggle" aria-expanded="false" aria-controls="cfg-finder" onclick="toggleConfigFinder()">Search or filter</button></div>
+      <div class="cfg-note"><span id="cfg-result-count" class="cfg-result-count" aria-live="polite">Loading settings…</span></div>
       <div id="cfg-finder" hidden>
       <div class="cfg-find">
         <div class="cfg-search-wrap">

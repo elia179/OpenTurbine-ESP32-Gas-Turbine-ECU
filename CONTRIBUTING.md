@@ -42,7 +42,7 @@ npm run audit:ui
 
 Commit the regenerated files in `data_src/` and `data/` together with your source edits.
 
-For firmware, install PlatformIO 6.1.19 and run `pio run -e esp32dev`, `pio run -e esp32s3dev` or `pio run -e esp32s3n8r2`. `python tools/run_release_checks.py` runs everything. [Developer documentation](docs/README.md) describes the release steps.
+For firmware, install PlatformIO 6.1.19 and run `pio run -e esp32dev`, `pio run -e esp32s3dev` or `pio run -e esp32s3n8r2`. `python tools/run_release_checks.py` runs everything. On a pull request, GitHub runs the same checks as parallel jobs, and **Required safety gate** turns green when all of them pass. [Developer documentation](docs/README.md) describes the release steps.
 
 ## Send a change
 

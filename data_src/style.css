@@ -2452,10 +2452,12 @@ html.ot-in-setup {--nav:calc(var(--bar) + 45px)}
 #ot-more-pages[hidden] {display:none}
 #ot-more-pages a {flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;height:auto;min-height:60px;color:var(--text)}
 #ot-more-pages a+a {border-top:1px solid var(--border)}
-.ot-in-setup #ot-more-pages {position:static;display:flex;flex:1 0 100%;width:auto;height:44px;gap:clamp(1.1rem,2.6vw,2.2rem);padding:0;margin-top:1px;background:none;border:0;border-radius:0;box-shadow:none}
-.ot-in-setup #ot-more-pages a {flex-direction:row;align-items:center;min-height:0;height:44px;border-top:0;font-size:.9rem;color:var(--text-2)}
-.ot-in-setup #ot-more-pages a.active {color:var(--text)}
-.ot-in-setup #ot-more-pages a::after {content:none}
+.ot-in-setup #ot-more-pages:not(.ot-sheet) {position:static;display:flex;flex:1 0 100%;width:auto;height:44px;gap:clamp(1.1rem,2.6vw,2.2rem);padding:0;margin-top:1px;background:none;border:0;border-radius:0;box-shadow:none}
+.ot-in-setup #ot-more-pages:not(.ot-sheet) a {flex-direction:row;align-items:center;min-height:0;height:44px;border-top:0;font-size:.9rem;color:var(--text-2)}
+.ot-in-setup #ot-more-pages:not(.ot-sheet) a.active {color:var(--text)}
+.ot-in-setup #ot-more-pages:not(.ot-sheet) a::after {content:none}
+.ot-in-setup .ot-nav:has(.ot-sheet) {min-height:calc(var(--nav) + 1px);align-content:flex-start}
+#ot-more-pages.ot-sheet a.active {color:var(--accent);border-bottom-color:transparent}
 .ot-in-setup .ot-nav {background:linear-gradient(var(--border) 0 0) 0 var(--bar)/100% 1px no-repeat var(--surface)}
 @media(max-width:960px){
   html.ot-has-nav {--bar:54px}
@@ -2478,8 +2480,8 @@ html.ot-in-setup {--nav:calc(var(--bar) + 45px)}
   .ot-nav .ot-links>* {justify-content:center;flex-direction:column;flex:1 1 0;min-width:0;height:100%;gap:4px;border:0;font-size:clamp(.64rem,3.1vw,.82rem);letter-spacing:-.01em;line-height:1.2;color:var(--dim)}
   .ot-nav .ot-links>:is(.active,[aria-expanded=true]) {color:var(--accent)}
   #ot-more-pages {position:fixed;z-index:101;inset:auto 0 var(--dock);width:auto;border-width:1px 0 0;border-radius:16px 16px 0 0;max-height:calc(100dvh - var(--dock) - var(--bar));overflow:auto}
-  .ot-in-setup #ot-more-pages {justify-content:space-between;gap:0;margin:1px -8px 0}
-  .ot-in-setup #ot-more-pages a {flex:1 1 auto;justify-content:center;font-size:clamp(.69rem,3.25vw,.92rem)}
+  .ot-in-setup #ot-more-pages:not(.ot-sheet) {justify-content:space-between;gap:0;margin:1px -8px 0}
+  .ot-in-setup #ot-more-pages:not(.ot-sheet) a {flex:1 1 auto;justify-content:center;font-size:clamp(.69rem,3.25vw,.92rem)}
   html.ot-has-nav body::after {content:"";display:block;height:var(--dock)}
   html.ot-has-nav body :is(.save-bar,.seq-save-bar,.save-feedback){bottom:calc(var(--dock) + 8px)!important}
   html.ot-has-nav body.ot-manual-controls .ot-save-handle {bottom:calc(var(--dock) + var(--ot-save-space,100px))}
@@ -2725,7 +2727,7 @@ main #tools-status-row{margin-bottom:.4rem!important;color:var(--dim)}
  :is(#tab-startup,#tab-shutdown) .add-row .add-btn {padding:.5rem;font-size:.82rem;min-height:44px}
 }
 /* Controllers and calibration share the hardware workspace rhythm. */
-.cfg-find {display:flex;gap:.45rem;align-items:stretch}
+.cfg-find {display:flex;margin-top:.5rem;gap:.45rem;align-items:stretch}
 .system-surface .cfg-find {display:none}
 .cfg-find .cfg-search-wrap {flex:1;min-width:0}
 .cfg-find button,main .unit-controls button {font-size:.84rem;padding-inline:.75rem}
@@ -2818,7 +2820,8 @@ main #cfg-state-badge[data-state=saved]{color:var(--green)}
 main #cfg-state-badge:not([data-state=clean])+.cfg-header-actions{margin-left:.6rem}
 @media(max-width:760px){
   main .cfg-workspace-head{position:relative}
-  main #cfg-state-badge{position:absolute;left:0;top:0;line-height:44px}
+  .system-surface main #cfg-state-badge{position:absolute;left:0;top:0;line-height:44px}
+  body:not(.system-surface) main #cfg-state-badge{margin-left:.2rem}
   main #cfg-state-badge+.cfg-header-actions.cfg-header-actions{margin-left:auto}
 }
 main .cfg-help>summary{display:inline-flex;align-items:center;gap:.3rem;min-height:36px;font-size:.8rem}
@@ -2826,6 +2829,7 @@ main :is(.registry-output-advanced,.registry-bindings-panel,.limit-help)>summary
 main #controller-overview .controller-summary-status{border:none;background:none;font:600 .85rem var(--font-ui)}
 /* Safety: one row per protection, plain groups inside. */
 .safety-page main .cfg-section>.protection-stack{display:block;margin:0 16px}
+.safety-page main [data-group=safety]>.group-content{border-top:0}
 .safety-page main [data-group=safety] .protection-card,main #internal-variables .protection-card{margin:0;border:0!important;border-radius:0;background:none;box-shadow:none;overflow:visible}
 .safety-page main .protection-card+.protection-card,main #internal-variables .protection-card+.protection-card{border-top:1px solid var(--border)!important}
 .safety-page main .protection-card>summary{padding:13px 0;background:none}
@@ -2931,13 +2935,12 @@ main .hw-profile{gap:.4rem 1rem}
 main .page-heading:has(.hw-profile) .page-heading-main{flex:1;display:flex;align-items:center;gap:.5rem}
 .page-jump:not([hidden]){display:flex;gap:.55rem;align-items:center}
 .page-jump select{flex:1 1 15.5rem;width:15.5rem;min-width:0;min-height:44px;background:var(--bg);border-color:var(--border-light);font:inherit}
-.page-jump button,.cfg-note button{font:inherit;font-size:.84rem;min-height:44px}
+.page-jump button,#cfg-find-toggle{font:inherit;font-size:.84rem;min-height:44px}
 main .cfg-header-actions{gap:.4rem 1rem}
 #calibration-save-note:not([hidden]){flex-basis:100%;margin:0}
 .cfg-note{display:flex;align-items:center;gap:.6rem;font-size:.82rem;color:var(--dim)}
-.system-surface .cfg-note{display:none}
+.system-surface :is(.cfg-note,#cfg-find-toggle){display:none}
 .cfg-note .cfg-result-count{margin:0}
-.cfg-note button{padding:0;border:0;background:none;color:var(--accent);font-size:.82rem;min-height:36px}
 @media(max-width:700px){
  main :is(.cfg-header-actions,.calibration-workspace-head){width:100%;justify-content:space-between}
  main .page-jump{width:100%}
@@ -2945,4 +2948,6 @@ main .cfg-header-actions{gap:.4rem 1rem}
  main .page-heading:has(.hw-profile){display:flex;flex-direction:row;flex-wrap:wrap;gap:.5rem}
  .page-heading-main{align-self:center}
  .cfg-workspace-head .unit-controls{margin-left:auto}
+ /* The note below and the save bar already say these. */
+ body:not(.system-surface) main :is(#cfg-lock-badge,#cfg-state-badge[data-state=dirty]){display:none}
 }

@@ -47,6 +47,21 @@ const {chromium, firefox, webkit} = require('playwright');
             groups.map(g=>[g.label,[...g.children].map(o=>o.value)])),'Calibration menu and visible groups must match');
           await page.locator('#calibration-jump-wrap button').click();
         }
+        if(setup.includes(name)){
+          // On a phone, Setup opens the page menu here too, and the page stays where it is.
+          const top=()=>page.evaluate(()=>[Math.round(document.querySelector('main').getBoundingClientRect().top),Math.round(document.querySelector('nav').getBoundingClientRect().height)]);
+          const sheet=()=>panel.evaluate(e=>getComputedStyle(e).position==='fixed'&&e.getBoundingClientRect().bottom<=document.querySelector('.ot-links').getBoundingClientRect().top+1);
+          const rest=await top();
+          assert.equal(await sheet(),false);
+          for(const close of [()=>more.tap(),()=>page.keyboard.press('Escape'),()=>page.touchscreen.tap(195,130)]){
+            await more.tap();
+            assert.equal(await sheet(),true,name+': Setup must open the page menu');
+            assert.equal(await more.getAttribute('aria-expanded'),'true');
+            assert.deepEqual(await top(),rest,name+': the page must not jump');
+            await close();
+            assert.equal(await sheet(),false,name+': the page menu must close');
+          }
+        }
         for (const width of [320,390,820,980,1280,390]) {
           await page.setViewportSize({width,height:width===820?480:844});
           const dock=await page.evaluate(()=>matchMedia('(max-width:520px),(max-width:960px) and (pointer:coarse)').matches);
@@ -100,6 +115,7 @@ const {chromium, firefox, webkit} = require('playwright');
       const rect=await delay.boundingBox();
       assert.ok(rect.y>40&&rect.y+rect.height<780,'new delay should be in view');
       await more.tap();
+      assert.equal(await panel.evaluate(e=>getComputedStyle(e).position),'fixed');
       await panel.locator('a').filter({hasText:'Controllers'}).tap();
       await page.locator('#ot-app-dialog.show').waitFor();
       await page.locator('#ot-dialog-cancel').tap();

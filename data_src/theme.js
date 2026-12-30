@@ -513,26 +513,28 @@
     nav.prepend(title,bar);
     nav.append(mode,stop,shade,panel);
     document.documentElement.classList.add('ot-has-nav');
-    // Setup pages keep their siblings in view; other pages open them on demand.
+    // Setup pages keep their siblings in view as a row. Setup in the phone's
+    // bottom bar opens the same links as a menu on every page.
     var inSetup=panel.contains(current);
+    function show(open){
+      more.setAttribute('aria-expanded',String(open));
+      shade.hidden=!open;
+      if(inSetup)panel.classList.toggle('ot-sheet',open);else panel.hidden=!open;
+    }
     if (inSetup) {
       document.documentElement.classList.add('ot-in-setup');
       more.classList.add('active');
-      shade.hidden=true;
-      more.onclick=function(){scrollTo({top:0,behavior:'smooth'});};
-    } else {
-      var show=function(open){
-        more.setAttribute('aria-expanded',String(open));
-        shade.hidden=panel.hidden=!open;
-      };
-      more.setAttribute('aria-controls',panel.id);
-      show(false);
-      more.onclick=function(){show(panel.hidden);};
-      shade.onclick=function(){show(false);more.focus();};
-      document.addEventListener('focusin',function(e){if(!panel.hidden&&!panel.contains(e.target)&&e.target!==more)show(false);});
-      document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!panel.hidden){show(false);more.focus();}});
-      window.addEventListener('pagehide',function(){show(false);});
     }
+    more.setAttribute('aria-controls',panel.id);
+    show(false);
+    more.onclick=function(){
+      if(inSetup&&shade.hidden&&getComputedStyle(bar).position!=='fixed')scrollTo({top:0,behavior:'smooth'});
+      else show(shade.hidden);
+    };
+    shade.onclick=function(){show(false);more.focus();};
+    document.addEventListener('focusin',function(e){if(!shade.hidden&&!panel.contains(e.target)&&e.target!==more)show(false);});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!shade.hidden){show(false);more.focus();}});
+    window.addEventListener('pagehide',function(){show(false);});
     // Every page already polls the engine state. Show it in one fixed place,
     // with STOP beside it whenever the engine is starting or running.
     var names={STANDBY:'Standby',STARTUP:'Starting',RUNNING:'Running',SHUTDOWN:'Stopping',FAULT:'Fault'};
