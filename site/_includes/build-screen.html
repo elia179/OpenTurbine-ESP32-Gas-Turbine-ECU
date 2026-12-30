@@ -1,5 +1,7 @@
 <figure class="build-figure build-screen">
   {% assign dimensions = site.data.screenshot_dimensions[include.file] %}
-  <div class="build-screen-viewport" role="region" aria-label="{{ include.step | escape }} screenshot" tabindex="0"><img src="{{ '/assets/images/guided-builds/' | append: include.file | append: '.png' | relative_url }}?v={{ site.time | date: '%s' }}" {% if dimensions %}width="{{ dimensions.width }}" height="{{ dimensions.height }}"{% endif %} loading="lazy" alt="{{ include.alt | escape }}"></div>
+  {% assign phone_file = include.file | append: '-phone' %}
+  {% assign phone = site.data.screenshot_dimensions[phone_file] %}
+  <div class="build-screen-viewport" role="region" aria-label="{{ include.step | escape }} screenshot" tabindex="0"><picture>{% if phone %}<source media="(max-width:640px)" srcset="{{ '/assets/images/guided-builds/' | append: phone_file | append: '.png' | relative_url }}?v={{ site.time | date: '%s' }}" width="{{ phone.width }}" height="{{ phone.height }}">{% endif %}<img src="{{ '/assets/images/guided-builds/' | append: include.file | append: '.png' | relative_url }}?v={{ site.time | date: '%s' }}" {% if dimensions %}style="--shot:{{ dimensions.width }}" width="{{ dimensions.width }}" height="{{ dimensions.height }}"{% endif %} loading="lazy" alt="{{ include.alt | escape }}"></picture></div>
   <figcaption><strong>{{ include.step | escape }}</strong> {{ include.caption }}</figcaption>
 </figure>

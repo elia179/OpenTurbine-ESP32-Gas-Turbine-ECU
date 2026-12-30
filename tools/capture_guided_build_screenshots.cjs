@@ -35,7 +35,15 @@ const port=12100+Math.floor(Math.random()*300),base=`http://127.0.0.1:${port}`;
       const style=await page.addStyleTag({content:'.save-bar,.ot-save-handle,body>nav{visibility:hidden!important}.cfg-workspace{position:static!important}'});
       // Safety rows have no box of their own; give a cropped one some room.
       const row=await node.evaluate(el=>{const row=el.matches('.protection-card,.protection-part');if(row)el.style.padding='8px 16px';return row;});
-      await node.screenshot({path:path.join(output,name+'.png'),animations:'disabled'});if(row)await node.evaluate(el=>{el.style.padding='';});await style.evaluate(el=>el.remove());console.log('Captured '+name);
+      await node.screenshot({path:path.join(output,name+'.png'),animations:'disabled'});
+      // A wide card would shrink to unreadable text on a phone. Take its phone layout too.
+      const wide=page.viewportSize();
+      if((await node.boundingBox()).width>700){
+        await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);
+        await node.screenshot({path:path.join(output,name+'-phone.png'),animations:'disabled'});
+        await page.setViewportSize(wide);await page.waitForTimeout(150);
+      }
+      if(row)await node.evaluate(el=>{el.style.padding='';});await style.evaluate(el=>el.remove());console.log('Captured '+name);
     };
     const card=async(id,name)=>{
       const node=page.locator(`[data-registry-id="${id}"]`);await node.locator('[data-card-edit]').click();

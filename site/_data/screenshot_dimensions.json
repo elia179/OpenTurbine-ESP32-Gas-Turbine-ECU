@@ -27,6 +27,10 @@
     "width": 786,
     "height": 1365
   },
+  "controller-block-placement-phone": {
+    "width": 549,
+    "height": 450
+  },
   "controller-block-placement": {
     "width": 1698,
     "height": 294
@@ -83,6 +87,10 @@
     "width": 834,
     "height": 732
   },
+  "i2c-configured-phone": {
+    "width": 498,
+    "height": 959
+  },
   "i2c-configured": {
     "width": 1647,
     "height": 597
@@ -98,6 +106,10 @@
   "main-fuel-controller": {
     "width": 786,
     "height": 2631
+  },
+  "manual-tests-phone": {
+    "width": 549,
+    "height": 1712
   },
   "manual-tests": {
     "width": 1698,
@@ -115,6 +127,10 @@
     "width": 786,
     "height": 1100
   },
+  "n1-warnings-configured-phone": {
+    "width": 498,
+    "height": 1383
+  },
   "n1-warnings-configured": {
     "width": 1647,
     "height": 1068
@@ -127,9 +143,17 @@
     "width": 786,
     "height": 2742
   },
+  "n2-protection-phone": {
+    "width": 498,
+    "height": 1055
+  },
   "n2-protection": {
     "width": 1647,
     "height": 744
+  },
+  "oil-circuit-protection-phone": {
+    "width": 498,
+    "height": 770
   },
   "oil-circuit-protection": {
     "width": 1647,
@@ -146,6 +170,10 @@
   "oil-pump-configured": {
     "width": 786,
     "height": 2675
+  },
+  "oil-switch-protection-phone": {
+    "width": 498,
+    "height": 588
   },
   "oil-switch-protection": {
     "width": 1647,
@@ -167,13 +195,25 @@
     "width": 786,
     "height": 1365
   },
+  "pressure-protection-phone": {
+    "width": 498,
+    "height": 1223
+  },
   "pressure-protection": {
     "width": 1647,
     "height": 801
   },
+  "sequence-engine-shutdown-phone": {
+    "width": 549,
+    "height": 1071
+  },
   "sequence-engine-shutdown": {
     "width": 1698,
     "height": 795
+  },
+  "sequence-engine-startup-phone": {
+    "width": 549,
+    "height": 1614
   },
   "sequence-engine-startup": {
     "width": 1698,
@@ -182,6 +222,10 @@
   "shutoff-configured": {
     "width": 786,
     "height": 1569
+  },
+  "spi-configured-phone": {
+    "width": 498,
+    "height": 546
   },
   "spi-configured": {
     "width": 1647,
@@ -195,6 +239,10 @@
     "width": 786,
     "height": 1769
   },
+  "startup-temperature-protection-phone": {
+    "width": 498,
+    "height": 869
+  },
   "startup-temperature-protection": {
     "width": 1647,
     "height": 459
@@ -206,6 +254,10 @@
   "switch-fault-controller": {
     "width": 786,
     "height": 2010
+  },
+  "temperature-warnings-configured-phone": {
+    "width": 498,
+    "height": 2612
   },
   "temperature-warnings-configured": {
     "width": 1647,
@@ -226,6 +278,10 @@
   "thrust-configured": {
     "width": 786,
     "height": 1800
+  },
+  "tool-settings-phone": {
+    "width": 549,
+    "height": 429
   },
   "tool-settings": {
     "width": 1698,
