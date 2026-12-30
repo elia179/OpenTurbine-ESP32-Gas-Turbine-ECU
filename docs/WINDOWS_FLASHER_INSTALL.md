@@ -7,7 +7,7 @@ guide.
 
 ## Official download
 
-[`OpenTurbineSetupTool.exe`](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/latest/download/OpenTurbineSetupTool.exe)
+[`OpenTurbineSetupTool.exe`](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/download/v2.7.16/OpenTurbineSetupTool.exe)
 
 Only bypass browser or SmartScreen warnings for a file downloaded from the official `elia179/OpenTurbine-ESP32-Gas-Turbine-ECU` release.
 

@@ -10,7 +10,9 @@ Configure only fitted hardware, then its controllers, calibration and sequences.
 
 ### Windows—the easy path
 
-**[Download OpenTurbine Setup Tool](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/latest/download/OpenTurbineSetupTool.exe)**
+**[Download OpenTurbine Setup Tool](https://github.com/elia179/OpenTurbine-ESP32-Gas-Turbine-ECU/releases/download/v2.7.16/OpenTurbineSetupTool.exe)**
+
+This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself. Do not use the tool from release 3.0.0, because Windows Smart App Control blocks it.
 
 1. Connect an ESP32 or supported ESP32-S3 board by USB.
 2. Open `OpenTurbineSetupTool.exe`.

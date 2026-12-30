@@ -782,7 +782,7 @@
       "title": "2. Download the Setup Tool",
       "context": "Install OpenTurbine from Windows",
       "url": "/get-started/#2-download-the-setup-tool",
-      "text": "Download OpenTurbineSetupTool.exe for Windows. Use the executable above, not GitHub's Download ZIP source-code button. If Windows displays a warning, confirm that the file came from the official OpenTurbine Releases page before using More info → Run anyway. If there is no such choice, see Windows blocks the Setup Tool. Do not disable Windows protection globally. Expected: Windows opens the OpenTurbine Setup Tool."
+      "text": "Download OpenTurbineSetupTool.exe for Windows. This is the tool from release 2.7.16. It downloads the newest OpenTurbine by itself. Use the executable above, not GitHub's Download ZIP source-code button. If Windows displays a warning, confirm that the file came from the official OpenTurbine Releases page before using More info → Run anyway. If there is no such choice, see Windows blocks the Setup Tool. Do not disable Windows protection globally. Expected: Windows opens the OpenTurbine Setup Tool."
     },
     {
       "title": "3. Choose install or update",
