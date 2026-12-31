@@ -1771,6 +1771,9 @@ expect('abandoned large read responses cannot strand same-tab page navigation',
   web.includes('A new same-tab read must supersede that response') &&
   web.includes('const bool uploadInProgress = g_webRxOwner && !g_webRxResponseLease &&') &&
   web.includes('g_webRxOwner = req;'));
+expect('the Windows connection check gets its exact answers, never a redirect',
+  web.includes('"/connecttest.txt", HTTP_GET, [](AsyncWebServerRequest* req) { req->send(200, "text/plain", "Microsoft Connect Test"); }') &&
+  web.includes('"/ncsi.txt", HTTP_GET, [](AsyncWebServerRequest* req) { req->send(200, "text/plain", "Microsoft NCSI"); }'));
 expect('captive DNS answers on the network task and can never block it',
   !/#include <(DNSServer|AsyncUDP)\.h>/.test(web) && web.includes('CaptiveDns::start(activeIp)') &&
   !/xQueue|xSemaphore|malloc\(|portMAX_DELAY/.test(fs.readFileSync(path.join(root, 'src/system/web/CaptiveDns.cpp'), 'utf8')));
