@@ -32,7 +32,7 @@ The Setup Tool offers a WCH driver only for a matching connected WCH bridge. Che
 
 ## Board does not appear as a COM port
 
-In the browser installer, **Show every serial port** also lists USB chips that the page does not know. Try a known data cable, another direct USB port, and no USB hub. Check whether the connected bridge has a missing driver; the tool should offer the matching CP210x or WCH driver. Remove power only if the board documentation permits it, then reconnect. An unrelated existing COM port does not prove the intended board has one.
+In the browser installer, **Show every serial port** also lists USB chips that the page does not know. Try a known data cable, another direct USB port, and no USB hub. Check whether the connected bridge has a missing driver. The [browser installer]({{ '/install/' | relative_url }}) links to every official driver under **Board not in the list?**, and the Setup Tool offers the matching CP210x or WCH driver. Remove power only if the board documentation permits it, then reconnect. An unrelated existing COM port does not prove the intended board has one.
 
 ## COM port exists but the ESP32 does not answer
 

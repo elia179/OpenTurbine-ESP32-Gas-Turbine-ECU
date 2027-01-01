@@ -436,8 +436,20 @@ const server = http.createServer((req, res) => {
 
     // Closing the browser's list is not an error, and a browser without serial access says what to use.
     page = await open({ chip: 'ESP32', none: true }, { viewport: phone });
-    await find(page); await page.waitForFunction(() => calls.length); await screen(page, 'start');
+    await page.locator('[data-connect]:enabled').waitFor();
+    assert.ok(await page.locator('[data-connect-any]').isHidden(), 'help for a missing board stays closed until it is needed');
     await shot(page, 'start-phone');
+    await find(page); await page.locator('[data-connect-any]').waitFor(); await screen(page, 'start');
+    const drivers = await page.locator('.installer-drivers a').evaluateAll(links => links.map(link => [link.textContent, new URL(link.href).hostname, link.target]));
+    assert.equal(drivers.length, 5);
+    for (const [name, host, target] of drivers) assert.ok(/^(www\.silabs\.com|www\.wch-ic\.com|ftdichip\.com)$/.test(host) && target === '_blank', `${name} opens its maker's own page`);
+    await shot(page, 'missing-phone');
+    await page.locator('[data-connect-any]').click();
+    await page.waitForFunction(() => calls.includes('ask-any'));
+    await page.close();
+    page = await open({ chip: 'ESP32', none: true });
+    await find(page); await page.locator('[data-connect-any]').waitFor();
+    await shot(page, 'missing');
     await page.close();
     page = await open({}, { serial: false, viewport: phone, colorScheme: 'light' });
     await screen(page, 'unsupported');

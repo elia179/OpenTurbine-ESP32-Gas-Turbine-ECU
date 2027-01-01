@@ -102,7 +102,7 @@ async function fail(error) {
     text = 'Another program may be using it. Close serial monitors, the Arduino IDE and other installer windows, reconnect the board and try again. Nothing was changed on the board.';
   } else if (!title) {
     title = 'The board did not answer';
-    text = 'Hold the BOOT button on the board, select Try again and keep holding it until the board is found. Check also that the cable is a data cable. Nothing was changed on the board.';
+    text = 'Hold the BOOT button on the board, select Try again and keep holding it until the board is found. Check also that you chose the right port and that the cable is a data cable. Nothing was changed on the board.';
   }
   $('error-title').textContent = title;
   $('error-text').textContent = text;
@@ -146,7 +146,12 @@ async function connect(filters) {
   try {
     port = await navigator.serial.requestPort(filters ? { filters } : {});
   } catch (error) {
-    if (error.name === 'NotFoundError') return; // The person closed the list.
+    if (error.name === 'NotFoundError') { // The person closed the list, often because the board is not in it.
+      $('missing').open = true;
+      $('missing').scrollIntoView({ block: 'nearest' });
+      $('status').textContent = 'No board was chosen. Help for a missing board is open below the button.';
+      return;
+    }
     throw error;
   }
   changing = false;
