@@ -39,7 +39,7 @@ permalink: /install/
 <li>Try another USB cable and another USB port. Many cables only charge. On an ESP32-S3 board with two sockets, use the one marked <strong>USB</strong>: it needs no driver.</li>
 <li><strong>Install the driver for the board's USB chip.</strong> The name is printed on the small chip near the USB socket. In Windows, Device Manager may also show it with a yellow mark.
 <ul class="installer-drivers">
-<li><a href="https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads" target="_blank" rel="noopener">CP210x driver</a><span>CP2102, CP2104. From Silicon Labs, for Windows and Mac.</span></li>
+<li><a href="https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads" target="_blank" rel="noopener">CP210x driver</a><span>CP2102, CP2104. From Silicon Labs, for Windows and Mac. In Windows, extract the ZIP, right-click <code>silabser.inf</code> and select <strong>Install</strong>.</span></li>
 <li><a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html" target="_blank" rel="noopener">CH340 driver</a><span>CH340, CH341. From WCH, for Windows.</span></li>
 <li><a href="https://www.wch-ic.com/downloads/CH343SER_EXE.html" target="_blank" rel="noopener">CH343 driver</a><span>CH343, CH9102. From WCH, for Windows.</span></li>
 <li><a href="https://www.wch-ic.com/downloads/CH34XSER_MAC_ZIP.html" target="_blank" rel="noopener">CH34x driver for Mac</a><span>All the CH chips above. From WCH.</span></li>
