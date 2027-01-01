@@ -158,13 +158,15 @@ const server = http.createServer((req, res) => {
   const fetched = []; // The version of every downloaded image.
 
   // flash: the contents of the simulated board. It outlives a reconnect, like a real one.
-  async function open(board, { serial = true, corrupt, flash = Buffer.alloc((parseInt(board.size) || 4) * 1048576, 0xff), viewport = { width: 1280, height: 900 }, colorScheme = 'dark' } = {}) {
+  async function open(board, { serial = true, corrupt, flash = Buffer.alloc((parseInt(board.size) || 4) * 1048576, 0xff), viewport = { width: 1280, height: 900 }, colorScheme = 'dark', platform = 'Linux' } = {}) {
     const page = await (await browser.newContext({ viewport, colorScheme, acceptDownloads: true })).newPage();
     page.on('pageerror', error => errors.push(String(error)));
     await page.exposeFunction('deviceRead', (address, size) => flash.subarray(address, address + size).toString('base64'));
     await page.exposeFunction('deviceErase', () => { flash.fill(0xff); });
     await page.exposeFunction('deviceWrite', (address, data) => { Buffer.from(data, 'base64').copy(flash, address); });
-    await page.addInitScript(({ board, serial }) => {
+    await page.addInitScript(({ board, serial, platform }) => {
+      Object.defineProperty(Navigator.prototype, 'userAgentData', { configurable: true, get: () => ({ platform }) });
+      Object.defineProperty(Navigator.prototype, 'platform', { configurable: true, get: () => platform });
       window.board = board;
       window.calls = [];
       window.percents = [];
@@ -176,7 +178,7 @@ const server = http.createServer((req, res) => {
         return port;
       } });
       Object.defineProperty(Navigator.prototype, 'serial', { configurable: true, get: () => api });
-    }, { board, serial });
+    }, { board, serial, platform });
     await page.route('**/esptool-js-*.js', route => route.fulfill({ contentType: 'text/javascript', body: library }));
     await page.route('**/install/package/**', route => {
       const name = new URL(route.request().url()).pathname.split('/install/package/')[1];
@@ -440,17 +442,26 @@ const server = http.createServer((req, res) => {
     assert.ok(await page.locator('[data-connect-any]').isHidden(), 'help for a missing board stays closed until it is needed');
     await shot(page, 'start-phone');
     await find(page); await page.locator('[data-connect-any]').waitFor(); await screen(page, 'start');
-    const drivers = await page.locator('.installer-drivers a').evaluateAll(links => links.map(link => [link.textContent, new URL(link.href).hostname, link.target]));
-    assert.equal(drivers.length, 5);
-    for (const [name, host, target] of drivers) assert.ok(/^(www\.silabs\.com|www\.wch-ic\.com|ftdichip\.com)$/.test(host) && target === '_blank', `${name} opens its maker's own page`);
+    const drivers = target => target.locator('.installer-drivers a:visible').evaluateAll(links => links.map(link => [link.textContent, new URL(link.href).hostname, link.target]));
     await shot(page, 'missing-phone');
     await page.locator('[data-connect-any]').click();
     await page.waitForFunction(() => calls.includes('ask-any'));
     await page.close();
     page = await open({ chip: 'ESP32', none: true });
     await find(page); await page.locator('[data-connect-any]').waitFor();
-    await shot(page, 'missing');
+    assert.equal((await drivers(page)).length, 0, 'Linux has the drivers already');
     await page.close();
+    for (const [platform, names] of [['Windows', ['CP210x driver', 'CH340 driver', 'CH343 driver', 'FTDI driver']],
+      ['macOS', ['CP210x driver', 'CH34x driver for Mac', 'FTDI driver']], ['', null]]) {
+      page = await open({ chip: 'ESP32', none: true }, { platform });
+      await find(page); await page.locator('[data-connect-any]').waitFor();
+      const shown = await drivers(page);
+      if (names) assert.deepEqual(shown.map(([name]) => name), names);
+      else assert.equal(shown.length, 5, 'an unknown system gets every driver');
+      for (const [name, host, target] of shown) assert.ok(/^(www\.silabs\.com|www\.wch-ic\.com|ftdichip\.com)$/.test(host) && target === '_blank', `${name} opens its maker's own page`);
+      if (names) await shot(page, `missing-${platform}`);
+      await page.close();
+    }
     page = await open({}, { serial: false, viewport: phone, colorScheme: 'light' });
     await screen(page, 'unsupported');
     await shot(page, 'unsupported-phone');

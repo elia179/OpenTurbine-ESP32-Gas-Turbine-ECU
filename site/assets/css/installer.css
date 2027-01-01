@@ -72,6 +72,7 @@
 .installer .installer-drivers { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.6rem; margin:.7rem 0; padding:0; list-style:none; }
 .installer .installer-drivers li { margin:0; padding:.7rem .9rem; border:1px solid var(--line); border-radius:.6rem; background:var(--bg); }
 .installer-drivers a { font-weight:700; }
+.installer .installer-drivers [hidden],.installer .installer-drivers[hidden] { display:none; }
 .installer-drivers span { display:block; color:var(--muted); font-size:.88rem; }
 
 .installer-working { display:flex; flex-direction:column; justify-content:center; gap:2.6rem; }

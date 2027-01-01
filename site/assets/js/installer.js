@@ -516,7 +516,16 @@ async function changeVersion() {
   if (board) offer();
 }
 
+// Shows the driver help for this computer only. An unknown system gets all of it.
+function showDrivers() {
+  const system = /win|mac|linux|cros|chrome ?os/i.exec(navigator.userAgentData?.platform || navigator.platform || '')?.[0].toLowerCase();
+  if (!system) return;
+  const name = { win: 'windows', mac: 'mac' }[system] ?? 'linux';
+  for (const item of root.querySelectorAll('[data-os]')) item.hidden = !item.dataset.os.split(' ').includes(name);
+}
+
 async function start() {
+  showDrivers();
   if (!('serial' in navigator)) { show('unsupported'); return; }
   try {
     const [module, response, image] = await Promise.all([import(root.dataset.library),
