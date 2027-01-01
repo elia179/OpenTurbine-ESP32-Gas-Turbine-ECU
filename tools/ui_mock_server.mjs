@@ -430,10 +430,6 @@ async function serveStatic(urlPath, res) {
     '/generate_204',
     '/hotspot-detect.html',
     '/library/test/success.html',
-    '/connecttest.txt',
-    '/ncsi.txt',
-    '/fwlink',
-    '/redirect',
     '/canonical.html'
   ]);
   const requested = (urlPath === '/' || portalPaths.has(urlPath)) ? '/index.html' : urlPath === '/safety.html' ? '/controllers.html' : urlPath;

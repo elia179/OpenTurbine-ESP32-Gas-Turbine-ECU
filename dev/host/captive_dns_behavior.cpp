@@ -43,10 +43,23 @@ int main() {
     assert(ask(edns) == r);
 
     // IPv6 does not exist here: no answer, one authority record.
-    const Bytes aaaa = question("www.msftconnecttest.com", 28);
+    const Bytes aaaa = question("captive.apple.com", 28);
     r = ask(aaaa);
     assert(r.size() == aaaa.size() + 34 && r[7] == 0 && r[9] == 1 && (r[3] & 15) == 0);
     assert(r[aaaa.size() + 11] == 22);
+
+    // Windows expects this one fixed address. Its other names lead to the ECU, which answers the page.
+    const uint8_t windows[4] = {131, 107, 255, 255};
+    for (const char* name : {"dns.msftncsi.com", "DNS.MsftNcsi.COM"}) {
+        r = ask(question(name, 1));
+        assert(Bytes(r.end() - 4, r.end()) == Bytes(windows, windows + 4));
+        assert(ask(question(name, 28))[7] == 0);
+    }
+    for (const char* name : {"www.msftconnecttest.com", "www.msftncsi.com", "msftncsi.com", "xns.msftncsi.com",
+                             "dns.msftncsi.com.example", "a.dns.msftncsi.com", "com"}) {
+        r = ask(question(name, 1));
+        assert((r[3] & 15) == 0 && Bytes(r.end() - 4, r.end()) == Bytes(ECU, ECU + 4));
+    }
 
     // Other operations and several questions are refused, responses ignored.
     Bytes other = a; other[2] |= 0x28;

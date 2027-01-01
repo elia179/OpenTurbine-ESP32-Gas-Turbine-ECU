@@ -3431,8 +3431,6 @@ void WebServer::_setupRoutes() {
         req->send(resp);
     };
     // Redirect the OS connectivity probes to the portal with a 302 + Location header.
-    // A bare 200 page leaves Windows unable to learn the portal URL, so it opens its own
-    // default (msn.com) instead. The Location points at the lightweight portal.
     auto redirectToPortal = [](AsyncWebServerRequest* req) {
         auto* resp = req->beginResponse(302, "text/plain", "");
         resp->addHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/portal");
@@ -3454,11 +3452,12 @@ void WebServer::_setupRoutes() {
     _server.on("/gen_204", HTTP_GET, redirectToPortal);          // some Android builds
     _server.on("/hotspot-detect.html", HTTP_GET, answerApple);
     _server.on("/library/test/success.html", HTTP_GET, answerApple);
-    _server.on("/connecttest.txt", HTTP_GET, redirectToPortal);
-    _server.on("/ncsi.txt", HTTP_GET, redirectToPortal);
-    _server.on("/fwlink", HTTP_GET, redirectToPortal);
-    _server.on("/redirect", HTTP_GET, redirectToPortal);
     _server.on("/canonical.html", HTTP_GET, redirectToPortal);
+    // Windows gets the exact answers of its own check. After a redirect it opens a page in
+    // the browser, which is msn.com on a PC with a second connection. Without a good answer
+    // it leaves the ECU Wi-Fi after about 30 s.
+    _server.on("/connecttest.txt", HTTP_GET, [](AsyncWebServerRequest* req) { req->send(200, "text/plain", "Microsoft Connect Test"); });
+    _server.on("/ncsi.txt", HTTP_GET, [](AsyncWebServerRequest* req) { req->send(200, "text/plain", "Microsoft NCSI"); });
 
     // Shared assets are versioned by the ?v= token in each HTML page. Let the
     // browser reuse them while navigating; repeatedly streaming CSS/JS in

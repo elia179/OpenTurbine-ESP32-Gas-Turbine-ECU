@@ -33,7 +33,23 @@ permalink: /install/
 <li><strong>Select the button</strong> and choose the board in the browser's list. Nothing is changed yet.</li>
 </ol>
 <div class="installer-actions"><button class="button" type="button" data-connect disabled>Find my board</button></div>
-<p class="installer-hint">The list often names the USB chip, such as CP2102, CH340 or USB JTAG, and not the word ESP32. <button class="installer-link" type="button" data-connect-any disabled>Board not in the list? Show every serial port</button></p>
+<p class="installer-hint">The list often names the USB chip, such as CP2102, CH340 or USB JTAG, and not the word ESP32.</p>
+<details class="installer-missing" data-missing><summary>Board not in the list?</summary>
+<ol>
+<li>Try another USB cable and another USB port. Many cables only charge. On an ESP32-S3 board with two sockets, use the one marked <strong>USB</strong>: it needs no driver.</li>
+<li><span data-os="windows mac"><strong>Install the driver for the board's USB chip.</strong> Classic ESP32 boards mostly have a CP2102 or a CH340, ESP32-S3 boards a CP2102 or a CH343. The name is printed on the small chip near the USB socket.</span> <span data-os="windows">Device Manager may also show it under <strong>Other devices</strong>. Without its driver, the browser cannot see the board, so this page cannot tell you which one it is.</span> <span data-os="windows mac"><strong>Not sure?</strong> Install both drivers for your board type. An extra driver does no harm.</span>
+<ul class="installer-drivers" data-os="windows mac">
+<li><a href="https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads" target="_blank" rel="noopener">CP210x driver</a><span>CP2102, CP2104. From Silicon Labs.</span><span data-os="windows">Extract the ZIP, right-click <code>silabser.inf</code> and select <strong>Install</strong>.</span></li>
+<li data-os="windows"><a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html" target="_blank" rel="noopener">CH340 driver</a><span>CH340, CH341. From WCH, for Windows.</span></li>
+<li data-os="windows"><a href="https://www.wch-ic.com/downloads/CH343SER_EXE.html" target="_blank" rel="noopener">CH343 driver</a><span>CH343, CH9102. From WCH, for Windows.</span></li>
+<li data-os="mac"><a href="https://www.wch-ic.com/downloads/CH34XSER_MAC_ZIP.html" target="_blank" rel="noopener">CH34x driver for Mac</a><span>CH340, CH341, CH343, CH9102. From WCH.</span></li>
+<li><a href="https://ftdichip.com/drivers/vcp-drivers/" target="_blank" rel="noopener">FTDI driver</a><span>FT232, FT231. From FTDI.</span></li>
+</ul>
+<span data-os="linux">Linux has these drivers already, but your user may need <a href="#linux-serial">permission to use serial ports</a>.</span></li>
+<li>Unplug the board, connect it again and select <strong>Find my board</strong>.</li>
+</ol>
+<p>Still missing? <button class="installer-link" type="button" data-connect-any disabled>Show every serial port</button></p>
+</details>
 </div>
 
 <div class="installer-screen" data-screen="choose" hidden>
@@ -106,8 +122,8 @@ permalink: /install/
 </ul>
 </details>
 <details><summary>My board is not in the list</summary>
-<p>Try another USB data cable and another USB port first. Some boards need a driver for their USB chip: see <a href="{{ '/troubleshooting/' | relative_url }}#board-does-not-appear-as-a-com-port">board-detection help</a>.</p>
-<p>On Linux, your user may need permission to use serial ports. Add your user to the <code>dialout</code> group (<code>uucp</code> on Arch), then sign out and in again.</p>
+<p>Open <strong>Board not in the list?</strong> under the <strong>Find my board</strong> button. It has the cable checks and the official USB drivers.</p>
+<p id="linux-serial">On Linux, your user may need permission to use serial ports. Add your user to the <code>dialout</code> group (<code>uucp</code> on Arch), then sign out and in again.</p>
 </details>
 <details><summary>What happens to my setup during an update?</summary>
 <p>The page reads the setup from the board, saves a copy to your Downloads folder and writes the new version with your setup already in place. The PCB profile is not touched. If the update is interrupted, keep the page open and select <strong>Try again</strong>.</p>
